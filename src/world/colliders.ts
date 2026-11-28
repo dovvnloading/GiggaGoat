@@ -5,6 +5,7 @@ import type {
 import { makeDamColliderDescriptors } from './the-dam';
 import { makeGradedBridgeColliders, makeLocalStreets } from './roads';
 import { roadRibbonData } from './road-ribbons';
+import { downtownVergeData, downtownFrontageData } from './downtown-verge';
 import { hoofingtonVergeData } from './hoofington-verge';
 import { accessSlabs } from './access-path';
 import { BOARDWALK_SHORE_GUARD_ID, BOARDWALK_SHORE_ID, boardwalkShoreEntry,
@@ -290,9 +291,16 @@ export function buildRapierColliders(world: RAPIER.World, island: IslandData): C
     const { positions, supportIndices } = roadRibbonData(island, type);
     if (supportIndices.length > 0) addPath(positions, supportIndices);
   }
-  const street = makeLocalStreets(island).find(road => road.from === 'hoofington')!;
+  const streets = makeLocalStreets(island);
+  const street = streets.find(road => road.from === 'hoofington')!;
   const verge = hoofingtonVergeData(island, street);
   addPath(verge.positions, verge.supportIndices);
+  const downtown = streets.find(road => road.from === 'downtown-bleatsville')!;
+  const { walk, kerb } = downtownVergeData(island, downtown);
+  const frontages = downtownFrontageData(island, downtown);
+  addPath(walk.positions, walk.supportIndices);
+  addPath(kerb.positions, kerb.supportIndices);
+  addPath(frontages.positions, frontages.indices);
   const props = new Map<string, RAPIER.Collider>();
   const bodies = new Map<string, RAPIER.RigidBody>();
   for (const collider of island.colliders) {
