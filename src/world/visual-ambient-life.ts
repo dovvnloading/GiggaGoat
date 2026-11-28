@@ -267,15 +267,19 @@ export function createResidentRig(asset: GLTF, initial: AmbientResidentState, su
       point.set(cos * dx - sin * dz, camera.y - state.position.y, sin * dx + cos * dz);
       const clearance = cameraBounds.distanceToPoint(point) / state.height;
       const opacity = THREE.MathUtils.smoothstep(clearance, .42, 1.7);
+      const fading = opacity > 0 && opacity < 1;
       for (const skin of skins) {
-        if (opacity === 1 || opacity === 0) {
+        // The ocean and clouds use transparent passes 2 and 3. A resident
+        // fading at arm's length still belongs in front of that backdrop.
+        skin.mesh.renderOrder = fading ? 4 : 0;
+        if (!fading) {
           skin.mesh.material = skin.original;
         } else {
           skin.faded ??= Array.isArray(skin.original) ? skin.original.map(fadedMaterial) : fadedMaterial(skin.original);
           skin.mesh.material = skin.faded;
         }
       }
-      if (opacity > 0 && opacity < 1) {
+      if (fading) {
         for (const [source, fading] of fadeMaterials) fading.opacity = source.opacity * opacity;
       }
       return opacity;

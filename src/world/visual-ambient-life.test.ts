@@ -222,6 +222,7 @@ describe('resident presentation lifecycle and quality', () => {
       expect(sample(2)).toBe(1);
       expect(skin.material).toBe(original);
       const foreground = sample(1.25);
+      expect(skin.renderOrder).toBeGreaterThan(3);
       const close = sample(.72);
       expect(foreground).toBeLessThan(1);
       expect(close).toBeGreaterThan(0);
@@ -230,6 +231,7 @@ describe('resident presentation lifecycle and quality', () => {
       expect(original.opacity).toBe(1);
       expect(sample(.2)).toBe(0);
       expect(sample(2)).toBe(1);
+      expect(skin.renderOrder).toBe(0);
       expect(skin.material).toBe(original);
       // Looking from well above a tall actor should not hide it merely
       // because the camera and feet share the same horizontal position.
