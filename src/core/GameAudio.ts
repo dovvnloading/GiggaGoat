@@ -92,6 +92,7 @@ export class GameAudio {
     for (const cue of cues) this.cues.push({ ...cue, ...contact });
     return false;
   };
+  private lastSnowGreeting = -Infinity;
   private objectiveAttempt = -1;
   private objectiveCount = 0;
   private readonly barns: Vec3[];
@@ -244,7 +245,7 @@ export class GameAudio {
 
   /** Called on every visible animation frame, including while menus are open. */
   frame(dt: number, camera: CameraAudioPose, night: boolean,
-    weather?: Pick<IslandWeather, 'rain' | 'wet'>, sheltered = false): void {
+    weather?: Pick<IslandWeather, 'rain' | 'wet' | 'snow'>, sheltered = false): void {
     this.syncContext();
     const menuCue = this.pendingMenuCue;
     if (menuCue && performance.now() > menuCue.expiresAt) {
@@ -268,6 +269,13 @@ export class GameAudio {
     const player = goats[0]!;
     if (this.game.life) this.cues.push(...this.lifeAudio.sample(this.game.physics.time,
       this.game.life.residents, camera.position, !this.hidden && !this.menuOpen && this.game.ambientLifeEnabled));
+    const sculpture = this.game.snowGoats;
+    if (weather?.snow && sculpture && sculpture.celebratedAt > this.lastSnowGreeting) {
+      this.lastSnowGreeting = sculpture.celebratedAt;
+      const at = sculpture.sculptures[sculpture.celebrated];
+      if (at && !this.menuOpen && !this.hidden) this.queueCue({ sound: 'checkpoint', intensity:.48,
+        position:{x:at.x,y:player.position.y+.4,z:at.z} });
+    }
     const atPier = this.game.isAbovePierDeck(player.position);
     const zone = atPier ? 'baa-ardwalk' : zoneAt(this.game.island, player.position.x, player.position.z);
     const poi = zone ?? this.game.island.pois.find(site =>
@@ -311,7 +319,7 @@ export class GameAudio {
       vehicle: vehicle ? {kind:vehicle.kind,speed:vehicle.speed,lift:vehicle.vertical} : undefined,
       dt, camera,
       environment: weather && {
-        rain: weather.rain, wet: weather.wet, sheltered,
+        rain: weather.rain, wet: weather.wet, snow: weather.snow, sheltered,
         atPier,
         mill: poi === 'hoofington' ? landmarkGain(player.position, this.mills, 30) : 0,
         turbine: landmarkGain(player.position, this.turbines, 36),

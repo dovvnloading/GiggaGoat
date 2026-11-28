@@ -277,7 +277,7 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
       const finish = propFinish(kind);
       if (finish && island) paintPropFinish(material, finish, island.size / 600);
       if (winter && /^(tree-oak|tree-pine|rock|barn|house|shop|tower|bush|log-bridge|stepping-stone|fence)$/.test(kind)) {
-        winterSurface(material, winter, 'scenery');
+        winterSurface(material, winter, kind === 'tree-oak' || kind === 'tree-pine' || kind === 'bush' ? 'foliage' : 'scenery');
       }
       materials.set(kind, material);
     }

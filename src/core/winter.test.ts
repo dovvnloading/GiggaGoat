@@ -34,11 +34,16 @@ it('walks a real winter meadow, packs split prints, sculpts once, and greets the
     expect(g.snowGoats.message(g.physics.time)?.task).toContain('bow');
     expect(g.snowGoats.sculptures).toHaveLength(1);
     expect(g.rules.wallet.coins-coins).toBe(25);
+    const statue=g.snowGoats.sculptures[0]!, ground=terrainFaceHeight(g.island,statue.x,statue.z);
+    const crown=()=>g.physics.raycast({x:statue.x,y:ground+3,z:statue.z},{x:0,y:-1,z:0},4)?.point.y ?? ground;
+    expect(crown()).toBeGreaterThan(ground+.8);
+    g.season='summer'; g.step();
+    expect(crown()).toBeLessThan(ground+.3);
     const a=new SnowGoats(g.island);
     const at=(x:number,z:number)=>({x,z,y:terrainFaceHeight(g.island,x,z)});
-    a.walk(patch!,0,1,()=>true);
-    a.walk(at(patch!.x,patch!.z-14),0,1,()=>true);
-    a.walk(at(patch!.x,patch!.z-15),0,1,()=>false);
+    a.walk(patch!,0,1,0,()=>true);
+    a.walk(at(patch!.x,patch!.z-14),0,1,0,()=>true);
+    a.walk(at(patch!.x,patch!.z-15),0,1,0,()=>false);
     expect(a.packed).toBe(0);
   } finally { g.dispose(); }
 },60000);

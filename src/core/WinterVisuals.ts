@@ -5,10 +5,11 @@ import type { IslandData } from '../world/types';
 import { PRINT_LIMIT, type SnowGoats } from './SnowGoats';
 
 const snow = 0xe3f1f5, shadow = 0xc2d9e4, wool = 0xb83837, stripe = 0xffb34c;
-const ball = () => new THREE.SphereGeometry(1, 16, 12);
+
 
 /** Hand-packed snow body, split hooves, curled ridged horns and a striped scarf. */
-function sculptureParts(): THREE.BufferGeometry[] {
+function sculptureParts(distant: boolean): THREE.BufferGeometry[] {
+  const ball = () => new THREE.SphereGeometry(1, distant ? 8 : 16, distant ? 6 : 12);
   const body: THREE.BufferGeometry[] = [], head: THREE.BufferGeometry[] = [];
   const pose = new THREE.Object3D();
   function part(list: THREE.BufferGeometry[], source: THREE.BufferGeometry, colour: number,
@@ -35,16 +36,17 @@ function sculptureParts(): THREE.BufferGeometry[] {
   // Head coordinates are relative to the scarf so the greeting pivots at the neck.
   part(head,ball(),snow,0,.24,-.08,.34,.32,.34);
   part(head,ball(),shadow,0,.14,-.34,.235,.175,.215);
-  part(head,ball(),0x424b56,0,.17,-.53,.12,.066,.047);
-  part(head,ball(),snow,0,-.015,-.31,.083,.145,.083,.12);
+  part(head,ball(),0x424b56,0,.17,-.53,.092,.049,.045);
+  part(head,ball(),snow,0,-.03,-.35,.078,.175,.074,.18);
   for (const s of [-1,1]) {
-    part(head,ball(),snow,s*.33,.28,-.025,.205,.09,.10,0,s*.39);
+    part(head,ball(),snow,s*.33,.25,-.045,.205,.08,.10,0,-s*.36);
     part(head,ball(),0x283849,s*.211,.30,-.297,.049,.057,.043);
     part(head,ball(),0xffffff,s*.221,.317,-.332,.016,.016,.011);
-    for (let i=0; i<12; i++) {
-      const f=i/11, a=-.57+f*3.45, radius=.176-.059*f, r=.093*(1-.74*f);
-      part(head,new THREE.SphereGeometry(1,9,7),i%3===0?0x95aebc:0xc2d1d6,
-        s*(.19+.105*f),.49+Math.cos(a)*radius,.082+Math.sin(a)*radius,r,r*1.06,r);
+    const ridges = distant ? 5 : 12;
+    for (let i=0; i<ridges; i++) {
+      const f=i/(ridges-1), a=-1.8+f*4.5, radius=.225-.072*f, r=.103*(1-.72*f);
+      part(head,new THREE.SphereGeometry(1,distant ? 5 : 9,distant ? 4 : 7),i%3===0?0x839aa8:0xb9cad5,
+        s*(.29+Math.sin(a)*radius),.43+Math.cos(a)*radius,.082+f*.025,r,r*1.06,r);
     }
   }
   return [body,head].map(parts => {
@@ -65,9 +67,11 @@ function hoof(): THREE.BufferGeometry {
 export class WinterVisuals {
   readonly root = new THREE.Group();
   private readonly material = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.96});
-  private readonly prints = new THREE.InstancedMesh(hoof(), new THREE.MeshBasicMaterial({
-    color:0x9caebe, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 }), PRINT_LIMIT);
+  private readonly prints = new THREE.InstancedMesh(hoof(), new THREE.MeshLambertMaterial({
+    color:0xb4c8d5, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 }), PRINT_LIMIT);
   private shapes?: THREE.BufferGeometry[];
+  private distantShapes?: THREE.BufferGeometry[];
+  private printAgeBucket = -1;
   private readonly statues: THREE.Group[] = [];
   private readonly pose = new THREE.Object3D();
   private readonly up = new THREE.Vector3(0,1,0);
@@ -83,22 +87,25 @@ export class WinterVisuals {
   update(winter: boolean, time: number, camera: THREE.Vector3): void {
     this.root.visible=winter;
     if (!winter) return;
-    if (this.activity.serial !== this.lastSerial) {
+    const ageBucket = Math.floor(time/2);
+    if (this.activity.serial !== this.lastSerial || (this.prints.count && ageBucket !== this.printAgeBucket)) {
       for (const [i,p] of this.activity.prints.entries()) {
-        if (p.serial <= this.lastSerial) continue;
+        if (p.serial <= this.lastSerial && ageBucket === this.printAgeBucket) continue;
+        const remaining = 1 - THREE.MathUtils.smoothstep(time - p.time, 36, 70);
         const h = (x:number,z:number) => terrainFaceHeight(this.island,x,z);
         this.normal.set(h(p.x-.14,p.z)-h(p.x+.14,p.z),.28,h(p.x,p.z-.14)-h(p.x,p.z+.14)).normalize();
         this.pose.position.set(p.x,p.y+.017,p.z);
         this.pose.quaternion.setFromUnitVectors(this.up,this.normal); this.pose.rotateY(-p.yaw);
-        this.pose.scale.setScalar(p.size); this.pose.updateMatrix(); this.prints.setMatrixAt(i,this.pose.matrix);
+        this.pose.scale.setScalar(p.size*remaining); this.pose.updateMatrix(); this.prints.setMatrixAt(i,this.pose.matrix);
       }
-      this.lastSerial=this.activity.serial; this.prints.count=this.activity.prints.length;
+      this.lastSerial=this.activity.serial; this.printAgeBucket=ageBucket;
+      this.prints.count=this.activity.prints.some(p => time-p.time<70) ? this.activity.prints.length : 0;
       this.prints.instanceMatrix.needsUpdate=true;
     }
     for (const [i,s] of this.activity.sculptures.entries()) {
       let statue=this.statues[i];
       if (!statue) {
-        this.shapes ??= sculptureParts();
+        this.shapes ??= sculptureParts(false);
         statue=new THREE.Group(); statue.name='snow-goat-'+(i+1);
         for (const geometry of this.shapes) {
           const mesh=new THREE.Mesh(geometry,this.material); mesh.castShadow=mesh.receiveShadow=true;
@@ -108,8 +115,11 @@ export class WinterVisuals {
         statue.position.set(s.x,terrainFaceHeight(this.island,s.x,s.z)-.035,s.z); statue.rotation.y=s.yaw;
         this.statues.push(statue); this.root.add(statue);
       }
-      statue.visible=statue.position.distanceToSquared(camera)<100**2;
+      const distanceSq=statue.position.distanceToSquared(camera);
+      statue.visible=distanceSq<85**2;
       if (statue.visible) {
+        const parts=distanceSq<19**2 ? this.shapes! : (this.distantShapes ??= sculptureParts(true));
+        for (let j=0;j<2;j++) (statue.children[j] as THREE.Mesh).geometry=parts[j]!;
         const t=time-this.activity.celebratedAt;
         const bow=i===this.activity.celebrated && t>=0 && t<1.6 ? Math.sin(t*Math.PI/1.6)**2 : 0;
         statue.children[1]!.rotation.x=-.36*bow;
@@ -118,6 +128,6 @@ export class WinterVisuals {
   }
   dispose(): void {
     this.prints.dispose(); this.prints.geometry.dispose(); this.prints.material.dispose();
-    this.shapes?.forEach(g=>g.dispose()); this.material.dispose(); this.root.removeFromParent();
+    this.shapes?.forEach(g=>g.dispose()); this.distantShapes?.forEach(g=>g.dispose()); this.material.dispose(); this.root.removeFromParent();
   }
 }

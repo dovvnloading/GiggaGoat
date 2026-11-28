@@ -862,6 +862,7 @@ export class Game {
 
   private beforeTick(dt: number): void {
     const ambientEnabled = this.ambientLifeEnabled;
+    this.snowGoats.syncColliders(this.physics, this.season === 'winter');
     this.crew.step(dt, this.physics.time, this.goat.torso.translation(), this.water.seaLevel, ambientEnabled || !!this.travel.active);
     this.postmaster.step(ambientEnabled, this.water.seaLevel, this.goat.torso.translation());
     this.traffic.step(dt, {enabled:this.travelAvailable,seaLevel:this.water.seaLevel,
@@ -1350,7 +1351,7 @@ export class Game {
     if (!this.party.match) this.gigs.tick(tickClimb);
     this.party.afterTick();
     if (this.season === 'winter' && this.ambientLifeEnabled && g.locomotion.grounded && !g.isRagdoll) {
-      this.snowGoats.walk(this.happeningPosition(), g.locomotion.heading, g.size, this.snowExposed);
+      this.snowGoats.walk(this.happeningPosition(), g.locomotion.heading, g.size, this.physics.time, this.snowExposed);
     } else this.snowGoats.stopWalking();
     this.updateIslandLife(dt);
   }

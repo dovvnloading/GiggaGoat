@@ -1,9 +1,10 @@
+import { PhysicsWorld, RAPIER } from '../physics';
 import { biomeAt, segmentProjection, terrainFaceHeight } from '../world/terrain';
 import type { IslandData, Vec2, Vec3 } from '../world/types';
 import { happeningGround, type HappeningMessage } from './IslandHappenings';
 
 export interface SnowSculpture { x: number; z: number; yaw: number }
-export interface Hoofprint extends Vec3 { yaw: number; size: number; side: number; serial: number }
+export interface Hoofprint extends Vec3 { yaw: number; size: number; side: number; serial: number; time: number }
 
 const PACK_DISTANCE = 16;
 export const PRINT_LIMIT = 44;
@@ -19,6 +20,8 @@ export class SnowGoats {
   packed = 0;
   celebrated = -1;
   celebratedAt = -Infinity;
+  private readonly solids: RAPIER.Collider[] = [];
+  private solidsEnabled = false;
   private last?: Vec2;
   private note = '';
   private noteUntil = -Infinity;
@@ -55,9 +58,25 @@ export class SnowGoats {
       segmentProjection({ x, z }, s.a, s.b).distance <= s.width) ?? false;
   }
 
+  syncColliders(physics: PhysicsWorld, winter: boolean): void {
+    if (this.solidsEnabled !== winter) {
+      this.solidsEnabled = winter;
+      for (const solid of this.solids) solid.setEnabled(winter);
+    }
+    if (!winter) return;
+    for (let i = this.solids.length/2; i < this.sculptures.length; i++) {
+      const s = this.sculptures[i]!, y = terrainFaceHeight(this.island,s.x,s.z);
+      const sn=Math.sin(s.yaw), cs=Math.cos(s.yaw);
+      this.solids.push(physics.raw.createCollider(RAPIER.ColliderDesc.ball(.52)
+        .setTranslation(s.x+.12*sn,y+.62,s.z+.12*cs).setFriction(.64)));
+      this.solids.push(physics.raw.createCollider(RAPIER.ColliderDesc.ball(.34)
+        .setTranslation(s.x-.42*sn,y+1.27,s.z-.42*cs).setFriction(.64)));
+    }
+  }
+
   stopWalking(): void { this.last = undefined; }
 
-  walk(feet: Vec3, yaw: number, size: number, exposed: (p: Vec3) => boolean): void {
+  walk(feet: Vec3, yaw: number, size: number, time: number, exposed: (p: Vec3) => boolean): void {
     const last = this.last;
     if (!last) { this.last = { x: feet.x, z: feet.z }; return; }
     const distance = Math.hypot(feet.x-last.x, feet.z-last.z);
@@ -71,7 +90,8 @@ export class SnowGoats {
     if (y < this.island.seaLevel + 1.5 || Math.abs(feet.y-y) > .55 * size ||
         biome === 'freshwater' || biome === 'ocean' || this.paved(x,z) || !exposed({x,y,z})) return;
     this.packed = Math.min(PACK_DISTANCE, this.packed + distance);
-    this.prints[this.serial % PRINT_LIMIT] = { x, y, z, yaw, size, side, serial: ++this.serial };
+    const slot = this.serial % PRINT_LIMIT;
+    this.prints[slot] = { x, y, z, yaw, size, side, time, serial: ++this.serial };
   }
 
   bleat(feet: Vec3, yaw: number, size: number, time: number, exposed: (p: Vec3) => boolean): number {

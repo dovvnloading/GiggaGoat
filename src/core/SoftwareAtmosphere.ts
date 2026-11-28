@@ -48,8 +48,17 @@ export class SoftwareAtmosphere {
         const edge = .69-cloud*.38;
         const mass = ease(density,edge-.07,edge+.08)*ease(h,.002,.115)*.88;
         const light = (.29+.71*day)*(1-.30*storm);
-        const r = base[0]!+(top[0]!-base[0]!)*grad, g = base[1]!+(top[1]!-base[1]!)*grad;
-        const b = base[2]!+(top[2]!-base[2]!)*grad;
+        let r = base[0]!+(top[0]!-base[0]!)*grad, g = base[1]!+(top[1]!-base[1]!)*grad;
+        let b = base[2]!+(top[2]!-base[2]!)*grad;
+        if (weather.snow && day < .45 && h > .015 && cloud < .87) {
+          const az = Math.atan2(rx,-rz), drift = time*.01092;
+          const above = h - .22 - .10*Math.sin(2*az+drift) - .046*Math.sin(5*az-drift*.6);
+          const rays = .53+.29*Math.sin(65*az+2.6*Math.sin(9*az+drift));
+          const glow = ease(above,-.034,.012)*Math.exp(-Math.max(0,above)*8.5)*rays*(.52+.48*Math.cos(az))
+            *(1-ease(day,0,.45))*(1-ease(cloud,.45,.87));
+          const violet=ease(above,.025,.20);
+          r+=glow*(16+69*violet); g+=glow*(158-117*violet); b+=glow*(110+38*violet);
+        }
         samples[j * columns + i] = pixel(r+(222*light-r)*mass,g+((232-22*gold)*light-g)*mass,
           b+((247-48*gold)*light-b)*mass);
       }

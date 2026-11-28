@@ -7,6 +7,8 @@ from playwright.sync_api import sync_playwright
 
 def play(page, url, out):
     errors = []
+    powder = []
+    page.on('response', lambda response: powder.append(response.status) if 'wind-packed-snow' in response.url else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and
             ("Shader Error" in m.text or "VALIDATE_STATUS" in m.text) else None)
@@ -48,6 +50,7 @@ def play(page, url, out):
     page.wait_for_function("g.season==='winter' && !v.paused && v.winter.root.visible")
     profile["winterVillage"] = sample()
     shot("02-winter-village")
+    assert 200 in powder, ('Winter texture request',powder)
     assert page.evaluate("""() => {
       const snow=v.atmosphere.group.getObjectByName('island-flurries');
       return snow.visible && snow.geometry.drawRange.count>80 &&
@@ -75,10 +78,15 @@ def play(page, url, out):
     page.wait_for_function("g.snowGoats.sculptures.length===1 && v.winter.root.getObjectByName('snow-goat-1')",
                            timeout=40000)
     assert page.evaluate("g.rules.wallet.coins") == coins+25
+    page.evaluate("v.input.yaw=.30")
     profile["snowGoat"] = sample()
     shot("03-snow-goat")
-    page.evaluate("g.physics.time=370")
-    page.evaluate("() => { v.input.yaw=0; v.input.pitch=-.30; }")
+    page.evaluate("""() => {
+      const x=24,z=-250, hit=g.physics.raycast({x,y:150,z},{x:0,y:-1,z:0},200,
+        {predicate:c=>c.handle===g.colliders.terrain.handle});
+      g.teleport({x,y:hit.point.y+.05,z},0);
+      g.physics.time=370;v.alignCameraForPlay();v.input.yaw=0;v.input.pitch=-.24;
+    }""")
     profile["northernLights"] = sample()
     shot("04-northern-lights")
     page.keyboard.press("Escape")

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import powderUrl from './assets/wind-packed-snow.webp?url';
 import { winterSurface } from './winter-surfaces';
 import { buildDowntownLifeVisuals } from './visual-downtown-life';
 import type { Biome, IslandData, PropKind, Vec2, Vec3 } from './types';
@@ -332,7 +333,8 @@ function terrainLod(source: THREE.BufferGeometry, countX: number, countZ: number
   return geometry;
 }
 function buildTerrain(island: IslandData, segments: number,
-  capeLighting: ReturnType<typeof makeCapeLighting>, atmosphere: ReturnType<typeof skyUniforms>): Chunk[] {
+  capeLighting: ReturnType<typeof makeCapeLighting>, atmosphere: ReturnType<typeof skyUniforms>,
+  grain: { value: THREE.Texture }, powderReady: { value: number }): Chunk[] {
   const n = island.resolution;
   const material = new THREE.MeshToonMaterial({
     vertexColors: true, gradientMap: TERRAIN_RAMP, side: THREE.FrontSide,
@@ -346,15 +348,15 @@ function buildTerrain(island: IslandData, segments: number,
   rockMask.minFilter = THREE.LinearMipmapLinearFilter;
   rockMask.generateMipmaps = true;
   rockMask.needsUpdate = true;
-  const groundTile = groundGrainTexture();
-  material.addEventListener('dispose', () => { rockMask.dispose(); groundTile.dispose(); });
+  material.addEventListener('dispose', () => rockMask.dispose());
   const villagePaint = makeVillageGroundPaint(island, material);
   material.addEventListener('dispose', () => villagePaint.map.dispose());
   material.onBeforeCompile = shader => {
     shader.uniforms['uRockStone'] = { value: COLORS.rock };
     shader.uniforms['uMountainStone'] = { value: MT_GIGGA_STONE };
     shader.uniforms['uTerrainScale'] = { value: island.size / 600 };
-    shader.uniforms['uKitGround'] = { value: groundTile };
+    shader.uniforms['uKitGround'] = grain;
+    shader.uniforms.uPowderReady = powderReady;
     shader.uniforms['uTerrainRockMask'] = { value: rockMask };
     // Map terrain grid endpoints to the first and last texel centres.
     shader.uniforms['uRockUvScale'] = { value: (n - 1) / (n * island.size) };
@@ -378,6 +380,7 @@ uniform vec3 uMountainStone;
 uniform float uTerrainScale;
 uniform sampler2D uTerrainRockMask;
 uniform sampler2D uKitGround;
+uniform float uPowderReady;
 uniform float uRockUvScale;
 varying vec4 vGroundWeights;
 varying vec3 vWorld;`,
@@ -544,7 +547,10 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   const capeLighting = makeCapeLighting(island);
   const sky = buildSkyVisuals();
   const wind = createWindUniforms(island.seed);
-  const chunks = buildTerrain(island, segments, capeLighting, sky.atmosphere);
+  const summerGrain = groundGrainTexture(), grain = { value: summerGrain as THREE.Texture };
+  const powderReady = {value:0};
+  let powder: THREE.Texture | undefined, requestedPowder = false, sceneDisposed = false;
+  const chunks = buildTerrain(island, segments, capeLighting, sky.atmosphere, grain, powderReady);
   for (const chunk of chunks) group.add(chunk.mesh);
   const finish = buildDistrictGround(island);
   group.add(finish.group);
@@ -674,7 +680,19 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   function setDayNight(phase: number, weather?: IslandWeather): void {
     const state = sky.update(((phase % 1) + 1) % 1, weather);
     const summer = !weather?.snow;
-    meadow.visible = flowers.group.visible = pollinators.group.visible = summer;
+    meadow.visible = flowers.group.visible = pollinators.group.visible = verges.group.visible = summer;
+    if (!summer && !requestedPowder && typeof document !== 'undefined' && typeof document.createElementNS === 'function') {
+      requestedPowder = true;
+      new THREE.TextureLoader().load(powderUrl, texture => {
+        if (sceneDisposed) { texture.dispose(); return; }
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
+        texture.anisotropy = 4;
+        powder = texture;
+      });
+    }
+    grain.value = !summer && powder ? powder : summerGrain;
+    powderReady.value = !summer && powder ? 1 : 0;
     daylight = state.daylight;
     rain = weather?.rain ?? 0;
     const storm = weather ? THREE.MathUtils.smoothstep(weather.cloud, .46, .96) : 0;
@@ -750,7 +768,8 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     lighthouse.updateCulling(pos);
     if (kitSets.update(pos)) shadowCastersChanged = true;
     if (props.updateCulling(pos, frustum, cullingDistance,
-      mesh => hoofington.isFallbackHidden(mesh) || downtown.isFallbackHidden(mesh) ||
+      mesh => (!!sky.atmosphere.uWinter.value && (mesh.name === 'props-flower' || mesh.name === 'props-grass-tuft')) ||
+        hoofington.isFallbackHidden(mesh) || downtown.isFallbackHidden(mesh) ||
         lighthouse.isFallbackHidden(mesh), detailScale, nearBoost))
       shadowCastersChanged = true;
     if (hoofington.updateCulling(pos, frustum, sightseeing, detailScale, nearBoost)) shadowCastersChanged = true;
@@ -763,6 +782,8 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     return shadowCastersChanged;
   }
   function dispose(): void {
+    sceneDisposed = true;
+    summerGrain.dispose(); powder?.dispose();
     finish.dispose();
     kitSets.dispose();
     beds.dispose();

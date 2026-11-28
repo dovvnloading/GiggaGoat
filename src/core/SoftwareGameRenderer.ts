@@ -492,7 +492,7 @@ export class SoftwareGameRenderer {
       const k = i * 3;
       const shade = paint.unlit ? 1 : .75 + .27 * Math.max(-.6,
         normals[k]! * light.x + normals[k + 1]! * light.y + normals[k + 2]! * light.z);
-      const cover = this.weather?.snow && paint.material.userData.snowSurface === 'scenery' ?
+      const cover = this.weather?.snow && (paint.material.userData.snowSurface === 'scenery' || paint.material.userData.snowSurface === 'foliage') ?
         .92*THREE.MathUtils.smoothstep(normals[k+1]!, .35, .88) : 0;
       if (cover) {
         const r=tint.r*(vertex ? vertex[k]! : 1), g=tint.g*(vertex ? vertex[k+1]! : 1), b=tint.b*(vertex ? vertex[k+2]! : 1);
