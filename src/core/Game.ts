@@ -380,7 +380,8 @@ export class Game {
       return { x, y: y - prop.size.y / 2, z };
     });
     this.life = new IslandLifeDirector(island, this.gigs.boards.map(board => board.position));
-    this.crew = new IslandCrew(island, this.happenings, this.travel, this.life.plan.navigation.surfaceAt, physics);
+    this.crew = new IslandCrew(island, this.happenings, this.travel, this.life.plan.navigation.surfaceAt, physics,
+      [colliders.terrain, ...colliders.paths]);
     this.postmaster = new Postmaster(island, this.life.plan.navigation.surfaceAt, physics);
     this.traffic = new IslandTraffic(island, this.happenings.sites, physics);
     this.market = new MarketScene(physics, island, colliders, this.budget);

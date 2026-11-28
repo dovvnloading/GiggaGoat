@@ -22,6 +22,25 @@ it('places all five working residents on clear routes and yields to the approach
         );
         expect(collisions, actor.id + ' working route ' + JSON.stringify(point)).toEqual([]);
       }
+      if (actor.id === 'tavi') {
+        const start = actor.points[0]!;
+        const landing = {
+          x: start.x + 2.6 * Math.sin(actor.yaw + 0.2),
+          y: start.y,
+          z: start.z + 2.6 * Math.cos(actor.yaw + 0.2),
+        };
+        for (const foot of [...actor.points, landing]) {
+          const ray = new RAPIER.Ray({ ...foot, y: foot.y + 4 }, { x: 0, y: -1, z: 0 });
+          const hits = [game.colliders.terrain, ...game.colliders.paths]
+            .flatMap((c) => {
+              const hit = c.castRayAndGetNormal(ray, 8, false);
+              return hit ? [hit] : [];
+            })
+            .sort((a, b) => a.timeOfImpact - b.timeOfImpact);
+          expect(hits[0]?.normal.y).toBeGreaterThan(0.95);
+          if (foot !== landing) expect(foot.y + 4 - hits[0]!.timeOfImpact).toBeCloseTo(foot.y, 3);
+        }
+      }
       actor.ready = true;
       const start = { ...actor.position },
         visitor = { ...start, x: start.x + 9 };

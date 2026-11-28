@@ -66,6 +66,7 @@ function routes(
   happenings: IslandHappenings,
   travel: IslandTravel,
   ground: (x: number, z: number) => number,
+  supports: readonly Collider[],
 ): Partial<Record<CrewId, Route>> {
   const result: Partial<Record<CrewId, Route>> = {},
     k = island.size / 600;
@@ -121,7 +122,56 @@ function routes(
     if (site) along(id, site.position, site.yaw);
   }
   const tram = travel.craft.tram;
-  along('tavi', tram.stop, tram.homeHeading);
+  // Find a broad tread beside the station. A path can be level along its length
+  // while the conductor and the approaching passenger are both standing on a cross-slope.
+  const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  function trailHeight(x: number, z: number): number {
+    ray.origin.x = x;
+    ray.origin.y = ground(x, z) + 4 * k;
+    ray.origin.z = z;
+    let depth = 8 * k;
+    for (const surface of supports) {
+      const hit = surface.castRay(ray, depth, false);
+      if (hit >= 0 && hit < depth) depth = hit;
+    }
+    return ray.origin.y - depth;
+  }
+  const footing = (x: number, z: number): Vec3 | undefined => {
+    const y = trailHeight(x, z),
+      span = 0.55 * k;
+    if (Math.abs(y - tram.stop.y) > 4.5 * k || Math.hypot(x - tram.stop.x, z - tram.stop.z) < 2.8 * k) return;
+    const grade =
+      Math.hypot(
+        trailHeight(x + span, z) - trailHeight(x - span, z),
+        trailHeight(x, z + span) - trailHeight(x, z - span),
+      ) /
+      (2 * span);
+    if (grade > 0.24 || nearProp({ x, y, z })) return;
+    return { x, y, z };
+  };
+  stationSearch: for (let radius = 3; radius <= 15; radius++) {
+    for (let sector = 0; sector < 24; sector++) {
+      const bearing = (sector * Math.PI) / 12,
+        x = tram.stop.x + Math.sin(bearing) * radius * k,
+        z = tram.stop.z + Math.cos(bearing) * radius * k;
+      if (!footing(x, z)) continue;
+      for (const turn of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, Math.PI]) {
+        const yaw = bearing + turn;
+        const stand = footing(x + Math.sin(yaw + 0.2) * 2.6 * k, z + Math.cos(yaw + 0.2) * 2.6 * k);
+        if (!stand) continue;
+        const points: Vec3[] = [];
+        for (let i = 0; i <= 8; i++) {
+          const p = footing(x + i * 0.25 * k * Math.cos(yaw), z - i * 0.25 * k * Math.sin(yaw));
+          if (!p || (i && Math.abs(p.y - points[i - 1]!.y) > 0.09 * k)) break;
+          points.push(p);
+        }
+        if (points.length === 9) {
+          result.tavi = { points, yaw };
+          break stationSearch;
+        }
+      }
+    }
+  }
   const stop = travel.craft.boat.stop;
   const deck = boardwalkPierDecks(island).find(
     (p) =>
@@ -155,9 +205,10 @@ export class IslandCrew {
     private travel: IslandTravel,
     ground: (x: number, z: number) => number,
     private physics: PhysicsWorld,
+    supports: readonly Collider[],
   ) {
     this.scale = island.size / 600;
-    const paths = routes(island, happenings, travel, ground);
+    const paths = routes(island, happenings, travel, ground, supports);
     this.members = (Object.keys(CREW) as CrewId[]).flatMap((id, i) => {
       const route = paths[id];
       return route

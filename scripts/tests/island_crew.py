@@ -13,7 +13,12 @@ def visit_crew(page, evidence):
         const worker = g.crew.members.find(a => a.id === id);
         const p=worker.position, k=g.crew.scale, yaw=worker.yaw+.2;
         const x=p.x+Math.sin(yaw)*range*k, z=p.z+Math.cos(yaw)*range*k;
-        const y=id==='marlo' ? p.y : g.life.plan.navigation.surfaceAt(x,z);
+        let y=id==='marlo' ? p.y : g.life.plan.navigation.surfaceAt(x,z);
+        if(id==='tavi') {
+          const origin={x,y:y+4*k,z},hit=g.physics.raycast(origin,{x:0,y:-1,z:0},8*k,
+            {predicate:c=>c===g.colliders.terrain || g.colliders.paths.some(path=>path.handle===c.handle)});
+          if(hit)y=hit.point.y;
+        }
         const angle=Math.atan2(p.x-x,z-p.z);
         g.teleport({x,y:y+.07*k,z},-angle);
         v.alignCameraForPlay();v.input.yaw=angle-.25;v.input.pitch=.075;
@@ -27,6 +32,8 @@ def visit_crew(page, evidence):
             page.wait_for_function("worker.onDuty && worker.near && fig.root.visible && fig.close?.visible", timeout=65000)
             page.wait_for_function("id => document.querySelector('.gg-crew-caption')?.dataset.speaker===id && !document.querySelector('.gg-crew-caption').hidden", arg=id, timeout=20000)
             page.wait_for_function("document.querySelector('.gg-crew-caption img')?.naturalWidth>0")
+            if id=="tavi":
+                page.wait_for_function("g.goat.locomotion.grounded && !g.goat.isRagdoll",timeout=25000)
             first = page.evaluate("[fig.rig.armL.rotation.z,fig.rig.head.rotation.x]")
             page.screenshot(path=evidence/f"{id}-at-work.jpg",type="jpeg",quality=90)
             page.wait_for_function("p => Math.abs(fig.rig.armL.rotation.z-p[0])+Math.abs(fig.rig.head.rotation.x-p[1])>.013",arg=first,timeout=25000)
