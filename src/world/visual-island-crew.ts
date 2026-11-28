@@ -68,7 +68,14 @@ class WorkingFigure {
       }
       this.rig = Object.fromEntries(joints.map((j, i) => [j, bones[i]])) as Rig;
       scene.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.receiveShadow = true;
+        if (!(o instanceof THREE.Mesh)) return;
+        o.receiveShadow = true;
+        // Keep faces legible in the deep shadow cast by the shop awnings.
+        if (o.material instanceof THREE.MeshStandardMaterial && o.material.map) {
+          o.material.emissiveMap = o.material.map;
+          o.material.emissive.set(0xffffff);
+          o.material.emissiveIntensity = .1;
+        }
       });
       this.scene = scene;
       this.close = close;
@@ -162,6 +169,8 @@ export class IslandCrewVisual {
   private readonly name: HTMLElement;
   private readonly words: HTMLElement;
   private readonly point = new THREE.Vector3();
+  private lastGreeting = -Infinity;
+  private captionUntil = -Infinity;
   constructor(crew: IslandCrew, host: HTMLElement) {
     this.figures = crew.members.map((a) => new WorkingFigure(a, crew.scale));
     for (const f of this.figures) this.root.add(f.root);
@@ -184,7 +193,7 @@ export class IslandCrewVisual {
     let speaker: WorkingFigure | undefined;
     for (const f of this.figures) {
       f.update(time, camera, reduced, enabled);
-      if (f.root.visible && f.actor.near && time - f.actor.greetedAt < 5.4) speaker = f;
+      if (f.root.visible && f.actor.near) speaker = f;
     }
     if (!speaker) {
       this.bubble.hidden = true;
@@ -196,6 +205,15 @@ export class IslandCrewVisual {
     this.point.y += (info.height + 0.24) * scale;
     this.point.project(camera);
     if (Math.abs(this.point.x) > 0.86 || Math.abs(this.point.y) > 0.82 || Math.abs(this.point.z) > 1) {
+      this.bubble.hidden = true;
+      return;
+    }
+    // Give the player time to read after turning toward a worker.
+    if (this.bubble.dataset.speaker !== a.id || a.greetedAt !== this.lastGreeting) {
+      this.lastGreeting = a.greetedAt;
+      this.captionUntil = time + 5.4;
+    }
+    if (time > this.captionUntil) {
       this.bubble.hidden = true;
       return;
     }

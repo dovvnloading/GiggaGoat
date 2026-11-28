@@ -138,7 +138,7 @@ function routes(
         y = center.y + deck.size.y / 2;
       const points = Array.from({ length: 9 }, (_, i) => ({ x: stop.x + side * (1.2 + i * 0.25) * k, y, z }));
       if (points.every((p) => Math.abs(p.x - center.x) < deck.size.x / 2 - 0.4 * k && !nearProp(p))) {
-        result.marlo = { points, yaw: -Math.PI / 2 };
+        result.marlo = { points, yaw: (side * Math.PI) / 2 };
         break;
       }
     }

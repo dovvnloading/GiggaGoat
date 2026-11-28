@@ -22,24 +22,34 @@ def visit_crew(page, evidence):
       };
     }""")
     for id in ids:
-        page.evaluate("id => visitWorker(id,2.6)", id)
-        page.wait_for_function("worker.onDuty && worker.near && fig.root.visible && fig.close?.visible", timeout=65000)
-        page.wait_for_function("id => document.querySelector('.gg-crew-caption')?.dataset.speaker===id && !document.querySelector('.gg-crew-caption').hidden", arg=id, timeout=20000)
-        page.wait_for_function("document.querySelector('.gg-crew-caption img')?.naturalWidth>0")
-        first = page.evaluate("[fig.rig.armL.rotation.z,fig.rig.head.rotation.x]")
-        page.screenshot(path=evidence/f"{id}-at-work.jpg",type="jpeg",quality=90)
-        page.wait_for_function("p => Math.abs(fig.rig.armL.rotation.z-p[0])+Math.abs(fig.rig.head.rotation.x-p[1])>.013",arg=first,timeout=25000)
-        close = page.evaluate("""() => ({name:fig.root.name, bones:fig.close.skeleton.bones.length,
-            faces:fig.close.geometry.index.count/3,streetFaces:fig.street.geometry.index.count/3,
-            grounded:Math.abs(fig.root.position.y-worker.position.y)<.04,
-            collision:worker.collider?.isEnabled(), triangles:v.perfStats.triangles})""")
-        assert close["bones"]==11 and close["grounded"] and close["collision"], (id, close)
-        assert 5000<close["faces"]<=8100 and 100<close["streetFaces"]<=850, (id, close)
-        assert 1000 < close["triangles"] <= 500000, (id,close)
-        # Only camera distance drives detail selection. Leave the physical wharf intact.
-        page.evaluate("id => visitWorker(id,17)", id)
-        page.wait_for_function("fig.street.visible && !fig.close.visible",timeout=30000)
-        notes[id]=close
+        try:
+            page.evaluate("id => visitWorker(id,2.6)", id)
+            page.wait_for_function("worker.onDuty && worker.near && fig.root.visible && fig.close?.visible", timeout=65000)
+            page.wait_for_function("id => document.querySelector('.gg-crew-caption')?.dataset.speaker===id && !document.querySelector('.gg-crew-caption').hidden", arg=id, timeout=20000)
+            page.wait_for_function("document.querySelector('.gg-crew-caption img')?.naturalWidth>0")
+            first = page.evaluate("[fig.rig.armL.rotation.z,fig.rig.head.rotation.x]")
+            page.screenshot(path=evidence/f"{id}-at-work.jpg",type="jpeg",quality=90)
+            page.wait_for_function("p => Math.abs(fig.rig.armL.rotation.z-p[0])+Math.abs(fig.rig.head.rotation.x-p[1])>.013",arg=first,timeout=25000)
+            close = page.evaluate("""() => ({name:fig.root.name, bones:fig.close.skeleton.bones.length,
+                faces:fig.close.geometry.index.count/3,streetFaces:fig.street.geometry.index.count/3,
+                grounded:Math.abs(fig.root.position.y-worker.position.y)<.04,
+                collision:worker.collider?.isEnabled(), triangles:v.perfStats.triangles})""")
+            assert close["bones"]==11 and close["grounded"] and close["collision"], (id, close)
+            assert 5000<close["faces"]<=8100 and 100<close["streetFaces"]<=850, (id, close)
+            assert 1000 < close["triangles"] <= 500000, (id,close)
+            # Only camera distance drives detail selection. Leave the physical wharf intact.
+            page.evaluate("id => visitWorker(id,17)", id)
+            page.wait_for_function("fig.street.visible && !fig.close.visible",timeout=30000)
+            notes[id]=close
+        except Exception:
+            print("Visit diagnostics",id,page.evaluate("""() => ({
+                at:g.goat.torso.translation(),worker:worker.position,range:worker.near,
+                camera:v.camera.position.toArray(),caption:v.crew.point.toArray(),
+                heading:worker.heading,age:g.physics.time-worker.greetedAt,
+                visible:fig.root.visible,close:fig.close?.visible,street:fig.street?.visible,
+                captionId:v.crew.bubble.dataset.speaker})"""),flush=True)
+            page.screenshot(path=evidence/f"{id}-diagnostic.jpg",type="jpeg",quality=88)
+            raise
     print("Working island residents",notes,flush=True)
     (evidence/"island-crew.json").write_text(json.dumps(notes,indent=2),encoding="utf-8")
 
