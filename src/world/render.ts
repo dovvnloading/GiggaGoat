@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { winterSurface } from './winter-surfaces';
 import { buildDowntownLifeVisuals } from './visual-downtown-life';
 import type { Biome, IslandData, PropKind, Vec2, Vec3 } from './types';
 import { BIOMES } from './types';
@@ -414,6 +415,7 @@ diffuseColor.rgb *= 1.0 + .65 * (dot(grain, vGroundWeights) - .5);`,
     capeLighting.paint(shader);
     weatherSurface(shader, atmosphere, false);
   };
+  winterSurface(material, atmosphere.uWinter, 'terrain');
   const lookup = roadGrid(island, 22);
   const chunks: Chunk[] = [];
   for (let startZ = 0; startZ < n - 1; startZ += segments) {
@@ -506,6 +508,7 @@ function buildRoads(island: IslandData, terrain: readonly Chunk[], atmosphere: R
       }
       applyMap(material, 'mt-gigga', 0xf5f1e8);
     }
+    winterSurface(material, atmosphere.uWinter, type === 'road' ? 'road' : 'scenery');
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'paths-' + type;
     mesh.receiveShadow = true;
@@ -566,7 +569,8 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     return [{mark,bounds:mark.geometry.boundingSphere as THREE.Sphere}];
   });
   group.add(ground,pavement);
-  group.add(buildMeadowScatter(island, sky.atmosphere, finish.pavedAt, wind));
+  const meadow = buildMeadowScatter(island, sky.atmosphere, finish.pavedAt, wind);
+  group.add(meadow);
   const verges = buildVergeVisuals(island, finish.pavedAt);
   group.add(verges.group);
   const groundStory = buildGroundStory(island, finish.pavedAt);
@@ -614,11 +618,11 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     return Math.hypot(at.x - chunk.mesh.position.x, at.z - chunk.mesh.position.z) <= chunk.sphere.radius + radius;
   })).map(chunk => ({ geometry: chunk.low, x: chunk.mesh.position.x, z: chunk.mesh.position.z }));
   const distantPinesGround = pinesGround.length ? meshSurfaceHeight(pinesGround, island.size / 600) : undefined;
-  const props = buildPropVisuals(instancedProps, options.propChunkSize ?? 96, scenery, replacedProps, distantPinesGround, wind);
+  const props = buildPropVisuals(instancedProps, options.propChunkSize ?? 96, scenery, replacedProps, distantPinesGround, wind, sky.atmosphere.uWinter);
   group.add(props.group);
-  const hoofington = buildHoofingtonVisuals(scenery, props.group, options.destroyedProps);
+  const hoofington = buildHoofingtonVisuals(scenery, props.group, options.destroyedProps, sky.atmosphere.uWinter);
   group.add(hoofington.group);
-  const downtown = buildDowntownVisuals(scenery, props.group, options.destroyedProps);
+  const downtown = buildDowntownVisuals(scenery, props.group, options.destroyedProps, sky.atmosphere.uWinter);
   group.add(downtown.group);
   const downtownLife = buildDowntownLifeVisuals(island);
   group.add(downtownLife.group);
@@ -669,11 +673,14 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   const sunsetKey = new THREE.Color(0xffbc80), moonKey = new THREE.Color(0xaabdf9);
   function setDayNight(phase: number, weather?: IslandWeather): void {
     const state = sky.update(((phase % 1) + 1) % 1, weather);
+    const summer = !weather?.snow;
+    meadow.visible = flowers.group.visible = pollinators.group.visible = summer;
     daylight = state.daylight;
     rain = weather?.rain ?? 0;
     const storm = weather ? THREE.MathUtils.smoothstep(weather.cloud, .46, .96) : 0;
     waterVisuals.setLighting(state.daylight * (1 - .33 * storm), state.golden * (1 - storm));
     fireflies.update(weather?.time ?? elapsed, state.daylight, weather?.rain ?? 0);
+    if (!summer) fireflies.swarm.visible = false;
     dam.refreshWaterLight();
     capeLighting.setSun(state.golden, state.direction);
     lighthouse.setLighting(state.daylight, state.golden);

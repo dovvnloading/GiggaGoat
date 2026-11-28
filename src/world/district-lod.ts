@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { winterSurface } from './winter-surfaces';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import type { IslandData } from './types';
@@ -74,6 +75,7 @@ export async function createDistrictLod<Model extends string>(
   placements: readonly BakedPlacement<Model>[],
   group: THREE.Group,
   meshName: string,
+  winter?: { value: number },
 ): Promise<DistrictLod> {
   const cells = new Map<string, Cell<Model>>();
   // Art rule (docs/art/qa/hoofington-qa-1.md, pass 2): buildings are never
@@ -151,6 +153,7 @@ export async function createDistrictLod<Model extends string>(
       shadowSide: THREE.BackSide,
     });
     if (high.hasAttribute('hoofingtonFacade')) paintHoofingtonFacades(material, island.size / 600);
+    if (winter) winterSurface(material, winter, 'scenery');
     const mesh = new THREE.Mesh(high, material);
     mesh.name = i === 0 ? meshName : meshName + '-cell-' + i;
     mesh.castShadow = !cell.small;

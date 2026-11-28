@@ -196,7 +196,7 @@ describe('Core game loop — production adapters on real Rapier ticks', () => {
       game.rules.wallet.credit(267, 'core-test');
       expect(game.rules.unlocks.purchase('glide')).toEqual({ ok: true });
       const walletBeforeSave = game.rules.wallet.coins;
-      const settings = { mouseSensitivity: 1.75, invertY: true, fov: 81,
+      const settings = { ...DEFAULT_SETTINGS, season: 'winter' as const, mouseSensitivity: 1.75, invertY: true, fov: 81,
         graphics: 'medium' as const, volume: .35, musicVolume: .45, effectsVolume: .72 };
       expect(saveGame(game, settings, storage)).toBe(true);
       const restored = loadSave(storage)!;

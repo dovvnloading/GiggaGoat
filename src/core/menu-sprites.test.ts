@@ -427,6 +427,7 @@ describe('sprite-backed menu DOM', () => {
       expect(doc.activeElement).toBe(play);
 
       party.setAttribute('disabled', '');
+      root.querySelector('[data-action="season"]')!.setAttribute('disabled', '');
       settings.hidden = true;
       expect(tab(true)).toBe(true);
       expect(doc.activeElement).toBe(play);

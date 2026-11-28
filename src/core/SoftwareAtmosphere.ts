@@ -93,6 +93,20 @@ export class SoftwareAtmosphere {
     }
   }
 
+  snow(frame: SoftwareFrame, points: THREE.Points, camera: THREE.Camera): void {
+    const attr=points.geometry.getAttribute('position'), {width,height}=frame.image;
+    for (let i=0;i<points.geometry.drawRange.count;i++) {
+      const p=this.start.fromBufferAttribute(attr,i).applyMatrix4(camera.matrixWorldInverse);
+      if (p.z>=-.55) continue;
+      const iz=-1/p.z;
+      p.applyMatrix4(camera.projectionMatrix);
+      const x=Math.floor((.5+.5*p.x)*width), y=Math.floor((.5-.5*p.y)*height);
+      if (x<0 || y<0 || x>=width || y>=height) continue;
+      const k=y*width+x;
+      if (iz>frame.depth[k]!) frame.pixels[k]=blendSky(frame.pixels[k]!,pixel(218,232,242),146);
+    }
+  }
+
   drops(frame: SoftwareFrame, lines: THREE.LineSegments, camera: THREE.Camera): void {
     const attr = lines.geometry.getAttribute('position'), {width,height} = frame.image;
     for (let i = 0; i < lines.geometry.drawRange.count; i += 2) {

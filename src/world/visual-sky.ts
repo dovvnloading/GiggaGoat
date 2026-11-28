@@ -41,7 +41,7 @@ const DOME_RADIUS = 1800;
 export function skyUniforms() {
   return {
     uCloudField: { value: cloudTexture() },
-    uCover: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 },
+    uWinter: { value: 0 }, uCover: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 },
     uWind: { value: new THREE.Vector2() },
     uStormSky: { value: new THREE.Color() },
     uDay: { value: 1 },
@@ -57,7 +57,7 @@ export function skyUniforms() {
 
 /** The sea uses the same view ray and painted gradient as the dome at its edge. */
 export const skyColorGLSL = /* glsl */ `
-uniform float uDay, uGolden, uSunGlowStrength, uCover;
+uniform float uDay, uGolden, uSunGlowStrength, uCover, uWinter;
 uniform sampler2D uCloudField;
 uniform vec2 uWind;
 uniform vec3 uStormSky;
@@ -78,6 +78,19 @@ vec3 skyColor(vec3 worldPosition) {
   glow *= glow; glow *= glow; glow *= glow; glow *= glow; glow *= glow;
   dayColor += vec3(1.0, 0.72, 0.36) * glow * uSunGlowStrength;
   vec3 base = mix(night, dayColor, max(uDay, uGolden));
+  if (uWinter > 0.0 && uDay < .45 && dir.y > .015) {
+    // A pair of folded curtains. Altitude separates the green edge from the violet veil.
+    float az = atan(dir.x, -dir.z), t = uWind.x * 21.0;
+    float veil = .22 + .10*sin(2.0*az+t) + .046*sin(5.0*az-t*.6);
+    float h = dir.y - veil;
+    float rays = .52 + .29*sin(65.0*az + 2.6*sin(9.0*az+t)) + .13*sin(113.0*az-t);
+    float curtain = smoothstep(-.034,.012,h)*exp(-max(0.0,h)*8.5);
+    float farH = h-.13-.052*cos(4.0*az-t);
+    float farCurtain = smoothstep(-.03,.014,farH)*exp(-max(0.0,farH)*14.0);
+    base += (curtain*mix(vec3(.06,.62,.43),vec3(.33,.16,.58),smoothstep(.025,.20,h))
+      + farCurtain*vec3(.19,.25,.48)) * rays * (.52+.48*cos(az))
+      * (1.0-smoothstep(.0,.45,uDay))*(1.0-smoothstep(.45,.87,uCover));
+  }
   if (uCover <= 0.0) return base;
   float storm = smoothstep(0.46, 0.96, uCover);
   base = mix(base, uStormSky * (1.0 - 0.30 * horizon), storm * 0.83);
@@ -249,6 +262,7 @@ export function buildSkyVisuals(): SkyVisuals {
     const direction = new THREE.Vector3(Math.cos(angle) * 0.7 + 0.48 * daylight,
       altitude * 0.87, -0.63).normalize();
     const storm = THREE.MathUtils.smoothstep(weather?.cloud ?? 0, .46, .96);
+    uniforms.uWinter.value = weather?.snow ? 1 : 0;
     uniforms.uCover.value = weather?.cloud ?? 0;
     uniforms.uWind.value.set((weather?.time ?? 0) * .00052, (weather?.time ?? 0) * -.00019);
     uniforms.uRain.value = weather?.rain ?? 0;

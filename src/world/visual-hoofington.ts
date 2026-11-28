@@ -628,7 +628,7 @@ function suppressOldArt(
 
 /** Runtime-only loading; node tests never initiate browser/GLTF requests. */
 export function buildHoofingtonVisuals(
-  island: IslandData, oldProps: THREE.Group, destroyedProps?: ReadonlySet<string>,
+  island: IslandData, oldProps: THREE.Group, destroyedProps?: ReadonlySet<string>, winter?: { value: number },
 ): HoofingtonVisuals {
   const group = new THREE.Group();
   group.name = 'hoofington-library-models';
@@ -681,7 +681,7 @@ export function buildHoofingtonVisuals(
           (placement, start, count) => ranges.push({ placement, start, count }));
         if (geometry) {
           const lod = await createDistrictLod(island, geometry, ranges, group,
-            'hoofington-library-batched');
+            'hoofington-library-batched', winter);
           if (disposed) { lod.dispose(); return; }
           districtLod = lod;
         }
