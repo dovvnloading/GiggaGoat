@@ -1,11 +1,11 @@
-"""Visit the five islanders in one Free Roam session and sample their rendered skeletons."""
+"""Visit the islanders in one Free Roam session and sample their rendered skeletons."""
 import json
 from pathlib import Path
 import sys
 
 
 def visit_crew(page, evidence):
-    ids = ["pip", "vesper", "marlo", "lux", "tavi"]
+    ids = ["pip", "vesper", "marlo", "lux", "tavi", "beth", "erin", "max", "matt", "noni", "sailer", "skyler"]
     assert sorted(page.evaluate("g.crew.members.map(m => m.id)")) == sorted(ids)
     notes = {}
     page.evaluate("""() => {
@@ -32,18 +32,17 @@ def visit_crew(page, evidence):
             page.wait_for_function("worker.onDuty && worker.near && fig.root.visible && fig.close?.visible", timeout=65000)
             page.wait_for_function("id => document.querySelector('.gg-crew-caption')?.dataset.speaker===id && !document.querySelector('.gg-crew-caption').hidden", arg=id, timeout=20000)
             page.wait_for_function("document.querySelector('.gg-crew-caption img')?.naturalWidth>0")
-            if id=="tavi":
-                page.wait_for_function("g.goat.locomotion.grounded && !g.goat.isRagdoll",timeout=25000)
+            page.wait_for_function("g.goat.locomotion.grounded && !g.goat.isRagdoll",timeout=25000)
             first = page.evaluate("[fig.rig.armL.rotation.z,fig.rig.head.rotation.x]")
             page.screenshot(path=evidence/f"{id}-at-work.jpg",type="jpeg",quality=90)
             page.wait_for_function("p => Math.abs(fig.rig.armL.rotation.z-p[0])+Math.abs(fig.rig.head.rotation.x-p[1])>.013",arg=first,timeout=25000)
             close = page.evaluate("""() => ({name:fig.root.name, bones:fig.close.skeleton.bones.length,
                 faces:fig.close.geometry.index.count/3,streetFaces:fig.street.geometry.index.count/3,
                 grounded:Math.abs(fig.root.position.y-worker.position.y)<.04,
-                collision:worker.collider?.isEnabled(), triangles:v.perfStats.triangles})""")
+                collision:worker.collider?.isEnabled(), triangles:v.perfStats.triangles, budget:v.perfStats.triangleBudget})""")
             assert close["bones"]==11 and close["grounded"] and close["collision"], (id, close)
             assert 5000<close["faces"]<=8100 and 100<close["streetFaces"]<=850, (id, close)
-            assert 1000 < close["triangles"] <= 500000, (id,close)
+            assert 1000 < close["triangles"] <= close["budget"], (id,close)
             # Only camera distance drives detail selection. Leave the physical wharf intact.
             page.evaluate("id => visitWorker(id,17)", id)
             page.wait_for_function("fig.street.visible && !fig.close.visible",timeout=30000)

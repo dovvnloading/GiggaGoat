@@ -88,7 +88,7 @@ class WorkingFigure {
       this.loading = false;
     }
   }
-  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean): void {
+  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean, nearBoost = 1): void {
     const a = this.actor,
       dist = this.root.position.copy(a.position).distanceTo(camera.position) / this.scale;
     if (enabled && dist < 48 && !this.scene && !this.loading && performance.now() >= this.retry)
@@ -96,7 +96,7 @@ class WorkingFigure {
     this.root.visible = enabled && a.onDuty && dist < 56 && !!this.rig;
     if (!this.root.visible || !this.close || !this.street || !this.rig) return;
     this.root.rotation.y = a.heading;
-    const detailed = !reduced && dist < (this.close.visible ? 12 : 10);
+    const detailed = !reduced && dist < (this.close.visible ? 12 : 10) * nearBoost;
     this.close.visible = detailed;
     // The cheaper animated silhouette also casts the near character's sun shadow.
     // Layer one is seen by the shadow camera only.
@@ -147,6 +147,45 @@ class WorkingFigure {
         r.forearmR.rotation.x -= 0.93 * lift;
         r.head.rotation.y += 0.3 * Math.sin(phase * 0.68) * work;
         break;
+      case 'beth': // Check a wristwatch, then glance towards the breakfast bell.
+        r.forearmL.rotation.x -= work * (0.55 + 0.64 * lift);
+        r.armL.rotation.y -= 0.22 * lift;
+        r.head.rotation.x += 0.24 * lift;
+        break;
+      case 'erin': // Count out rolls to the customer and present the fresh batch.
+        r.armL.rotation.x -= 0.45 * work + 0.24 * lift;
+        r.forearmR.rotation.x -= 0.50 * work;
+        r.armR.rotation.z -= (a.work ? 0.72 : 0.28) * lift;
+        break;
+      case 'max': // Pump a fist for the solo; lean back into the answering beat.
+        r.armR.rotation.z -= (a.work ? 1.50 : 0.56) * lift;
+        r.forearmR.rotation.x -= (0.48 + 0.42 * lift) * work;
+        r.chest.rotation.z += 0.10 * beat * work;
+        r.head.rotation.x += 0.14 * beat * work;
+        break;
+      case 'matt': // Hunch over the gauge and count its pulses.
+        r.chest.rotation.x += 0.12 * lift;
+        r.armR.rotation.x -= work * 0.57;
+        r.forearmR.rotation.x -= work * (0.30 + 0.46 * lift);
+        r.head.rotation.y += 0.18 * work * beat;
+        break;
+      case 'noni': // Conduct the room with an overhead fist on the downbeat.
+        r.head.rotation.x += 0.18 * beat * work;
+        r.armR.rotation.z -= (a.work ? 1.58 : 0.55) * lift;
+        r.forearmR.rotation.x -= 0.7 * work;
+        r.chest.rotation.y += 0.10 * beat * work;
+        break;
+      case 'sailer': // Follow the gust down the row of pinwheels.
+        r.head.rotation.y += 0.40 * beat * work;
+        r.armL.rotation.z += (a.work ? 1.03 : 0.38) * lift;
+        r.forearmL.rotation.x -= 0.35 * lift;
+        break;
+      case 'skyler': // Tick off the shift and signal a break when the whistle sounds.
+        r.armL.rotation.x -= 0.48 * work;
+        r.forearmL.rotation.x -= 0.63 * work;
+        r.forearmR.rotation.x -= (0.45 + 0.20 * beat) * work;
+        r.armR.rotation.z -= (a.work ? 1.12 : 0.14) * lift;
+        break;
       case 'tavi': // Signal clearance toward the cable, then bring the arm back in.
         r.armL.rotation.z += (a.work ? 1.48 : 0.73) * lift;
         r.forearmL.rotation.x -= 0.52 * work;
@@ -193,11 +232,12 @@ export class IslandCrewVisual {
     this.bubble.append(this.portrait, this.name, this.words);
     host.append(this.bubble);
   }
-  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean): void {
+  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean, nearBoost = 1): void {
     let speaker: WorkingFigure | undefined;
     for (const f of this.figures) {
-      f.update(time, camera, reduced, enabled);
-      if (f.root.visible && f.actor.near) speaker = f;
+      f.update(time, camera, reduced, enabled, nearBoost);
+      if (f.root.visible && f.actor.near && (!speaker || f.actor.playerDistance < speaker.actor.playerDistance))
+        speaker = f;
     }
     if (!speaker) {
       this.bubble.hidden = true;

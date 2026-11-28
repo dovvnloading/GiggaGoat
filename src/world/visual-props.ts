@@ -30,7 +30,7 @@ export interface PropVisuals {
   update(time: number, rain?: number): void;
   /** Compact real visible instances into cached near/far library geometry. */
   updateCulling(position: THREE.Vector3, frustum: THREE.Frustum, maxDistance: number,
-    hidden: (mesh: THREE.InstancedMesh) => boolean, detailScale?: number): boolean;
+    hidden: (mesh: THREE.InstancedMesh) => boolean, detailScale?: number, nearBoost?: number): boolean;
   /** Async asset swaps can change the static shadow caster silhouette. */
   consumeShadowChange(): boolean;
   dispose(): void;
@@ -612,7 +612,7 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
       sampleEnvironmentWind(time, island?.seed ?? 'billy-isle', rain, 0, 0, windSample);
       updateWindUniforms(windUniforms, windSample);
     },
-    updateCulling(position, frustum, maxDistance, hidden, detailScale = 1): boolean {
+    updateCulling(position, frustum, maxDistance, hidden, detailScale = 1, nearBoost = 1): boolean {
       if (!disposed && boardwalk && !pierGrainRequested &&
         Math.hypot(position.x - boardwalk.center.x, position.z - boardwalk.center.z) < (island?.size ?? 600) * .20) {
         pierGrainRequested = true;
@@ -691,7 +691,7 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
           const visibleRange = Math.min(range, Math.max(detailRange, test.radius * 24));
           if (distance > visibleRange) continue;
           if (!frustum.intersectsSphere(test)) continue;
-          (distance <= WORLD_LOD.detailedDistance * detailScale ?
+          (distance <= WORLD_LOD.detailedDistance * detailScale * nearBoost ?
             nearIndices : farIndices).push(i);
         }
         const version = job.mesh.instanceMatrix.version;

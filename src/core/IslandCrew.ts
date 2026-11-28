@@ -4,7 +4,7 @@ import { boardwalkPierDecks } from '../world/boardwalk';
 import { makeLocalStreets } from '../world/roads';
 import { segmentProjection } from '../world/terrain';
 import type { IslandData, Vec3 } from '../world/types';
-import type { IslandHappenings } from './IslandHappenings';
+import type { HappeningId, IslandHappenings } from './IslandHappenings';
 import type { IslandTravel } from './IslandTravel';
 
 export const CREW = {
@@ -38,6 +38,41 @@ export const CREW = {
     hello: 'Cable car’s ready. Step aboard for the summit.',
     working: 'Car on the line. Keep the landing clear.',
   },
+  beth: {
+    name: 'Beth', height: 1.76, site: 'breakfast-bell',
+    hello: 'That bell is my alarm. Go on, give it a bleat.',
+    working: 'Right on time. I owe you a coffee.',
+  },
+  erin: {
+    name: 'Erin the Baker', height: 1.74, site: 'honey-rolls',
+    hello: 'Pip’s got the dough. Give the oven window a bleat and I’ll call the batch.',
+    working: 'Three honey rolls! First one’s yours if you can catch it.',
+  },
+  max: {
+    name: 'Mad Max', height: 1.88, site: 'busker-break',
+    hello: 'I brought the jacket. You bring the vocals. Bleat at the busking spot.',
+    working: 'That’s the hook! Do it again on the encore.',
+  },
+  matt: {
+    name: 'Matt the Mad Scientist', height: 1.83, site: 'pressure-check',
+    hello: 'The needle jumps when you bleat at the gauge. Want to test my theory?',
+    working: 'A repeatable result! That goes straight in the notebook.',
+  },
+  noni: {
+    name: 'Noni', height: 1.72, site: 'needle-drop',
+    hello: 'This is my shop. Vesper drops the needle. Give us three bleats on the beat.',
+    working: 'There it is! Keep time with the kick drum.',
+  },
+  sailer: {
+    name: 'Sailer', height: 1.67, site: 'wind-up-parade',
+    hello: 'Watch those pinwheels. One good bleat gets the whole row going.',
+    working: 'Look down the line! Even the little one is spinning.',
+  },
+  skyler: {
+    name: 'Skyler', height: 1.86, site: 'shift-whistle',
+    hello: 'The yard runs on that whistle. Reckon you can do its job?',
+    working: 'That’s break. I’m putting the clipboard away.',
+  },
 } as const;
 export type CrewId = keyof typeof CREW;
 interface Route {
@@ -56,6 +91,7 @@ export interface CrewMember extends Route {
   direction: number;
   wait: number;
   near: boolean;
+  playerDistance: number;
   greetedAt: number;
   work: boolean;
   collider?: Collider;
@@ -88,7 +124,7 @@ function routes(
     });
   }
   function along(id: CrewId, at: Vec3, yaw: number): void {
-    for (const offset of [1.8, -1.8, 2.9, -2.9, 4.0, -4.0])
+    for (const offset of [1.8, -1.8, 2.9, -2.9, 4.0, -4.0, 5.4, -5.4, 7, -7, 8.5, -8.5])
       for (const depth of [0.55, 1.5, 2.5, 3.7]) {
         const points: Vec3[] = [];
         for (let i = 0; i <= 8; i++) {
@@ -102,6 +138,9 @@ function routes(
             Math.abs(p.y - at.y) > 1.4 * k ||
             (i && Math.abs(p.y - points[i - 1]!.y) > 0.15 * k) ||
             nearProp(p) ||
+            Object.values(result).some((route) =>
+              route.points.some((other) => Math.hypot(other.x - p.x, other.z - p.z) < 4.8 * k),
+            ) ||
             streets.some((r) => segmentProjection(p, r.a, r.b).distance < r.half + 0.34 * k)
           )
             break;
@@ -117,6 +156,13 @@ function routes(
     ['pip', 'honey-rolls'],
     ['vesper', 'needle-drop'],
     ['lux', 'signal-home'],
+    ['beth', CREW.beth.site],
+    ['erin', CREW.erin.site],
+    ['max', CREW.max.site],
+    ['matt', CREW.matt.site],
+    ['noni', CREW.noni.site],
+    ['sailer', CREW.sailer.site],
+    ['skyler', CREW.skyler.site],
   ] as const) {
     const site = happenings.sites.find((s) => s.definition.id === activity);
     if (site) along(id, site.position, site.yaw);
@@ -224,8 +270,9 @@ export class IslandCrew {
               gait: 0,
               progress: 0,
               direction: 1,
-              wait: 1.4 + i * 0.43,
+              wait: 1.4 + (i % 5) * 0.43,
               near: false,
+              playerDistance: Infinity,
               greetedAt: -Infinity,
               work: false,
             },
@@ -241,6 +288,7 @@ export class IslandCrew {
       const dx = player.x - a.position.x,
         dz = player.z - a.position.z,
         distance = Math.hypot(dx, dz) / k;
+      a.playerDistance = distance;
       const sameLevel = Math.abs(player.y - a.position.y) < 2.6 * k;
       if (!a.onDuty || distance > 68) {
         a.near = false;
@@ -251,14 +299,22 @@ export class IslandCrew {
       if (near && !a.near) a.greetedAt = time;
       a.near = near;
       switch (a.id) {
+        case 'erin':
         case 'pip':
           a.work = !!this.happenings.bakery?.active(time);
           break;
+        case 'noni':
         case 'vesper':
           a.work = this.happenings.records?.age(time) !== undefined;
           break;
-        case 'lux': {
-          const site = this.happenings.sites.find((s) => s.definition.id === 'signal-home');
+        case 'lux':
+        case 'beth':
+        case 'matt':
+        case 'max':
+        case 'sailer':
+        case 'skyler': {
+          const activity: HappeningId = a.id === 'lux' ? 'signal-home' : CREW[a.id].site;
+          const site = this.happenings.sites.find((s) => s.definition.id === activity);
           a.work = !!site && this.happenings.reaction(site, time) !== undefined;
           break;
         }
