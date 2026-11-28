@@ -228,6 +228,26 @@ function setup(audio?: ConstructorParameters<typeof GameMenu>[4]) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('sprite-backed menu DOM', () => {
+  it('keeps the pause menu open when Chrome unlocks before dispatching the same Escape', () => {
+    const { menu, doc, win, root, view, setScreen } = setup();
+    const lockChanged = () => (menu as unknown as { pointerLockChange(): void }).pointerLockChange();
+    const key = { code: 'Escape', preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    try {
+      setScreen('playing');
+      doc.pointerLockElement = view.renderer.domElement;
+      lockChanged();
+      doc.pointerLockElement = null;
+      lockChanged();
+      win.dispatch('keydown', key);
+      expect(view.paused).toBe(true);
+      expect(root.hidden).toBe(false);
+      expect(root.querySelector('[data-action="settings"]')).toBeTruthy();
+      win.dispatch('keyup', key);
+      win.dispatch('keydown', key);
+      expect(view.paused).toBe(false);
+    } finally { menu.dispose(); }
+  });
+
   it('keeps the result tail only on visible gig and party results', () => {
     const audio = { setVolumes: vi.fn(), setMenuOpen: vi.fn(), playResultAudio: vi.fn() };
     const { menu, game, doc, view, setScreen } =

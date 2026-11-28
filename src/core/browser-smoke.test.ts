@@ -650,7 +650,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       await page.send('Input.dispatchMouseEvent',
         { type: 'mouseReleased', x: 640, y: 360, button: 'left', clickCount: 1 });
       await page.tap('Escape');
-      await page.waitFor('document.querySelector(".gg-shell h2")?.textContent === "PAUSED"',
+      await page.waitFor('document.querySelector(".gg-shell:not([hidden]) h2")?.textContent === "PAUSED"',
         'pause menu', 20000);
       // Keep the default graphics checks above and use the shipped Low preset
       // to exercise crowded rounds on the runner's software WebGL backend.
