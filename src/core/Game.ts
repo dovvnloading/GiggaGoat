@@ -39,6 +39,7 @@ import { GigSession } from './GigSession';
 import { IslandHappenings, placeIslandHappenings } from './IslandHappenings';
 import { IslandLifeDirector } from './IslandLifeDirector';
 import { IslandTraffic } from './IslandTraffic';
+import { IslandCrew } from './IslandCrew';
 import { Postmaster } from './Postmaster';
 import { MarketScene, MARKET_CRATE_ID, MARKET_FRUIT_BODY_TAG } from './MarketScene';
 import { PartySession } from './PartySession';
@@ -160,6 +161,7 @@ export class Game {
   readonly life: IslandLifeDirector;
   readonly traffic: IslandTraffic;
   readonly postmaster: Postmaster;
+  readonly crew: IslandCrew;
   readonly market: MarketScene;
   private readonly lifeObstacleSources: Array<{ body: RigidBody; radius: number; height: number }> = [];
   private readonly lifeObstacles: Array<{ position: Vec3; radius: number; height: number }> = [];
@@ -378,6 +380,8 @@ export class Game {
       return { x, y: y - prop.size.y / 2, z };
     });
     this.life = new IslandLifeDirector(island, this.gigs.boards.map(board => board.position));
+    this.crew = new IslandCrew(island, this.happenings, this.travel, this.life.plan.navigation.surfaceAt, physics,
+      [colliders.terrain, ...colliders.paths]);
     this.postmaster = new Postmaster(island, this.life.plan.navigation.surfaceAt, physics);
     this.traffic = new IslandTraffic(island, this.happenings.sites, physics);
     this.market = new MarketScene(physics, island, colliders, this.budget);
@@ -854,6 +858,7 @@ export class Game {
 
   private beforeTick(dt: number): void {
     const ambientEnabled = this.ambientLifeEnabled;
+    this.crew.step(dt, this.physics.time, this.goat.torso.translation(), this.water.seaLevel, ambientEnabled || !!this.travel.active);
     this.postmaster.step(ambientEnabled, this.water.seaLevel, this.goat.torso.translation());
     this.traffic.step(dt, {enabled:this.travelAvailable,seaLevel:this.water.seaLevel,
       player:{position:this.goat.torso.translation(),radius:.61*this.goat.size,height:1.15*this.goat.size},
@@ -1679,6 +1684,7 @@ export class Game {
     this.materialAudioListeners.clear();
     this.life.dispose();
     this.traffic.dispose();
+    this.crew.dispose();
     this.postmaster.dispose();
     this.market.dispose();
     this.party.dispose();

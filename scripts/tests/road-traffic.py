@@ -6,6 +6,9 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
+from island_crew import visit_crew
+
+
 def play(page, url, evidence):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -67,6 +70,8 @@ def play(page, url, evidence):
     (evidence / "road-traffic.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(report, flush=True)
     assert 1000 < report["peakTriangles"] <= 500000, report
+    visit_crew(page, evidence)
+    assert 1000 < page.evaluate("peak") <= 500000
     assert not errors, errors
 
 
