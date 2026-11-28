@@ -223,6 +223,7 @@ export class Game {
   private constructor(physics: PhysicsWorld, island: IslandData, colliders: ColliderBuild, options: GameOptions) {
     this.physics = physics;
     this.island = island;
+    this.snowGoats = new SnowGoats(island, options.progress?.snowGoats);
     this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps);
     this.colliders = colliders;
     this.craneCenter = island.pois.find(poi => poi.id === 'crane-yard')!.center;
@@ -375,7 +376,6 @@ export class Game {
       this.acknowledgedGigAttempt = restoredGig.attemptId;
     }
     this.party = new PartySession(this);
-    this.snowGoats = new SnowGoats(island, options.progress?.snowGoats);
     this.happenings = new IslandHappenings(placeIslandHappenings(island,
       this.gigs.boards.map(board => board.position)), options.progress?.happenings, (x, z) => heightAt(island, x, z));
     this.post = new IslandPost(this.happenings.sites, options.progress?.post);

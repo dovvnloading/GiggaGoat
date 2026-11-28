@@ -78,6 +78,14 @@ vec3 skyColor(vec3 worldPosition) {
   glow *= glow; glow *= glow; glow *= glow; glow *= glow; glow *= glow;
   dayColor += vec3(1.0, 0.72, 0.36) * glow * uSunGlowStrength;
   vec3 base = mix(night, dayColor, max(uDay, uGolden));
+  if (uCover <= 0.0) return base;
+  float storm = smoothstep(0.46, 0.96, uCover);
+  base = mix(base, uStormSky * (1.0 - 0.30 * horizon), storm * 0.83);
+  return base;
+}`;
+
+const cloudDeckGLSL = /* glsl */ `
+vec3 cloudDeck(vec3 dir, vec3 base) {
   if (uWinter > 0.0 && uDay < .45 && dir.y > .015) {
     // A pair of folded curtains. Altitude separates the green edge from the violet veil.
     float az = atan(dir.x, -dir.z), t = uWind.x * 21.0;
@@ -91,14 +99,6 @@ vec3 skyColor(vec3 worldPosition) {
       + farCurtain*vec3(.19,.25,.48)) * rays * (.52+.48*cos(az))
       * (1.0-smoothstep(.0,.45,uDay))*(1.0-smoothstep(.45,.87,uCover));
   }
-  if (uCover <= 0.0) return base;
-  float storm = smoothstep(0.46, 0.96, uCover);
-  base = mix(base, uStormSky * (1.0 - 0.30 * horizon), storm * 0.83);
-  return base;
-}`;
-
-const cloudDeckGLSL = /* glsl */ `
-vec3 cloudDeck(vec3 dir, vec3 base) {
   if (uCover <= 0.0 || dir.y <= .002) return base;
   float storm = smoothstep(0.46, 0.96, uCover);
   vec2 plane = (cameraPosition.xz + dir.xz * 140.0 / max(0.048, dir.y)) * 0.0018 + uWind;
