@@ -157,7 +157,7 @@ export function buildDowntownStorefronts(
   if (lettering) group.add(lettering);
   const glass = downtownWindowGeometry(placements, sources);
   const paint = glass ? new THREE.MeshBasicMaterial({ color: 0xffce87, transparent: true, vertexColors: true,
-    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }) : undefined;
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }) : undefined;
   if (glass && paint) {
     const windows = new THREE.Mesh(glass, paint);
     windows.name = 'occupied-shopfront-windows';
