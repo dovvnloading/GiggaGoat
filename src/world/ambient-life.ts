@@ -63,13 +63,13 @@ export interface AmbientLifePlan {
 
 const CAST: readonly { role: AmbientResidentRole; model: AmbientResidentModel }[] = [
   { role: 'vendor', model: 'fern' }, { role: 'vendor', model: 'iko' },
-  { role: 'delivery', model: 'kit' }, { role: 'delivery', model: 'kit' },
+  { role: 'delivery', model: 'kit' }, { role: 'delivery', model: 'otis' },
   { role: 'shopper', model: 'bea' }, { role: 'shopper', model: 'otis' },
   { role: 'cafe-guest', model: 'iko' }, { role: 'cafe-guest', model: 'fern' },
   { role: 'walker', model: 'bea' }, { role: 'walker', model: 'otis' },
   { role: 'shopper', model: 'iko' }, { role: 'walker', model: 'fern' },
-  { role: 'cafe-guest', model: 'bea' }, { role: 'shopper', model: 'otis' },
-  { role: 'walker', model: 'iko' }, { role: 'walker', model: 'bea' },
+  { role: 'cafe-guest', model: 'bea' }, { role: 'shopper', model: 'kit' },
+  { role: 'walker', model: 'kit' }, { role: 'walker', model: 'bea' },
 ];
 const ROLE_STATIONS: Record<AmbientResidentRole, readonly AmbientStationKind[]> = {
   vendor: ['market', 'delivery', 'shelter'],
