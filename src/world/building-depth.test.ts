@@ -111,10 +111,12 @@ it.each([false, true])('keeps a single two-sided district face across paint seam
   geometry.dispose();
 });
 
-const buildings = new Map<string, Set<string | undefined>>();
-function include(path: string, title?: string) {
-  const variants = buildings.get(path) ?? new Set();
-  variants.add(title);
+const buildings = new Map<string, { storefront?: string; doubleSided: boolean }[]>();
+function include(path: string, storefront?: string, doubleSided = true) {
+  const variants = buildings.get(path) ?? [];
+  if (!variants.some(v => v.storefront === storefront && v.doubleSided === doubleSided)) {
+    variants.push({ storefront, doubleSided });
+  }
   buildings.set(path, variants);
 }
 for (const key of Object.keys(DOWNTOWN_BUILDING_SIZES) as DowntownModel[]) include(DOWNTOWN_MODELS[key]);
@@ -125,7 +127,7 @@ for (const key of ['pinkHome','creamHome','yellowHome','farmhouse','cottage','ba
 }
 for (const key of ['house','cottage','control-house','barn','shop','booth','silo','windmill','tower','lookout','lighthouse',
   'kiosk-candy','kiosk-games','kiosk-icecream','kiosk-popcorn','kiosk-prizes','kiosk-sign-candy','kiosk-sign-games',
-  'kiosk-sign-icecream','kiosk-sign-popcorn','kiosk-sign-prizes'] as const) include(PROP_LIBRARY_MODELS[key]);
+  'kiosk-sign-icecream','kiosk-sign-popcorn','kiosk-sign-prizes'] as const) include(PROP_LIBRARY_MODELS[key], undefined, false);
 for (const key of ['market','produceStall','chickenCoop','drinks','snack','expedition','mill','shoreOffice',
   'sandShelter','openTent'] as const) include('assets/library/' + districtModels[key]);
 
@@ -136,11 +138,11 @@ it.each([...buildings])('has a single visible paint layer on %s', async (path, v
   const bytes = Uint8Array.from(readFileSync('public/' + path));
   const { scene } = await loader.parseAsync(bytes.buffer, '');
   const size = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3());
-  for (const storefront of variants) {
+  for (const { storefront, doubleSided } of variants) {
     const placement = { model: 'asset', position: { x: 0, y: 0, z: 0 }, size, yaw: .29, storefront };
     const geometry = bakeLibraryGeometry([placement], new Map([['asset',scene]]), undefined, { asset: path })!;
     try {
-      expect(competingPaint(geometry), storefront ?? path).toBe(0);
+      expect(competingPaint(geometry, doubleSided), storefront ?? path).toBe(0);
     } finally { geometry.dispose(); }
   }
   scene.traverse(node => {
