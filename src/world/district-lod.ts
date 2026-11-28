@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { winterSurface } from './winter-surfaces';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { removeCoincidentDistrictFaces } from './district-faces';
 import type { IslandData } from './types';
 import type { HoofPlacement } from './visual-hoofington';
 import { BUILDING_RAMP, TOON_RAMP } from './visual-props';
@@ -37,6 +38,8 @@ function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMe
     return source;
   }
   mesh.setIndex(new THREE.BufferAttribute(reduced, 1));
+  // Edge collapse can put two previously distinct faces on the same triangle.
+  removeCoincidentDistrictFaces(mesh);
   return mesh;
 }
 
@@ -143,7 +146,9 @@ export async function createDistrictLod<Model extends string>(
     high.computeBoundingBox();
     high.computeBoundingSphere();
     high.userData.preserveSilhouette = cell.keepSilhouette;
+    removeCoincidentDistrictFaces(high);
     const low = cell.keepSilhouette ? high : await simplifiedWorldGeometry(high);
+    if (low !== high) removeCoincidentDistrictFaces(low);
     const material = new THREE.MeshToonMaterial({
       color: 0xffffff, vertexColors: true,
       // Buildings/trees read as solid lit volumes (BUILDING_RAMP); small

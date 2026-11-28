@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { removeCoincidentDistrictFaces } from './district-faces';
 import { buildNoniShop } from './nonis-shop';
 import { DOWNTOWN_BUILDING_SIZES, DOWNTOWN_MODELS, SHOP_FRONTS, type DowntownModel } from './visual-downtown';
 import { HOOFINGTON_MODELS, bakeLibraryGeometry } from './visual-hoofington';
@@ -83,6 +85,30 @@ it('separates the record-shop plinth, jambs and flip-bin rims at street and maxi
       expect(competingPaint(shell.geometry, false)).toBe(0);
     } finally { shop.dispose(); }
   }
+});
+
+it.each([false, true])('keeps a single two-sided district face across paint seams (indexed %s)', async indexed => {
+  if (MeshoptSimplifier.supported) await MeshoptSimplifier.ready;
+  const geometry = new THREE.BufferGeometry();
+  // An exact reverse face, a neighbour sharing one edge, and a very close
+  // parallel panel. Only the second triangle competes with the first.
+  const positions = [
+    0,0,0, 1,0,0, 0,1,0,
+    0,1,0, 1,0,0, 0,0,0,
+    0,1,0, 1,0,0, 1,1,0,
+    0,0,.00001, 1,0,.00001, 0,1,.00001,
+  ];
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const paint = new THREE.Float32BufferAttribute(positions.map((_,i) => i / positions.length), 3);
+  geometry.setAttribute('color', paint);
+  if (indexed) geometry.setIndex([0,1,2, 4,5,3, 6,7,8, 9,10,11]);
+  removeCoincidentDistrictFaces(geometry);
+  expect(Array.from(geometry.index!.array)).toEqual([0,1,2,6,7,8,9,10,11]);
+  expect(geometry.getAttribute('color')).toBe(paint);
+  const index = geometry.index;
+  removeCoincidentDistrictFaces(geometry);
+  expect(geometry.index).toBe(index);
+  geometry.dispose();
 });
 
 const buildings = new Map<string, Set<string | undefined>>();
