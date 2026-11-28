@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { Game } from './Game';
 import { RAPIER } from '../physics';
 
-it('places the island’s working residents on clear routes and yields to the approaching goat', async () => {
+it('places the islandâ€™s working residents on clear routes and yields to the approaching goat', async () => {
   const game = await Game.create();
   try {
     const crew = game.crew;

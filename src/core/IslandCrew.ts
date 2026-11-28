@@ -45,13 +45,13 @@ export const CREW = {
   },
   erin: {
     name: 'Erin the Baker', height: 1.74, site: 'honey-rolls',
-    hello: 'Pip’s got the dough. Give the oven window a bleat and I’ll call the batch.',
-    working: 'Three honey rolls! First one’s yours if you can catch it.',
+    hello: 'Pipâ€™s got the dough. Give the oven window a bleat and Iâ€™ll call the batch.',
+    working: 'Three honey rolls! First oneâ€™s yours if you can catch it.',
   },
   max: {
     name: 'Mad Max', height: 1.88, site: 'busker-break',
     hello: 'I brought the jacket. You bring the vocals. Bleat at the busking spot.',
-    working: 'That’s the hook! Do it again on the encore.',
+    working: 'Thatâ€™s the hook! Do it again on the encore.',
   },
   matt: {
     name: 'Matt the Mad Scientist', height: 1.83, site: 'pressure-check',
@@ -71,7 +71,7 @@ export const CREW = {
   skyler: {
     name: 'Skyler', height: 1.86, site: 'shift-whistle',
     hello: 'The yard runs on that whistle. Reckon you can do its job?',
-    working: 'That’s break. I’m putting the clipboard away.',
+    working: 'Thatâ€™s break. Iâ€™m putting the clipboard away.',
   },
 } as const;
 export type CrewId = keyof typeof CREW;
