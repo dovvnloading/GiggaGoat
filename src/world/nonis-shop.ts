@@ -45,13 +45,15 @@ export function buildNoniShop(width: number) {
   const half = Math.min(4.85, width / 2 - 0.18),
     cabinet = half - 0.55;
   // The recessed back wall and deep fascia meet the street-facing wall at local z=-1.05.
-  box(0, 1.75, -0.9, half * 2, 3.5, 0.45, ink);
-  box(0, 0.12, -0.32, half * 2, 0.24, 1.52, steel);
+  // Seat the back and jambs on the plinth. Its nosing projects past both
+  // sides, and the back fits behind the copper instead of sharing its face.
+  box(0, 1.87, -0.9, half * 2 - 0.12, 3.26, 0.45, ink);
+  box(0, 0.12, -0.32, half * 2 + 0.14, 0.24, 1.52, steel);
   box(0, 3.53, -0.37, half * 2 + 0.16, 0.92, 1.52, ink);
   box(0, 3.04, -0.35, half * 2 + 0.22, 0.09, 1.64, copper);
   box(0, 4.01, -0.4, half * 2 + 0.24, 0.11, 1.63, steel);
   for (const sign of [-1, 1]) {
-    box(sign * (half - 0.09), 1.57, -0.28, 0.18, 3.12, 1.47, copper);
+    box(sign * (half - 0.09), 1.685, -0.28, 0.18, 2.89, 1.47, copper);
     box(sign * cabinet, 1.06, -0.04, 0.7, 1.87, 0.67, ink);
     box(sign * cabinet, 1.06, 0.297, 0.61, 1.76, 0.035, steel);
     for (const [y, r] of [
@@ -65,12 +67,12 @@ export function buildNoniShop(width: number) {
     // Real jackets sit behind a raised lip in each flip bin.
     const x = sign * (half * 0.53);
     box(x, 0.6, -0.05, 1.08, 0.92, 0.78, timber);
-    box(x, 0.96, 0.31, 1.11, 0.2, 0.11, copper);
+    box(x, 0.99, 0.31, 1.11, 0.2, 0.11, copper);
     for (let i = 0; i < 4; i++) {
       const jacket = new T.BoxGeometry(0.83, 0.82, 0.048).rotateX(-0.15 - i * 0.035);
       bake(jacket.translate(x, 1.13 + i * 0.047, 0.17 - i * 0.095), [teal, ink, vermilion, bone][i]!);
     }
-    box(x, 2.15, -0.62, 1.34, 1.34, 0.12, copper);
+    box(x, 2.15, -0.615, 1.34, 1.34, 0.12, copper);
   }
   // Slatted oak and a framed house pressing behind the listening counter.
   for (let i = -6; i <= 6; i++) box(i * 0.215, 2.06, -0.625, 0.105, 1.38, 0.1, 0x614543);
@@ -159,7 +161,7 @@ export function buildNoniShop(width: number) {
       [0, -1],
       [1, 1],
     ] as const) {
-      plaque(covers, sign * half * 0.53, 2.15, -0.552, 1.23, 1.23, index);
+      plaque(covers, sign * half * 0.53, 2.15, -0.547, 1.23, 1.23, index);
       const jacket = plaque(covers, sign * half * 0.53, 1.13, 0.204, 0.79, 0.79, index);
       jacket.rotation.x = -0.15;
     }

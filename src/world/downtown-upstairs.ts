@@ -86,7 +86,7 @@ export function upstairsGeometry(
 }
 
 function roomMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
-  const material = new THREE.MeshBasicMaterial({ map, polygonOffset: true, polygonOffsetFactor: -1 });
+  const material = new THREE.MeshBasicMaterial({ map, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 roomEye;`).replace('#include <begin_vertex>', `#include <begin_vertex>
