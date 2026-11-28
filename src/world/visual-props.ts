@@ -528,6 +528,8 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
           const copies = near === far ? [near] : [near, far];
           for (const [index, copy] of copies.entries()) {
             copy.name = 'render-' + (index === 0 ? 'near' : 'far') + '-' + job.kind;
+            // Set the instanced-color shader variant before the first visible slot is packed.
+            if (job.mesh.instanceColor) copy.setColorAt(0, new THREE.Color(0xffffff));
             // Three sizes the morph texture on the first write. Allocate with
             // the full batch capacity before enabling visibility compaction.
             if (job.stiltPose) {

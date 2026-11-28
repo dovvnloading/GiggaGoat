@@ -47,6 +47,7 @@ class WorkingFigure {
   constructor(
     readonly actor: CrewMember,
     readonly scale: number,
+    private readonly prepareModel?: (scene: THREE.Object3D) => Promise<unknown>,
   ) {
     this.root.name = CREW[actor.id].name;
     this.root.visible = false;
@@ -66,7 +67,6 @@ class WorkingFigure {
         this.retry = performance.now() + 30000;
         return;
       }
-      this.rig = Object.fromEntries(joints.map((j, i) => [j, bones[i]])) as Rig;
       scene.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         o.receiveShadow = true;
@@ -77,6 +77,9 @@ class WorkingFigure {
           o.material.emissiveIntensity = .1;
         }
       });
+      await this.prepareModel?.(scene);
+      if (this.disposed) { release(scene); return; }
+      this.rig = Object.fromEntries(joints.map((j, i) => [j, bones[i]])) as Rig;
       this.scene = scene;
       this.close = close;
       this.street = street;
@@ -91,7 +94,7 @@ class WorkingFigure {
   update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean, nearBoost = 1): void {
     const a = this.actor,
       dist = this.root.position.copy(a.position).distanceTo(camera.position) / this.scale;
-    if (enabled && dist < 48 && !this.scene && !this.loading && performance.now() >= this.retry)
+    if (enabled && dist < 72 && !this.scene && !this.loading && performance.now() >= this.retry)
       void this.load();
     this.root.visible = enabled && a.onDuty && dist < 56 && !!this.rig;
     if (!this.root.visible || !this.close || !this.street || !this.rig) return;
@@ -214,18 +217,19 @@ export class IslandCrewVisual {
   private readonly point = new THREE.Vector3();
   private lastGreeting = -Infinity;
   private captionUntil = -Infinity;
-  constructor(crew: IslandCrew, host: HTMLElement) {
-    this.figures = crew.members.map((a) => new WorkingFigure(a, crew.scale));
+  constructor(crew: IslandCrew, host: HTMLElement, private readonly viewport: THREE.Vector2,
+    prepareModel?: (scene: THREE.Object3D) => Promise<unknown>) {
+    this.figures = crew.members.map((a) => new WorkingFigure(a, crew.scale, prepareModel));
     for (const f of this.figures) this.root.add(f.root);
     this.bubble = document.createElement('div');
     this.bubble.className = 'gg-crew-caption';
     this.bubble.hidden = true;
     this.bubble.style.cssText =
-      'position:absolute;z-index:4;transform:translate(-50%,-100%);width:max-content;max-width:min(270px,55%);box-sizing:border-box;padding:6px 10px 7px 46px;border:2px solid #ddb46d;border-radius:13px;background:#fff3dbee;color:#392518;font:600 13px/1.25 system-ui;box-shadow:0 2px 5px #38250f36;pointer-events:none';
+      'position:absolute;top:0;left:0;z-index:4;will-change:transform;width:max-content;max-width:min(270px,55%);box-sizing:border-box;padding:6px 10px 7px 46px;border:2px solid #ddb46d;border-radius:13px;background:#fff3dbee;color:#392518;font:600 13px/1.25 system-ui;box-shadow:0 2px 5px #38250f36;pointer-events:none';
     this.portrait = document.createElement('img');
     this.portrait.alt = '';
     this.portrait.style.cssText =
-      'position:absolute;left:5px;top:50%;transform:translateY(-50%);width:35px;height:35px;border-radius:50%';
+      'position:absolute;left:5px;top:50%;transform:translateY(-50%);width:35px;height:35px';
     this.name = document.createElement('strong');
     this.name.style.display = 'block';
     this.words = document.createElement('span');
@@ -268,8 +272,10 @@ export class IslandCrewVisual {
     }
     const line = a.work ? info.working : info.hello;
     if (this.words.textContent !== line) this.words.textContent = line;
-    this.bubble.style.left = THREE.MathUtils.clamp((this.point.x + 1) * 50, 26, 74) + '%';
-    this.bubble.style.top = THREE.MathUtils.clamp((1 - this.point.y) * 50, 25, 79) + '%';
+    // Keep the speech and portrait on one composited surface as the camera moves.
+    const x = Math.round(THREE.MathUtils.clamp((this.point.x + 1) / 2, .26, .74) * this.viewport.x);
+    const y = Math.round(THREE.MathUtils.clamp((1 - this.point.y) / 2, .25, .79) * this.viewport.y);
+    this.bubble.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-100%)`;
     this.bubble.hidden = false;
   }
   dispose(): void {

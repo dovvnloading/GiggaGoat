@@ -339,12 +339,16 @@ export class GameMenu {
   private padBack = false;
   private padMenu = false;
   private readonly keyHandler: (e: KeyboardEvent) => void;
+  private readonly escapeReleased = (event: KeyboardEvent): void => {
+    if (event.code === 'Escape') this.unlockPauseAt = -Infinity;
+  };
   private readonly pageHide: () => void;
   private readonly fullscreenChange: () => void;
   private readonly pointerLockChange: () => void;
   private readonly resultLayout = typeof ResizeObserver === 'undefined' ? null :
     new ResizeObserver(() => this.syncPartyResultsScroll());
   private wasPointerLocked = false;
+  private unlockPauseAt = -Infinity;
   private pointerLockNeedsUserRequest = false;
 
   constructor(private readonly host: HTMLElement, private readonly game: Game,
@@ -435,6 +439,7 @@ export class GameMenu {
     });
     this.keyHandler = event => this.onKey(event);
     window.addEventListener('keydown', this.keyHandler, true);
+    window.addEventListener('keyup', this.escapeReleased, true);
     this.pageHide = () => { this.save(); };
     window.addEventListener('pagehide', this.pageHide);
     this.fullscreenChange = () => this.syncFullscreen();
@@ -451,6 +456,7 @@ export class GameMenu {
       const locked = document.pointerLockElement === this.view.renderer.domElement;
       if (this.wasPointerLocked && !locked) {
         this.pointerLockNeedsUserRequest = true;
+        this.unlockPauseAt = performance.now();
         this.pause();
       }
       if (locked) this.pointerLockNeedsUserRequest = false;
@@ -472,6 +478,7 @@ export class GameMenu {
     }
     if (this.screen === 'post' && next !== 'post') this.audio?.stopPostmaster();
     this.screen = next;
+    if (next !== 'pause') this.unlockPauseAt = -Infinity;
     // Leaving gameplay intentionally can asynchronously release pointer lock.
     // Forget that lock before a later menu action resumes the game.
     if (next !== 'playing') {
@@ -677,6 +684,13 @@ export class GameMenu {
     if (event.repeat) return;
     if (event.code === 'Escape') {
       event.preventDefault(); event.stopPropagation();
+      // Chrome can deliver the same Escape after its native unlock has already
+      // opened Pause. Keyup rearms immediately for a second deliberate press.
+      // The short deadline also handles Chrome consuming both key events.
+      if (this.screen === 'pause' && performance.now() - this.unlockPauseAt < 200) {
+        this.unlockPauseAt = -Infinity;
+        return;
+      }
       if (this.screen === 'playing') this.pause();
       else this.back();
       return;
@@ -1276,6 +1290,7 @@ export class GameMenu {
     this.save();
     this.resultLayout?.disconnect();
     window.removeEventListener('keydown', this.keyHandler, true);
+    window.removeEventListener('keyup', this.escapeReleased, true);
     window.removeEventListener('pagehide', this.pageHide);
     document.removeEventListener('fullscreenchange', this.fullscreenChange);
     document.removeEventListener('pointerlockchange', this.pointerLockChange);

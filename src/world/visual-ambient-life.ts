@@ -7,13 +7,13 @@ import { applyAmbientDistanceFade } from './visual-wind';
 
 export { residentStride } from './ambient-life';
 
-/** Existing CC0 Kenney assets; retain their authored palette, proportions and rigs. */
+/** Each mesh contains a close and a street skin sharing one painted texture and skeleton. */
 export const RESIDENT_MODELS = {
-  'male-a': 'assets/library/kenney/mini-characters/character-male-a.glb',
-  'male-b': 'assets/library/kenney/mini-characters/character-male-b.glb',
-  'female-a': 'assets/library/kenney/mini-characters/character-female-a.glb',
-  'female-b': 'assets/library/kenney/mini-characters/character-female-b.glb',
-  worker: 'assets/library/kenney/mini-characters/character-worker.glb',
+  fern: 'assets/residents/fern.glb',
+  otis: 'assets/residents/otis.glb',
+  kit: 'assets/residents/kit.glb',
+  bea: 'assets/residents/bea.glb',
+  iko: 'assets/residents/iko.glb',
 } as const;
 type ResidentModel = keyof typeof RESIDENT_MODELS;
 export type ResidentQuality = 'low' | 'medium' | 'high';
@@ -108,6 +108,19 @@ export function createResidentRig(asset: GLTF, initial: AmbientResidentState, su
   // must not leak a half-constructed actor that the adapter cannot dispose.
   for (const name of CLIPS) if (!asset.animations.some(item => item.name === name))
     throw new Error(`Resident ${initial.model} is missing authored ${name} animation`);
+  const source = asset.scene.getObjectByName('close');
+  if (!(source instanceof THREE.SkinnedMesh) || !(asset.scene.getObjectByName('street') instanceof THREE.SkinnedMesh))
+    throw new Error(`Resident ${initial.model} is missing its detail meshes`);
+  const soleVertices: unknown = source.userData.soleVertices;
+  const vertexCount = source.geometry.getAttribute('position').count;
+  if (!Array.isArray(soleVertices) || !soleVertices.length ||
+      !soleVertices.every(index => Number.isInteger(index) && index >= 0 && index < vertexCount) ||
+      !Number.isFinite(source.userData.seatClearance))
+    throw new Error(`Resident ${initial.model} is missing valid shoe or seat anchors`);
+  if (!source.geometry.boundingBox) source.geometry.computeBoundingBox();
+  const bounds = source.geometry.boundingBox!;
+  const nativeHeight = bounds.max.y - bounds.min.y;
+  if (!(nativeHeight > .1)) throw new Error('Resident model has invalid bounds');
   const root = new THREE.Group();
   root.name = 'resident-' + initial.id;
   root.userData['residentId'] = initial.id;
@@ -120,11 +133,9 @@ export function createResidentRig(asset: GLTF, initial: AmbientResidentState, su
     actions[name].setEffectiveWeight(name === 'idle' ? 1 : 0);
     actions[name].time = initial.phase * clip.duration;
   }
-  mixer.update(0);
-  model.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(model, true);
-  const nativeHeight = bounds.max.y - bounds.min.y;
-  if (!(nativeHeight > .1)) throw new Error('Resident model has invalid bounds');
+  const close = model.getObjectByName('close') as THREE.SkinnedMesh;
+  const street = model.getObjectByName('street') as THREE.SkinnedMesh;
+  street.visible = false;
   const scale = initial.height / nativeHeight;
   // A camera inside the authored large head can cover the whole follow view.
   // Keep a stable body envelope in resident-local metres, including a little
@@ -136,7 +147,7 @@ export function createResidentRig(asset: GLTF, initial: AmbientResidentState, su
   model.scale.setScalar(scale);
   const modelGround = -bounds.min.y * scale;
   model.position.y = modelGround;
-  const hip = model.getObjectByName('torso');
+  const hip = model.getObjectByName('hips');
   root.add(model);
   const skeletons = new Set<THREE.Skeleton>();
   const probes: SoleProbe[] = [];
@@ -158,17 +169,9 @@ export function createResidentRig(asset: GLTF, initial: AmbientResidentState, su
     // Animation bounds are conservative and stable, not a bind-pose frustum box.
     node.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, nativeHeight * .48, 0), nativeHeight * .88);
     node.frustumCulled = true;
-    const positions = node.geometry.getAttribute('position');
-    const joints = node.geometry.getAttribute('skinIndex');
-    // These rigid leg bones include the shoes. A side of the toe or heel
-    // can be the lowest part after the native walking clip bends the leg.
-    const unique = new Set<string>();
-    for (let i = 0; i < positions.count; i++) {
-      const joint = joints.getX(i);
-      const name = node.skeleton.bones[joint]?.name;
-      if (name !== 'leg-left' && name !== 'leg-right') continue;
-      const key = [joint, positions.getX(i), positions.getY(i), positions.getZ(i)].join(',');
-      if (!unique.has(key)) { probes.push({ mesh: node, index: i }); unique.add(key); }
+    if (node === close) {
+      // Exported sole vertices cover both shoes, including their toe and heel edges.
+      for (const index of soleVertices) probes.push({ mesh: close, index });
     }
   });
   const point = new THREE.Vector3();
@@ -225,8 +228,7 @@ export function createResidentRig(asset: GLTF, initial: AmbientResidentState, su
     let seatCorrection = groundCorrection;
     if (hip && state.seat && sit > 0) {
       hip.getWorldPosition(point);
-      // The native folded legs sit 0.118 model units below this joint.
-      seatCorrection = state.seat.anchor.position.y + .118 * scale - point.y;
+      seatCorrection = state.seat.anchor.position.y + close.userData.seatClearance * scale - point.y;
       const dx = state.position.x - point.x, dz = state.position.z - point.z;
       model.position.x = (dx * Math.cos(state.yaw) - dz * Math.sin(state.yaw)) * sit;
       model.position.z = (dx * Math.sin(state.yaw) + dz * Math.cos(state.yaw)) * sit;
@@ -253,6 +255,10 @@ export function createResidentRig(asset: GLTF, initial: AmbientResidentState, su
   return {
     root,
     update,
+    setDetail(near: boolean): void {
+      close.visible = near;
+      street.visible = !near;
+    },
     updateCameraOpacity(state: AmbientResidentState, camera: THREE.Vector3): number {
       // Begin the fade before the head fills the foreground. Box distance also
       // accounts for elevated cameras without fading a person far below them.
@@ -357,6 +363,7 @@ export function buildAmbientLifeVisuals(
       animatedCount = 0;
       let shadowCount = 0;
       const farRate = quality === 'high' ? 12 : quality === 'medium' ? 8 : 5;
+      const detailDistance = quality === 'high' ? 24 : quality === 'medium' ? 16 : 10;
       for (const state of states) {
         const rig = rigs.get(state.id);
         if (!rig) continue;
@@ -375,6 +382,7 @@ export function buildAmbientLifeVisuals(
         // A nearby hidden actor still observes reaction transitions and gait;
         // restoring its mesh must not restart a gesture or reveal a stale pose.
         const animate = withinRange && (near || time >= (nextPose.get(state.id) ?? 0));
+        rig.setDetail(distance2 < detailDistance * detailDistance);
         rig.update(state, time, animate);
         if (animate) {
           animatedCount++;

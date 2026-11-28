@@ -7,7 +7,7 @@ import { buildAmbientLifeVisuals, createResidentRig, RESIDENT_MODELS, residentCl
   residentStride } from './visual-ambient-life';
 
 function state(overrides: Partial<AmbientResidentState> = {}): AmbientResidentState {
-  return { id: 'test-walker', role: 'walker', model: 'male-a',
+  return { id: 'test-walker', role: 'walker', model: 'otis',
     position: { x: 4, y: 7, z: -3 }, yaw: .8, speed: 1.15, distanceTravelled: 0,
     activity: 'walk', phase: .21, reactionUntil: 0, height: 1.8, radius: .38, ...overrides };
 }
@@ -16,9 +16,9 @@ const assets = new Map<string, Promise<GLTF>>();
 function load(model: keyof typeof RESIDENT_MODELS): Promise<GLTF> {
   let promise = assets.get(model);
   if (!promise) {
-    // Node does not decode PNGs; use the actual shipped vertices, skins, bones
-    // and clips with a one-pixel palette for these geometry/animation tests.
-    const loader = new GLTFLoader().register(() => ({ name: 'test-texture',
+    // These geometry tests load the shipped skins and animation clips with a
+    // one-pixel stand-in for the browser's WebP decoder.
+    const loader = new GLTFLoader().register(() => ({ name: 'EXT_texture_webp',
       loadTexture: () => Promise.resolve(new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)),
     }));
     promise = loader.parseAsync(Uint8Array.from(readFileSync('public/' + RESIDENT_MODELS[model])).buffer, '');
@@ -32,8 +32,8 @@ describe('shipped resident art and grounded animation', () => {
     '%s has the required authored clips and independent clone skeletons', async model => {
       const asset = await load(model), a = createResidentRig(asset, state({ model })), b = createResidentRig(asset, state({ model }));
       try {
-        const skinA = a.root.getObjectByName('body-mesh') as THREE.SkinnedMesh;
-        const skinB = b.root.getObjectByName('body-mesh') as THREE.SkinnedMesh;
+        const skinA = a.root.getObjectByName('close') as THREE.SkinnedMesh;
+        const skinB = b.root.getObjectByName('close') as THREE.SkinnedMesh;
         expect(skinA.isSkinnedMesh).toBe(true);
         expect(skinA.geometry).toBe(skinB.geometry);
         expect(skinA.material).toBe(skinB.material);
@@ -47,7 +47,7 @@ describe('shipped resident art and grounded animation', () => {
     });
 
   it('keeps the soles on their supporting surface through two walk cycles', async () => {
-    const asset = await load('male-a'), resident = state(), rig = createResidentRig(asset, resident);
+    const asset = await load('otis'), resident = state(), rig = createResidentRig(asset, resident);
     try {
       for (let frame = 0; frame <= 120; frame++) {
         const time = frame / 30;
@@ -64,12 +64,12 @@ describe('shipped resident art and grounded animation', () => {
 
   it('plants a walking shoe on the rendered paving beneath either foot across a curb', async () => {
     const surfaceAt = (x: number, z: number): number => 7 + .09 * z + (x >= 4 ? .18 : 0);
-    const resident = state({ model: 'female-a', yaw: Math.PI / 2, speed: 1.3 });
-    const rig = createResidentRig(await load('female-a'), resident, surfaceAt);
-    const skin = rig.root.getObjectByName('body-mesh') as THREE.SkinnedMesh;
+    const resident = state({ model: 'fern', yaw: Math.PI / 2, speed: 1.3 });
+    const rig = createResidentRig(await load('fern'), resident, surfaceAt);
+    const skin = rig.root.getObjectByName('close') as THREE.SkinnedMesh;
     const joints = skin.geometry.getAttribute('skinIndex');
     const shoe = Array.from({ length: joints.count }, (_, i) => i).filter(i =>
-      ['leg-left', 'leg-right'].includes(skin.skeleton.bones[joints.getX(i)]!.name));
+      ['shinL', 'shinR'].includes(skin.skeleton.bones[joints.getX(i)]!.name));
     const point = new THREE.Vector3();
     try {
       expect(shoe.length).toBeGreaterThan(0);
@@ -89,7 +89,7 @@ describe('shipped resident art and grounded animation', () => {
   });
 
   it('uses travelled distance for gait and preserves pose across far culling', async () => {
-    const asset = await load('female-a'), resident = state({ model: 'female-a' });
+    const asset = await load('fern'), resident = state({ model: 'fern' });
     const first = createResidentRig(asset, resident), second = createResidentRig(asset, resident);
     try {
       for (let frame = 1; frame <= 90; frame++) {
@@ -97,8 +97,8 @@ describe('shipped resident art and grounded animation', () => {
         first.update(resident, frame / 30);
       }
       second.update(resident, 3);
-      const leftA = first.root.getObjectByName('leg-left')!;
-      const leftB = second.root.getObjectByName('leg-left')!;
+      const leftA = first.root.getObjectByName('thighL')!;
+      const leftB = second.root.getObjectByName('thighL')!;
       expect(leftA.quaternion.angleTo(leftB.quaternion)).toBeLessThan(.001);
       expect(residentStride(1.8)).toBeGreaterThan(1.4);
       expect(residentStride(1.8)).toBeLessThan(1.9);
@@ -108,18 +108,18 @@ describe('shipped resident art and grounded animation', () => {
     } finally { first.dispose(); second.dispose(); }
   });
 
-  it.each(['male-b', 'female-a', 'female-b'] as const)(
+  it.each(['iko', 'fern', 'bea'] as const)(
     'anchors the native %s seated pelvis to the furniture support', async model => {
       const resident = state({ model, activity: 'sit', speed: 0 });
       resident.seat = { anchor: { position: { ...resident.position, y: resident.position.y + .5 },
         floor: resident.position, chair: 'test-chair' }, progress: 1 };
       const rig = createResidentRig(await load(model), resident);
       try {
-        const hip = rig.root.getObjectByName('torso')!.getWorldPosition(new THREE.Vector3());
+        const hip = rig.root.getObjectByName('hips')!.getWorldPosition(new THREE.Vector3());
         expect(hip.x).toBeCloseTo(resident.position.x, 6);
         expect(hip.z).toBeCloseTo(resident.position.z, 6);
-        expect(hip.y - resident.seat.anchor.position.y).toBeGreaterThan(.24);
-        expect(hip.y - resident.seat.anchor.position.y).toBeLessThan(.38);
+        expect(hip.y - resident.seat.anchor.position.y).toBeGreaterThan(.045);
+        expect(hip.y - resident.seat.anchor.position.y).toBeLessThan(.22);
         resident.seat.progress = 0;
         rig.update(resident, 1);
         expect(new THREE.Box3().setFromObject(rig.root, true).min.y).toBeCloseTo(resident.position.y, 2);
@@ -127,8 +127,8 @@ describe('shipped resident art and grounded animation', () => {
     });
 
   it('does not dispose shared model resources when a single resident is released', async () => {
-    const asset = await load('worker'), rig = createResidentRig(asset, state({ model: 'worker' }));
-    const skin = rig.root.getObjectByName('body-mesh') as THREE.SkinnedMesh;
+    const asset = await load('kit'), rig = createResidentRig(asset, state({ model: 'kit' }));
+    const skin = rig.root.getObjectByName('close') as THREE.SkinnedMesh;
     const geometry = vi.spyOn(skin.geometry, 'dispose');
     const material = vi.spyOn(skin.material as THREE.Material, 'dispose');
     const skeleton = vi.spyOn(skin.skeleton, 'dispose');
@@ -150,6 +150,32 @@ describe('shipped resident art and grounded animation', () => {
 
 describe('resident presentation lifecycle and quality', () => {
   it.each(Object.keys(RESIDENT_MODELS) as (keyof typeof RESIDENT_MODELS)[])(
+    'draws one textured %s skin at the appropriate street distance', async model => {
+      const resident = state({ model }), asset = await load(model);
+      const visuals = buildAmbientLifeVisuals([resident], { loadAsset: async () => asset });
+      await visuals.ready;
+      try {
+        const actor = visuals.root.getObjectByName('resident-' + resident.id)!;
+        const close = actor.getObjectByName('close') as THREE.SkinnedMesh;
+        const street = actor.getObjectByName('street') as THREE.SkinnedMesh;
+        expect(close.geometry.index!.count / 3).toBeGreaterThan(7000);
+        expect(street.geometry.index!.count / 3).toBeLessThan(1000);
+        expect(street.material).toBe(close.material);
+        expect(street.skeleton.bones).toEqual(close.skeleton.bones);
+        for (const [quality, limit] of [['low', 10], ['medium', 16], ['high', 24]] as const) {
+          for (const metres of [limit - 1, limit + 1, limit - 1]) {
+            const camera = new THREE.Vector3().copy(resident.position);
+            camera.z += metres;
+            visuals.update([resident], 1, camera, quality);
+            expect(actor.visible).toBe(true);
+            expect(close.visible).toBe(metres < limit);
+            expect(street.visible).toBe(!close.visible);
+          }
+        }
+      } finally { visuals.dispose(); }
+    });
+
+  it.each(Object.keys(RESIDENT_MODELS) as (keyof typeof RESIDENT_MODELS)[])(
     'keeps a camera inside the native %s head clear at every quality', async model => {
       const asset = await load(model), resident = state({ model });
       const visuals = buildAmbientLifeVisuals([resident], { loadAsset: async () => asset });
@@ -164,8 +190,8 @@ describe('resident presentation lifecycle and quality', () => {
           visuals.update([resident], ++time, clearCamera, quality);
           expect(actor.visible).toBe(true);
           // Probe the actual posed, authored head, not a guessed foot radius.
-          const head = actor.getObjectByName('head-mesh')!;
-          const insideHead = new THREE.Box3().setFromObject(head, true).getCenter(new THREE.Vector3());
+          const head = actor.getObjectByName('head')!;
+          const insideHead = head.localToWorld(new THREE.Vector3(0, .06, 0));
           visuals.update([resident], ++time, insideHead, quality);
           expect(actor.visible).toBe(false);
           expect(shadows.count).toBe(0);
@@ -178,14 +204,14 @@ describe('resident presentation lifecycle and quality', () => {
     });
 
   it('fades screen-filling foreground before hiding, independently from far range', async () => {
-    const asset = await load('male-a'), resident = state({ yaw: 0, height: 2.2 });
+    const asset = await load('otis'), resident = state({ yaw: 0, height: 2.2 });
     const visuals = buildAmbientLifeVisuals([resident], { loadAsset: async () => asset });
     await visuals.ready;
     try {
       const actor = visuals.root.getObjectByName('resident-' + resident.id)!;
       const bounds = new THREE.Box3().setFromObject(actor, true);
       const camera = bounds.getCenter(new THREE.Vector3());
-      const skin = actor.getObjectByName('body-mesh') as THREE.SkinnedMesh;
+      const skin = actor.getObjectByName('close') as THREE.SkinnedMesh;
       const original = skin.material as THREE.Material;
       let time = 0;
       const sample = (heights: number) => {
@@ -223,7 +249,7 @@ describe('resident presentation lifecycle and quality', () => {
   });
 
   it('restores current authored gait and reactions after repeated camera passes without changing residents', async () => {
-    const asset = await load('female-a'), resident = state({ model: 'female-a' });
+    const asset = await load('fern'), resident = state({ model: 'fern' });
     const reference = createResidentRig(asset, resident);
     const visuals = buildAmbientLifeVisuals([resident], { loadAsset: async () => asset });
     await visuals.ready;
@@ -258,7 +284,7 @@ describe('resident presentation lifecycle and quality', () => {
   });
 
   it('loads one template per model and keeps nearby population at every quality', async () => {
-    const asset = await load('male-a');
+    const asset = await load('otis');
     const loader = vi.fn(async () => asset);
     const residents = [state(), state({ id: 'second', phase: .69 })];
     const visuals = buildAmbientLifeVisuals(residents, { loadAsset: loader });
@@ -277,7 +303,7 @@ describe('resident presentation lifecycle and quality', () => {
   });
 
   it('ignores late loader completion after dispose without reattaching actors', async () => {
-    const asset = await load('male-a');
+    const asset = await load('otis');
     let resolve!: (asset: GLTF) => void;
     const pending = new Promise<GLTF>(done => { resolve = done; });
     const visuals = buildAmbientLifeVisuals([state()], { loadAsset: () => pending });
@@ -293,7 +319,7 @@ describe('resident presentation lifecycle and quality', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const visuals = buildAmbientLifeVisuals([state()], { loadAsset: async () => { throw new Error('blocked'); } });
     await visuals.ready;
-    expect(visuals.stats()).toMatchObject({ logical: 1, loaded: 0, failedModels: ['male-a'] });
+    expect(visuals.stats()).toMatchObject({ logical: 1, loaded: 0, failedModels: ['otis'] });
     expect(visuals.root.children.every(child => child.name === 'resident-contact-shadows')).toBe(true);
     expect(warn).toHaveBeenCalledOnce();
     visuals.dispose();

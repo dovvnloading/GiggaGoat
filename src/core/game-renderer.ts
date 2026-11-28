@@ -9,7 +9,10 @@ function tryWebGL(powerPreference: WebGLPowerPreference, antialias: boolean): We
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('webgl2', { alpha: true, antialias, powerPreference });
     if (!context || context.isContextLost() || !context.getContextAttributes()) return null;
-    return new WebGLRenderer({ canvas, context });
+    const renderer = new WebGLRenderer({ canvas, context });
+    // Reading driver logs on the first draw synchronizes the CPU and GPU.
+    renderer.debug.checkShaderErrors = import.meta.env.DEV;
+    return renderer;
   } catch (error) {
     console.warn('Gigga-Goat could not initialize the requested WebGL context.', error);
     return null;

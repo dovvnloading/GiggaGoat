@@ -1,6 +1,8 @@
 // Repack the existing CC0 Car Kit. Preserve moving parts up close and bake a
-// single simplified silhouette for each distant vehicle. Run from the repo root.
+// single simplified silhouette for each distant vehicle. Run from the repo root
+// with Python and Pillow installed to bake small driver textures for the cabins.
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { AnimationMixer, Matrix4, Quaternion, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
@@ -28,7 +30,6 @@ const slots = [
   'rear-left',
   'rear-right',
   'windscreen',
-  'driver',
   'registration',
 ];
 const gltf = {
@@ -40,33 +41,36 @@ const gltf = {
   materials: slots.map((name) => ({
     name,
     pbrMetallicRoughness: {
-      baseColorTexture: { index: name === 'driver' ? 1 : 0 },
+      baseColorTexture: { index: 0 },
       metallicFactor: 0,
       roughnessFactor: 0.79,
     },
   })),
-  textures: [{ source: 0 }, { source: 1 }],
-  images: ['car-kit', 'mini-characters'].map((kit) => ({
-    uri: '../library/kenney/' + kit + '/Textures/colormap.png',
-  })),
+  textures: [{ source: 0 }],
+  images: [{ uri: '../library/kenney/car-kit/Textures/colormap.png' }],
+  extensionsUsed: ['EXT_texture_webp'],
+  extensionsRequired: ['EXT_texture_webp'],
   accessors: [],
   bufferViews: [],
   buffers: [],
 };
 const chunks = [];
 let size = 0;
-function accessor(array, type, components, componentType, extra = {}) {
-  const data = Buffer.from(array.buffer, array.byteOffset, array.byteLength);
+function bufferView(data) {
   gltf.bufferViews.push({ buffer: 0, byteOffset: size, byteLength: data.length });
   const padding = Buffer.alloc((4 - (data.length % 4)) % 4);
   chunks.push(data, padding);
   size += data.length + padding.length;
+  return gltf.bufferViews.length - 1;
+}
+function accessor(array, type, components, componentType, extra = {}) {
+  const view = bufferView(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
   return (
     gltf.accessors.push({
       type,
       componentType,
       count: array.length / components,
-      bufferView: gltf.bufferViews.length - 1,
+      bufferView: view,
       ...extra,
     }) - 1
   );
@@ -123,7 +127,7 @@ function parse(bytes) {
             : bin.readUInt32LE(offset);
     });
   }
-  return { doc, read };
+  return { doc, read, bin };
 }
 function classify(model, part, u, v, x, y, z) {
   if (part !== 'body') return 0;
@@ -147,15 +151,20 @@ const drivers = new Map();
 async function driverMesh(model) {
   if (drivers.has(model)) return drivers.get(model);
   const loader = new GLTFLoader().register(() => ({
-    name: 'offline-palette',
+    name: 'EXT_texture_webp',
     loadTexture: () => Promise.resolve(new Texture()),
   }));
-  const file = fs.readFileSync('public/assets/library/kenney/mini-characters/character-' + model + '.glb');
+  const file = fs.readFileSync('public/assets/residents/' + model + '.glb');
   const asset = await loader.parseAsync(Uint8Array.from(file).buffer, '');
   const mixer = new AnimationMixer(asset.scene);
   mixer.clipAction(asset.animations.find((clip) => clip.name === 'sit')).play();
   mixer.update(0.6);
+  for (const side of ['L', 'R']) {
+    asset.scene.getObjectByName('arm' + side).rotation.x = -.85;
+    asset.scene.getObjectByName('forearm' + side).rotation.x = -.72;
+  }
   asset.scene.updateMatrixWorld(true);
+  const hipHeight = asset.scene.getObjectByName('hips').getWorldPosition(new Vector3()).y;
   const positions = [],
     normals = [],
     uv = [],
@@ -163,52 +172,58 @@ async function driverMesh(model) {
     point = new Vector3(),
     normal = new Vector3();
   asset.scene.traverse((mesh) => {
-    if (!mesh.isMesh) return;
+    if (!mesh.isSkinnedMesh || mesh.name !== 'street') return;
     const geom = mesh.geometry,
       offset = positions.length / 3;
     for (let i = 0; i < geom.attributes.position.count; i++) {
       mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
-      point.toArray(positions, positions.length);
+      positions.push(point.x, point.y - hipHeight + .07, point.z);
       normal
         .fromBufferAttribute(geom.attributes.position, i)
         .add(new Vector3().fromBufferAttribute(geom.attributes.normal, i));
-      if (mesh.isSkinnedMesh) mesh.applyBoneTransform(i, normal);
+      mesh.applyBoneTransform(i, normal);
       normal.applyMatrix4(mesh.matrixWorld).sub(point).normalize().toArray(normals, normals.length);
       uv.push(geom.attributes.uv.getX(i), geom.attributes.uv.getY(i));
     }
     for (const i of geom.index.array) indices.push(i + offset);
   });
-  const [faces] = MeshoptSimplifier.simplifyWithAttributes(
-    Uint32Array.from(indices),
-    Float32Array.from(positions),
-    3,
-    Float32Array.from(uv),
-    2,
-    [1, 0.3],
-    null,
-    Math.floor((indices.length * 0.43) / 3) * 3,
-    0.009,
-    ['ErrorAbsolute', 'Permissive']
-  );
-  const groups = slots.map(() => []);
-  groups[7] = Array.from(faces);
+  const { doc, bin } = parse(file);
+  const image = doc.images[0];
+  const bytes = doc.bufferViews[image.bufferView];
+  const start = bytes.byteOffset ?? 0;
+  const portrait = execFileSync('python', ['-c', [
+    'import io, sys',
+    'from PIL import Image',
+    'image = Image.open(io.BytesIO(sys.stdin.buffer.read()))',
+    'image.thumbnail((256, 256), Image.Resampling.LANCZOS)',
+    'image.save(sys.stdout.buffer, format="WEBP", quality=84, method=6)',
+  ].join('\n')], {
+    input: bin.subarray(start, start + bytes.byteLength),
+  });
+  const imageIndex = gltf.images.push({ mimeType: 'image/webp', bufferView: bufferView(portrait) }) - 1;
+  const texture = gltf.textures.push({ extensions: { EXT_texture_webp: { source: imageIndex } } }) - 1;
+  const material = gltf.materials.push({ name: 'driver-' + model, pbrMetallicRoughness: {
+    baseColorTexture: { index: texture }, metallicFactor: 0, roughnessFactor: .9,
+  } }) - 1;
+  const groups = [];
+  groups[material] = indices;
   const id = geometry(positions, normals, uv, groups);
   drivers.set(model, id);
   return id;
 }
 // Seat heights are measured against the actual front window and dashboard of each donor.
 const cabins = {
-  delivery: ['worker', 0.7, 0.6],
-  van: ['female-b', 0.71, 0.32],
-  taxi: ['male-a', 0.73, 0.01],
-  tractor: ['worker', 0.94, -0.2],
-  firetruck: ['worker', 0.93, 0.98],
-  'garbage-truck': ['worker', 0.7, 0.78],
-  ambulance: ['female-b', 0.72, 0.6],
-  'sedan-sports': ['male-a', 0.61, -0.05],
-  'hatchback-sports': ['female-b', 0.59, -0.03],
-  suv: ['worker', 0.67, 0.08],
-  truck: ['male-a', 0.73, 0.14],
+  delivery: ['kit', 0.7, 0.6],
+  van: ['fern', 0.71, 0.32],
+  taxi: ['otis', 0.73, 0.01],
+  tractor: ['iko', 0.94, -0.2],
+  firetruck: ['kit', 0.93, 0.98],
+  'garbage-truck': ['otis', 0.7, 0.78],
+  ambulance: ['fern', 0.72, 0.6],
+  'sedan-sports': ['iko', 0.61, -0.05],
+  'hatchback-sports': ['bea', 0.59, -0.03],
+  suv: ['bea', 0.67, 0.08],
+  truck: ['otis', 0.73, 0.14],
 };
 for (const model of models) {
   const { doc, read } = parse(fs.readFileSync(source + model + '.glb'));

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createGameRenderer, GameCanvasUnavailableError } from './game-renderer';
 
 const { constructRenderer } = vi.hoisted(() => ({
-  constructRenderer: vi.fn(function () {}),
+  constructRenderer: vi.fn(function () { return { debug: { checkShaderErrors: true } }; }),
 }));
 vi.mock('three', async importOriginal => ({
   ...await importOriginal<typeof import('three')>(), WebGLRenderer: constructRenderer,
@@ -27,7 +27,8 @@ afterEach(() => {
 
 it('constructs Three from the first usable context without a second canvas', async () => {
   const { createElement, first } = mockCanvases(usableContext);
-  await createGameRenderer();
+  const renderer = await createGameRenderer();
+  expect(renderer).toHaveProperty('debug.checkShaderErrors', import.meta.env.DEV);
   expect(createElement).toHaveBeenCalledExactlyOnceWith('canvas');
   expect(first.getContext).toHaveBeenCalledExactlyOnceWith('webgl2',
     { alpha: true, antialias: true, powerPreference: 'high-performance' });

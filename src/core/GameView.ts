@@ -207,11 +207,17 @@ export class GameView {
     this.hud = new GameHud(host);
     this.vehicles = new TravelVisuals(game.travel,game.island);
     this.scene.add(this.vehicles.root);
-    this.traffic = new TrafficVisuals(game.traffic);
+    const prepareModel = 'compileAsync' in renderer && renderer.extensions.has('KHR_parallel_shader_compile')
+      ? async (model: THREE.Object3D) => {
+        try { await renderer.compileAsync(model, this.camera, this.scene); }
+        catch (error) { console.warn('Could not precompile a streamed model. Its first draw will compile it.', error); }
+      }
+      : undefined;
+    this.traffic = new TrafficVisuals(game.traffic, prepareModel);
     this.scene.add(this.traffic.root);
-    this.crew = new IslandCrewVisual(game.crew, host);
+    this.crew = new IslandCrewVisual(game.crew, host, this.cameraViewport, prepareModel);
     this.scene.add(this.crew.root);
-    this.postmaster = new PostmasterVisual(game.postmaster);
+    this.postmaster = new PostmasterVisual(game.postmaster, prepareModel);
     this.scene.add(this.postmaster.root);
     this.toyEffects = new ToyEffects(game.toys);
     this.scene.add(this.toyEffects.root);

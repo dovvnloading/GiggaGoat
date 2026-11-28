@@ -3,7 +3,7 @@ import type { AmbientResidentState } from '../world';
 import { IslandLifeAudio } from './IslandLifeAudio';
 
 function actor(id: string, x = 2): AmbientResidentState {
-  return { id, role: 'walker', model: 'male-a', position: { x, y: 0, z: 0 },
+  return { id, role: 'walker', model: 'otis', position: { x, y: 0, z: 0 },
     yaw: 0, speed: 1, distanceTravelled: 0, activity: 'walk', phase: 0,
     reactionUntil: -Infinity, height: 1.8, radius: .35 };
 }

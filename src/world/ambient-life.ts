@@ -3,7 +3,7 @@ import { createAmbientNavigation, isAmbientSegmentSafe, nearestAmbientNode, type
 import { downtownChairSeat, makeDowntownPlacements } from './visual-downtown';
 import type { IslandData, Vec2, Vec3 } from './types';
 
-export type AmbientResidentModel = 'male-a' | 'male-b' | 'female-a' | 'female-b' | 'worker';
+export type AmbientResidentModel = 'otis' | 'iko' | 'fern' | 'bea' | 'kit';
 export type AmbientResidentRole = 'vendor' | 'shopper' | 'cafe-guest' | 'delivery' | 'walker';
 export type AmbientActivity = 'walk' | 'idle' | 'work' | 'shop' | 'shelter' | 'sit' | 'look' | 'wave' | 'startle' | 'flee';
 export type AmbientStationKind = 'market' | 'cafe' | 'fountain' | 'delivery' | 'shop' | 'shelter';
@@ -62,14 +62,14 @@ export interface AmbientLifePlan {
 }
 
 const CAST: readonly { role: AmbientResidentRole; model: AmbientResidentModel }[] = [
-  { role: 'vendor', model: 'female-a' }, { role: 'vendor', model: 'male-b' },
-  { role: 'delivery', model: 'worker' }, { role: 'delivery', model: 'worker' },
-  { role: 'shopper', model: 'female-b' }, { role: 'shopper', model: 'male-a' },
-  { role: 'cafe-guest', model: 'male-b' }, { role: 'cafe-guest', model: 'female-a' },
-  { role: 'walker', model: 'female-b' }, { role: 'walker', model: 'male-a' },
-  { role: 'shopper', model: 'male-b' }, { role: 'walker', model: 'female-a' },
-  { role: 'cafe-guest', model: 'female-b' }, { role: 'shopper', model: 'male-a' },
-  { role: 'walker', model: 'male-b' }, { role: 'walker', model: 'female-b' },
+  { role: 'vendor', model: 'fern' }, { role: 'vendor', model: 'iko' },
+  { role: 'delivery', model: 'kit' }, { role: 'delivery', model: 'otis' },
+  { role: 'shopper', model: 'bea' }, { role: 'shopper', model: 'otis' },
+  { role: 'cafe-guest', model: 'iko' }, { role: 'cafe-guest', model: 'fern' },
+  { role: 'walker', model: 'bea' }, { role: 'walker', model: 'otis' },
+  { role: 'shopper', model: 'iko' }, { role: 'walker', model: 'fern' },
+  { role: 'cafe-guest', model: 'bea' }, { role: 'shopper', model: 'kit' },
+  { role: 'walker', model: 'kit' }, { role: 'walker', model: 'bea' },
 ];
 const ROLE_STATIONS: Record<AmbientResidentRole, readonly AmbientStationKind[]> = {
   vendor: ['market', 'delivery', 'shelter'],
