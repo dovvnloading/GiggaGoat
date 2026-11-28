@@ -39,10 +39,10 @@ def visit_crew(page, evidence):
             close = page.evaluate("""() => ({name:fig.root.name, bones:fig.close.skeleton.bones.length,
                 faces:fig.close.geometry.index.count/3,streetFaces:fig.street.geometry.index.count/3,
                 grounded:Math.abs(fig.root.position.y-worker.position.y)<.04,
-                collision:worker.collider?.isEnabled(), triangles:v.perfStats.triangles})""")
+                collision:worker.collider?.isEnabled(), triangles:v.perfStats.triangles, budget:v.perfStats.triangleBudget})""")
             assert close["bones"]==11 and close["grounded"] and close["collision"], (id, close)
             assert 5000<close["faces"]<=8100 and 100<close["streetFaces"]<=850, (id, close)
-            assert 1000 < close["triangles"] <= 500000, (id,close)
+            assert 1000 < close["triangles"] <= close["budget"], (id,close)
             # Only camera distance drives detail selection. Leave the physical wharf intact.
             page.evaluate("id => visitWorker(id,17)", id)
             page.wait_for_function("fig.street.visible && !fig.close.visible",timeout=30000)

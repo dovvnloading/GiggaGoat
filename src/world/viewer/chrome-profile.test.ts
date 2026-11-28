@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { launchChromeDevTools } from '../../test-utils/chrome';
+import { GRAPHICS_PRESETS } from '../../core/GraphicsQuality';
 import { ART_BOOKMARKS } from './bookmarks';
 
 async function until<T>(read: () => Promise<T | null>, timeoutMs: number): Promise<T> {
@@ -367,8 +368,8 @@ describe.skipIf(!process.env['CI'])('world viewer real-Chrome frame profiling', 
       expect(report?.dpr).toBe(1.5);
       const hoofBudget = report!.bookmarks.find(mark => mark.id === '08');
       expect(hoofBudget, 'Hoofington bookmark must be profiled').toBeDefined();
-      expect(hoofBudget!.triangles, 'bookmark 08 exceeds 500k triangles')
-        .toBeLessThanOrEqual(500_000);
+      expect(hoofBudget!.triangles, 'bookmark 08 exceeds the High triangle budget')
+        .toBeLessThanOrEqual(GRAPHICS_PRESETS.high.triangleBudget);
       // Art lead decision: the painting hero props (palms, floodlights, spools,
       // pallets, life rings, log bridge) are separate authored instanced kinds,
       // each one draw where visible. 215 keeps headroom without merging kinds.

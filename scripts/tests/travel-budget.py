@@ -1,4 +1,5 @@
 """Measure the production WebGL triangle counter, including sun-shadow refreshes."""
+import base64
 import json
 from pathlib import Path
 import sys
@@ -8,14 +9,17 @@ from playwright.sync_api import sync_playwright
 
 def sample_view(page, settle=12):
     return page.evaluate("""async settle => {
-      const frames=[];
+      const frames=[], intervals=[], draws=[];
+      let previous;
       for (let i=0; i<settle+24; i++) {
-        await new Promise(requestAnimationFrame);
-        if (i>=settle) frames.push(v.perfStats.triangles);
+        const now=await new Promise(requestAnimationFrame);
+        if (i>=settle) {frames.push(v.perfStats.triangles);intervals.push(now-previous);draws.push(v.perfStats.drawCalls);}
+        previous=now;
       }
       const sorted=[...frames].sort((a,b)=>a-b);
       const position=g.travel.active ? g.travel.craft[g.travel.active].position : g.goat.torso.translation();
-      return {median:sorted[12],peak:sorted[23],frames,quality:v.currentSettings.graphics,
+      return {budget:v.perfStats.triangleBudget,nearScale:v.perfStats.nearDetailScale,
+        p95FrameMs:intervals.sort((a,b)=>a-b)[22],peakDrawCalls:Math.max(...draws),median:sorted[12],peak:sorted[23],frames,quality:v.currentSettings.graphics,
         fov:v.camera.fov,aspect:v.camera.aspect,position:{...position}};
     }""", settle)
 
@@ -77,11 +81,40 @@ def check_rides(page, url, evidence):
     page.keyboard.down("w")
     page.wait_for_function(f"g.physics.time > {start+.75}", timeout=45000)
     page.keyboard.up("w")
-    streets = {}
+    streets, comparisons = {}, {}
     for name, angle in [("north",0), ("northwest",-45), ("northeast",45)]:
         page.evaluate("degrees => {v.input.yaw=degrees*Math.PI/180}",angle)
         streets[name] = sample_view(page,settle=24)
         print("Downtown",name,"peak",streets[name]["peak"],flush=True)
+        if name in ("north", "northwest"):
+            # Draw the very same actors, lens, lighting and shadow pass both ways.
+            # A fixed camera separates mesh detail from traffic and weather changes.
+            pair = page.evaluate("""() => {
+              const r=v.renderer, c=v.camera, gl=r.getContext(), restored=v.perfStats.nearDetailScale;
+              const {GRAPHICS_PRESETS,nearSceneryBoost,sceneryDetailScale}=window.sceneryTestSettings;
+              const range=GRAPHICS_PRESETS.high.drawDistance, lens=sceneryDetailScale(c.fov,c.aspect);
+              const draw=boost=>{
+                v.world.updateCulling(c,true,range,lens,boost);
+                v.crew.update(g.physics.time,c,false,true,boost);
+                v.refreshShadowCasters();
+                r.shadowMap.needsUpdate=true;
+                r.render(v.scene,c);
+              };
+              const result={};
+              try {
+                for (const [tag,boost] of [['previous',1],['high',nearSceneryBoost('high',1,1)]]) {
+                  draw(boost);gl.finish();
+                  const start=performance.now();draw(boost);gl.finish();
+                  result[tag]={triangles:r.info.render.triangles,calls:r.info.render.calls,
+                    elapsedMs:performance.now()-start,image:r.domElement.toDataURL('image/jpeg',.85)};
+                }
+              } finally {draw(restored);}
+              return result;
+            }""")
+            for tier, stats in pair.items():
+                image = stats.pop("image").split(",", 1)[1]
+                (evidence / f"downtown-{name}-{tier}.jpg").write_bytes(base64.b64decode(image))
+            comparisons[name] = pair
     # The northwest skyline also has to fit when the player opens the lens on an ultrawide display.
     page.set_viewport_size({"width":1260,"height":540})
     for lens in (60, 95):
@@ -100,10 +133,13 @@ def check_rides(page, url, evidence):
         name = f"northwest-ultrawide-{lens}"
         streets[name] = sample_view(page,settle=24)
         print("Downtown",name,"peak",streets[name]["peak"],flush=True)
-    (evidence / "ride-budgets.json").write_text(json.dumps({"rides":profile,"downtown":streets,"errors":errors},indent=2), encoding="utf-8")
+    (evidence / "ride-budgets.json").write_text(json.dumps({"rides":profile,"downtown":streets,
+        "sameCamera":comparisons,"errors":errors},indent=2), encoding="utf-8")
+    assert any(p["high"]["triangles"] > p["previous"]["triangles"] for p in comparisons.values()), comparisons
+    assert all(p["high"]["triangles"] <= streets[k]["budget"] for k,p in comparisons.items()), comparisons
     assert not errors, errors
     for view, stats in {**profile, **streets}.items():
-        assert 1000 < stats["peak"] <= 500000, (view, stats)
+        assert 1000 < stats["peak"] <= stats["budget"], (view, stats)
 
 
 if __name__ == "__main__":

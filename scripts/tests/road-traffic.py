@@ -66,12 +66,12 @@ def play(page, url, evidence):
     assert moved > 2, moved
     page.screenshot(path=evidence / "crossing.jpg", type="jpeg", quality=85)
     report = {"fleet": fleet, "stopped": stopped, "resumedMetres": moved,
-              "hornSecondsAgo": answered, "peakTriangles": page.evaluate("peak"), "errors": errors}
+              "hornSecondsAgo": answered, "peakTriangles": page.evaluate("peak"), "budget": page.evaluate("v.perfStats.triangleBudget"), "errors": errors}
     (evidence / "road-traffic.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(report, flush=True)
-    assert 1000 < report["peakTriangles"] <= 500000, report
+    assert 1000 < report["peakTriangles"] <= report["budget"], report
     visit_crew(page, evidence)
-    assert 1000 < page.evaluate("peak") <= 500000
+    assert 1000 < page.evaluate("peak") <= report["budget"]
     assert not errors, errors
 
 

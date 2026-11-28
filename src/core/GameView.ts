@@ -8,7 +8,7 @@ import { IslandAtmosphere } from './IslandAtmosphere';
 import { SKY_HORIZON_COLOR } from '../world/visual-sky';
 import { DEFAULT_SETTINGS, type GameSettings } from './Persistence';
 import { AdaptiveResolution } from './AdaptiveResolution';
-import { GRAPHICS_PRESETS, sceneryDetailScale, type GraphicsQuality } from './GraphicsQuality';
+import { GRAPHICS_PRESETS, nearSceneryBoost, sceneryDetailScale, type GraphicsQuality } from './GraphicsQuality';
 import type { GameAudio } from './GameAudio';
 import { PropFactory, InstancedPropRenderer } from '../props';
 import { HEIST_BALE_SIZE } from '../props/PropFactory';
@@ -122,7 +122,7 @@ export class GameView {
   private showingTideRoutes = false;
   private readonly perfStats: FramePerformance = {
     fps: 60, frameMs: 16.67, renderMs: 0, physicsMs: 0,
-    drawCalls: 0, triangles: 0, textures: 0, pixelRatio: 1,
+    drawCalls: 0, triangles: 0, triangleBudget: GRAPHICS_PRESETS.high.triangleBudget, nearDetailScale: 1, textures: 0, pixelRatio: 1,
   };
   private readonly cameraTarget = new THREE.Vector3();
   private readonly cameraOffset = new THREE.Vector3();
@@ -691,6 +691,7 @@ export class GameView {
     this.input.invertY = settings.invertY;
     if (this.appliedGraphics === settings.graphics) return;
     this.appliedGraphics = settings.graphics;
+    this.skylineBudgetOrigin = null;
     const preset = GRAPHICS_PRESETS[settings.graphics];
     const ratio = this.resolution.configure(settings.graphics, window.devicePixelRatio || 1,
       'isSoftwareRenderer' in this.renderer ? 30 : 60);
@@ -1030,7 +1031,10 @@ export class GameView {
     const sceneDt = throttleScene && this.lastSceneTimestamp ?
       Math.min(.1, (timestamp - this.lastSceneTimestamp) / 1000) : dt;
     this.lastSceneTimestamp = timestamp;
-    const range = GRAPHICS_PRESETS[this.currentSettings.graphics].drawDistance;
+    const preset = GRAPHICS_PRESETS[this.currentSettings.graphics];
+    const range = preset.drawDistance;
+    const software = 'isSoftwareRenderer' in this.renderer;
+    const triangleBudget = software ? GRAPHICS_PRESETS.low.triangleBudget : preset.triangleBudget;
     this.characters.update(sceneDt, alpha, this.camera, range);
     this.vfx.frame(sceneDt, this.camera, range);
     const goat = this.game.goat;
@@ -1073,8 +1077,6 @@ export class GameView {
     this.happeningVisuals.update(this.game.physics.time, this.camera.position, !match, this.game.ambientLifeEnabled);
     this.residents.update(this.game.life.residents, this.game.physics.time, this.camera.position, this.currentSettings.graphics);
     this.traffic.update(this.game.physics.time,alpha,this.camera.position,this.currentSettings.graphics,night);
-    this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || 'isSoftwareRenderer' in this.renderer,
-      !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active));
     this.postmaster.update(this.game.physics.time, sceneDt, this.camera.position, playerPosition,
       !this.titleCamera && this.game.ambientLifeEnabled, this.currentSettings.graphics === 'low' || 'isSoftwareRenderer' in this.renderer);
     this.marketVisuals.update(this.game.market.items, this.camera.position);
@@ -1091,16 +1093,22 @@ export class GameView {
     // A street or pier can see as much distant architecture as the floatplane.
     // Reuse its distant meshes when a natural view crosses the island budget.
     const triangles = this.perfStats.triangles;
-    if (triangles > 500_000) {
+    if (triangles > triangleBudget) {
       (this.skylineBudgetOrigin ??= new THREE.Vector3()).copy(this.camera.position);
-    } else if (triangles < 340_000 && this.skylineBudgetOrigin &&
+    } else if (triangles < triangleBudget * .68 && this.skylineBudgetOrigin &&
         this.skylineBudgetOrigin.distanceToSquared(this.camera.position) > 45 ** 2) {
       this.skylineBudgetOrigin = null;
     }
     const detailScale = sceneryDetailScale(this.camera.fov, this.camera.aspect);
     const distantView = this.game.traffic.enabled || this.game.buildMode ||
       !!this.game.travel.active || !!this.skylineBudgetOrigin || detailScale < .8;
-    this.world.updateCulling(this.camera, distantView, range, detailScale);
+    const nearBoost = software || this.skylineBudgetOrigin ? 1 :
+      nearSceneryBoost(this.currentSettings.graphics, this.resolution.ratio, this.resolution.maximum);
+    this.perfStats.triangleBudget = triangleBudget;
+    this.perfStats.nearDetailScale = nearBoost;
+    this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || software,
+      !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active), nearBoost);
+    this.world.updateCulling(this.camera, distantView, range, detailScale, nearBoost);
     this.instancedProps.update(this.camera, range * detailScale);
     this.shadowTimer += sceneDt;
     if (this.shadowTimer >= .1 && this.renderer.shadowMap.enabled) {

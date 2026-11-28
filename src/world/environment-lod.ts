@@ -21,7 +21,7 @@ export interface EnvironmentLodOverride {
 export function createEnvironmentLod(group: THREE.Group,
   overrides?: ReadonlyMap<THREE.InstancedMesh, EnvironmentLodOverride>): {
   updateCulling(camera: THREE.Camera, position: THREE.Vector3,
-    frustum: THREE.Frustum): boolean;
+    frustum: THREE.Frustum, nearBoost?: number): boolean;
   dispose(): void;
 } {
   interface Entry {
@@ -123,7 +123,7 @@ export function createEnvironmentLod(group: THREE.Group,
   }
 
   return {
-    updateCulling(camera, position, frustum): boolean {
+    updateCulling(camera, position, frustum, nearBoost = 1): boolean {
       if (disposed) return false;
       // Asset arrivals can add new batches even at an unmoving camera.
       // Otherwise do not reclassify thousands of static instances every frame;
@@ -134,7 +134,7 @@ export function createEnvironmentLod(group: THREE.Group,
             eligible(object.name) && !registered.has(object))
           candidates.push(object);
       });
-      const pose = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements];
+      const pose = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, nearBoost];
       if (candidates.length === 0 && lastPose &&
           pose.every((value, i) => value === lastPose![i])) {
         const changed = shadowDirty;
@@ -166,7 +166,7 @@ export function createEnvironmentLod(group: THREE.Group,
           bounds.center.copy(centre);
           bounds.radius = radius;
           if (!frustum.intersectsSphere(bounds)) continue;
-          (distance <= entry.detailDistance || entry.low === high ?
+          (distance <= entry.detailDistance * nearBoost || entry.low === high ?
             nearIndices : farIndices).push(i);
         }
         const same = (a: number[], b: number[]): boolean =>

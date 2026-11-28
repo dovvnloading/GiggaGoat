@@ -88,7 +88,7 @@ class WorkingFigure {
       this.loading = false;
     }
   }
-  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean): void {
+  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean, nearBoost = 1): void {
     const a = this.actor,
       dist = this.root.position.copy(a.position).distanceTo(camera.position) / this.scale;
     if (enabled && dist < 48 && !this.scene && !this.loading && performance.now() >= this.retry)
@@ -96,7 +96,7 @@ class WorkingFigure {
     this.root.visible = enabled && a.onDuty && dist < 56 && !!this.rig;
     if (!this.root.visible || !this.close || !this.street || !this.rig) return;
     this.root.rotation.y = a.heading;
-    const detailed = !reduced && dist < (this.close.visible ? 12 : 10);
+    const detailed = !reduced && dist < (this.close.visible ? 12 : 10) * nearBoost;
     this.close.visible = detailed;
     // The cheaper animated silhouette also casts the near character's sun shadow.
     // Layer one is seen by the shadow camera only.
@@ -232,10 +232,10 @@ export class IslandCrewVisual {
     this.bubble.append(this.portrait, this.name, this.words);
     host.append(this.bubble);
   }
-  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean): void {
+  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean, nearBoost = 1): void {
     let speaker: WorkingFigure | undefined;
     for (const f of this.figures) {
-      f.update(time, camera, reduced, enabled);
+      f.update(time, camera, reduced, enabled, nearBoost);
       if (f.root.visible && f.actor.near && (!speaker || f.actor.playerDistance < speaker.actor.playerDistance))
         speaker = f;
     }

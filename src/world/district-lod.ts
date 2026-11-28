@@ -11,7 +11,7 @@ import {
 } from './lod';
 
 export interface DistrictLod {
-  updateCulling(position: THREE.Vector3, frustum: THREE.Frustum, sightseeing?: boolean, detailScale?: number): boolean;
+  updateCulling(position: THREE.Vector3, frustum: THREE.Frustum, sightseeing?: boolean, detailScale?: number, nearBoost?: number): boolean;
   dispose(): void;
 }
 
@@ -167,7 +167,7 @@ export async function createDistrictLod<Model extends string>(
   baked.dispose();
   let disposed = false;
   return {
-    updateCulling(position, frustum, sightseeing = false, detailScale = 1): boolean {
+    updateCulling(position, frustum, sightseeing = false, detailScale = 1, nearBoost = 1): boolean {
       if (disposed) return false;
       let changed = false;
       let preparedCell = false;
@@ -177,11 +177,11 @@ export async function createDistrictLod<Model extends string>(
           dist - entry.sphere.radius <= island.size * 1.4 &&
           (!entry.small || dist - Math.min(entry.sphere.radius, 12) <
             WORLD_LOD.smallPropDistance);
-        const far = dist > WORLD_LOD.detailedDistance * detailScale;
+        const far = dist > WORLD_LOD.detailedDistance * detailScale * nearBoost;
         // The loose sphere often encloses the street outside a long or tall cell.
         // Measure to the closest point of the painted buildings' actual bounds.
         const nearest = entry.high.boundingBox!.distanceToPoint(position);
-        const skyline = sightseeing && nearest > 25 * detailScale;
+        const skyline = sightseeing && nearest > 25 * detailScale * nearBoost;
         const horizon = sightseeing && nearest > 200 * detailScale && entry.high.userData.preserveSilhouette;
         // Prepare at most one visible architectural cell per district each frame.
         if (visible && horizon && !entry.horizon && !preparedCell && MeshoptSimplifier.supported) {

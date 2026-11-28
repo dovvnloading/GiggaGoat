@@ -78,7 +78,7 @@ export interface WorldScene {
   /** Animate scenery with elapsed seconds. A nearby player can disturb insects. */
   update(time: number, player?: Vec3): void;
   /** Cull scenery and select terrain detail. Returns true when shadow casters changed. */
-  updateCulling(camera: THREE.Camera, sightseeing?: boolean, terrainDetailDistance?: number, detailScale?: number): boolean;
+  updateCulling(camera: THREE.Camera, sightseeing?: boolean, terrainDetailDistance?: number, detailScale?: number, nearBoost?: number): boolean;
   dispose(): void;
 }
 export type { LightingPreset } from './visual-sky';
@@ -712,7 +712,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     props.update(elapsed, rain);
     dam.update(elapsed);
   }
-  function updateCulling(camera: THREE.Camera, sightseeing = false, terrainDetailDistance = cullingDistance, detailScale = 1): boolean {
+  function updateCulling(camera: THREE.Camera, sightseeing = false, terrainDetailDistance = cullingDistance, detailScale = 1, nearBoost = 1): boolean {
     camera.updateMatrixWorld();
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(matrix);
@@ -744,11 +744,11 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     if (kitSets.update(pos)) shadowCastersChanged = true;
     if (props.updateCulling(pos, frustum, cullingDistance,
       mesh => hoofington.isFallbackHidden(mesh) || downtown.isFallbackHidden(mesh) ||
-        lighthouse.isFallbackHidden(mesh), detailScale))
+        lighthouse.isFallbackHidden(mesh), detailScale, nearBoost))
       shadowCastersChanged = true;
-    if (hoofington.updateCulling(pos, frustum, sightseeing, detailScale)) shadowCastersChanged = true;
-    if (downtown.updateCulling(pos, frustum, daylight, sightseeing, detailScale)) shadowCastersChanged = true;
-    if (environmentLod.updateCulling(camera, pos, frustum)) shadowCastersChanged = true;
+    if (hoofington.updateCulling(pos, frustum, sightseeing, detailScale, nearBoost)) shadowCastersChanged = true;
+    if (downtown.updateCulling(pos, frustum, daylight, sightseeing, detailScale, nearBoost)) shadowCastersChanged = true;
+    if (environmentLod.updateCulling(camera, pos, frustum, nearBoost)) shadowCastersChanged = true;
     if (props.consumeShadowChange()) shadowCastersChanged = true;
     if (hoofington.consumeShadowChange()) shadowCastersChanged = true;
     if (downtown.consumeShadowChange()) shadowCastersChanged = true;

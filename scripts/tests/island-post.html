@@ -7,5 +7,7 @@
 <div id="app"></div>
 <script type="module">
   import {bootGame} from '../../src/core/boot.ts';
+  import {GRAPHICS_PRESETS, nearSceneryBoost, sceneryDetailScale} from '../../src/core/GraphicsQuality.ts';
+  window.sceneryTestSettings = {GRAPHICS_PRESETS, nearSceneryBoost, sceneryDetailScale};
   window.session = await bootGame(document.querySelector('#app'));
 </script>
