@@ -1,4 +1,5 @@
 import { biomeAt, gridSample, segmentProjection } from '../world/terrain';
+import { getDamOutflow, isDamHeadwater } from '../world/dam-landscape';
 import type { IslandData, PoiId, Transform, Vec2, Vec3 } from '../world/types';
 
 import { BAKERY_NAME } from '../world/bakery-sign';
@@ -130,9 +131,19 @@ export function placeIslandHappenings(island: IslandData, boards: readonly Vec2[
       }
     }
     candidates.sort((a, b) => a.score - b.score);
+    const outflow = definition.id === 'pressure-check' ? getDamOutflow(island) : undefined;
     for (const point of candidates) {
       const y = happeningGround(island, point, [...excluded, ...result.map(p => p.position)]);
       if (y === undefined) continue;
+      // Leave dry ground around the inspection gauge for its operator and visitors.
+      // The headwater and spillway are fitted after the island biome map is painted.
+      if (outflow && [0, 1, 2, 3, 4, 5, 6, 7, 8].some((i) => {
+        const radius = i === 8 ? 0 : 5.5 * scale;
+        const x = point.x + Math.cos(i * Math.PI / 4) * radius;
+        const z = point.z + Math.sin(i * Math.PI / 4) * radius;
+        return isDamHeadwater(island, x, z) ||
+          (outflow.containsXZ(x, z) && gridSample(island, x, z) < outflow.surfaceY(z));
+      })) continue;
       result.push({ definition, position: { x: point.x, y, z: point.z }, yaw: point.yaw, scale });
       break;
     }

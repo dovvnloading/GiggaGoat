@@ -32,8 +32,7 @@ def visit_crew(page, evidence):
             page.wait_for_function("worker.onDuty && worker.near && fig.root.visible && fig.close?.visible", timeout=65000)
             page.wait_for_function("id => document.querySelector('.gg-crew-caption')?.dataset.speaker===id && !document.querySelector('.gg-crew-caption').hidden", arg=id, timeout=20000)
             page.wait_for_function("document.querySelector('.gg-crew-caption img')?.naturalWidth>0")
-            if id=="tavi":
-                page.wait_for_function("g.goat.locomotion.grounded && !g.goat.isRagdoll",timeout=25000)
+            page.wait_for_function("g.goat.locomotion.grounded && !g.goat.isRagdoll",timeout=25000)
             first = page.evaluate("[fig.rig.armL.rotation.z,fig.rig.head.rotation.x]")
             page.screenshot(path=evidence/f"{id}-at-work.jpg",type="jpeg",quality=90)
             page.wait_for_function("p => Math.abs(fig.rig.armL.rotation.z-p[0])+Math.abs(fig.rig.head.rotation.x-p[1])>.013",arg=first,timeout=25000)
