@@ -38,7 +38,7 @@ class WorkingFigure {
   readonly root = new THREE.Group();
   private scene?: THREE.Object3D;
   private close?: THREE.Object3D;
-  private street?: THREE.Object3D;
+  private street?: THREE.SkinnedMesh;
   private rig?: Rig;
   private loading = false;
   private disposed = false;
@@ -61,7 +61,7 @@ class WorkingFigure {
       const close = scene.getObjectByName('close'),
         street = scene.getObjectByName('street');
       const bones = joints.map((j) => scene.getObjectByName(j));
-      if (this.disposed || !close || !street || bones.some((b) => !b)) {
+      if (this.disposed || !(close instanceof THREE.SkinnedMesh) || !(street instanceof THREE.SkinnedMesh) || bones.some((b) => !b)) {
         release(scene);
         this.retry = performance.now() + 30000;
         return;
@@ -98,7 +98,11 @@ class WorkingFigure {
     this.root.rotation.y = a.heading;
     const detailed = !reduced && dist < (this.close.visible ? 12 : 10);
     this.close.visible = detailed;
-    this.street.visible = !detailed;
+    // The cheaper animated silhouette also casts the near character's sun shadow.
+    // Layer one is seen by the shadow camera only.
+    this.street.layers.set(detailed ? 1 : 0);
+    this.street.castShadow = !reduced && dist < 23;
+    this.street.visible = !detailed || this.street.castShadow;
     const r = this.rig,
       phase = time * 2.3 + a.id.length,
       leg = Math.sin(a.gait) * a.walk;
