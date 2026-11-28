@@ -32,7 +32,7 @@ export class PostmasterVisual {
   private wasNear = false;
   private welcomedAt = -Infinity;
 
-  constructor(private clerk: Postmaster) {
+  constructor(private clerk: Postmaster, private readonly prepareModel?: (scene: THREE.Object3D) => Promise<unknown>) {
     this.root.name = 'Marnie the Island Post postmaster';
     if (clerk.position) this.root.position.copy(clerk.position);
     this.root.scale.setScalar(clerk.scale);
@@ -50,10 +50,6 @@ export class PostmasterVisual {
         release(scene);
         throw new Error('Missing postmaster detail meshes');
       }
-      this.close = close;
-      this.street = street;
-      this.head = scene.getObjectByName('Postmaster-head');
-      this.wing = scene.getObjectByName('Postmaster-wing-L');
       scene.scale.setScalar(.82);
       scene.position.y = .9566 * .82;
       scene.traverse(node => {
@@ -63,6 +59,12 @@ export class PostmasterVisual {
       this.shadow.layers.set(1);
       this.shadow.castShadow = true;
       scene.add(this.shadow);
+      await this.prepareModel?.(scene);
+      if (this.disposed) { release(scene); return; }
+      this.close = close;
+      this.street = street;
+      this.head = scene.getObjectByName('Postmaster-head');
+      this.wing = scene.getObjectByName('Postmaster-wing-L');
       this.root.add(scene);
       this.model = scene;
       this.clerk.available = true;
@@ -79,7 +81,7 @@ export class PostmasterVisual {
     if (!p) return;
     const k = this.clerk.scale;
     const distance = Math.hypot(camera.x - p.x, camera.y - p.y, camera.z - p.z) / k;
-    if (enabled && distance < 55 && !this.model && !this.loading && performance.now() >= this.retryAt)
+    if (enabled && distance < 78 && !this.model && !this.loading && performance.now() >= this.retryAt)
       void this.load();
     this.root.visible = enabled && this.clerk.onDuty && distance < 62 && !!this.model;
     if (!this.root.visible || !this.close || !this.street) { this.wasNear = false; return; }

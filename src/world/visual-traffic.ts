@@ -125,7 +125,8 @@ export class TrafficVisuals {
   private readonly headlamps: THREE.SpotLight[] = [];
   private disposed = false;
 
-  constructor(private readonly traffic: IslandTraffic) {
+  constructor(private readonly traffic: IslandTraffic,
+    private readonly prepareModel?: (model: THREE.Object3D) => Promise<unknown>) {
     this.root.name = 'island-road-traffic';
     for (let i = 0; i < 2; i++) {
       const lamp = new THREE.SpotLight(0xffe6b3, 0, 16 * traffic.scale, 0.4, 0.72, 1.8);
@@ -187,6 +188,20 @@ export class TrafficVisuals {
       );
     }
     await atlas;
+    const first = this.rigs[0];
+    if (!this.disposed && this.prepareModel && first) {
+      // The fleet shares shader programs. One vehicle warms the transparent
+      // paint used when a car passes close to the camera.
+      const opaque = first.finishes.filter(material => !material.transparent);
+      let fading: Promise<unknown>;
+      try {
+        for (const material of opaque) material.transparent = true;
+        fading = this.prepareModel(first.root);
+      } finally {
+        for (const material of opaque) material.transparent = false;
+      }
+      await fading;
+    }
     if (!this.disposed) this.root.userData.ready = true;
   }
   private install(car: TrafficVehicle, template: THREE.Object3D): void {
