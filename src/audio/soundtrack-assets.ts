@@ -1,6 +1,8 @@
 import greeting from './assets/post/marnie.mp3?inline';
 import postmark from './assets/post/postmark.mp3?inline';
 import mailboat from './assets/post/island-jazz-mailboat.ogg?url';
+import locationContacts from './assets/foley/island-details.json';
+import locationBank from './assets/foley/island-details.ogg?url';
 import contacts from './assets/foley/contacts.json';
 import contactUrl from './assets/foley/contact-bank.wav?url';
 import party from './assets/music/last-bale-standing.mp3?url';
@@ -43,6 +45,7 @@ export const BILLY_ISLE_RECORDINGS: RecordedAssets = {
   },
   effects: { ...RECORDED_EFFECTS, postmark: postmark.split(',')[1]!, 'ui-postmaster': greeting.split(',')[1]! },
   foley: { url: contactUrl, contacts },
+  locationFoley: { url: locationBank, contacts: locationContacts },
   ambience: {
     'rain-lane': laneRain,
     'rain-shelter': shelteredRain,

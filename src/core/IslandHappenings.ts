@@ -156,6 +156,7 @@ export class IslandHappenings {
   private readonly activated = new Map<HappeningId, number>();
   private last: { site: HappeningSite; time: number; reward: number } | undefined;
 
+  readonly shopSounds = new Set<(effect: 'bakery-tray' | 'needle-lever', site: HappeningSite) => void>();
   readonly bakery?: BakeryBatch;
   readonly records?: NoniSession;
 
@@ -190,7 +191,10 @@ export class IslandHappenings {
     const site = this.nearest(position, HAPPENING_REACH);
     if (!site) return 0;
     if (this.records && site === this.records.site) {
-      if (!this.records.play(time)) return 0;
+      const starting = this.records.age(time) === undefined;
+      const flipped = this.records.play(time);
+      if (starting || flipped) for (const play of this.shopSounds) play('needle-lever', site);
+      if (!flipped) return 0;
       const reward = this.discovered(site) ? 0 : site.definition.reward;
       this.completed.add(site.definition.id);
       this.last = {site, time, reward};
@@ -201,7 +205,10 @@ export class IslandHappenings {
     if (site.definition.id !== 'honey-rolls') performed?.(site.definition.id);
     if (time - (this.activated.get(site.definition.id) ?? -Infinity) < REPLAY_SECONDS) return 0;
     const reward = this.discovered(site) ? 0 : site.definition.reward;
-    if (site.definition.id === 'honey-rolls') this.bakery?.launch(time);
+    if (site.definition.id === 'honey-rolls') {
+      this.bakery?.launch(time);
+      for (const play of this.shopSounds) play('bakery-tray', site);
+    }
     this.completed.add(site.definition.id);
     this.activated.set(site.definition.id, time);
     this.last = { site, time, reward };

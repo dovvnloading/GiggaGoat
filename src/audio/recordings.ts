@@ -3,7 +3,8 @@ import type { AudioLocation, MusicState, SoundId } from './logic';
 import type { SfxOptions, SoundRender } from './synth';
 import type { RECORDED_EFFECTS } from './recorded-effects';
 
-export type RecordedEffect = keyof typeof RECORDED_EFFECTS | 'postmark' | 'ui-postmaster';
+export type LocationEffect = keyof typeof import('./assets/foley/island-details.json');
+export type RecordedEffect = keyof typeof RECORDED_EFFECTS | LocationEffect | 'postmark' | 'ui-postmaster';
 type Region = 'farm' | 'town' | 'coast';
 type Track = Region | AudioLocation | 'party' | 'post';
 
@@ -13,6 +14,7 @@ interface FoleyBank {
 }
 export interface RecordedAssets {
   foley?: FoleyBank;
+  locationFoley?: FoleyBank;
   ambience?: import('./zone-ambience').AmbienceLibrary;
   music: Readonly<Record<Region, string> & Partial<Record<AudioLocation | 'party' | 'post', string>>>;
   effects: Readonly<Partial<Record<RecordedEffect, string>>>;
@@ -42,7 +44,7 @@ export class RecordedAudio {
   readonly proceduralOutput: GainNode;
   readonly uiReady: Promise<void>;
   private readonly effects = new Map<RecordedEffect, { buffer: AudioBuffer; offset: number }>();
-  private foley?: AudioBuffer;
+  private readonly banks = new Map<FoleyBank, AudioBuffer>();
   private readonly foleyRequest = new AbortController();
   private readonly variations = new Map<string, number>();
   private loadFailed = false;
@@ -63,15 +65,16 @@ export class RecordedAudio {
     const isUi = ([name]: [string, string]) => name.startsWith('ui-') || name === 'postmark';
     this.uiReady = Promise.all(entries.filter(isUi).map(([name, data]) => this.decodeEffect(name, data))).then(() => {});
     void this.decodeEffects(entries.filter(entry => !isUi(entry)));
-    if (assets.foley) void this.decodeFoley(assets.foley.url);
+    if (assets.foley) void this.decodeFoley(assets.foley);
+    if (assets.locationFoley) void this.decodeFoley(assets.locationFoley);
   }
 
-  private async decodeFoley(url: string): Promise<void> {
+  private async decodeFoley(bank: FoleyBank): Promise<void> {
     try {
-      const res = await fetch(url, { signal: this.foleyRequest.signal });
+      const res = await fetch(bank.url, { signal: this.foleyRequest.signal });
       if (!res.ok) return;
       const buffer = await this.context.decodeAudioData(await res.arrayBuffer());
-      if (!this.disposed) this.foley = buffer;
+      if (!this.disposed) this.banks.set(bank, buffer);
     } catch { /* The individually embedded recordings remain playable. */ }
   }
 
@@ -101,15 +104,17 @@ export class RecordedAudio {
     if (this.disposed || (sound === 'bleat' && opts.voice)) return null;
     const key = !selected && opts.surface && (sound === 'jump' || sound === 'landing')
       ? sound + '-' + opts.surface : selected ?? sound;
-    const variants = this.assets.foley?.contacts[key];
+    const bank = this.assets.locationFoley?.contacts[key] ? this.assets.locationFoley : this.assets.foley;
+    const variants = bank?.contacts[key];
+    const recording = bank && this.banks.get(bank);
     let clip = effect && this.effects.get(effect);
     let length: number | undefined;
-    if (this.foley && variants?.length) {
+    if (recording && variants?.length) {
       const index = this.variations.get(key) ?? 0;
       const [offset, duration] = variants[index]!;
       this.variations.set(key, (index + 1) % variants.length);
       if (offset !== undefined && duration !== undefined) {
-        clip = { buffer: this.foley, offset };
+        clip = { buffer: recording, offset };
         length = duration;
       }
     }
@@ -208,7 +213,7 @@ export class RecordedAudio {
   dispose(): void {
     this.disposed = true;
     this.foleyRequest.abort();
-    this.foley = undefined;
+    this.banks.clear();
     this.pending?.abort();
     this.pending = null;
     this.ready = null;

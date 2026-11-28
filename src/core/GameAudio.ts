@@ -8,6 +8,8 @@ import { biomeAt, zoneAt, type IslandWeather } from '../world';
 import type { GoatRagdoll, PhysicsEvent, Vec3 } from '../physics';
 import type { Game, MaterialAudioContact, PlayerIntent } from './Game';
 import type { GameSettings } from './Persistence';
+import type { HappeningSite } from './IslandHappenings';
+import { LocationFoley, locationCue } from './LocationFoley';
 import { IslandLifeAudio } from './IslandLifeAudio';
 
 /** The narrow audio interface allows a fake AudioEngine in headless core tests. */
@@ -106,14 +108,26 @@ export class GameAudio {
   private wasUnlocked = false;
   private transition: Promise<void> | null = null;
   private readonly lifeAudio: IslandLifeAudio;
+  private readonly locationFoley: LocationFoley;
   private menuOpen = false;
   private postalAudioVersion = 0;
 
   constructor(private readonly game: Game, private readonly audio: AudioSink) {
+    this.locationFoley = new LocationFoley(game.island, game.happenings);
+    if (game.happenings) {
+      const play = (effect: 'bakery-tray' | 'needle-lever', site: HappeningSite) => {
+        if (game.ambientLifeEnabled && !this.hidden && !this.menuOpen) {
+          const p = site.position;
+          this.queueCue(locationCue(effect, {x:p.x,y:p.y+site.scale,z:p.z}, .83));
+        }
+      };
+      game.happenings.shopSounds.add(play);
+      this.off.push(() => game.happenings.shopSounds.delete(play));
+    }
     this.lifeAudio = new IslandLifeAudio(game.island.props.filter(p => p.kind === 'fountain')
       .map(p => p.transform.position));
     if (game.market) {
-      const rustle = (position: Vec3): void => this.queueCue({sound:'market-rustle',position,intensity:.45});
+      const rustle = (position: Vec3): void => this.queueCue({sound:'market-rustle',recordedEffect:'produce-crate',position,intensity:.55});
       game.market.listeners.add(rustle);
       this.off.push(()=>game.market.listeners.delete(rustle));
     }
@@ -310,6 +324,10 @@ export class GameAudio {
     const records = this.game.happenings?.records;
     const road = !this.menuOpen && !this.hidden ? this.game.traffic?.sounds(player.position) : undefined;
     const age = records?.age(this.game.physics.time);
+    const accent = this.locationFoley.sample(this.game.physics.time, poi, player.position,
+      !match && !this.hidden && !this.menuOpen && this.game.ambientLifeEnabled, night, weather?.rain ?? 0,
+      age !== undefined);
+    if (accent) this.queueCue(accent);
     const record = records && age !== undefined && this.game.ambientLifeEnabled && !this.menuOpen && !this.hidden
       ? {side: records.side, age, gain: landmarkGain(player.position, [records.site.position], 21 * records.site.scale)}
       : undefined;

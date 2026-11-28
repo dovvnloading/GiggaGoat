@@ -104,10 +104,10 @@ interface Voice {
   remaining: number;
   disposed: boolean;
 }
-function audibleDistance(sound: SoundId, metres: number): number {
+function audibleDistance(sound: SoundId, metres: number, effect?: RecordedEffect): number {
   // Close Foley falls away rapidly after the third-person camera's normal follow distance.
   const scale = sound.startsWith('footstep-') || sound === 'climb' || sound === 'domino' ||
-    sound === 'ambient-resident' || sound === 'ambient-fountain' || sound === 'market-rustle' ? 7 :
+    (effect && sound.startsWith('ambient-')) || sound === 'ambient-resident' || sound === 'ambient-fountain' || sound === 'market-rustle' ? 7 :
     sound === 'splash' || sound === 'landing' || sound.startsWith('tongue-') ? 4 : 1;
   return metres + Math.max(0, metres - 8) * (scale - 1);
 }
@@ -133,7 +133,7 @@ export class VoiceManager {
     const now = this.context.currentTime;
     for (const v of this.voices.values()) {
       if (!v.position) continue;
-      const d = audibleDistance(v.ticket.sound, distance(p, v.position));
+      const d = audibleDistance(v.ticket.sound, distance(p, v.position), v.recordedEffect);
       if (d >= CULL_DISTANCE) { this.stop(v.ticket.id, .025); continue; }
       v.gain.gain.setTargetAtTime(v.baseGain * distanceGain(d), now, .06);
     }
@@ -141,7 +141,7 @@ export class VoiceManager {
   play(sound: SoundId, opts: PlayOptions = {}): boolean {
     const ctx = this.context;
     if (ctx.state !== 'running') return false;
-    const d = opts.position ? audibleDistance(sound, distance(opts.position, this.listenerPosition)) : 0;
+    const d = opts.position ? audibleDistance(sound, distance(opts.position, this.listenerPosition), opts.recordedEffect) : 0;
     const spatial = opts.position ? distanceGain(d) : 1;
     const level = clamp(opts.intensity ?? .7, 0, 1);
     const loudness = spatial * (level * .8 + .2);
