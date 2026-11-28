@@ -2,11 +2,11 @@ import { expect, it } from 'vitest';
 import { Game } from './Game';
 import { RAPIER } from '../physics';
 
-it('places all five working residents on clear routes and yields to the approaching goat', async () => {
+it('places the island’s working residents on clear routes and yields to the approaching goat', async () => {
   const game = await Game.create();
   try {
     const crew = game.crew;
-    expect(crew.members.map((a) => a.id).sort()).toEqual(['lux', 'marlo', 'pip', 'tavi', 'vesper']);
+    expect(crew.members.map((a) => a.id).sort()).toEqual(['beth', 'erin', 'lux', 'marlo', 'matt', 'max', 'noni', 'pip', 'sailer', 'skyler', 'tavi', 'vesper']);
     game.physics.raw.step();
     for (const actor of crew.members) {
       for (const point of actor.points) {

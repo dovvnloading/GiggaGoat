@@ -1,11 +1,11 @@
-"""Visit the five islanders in one Free Roam session and sample their rendered skeletons."""
+"""Visit the islanders in one Free Roam session and sample their rendered skeletons."""
 import json
 from pathlib import Path
 import sys
 
 
 def visit_crew(page, evidence):
-    ids = ["pip", "vesper", "marlo", "lux", "tavi"]
+    ids = ["pip", "vesper", "marlo", "lux", "tavi", "beth", "erin", "max", "matt", "noni", "sailer", "skyler"]
     assert sorted(page.evaluate("g.crew.members.map(m => m.id)")) == sorted(ids)
     notes = {}
     page.evaluate("""() => {

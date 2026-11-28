@@ -65,7 +65,7 @@ jobs:
       - run: python -m pip install playwright==1.56.0
       - name: Play the published game
         run: python scripts/tests/island-post.py "https://dovvnloading.github.io/GiggaGoat/?release=$GITHUB_SHA" "$RUNNER_TEMP/public-game" --public
-      - name: Visit the five islanders on public Pages
+      - name: Visit the islanders on public Pages
         run: python scripts/tests/island_crew.py "https://dovvnloading.github.io/GiggaGoat/?release=$GITHUB_SHA" "$RUNNER_TEMP/public-game"
       - uses: actions/upload-artifact@v4
         if: always()
