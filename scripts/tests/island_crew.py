@@ -1,0 +1,67 @@
+"""Visit the five islanders in one Free Roam session and sample their rendered skeletons."""
+import json
+from pathlib import Path
+import sys
+
+
+def visit_crew(page, evidence):
+    ids = ["pip", "vesper", "marlo", "lux", "tavi"]
+    assert sorted(page.evaluate("g.crew.members.map(m => m.id)")) == sorted(ids)
+    notes = {}
+    page.evaluate("""() => {
+      window.visitWorker = (id, range) => {
+        const worker = g.crew.members.find(a => a.id === id);
+        const p=worker.position, k=g.crew.scale, yaw=worker.yaw+.2;
+        const x=p.x+Math.sin(yaw)*range*k, z=p.z+Math.cos(yaw)*range*k;
+        const y=id==='marlo' ? p.y : g.life.plan.navigation.surfaceAt(x,z);
+        const angle=Math.atan2(p.x-x,z-p.z);
+        g.teleport({x,y:y+.07*k,z},-angle);
+        v.alignCameraForPlay();v.input.yaw=angle-.25;v.input.pitch=.075;
+        window.worker=worker;
+        window.fig=v.crew.figures.find(f=>f.actor===worker);
+      };
+    }""")
+    for id in ids:
+        page.evaluate("id => visitWorker(id,2.6)", id)
+        page.wait_for_function("worker.onDuty && worker.near && fig.root.visible && fig.close?.visible", timeout=65000)
+        page.wait_for_function("id => document.querySelector('.gg-crew-caption')?.dataset.speaker===id && !document.querySelector('.gg-crew-caption').hidden", arg=id, timeout=20000)
+        page.wait_for_function("document.querySelector('.gg-crew-caption img')?.naturalWidth>0")
+        first = page.evaluate("[fig.rig.armL.rotation.z,fig.rig.head.rotation.x]")
+        page.screenshot(path=evidence/f"{id}-at-work.jpg",type="jpeg",quality=90)
+        page.wait_for_function("p => Math.abs(fig.rig.armL.rotation.z-p[0])+Math.abs(fig.rig.head.rotation.x-p[1])>.013",arg=first,timeout=25000)
+        close = page.evaluate("""() => ({name:fig.root.name, bones:fig.close.skeleton.bones.length,
+            faces:fig.close.geometry.index.count/3,streetFaces:fig.street.geometry.index.count/3,
+            grounded:Math.abs(fig.root.position.y-worker.position.y)<.04,
+            collision:worker.collider?.isEnabled(), triangles:v.perfStats.triangles})""")
+        assert close["bones"]==11 and close["grounded"] and close["collision"], (id, close)
+        assert 5000<close["faces"]<=8100 and 100<close["streetFaces"]<=850, (id, close)
+        assert 1000 < close["triangles"] <= 500000, (id,close)
+        # Only camera distance drives detail selection. Leave the physical wharf intact.
+        page.evaluate("id => visitWorker(id,17)", id)
+        page.wait_for_function("fig.street.visible && !fig.close.visible",timeout=30000)
+        notes[id]=close
+    print("Working island residents",notes,flush=True)
+    (evidence/"island-crew.json").write_text(json.dumps(notes,indent=2),encoding="utf-8")
+
+
+if __name__=="__main__":
+    from playwright.sync_api import sync_playwright
+    url, out=sys.argv[1],Path(sys.argv[2])
+    out.mkdir(parents=True,exist_ok=True)
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(channel="chrome",args=["--enable-webgl","--ignore-gpu-blocklist","--enable-unsafe-swiftshader"])
+        try:
+            page=browser.new_page(viewport={"width":1152,"height":680})
+            errors=[]
+            page.on("pageerror",lambda e: errors.append(str(e)))
+            # Capture the normal public boot promise without changing the shipping entry point.
+            page.add_init_script("""(()=>{const old=Promise.prototype.catch;Promise.prototype.catch=function(h){
+              this.then(s=>{if(s?.view?.game && s.menu && s.dispose){window.g=s.game;window.v=s.view;Promise.prototype.catch=old}},()=>{});
+              return old.call(this,h)}})()""")
+            page.goto(url,wait_until="commit")
+            page.locator('[data-action="play"]').press("Enter",timeout=120000)
+            page.wait_for_function("window.g && !v.paused",timeout=120000)
+            visit_crew(page,out)
+            assert not errors,errors
+        finally:
+            browser.close()

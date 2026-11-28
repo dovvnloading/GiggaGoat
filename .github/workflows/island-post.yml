@@ -9,6 +9,7 @@ on:
       - 'scripts/tests/island-post.*'
       - 'scripts/tests/travel-budget.py'
       - 'scripts/tests/road-traffic.py'
+      - 'scripts/tests/island_crew.py'
       - '.github/workflows/island-post.yml'
 permissions:
   contents: read
@@ -18,7 +19,7 @@ jobs:
     name: ${{ matrix.activity }} playtest
     runs-on: ubuntu-latest
     # SwiftShader renders seven high-quality views, including the Downtown skyline.
-    timeout-minutes: ${{ matrix.activity == 'render' && 24 || 12 }}
+    timeout-minutes: ${{ (matrix.activity == 'render' || matrix.activity == 'traffic') && 24 || 12 }}
     strategy:
       fail-fast: false
       matrix:
@@ -58,12 +59,14 @@ jobs:
   public-pages:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
       - run: python -m pip install playwright==1.56.0
       - name: Play the published game
         run: python scripts/tests/island-post.py "https://dovvnloading.github.io/GiggaGoat/?release=$GITHUB_SHA" "$RUNNER_TEMP/public-game" --public
+      - name: Visit the five islanders on public Pages
+        run: python scripts/tests/island_crew.py "https://dovvnloading.github.io/GiggaGoat/?release=$GITHUB_SHA" "$RUNNER_TEMP/public-game"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

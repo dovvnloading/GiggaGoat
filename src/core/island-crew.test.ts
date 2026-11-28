@@ -1,0 +1,43 @@
+import { expect, it } from 'vitest';
+import { Game } from './Game';
+import { RAPIER } from '../physics';
+
+it('places all five working residents on clear routes and yields to the approaching goat', async () => {
+  const game = await Game.create();
+  try {
+    const crew = game.crew;
+    expect(crew.members.map((a) => a.id).sort()).toEqual(['lux', 'marlo', 'pip', 'tavi', 'vesper']);
+    game.physics.raw.step();
+    for (const actor of crew.members) {
+      for (const point of actor.points) {
+        const collisions: number[] = [];
+        game.physics.raw.intersectionsWithShape(
+          { ...point, y: point.y + 0.85 },
+          { x: 0, y: 0, z: 0, w: 1 },
+          new RAPIER.Cylinder(0.49, 0.29),
+          (collider) => {
+            if (!collider.isSensor()) collisions.push(collider.handle);
+            return true;
+          },
+        );
+        expect(collisions, actor.id + ' working route ' + JSON.stringify(point)).toEqual([]);
+      }
+      actor.ready = true;
+      const start = { ...actor.position },
+        visitor = { ...start, x: start.x + 9 };
+      for (let i = 0; i < 300; i++) crew.step(1 / 60, i / 60, visitor, -100, true);
+      expect(actor.gait, actor.id).toBeGreaterThan(0);
+      expect(actor.collider?.isEnabled(), actor.id).toBe(true);
+      const at = { ...actor.position };
+      crew.step(1 / 60, 6, { ...at, x: at.x + 2 }, -100, true);
+      crew.step(1 / 60, 7, { ...at, x: at.x + 2 }, -100, true);
+      expect(actor.position).toEqual(at);
+      expect(actor.greetedAt).toBe(6);
+      crew.step(1 / 60, 8, visitor, -100, false);
+      expect(actor.collider?.isEnabled()).toBe(false);
+      actor.ready = false;
+    }
+  } finally {
+    game.dispose();
+  }
+});

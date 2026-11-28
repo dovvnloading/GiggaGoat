@@ -26,6 +26,7 @@ import { CAMERA_TARGET_HEIGHT, PLAY_CAMERA_PITCH, SPAWN_CAMERA_PITCH, SPAWN_CAME
 import type { Ride } from './IslandTravel';
 import { TravelVisuals } from './TravelVisuals';
 import { TrafficVisuals } from '../world/visual-traffic';
+import { IslandCrewVisual } from '../world/visual-island-crew';
 import { PostmasterVisual } from '../world/visual-postmaster';
 import { GameHud, type FramePerformance } from './GameHud';
 import { createSplashDiveMarkers, createSummitTrailMarker, hayHaulGuidance, type HayHaulGuidance } from './GigPresentation';
@@ -72,6 +73,7 @@ export class GameView {
   private readonly vehicles: TravelVisuals;
   private readonly traffic: TrafficVisuals;
   private readonly postmaster: PostmasterVisual;
+  private readonly crew: IslandCrewVisual;
   private readonly happeningVisuals: HappeningVisuals;
   private readonly residents: ReturnType<typeof buildAmbientLifeVisuals>;
   private readonly marketVisuals: ReturnType<typeof buildMarketFruitVisuals>;
@@ -203,6 +205,8 @@ export class GameView {
     this.scene.add(this.vehicles.root);
     this.traffic = new TrafficVisuals(game.traffic);
     this.scene.add(this.traffic.root);
+    this.crew = new IslandCrewVisual(game.crew, host);
+    this.scene.add(this.crew.root);
     this.postmaster = new PostmasterVisual(game.postmaster);
     this.scene.add(this.postmaster.root);
     this.toyEffects = new ToyEffects(game.toys);
@@ -1069,6 +1073,8 @@ export class GameView {
     this.happeningVisuals.update(this.game.physics.time, this.camera.position, !match, this.game.ambientLifeEnabled);
     this.residents.update(this.game.life.residents, this.game.physics.time, this.camera.position, this.currentSettings.graphics);
     this.traffic.update(this.game.physics.time,alpha,this.camera.position,this.currentSettings.graphics,night);
+    this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || 'isSoftwareRenderer' in this.renderer,
+      !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active));
     this.postmaster.update(this.game.physics.time, sceneDt, this.camera.position, playerPosition,
       !this.titleCamera && this.game.ambientLifeEnabled, this.currentSettings.graphics === 'low' || 'isSoftwareRenderer' in this.renderer);
     this.marketVisuals.update(this.game.market.items, this.camera.position);
@@ -1140,6 +1146,7 @@ export class GameView {
     this.toyEffects.dispose();
     this.vehicles.dispose();
     this.traffic.dispose();
+    this.crew.dispose();
     this.postmaster.dispose();
     this.happeningVisuals.dispose();
     this.residents.dispose();
