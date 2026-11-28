@@ -564,6 +564,14 @@ export class GameMenu {
       }
       return;
     }
+    if (key === 'season' && (this.screen === 'title' || this.screen === 'pause')) {
+      this.settings.season = this.settings.season === 'winter' ? 'summer' : 'winter';
+      this.view.applySettings(this.settings);
+      this.save();
+      this.view.alignCameraForPlay();
+      this.resume(mouseClick);
+      return;
+    }
     if (key === 'play') {
       this.view.alignCameraForPlay();
       this.resume(mouseClick);
@@ -923,9 +931,10 @@ export class GameMenu {
       <h1 class="gg-title-art"><img src="${titleArt}" alt="Gigga-Goat" width="1672" height="941" fetchpriority="high"></h1>
       <div class="gg-title-actions">
         <div class="gg-shell-eyebrow">BILLY ISLE</div>
-        <p>Explore Billy Isle, wreak havoc, and take on gigs.</p>
-        <div class="gg-options">${menuButton('play','▶ PLAY · FREE ROAM',true)}
+        <p>${this.settings.season === 'winter' ? 'Pack fresh snow underhoof and bleat to build a snow goat.' : 'Explore Billy Isle, wreak havoc, and take on gigs.'}</p>
+        <div class="gg-options">${menuButton('play',this.settings.season === 'winter' ? '▶ PLAY · WINTER FREE ROAM' : '▶ PLAY · FREE ROAM',true)}
           ${menuButton('party','⚡ PARTY MODES')}
+          ${menuButton('season',this.settings.season === 'winter' ? 'SUMMER FREE ROAM' : '❄ WINTER FREE ROAM')}
           ${menuButton('settings','⚙ SETTINGS')}${this.game.travelAvailable ? menuButton('travel','ISLAND TRAVEL') : ''}</div>
         ${progress.length ? `<p class="gg-title-progress">
           ${coins > 0 ? hudSpriteImage(HUD_SPRITES.cudCoin, '') : ''}${progress.join(' · ')}</p>` : ''}
@@ -1205,8 +1214,9 @@ export class GameMenu {
       this.screen === 'pause' ?
         `<div class="gg-shell-eyebrow">TAKE FIVE</div><h2>PAUSED</h2>
          <p>${this.game.party.match ? esc(this.game.party.title) : 'BILLY ISLE'} ·
-          ${weatherCaption(islandWeather(this.game.physics.time))} · ${this.game.rules.wallet.coins} CUD COINS</p>
+          ${weatherCaption(islandWeather(this.game.physics.time, this.settings.season))} · ${this.game.rules.wallet.coins} CUD COINS</p>
          <div class="gg-options">${menuButton('resume','▶ RESUME',true)}
+         ${this.game.ambientLifeEnabled ? menuButton('season',this.settings.season === 'winter' ? 'RETURN TO SUMMER' : '❄ WINTER FREE ROAM') : ''}
          ${this.game.gigs.active?.status === 'running' ? menuButton('abandon-gig','✕ ABANDON GIG') : ''}
          ${this.game.travel?.active ? menuButton('return-station','RETURN TO STATION') : this.game.travelAvailable ? menuButton('travel','ISLAND TRAVEL') : ''}
          ${this.game.toys?.available && !this.game.travel?.active ? menuButton('toybox','TOY BOX') : ''}

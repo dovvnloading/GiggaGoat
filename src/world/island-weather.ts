@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 
+export type IslandSeason = 'summer' | 'winter';
+
 export interface IslandWeather {
+  snow?: number;
   phase: number;
   cloud: number;
   rain: number;
@@ -12,7 +15,7 @@ const ease = THREE.MathUtils.smoothstep;
 const wrap = THREE.MathUtils.euclideanModulo;
 
 // One playable day lasts eight minutes. Give the daylight hours more play time.
-export function islandWeather(time: number): IslandWeather {
+export function islandWeather(time: number, season: IslandSeason = 'summer'): IslandWeather {
   const clock = wrap(time / 480 + .09, 1);
   const phase = clock < .72 ? .25 + .5 * clock / .72 : wrap(.75 + .5 * (clock - .72) / .28, 1);
   // The front travels on its own clock, so rain can arrive at any hour.
@@ -21,6 +24,8 @@ export function islandWeather(time: number): IslandWeather {
   const rain = ease(front, 47, 69) * (1 - ease(front, 88, 112));
   const wet = ease(front, 48, 76) * (1 - ease(front, 106, 171));
   const morning = 1 - ease(Math.abs(phase - .255), .018, .093);
+  if (season === 'winter') return { time, phase, cloud, rain: 0, wet: 0,
+    snow: .22 + .78 * rain, mist: .18 * morning + .53 * rain };
   return { time, phase, cloud, rain, wet, mist: .4 * morning + .70 * rain };
 }
 
@@ -28,7 +33,7 @@ export function weatherCaption(weather: IslandWeather): string {
   const minutes = Math.floor(weather.phase * 1440);
   const hour = Math.floor(minutes / 60);
   const time = (hour % 12 || 12) + ':' + String(minutes % 60).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM');
-  const condition = weather.rain > .2 ? 'Passing showers' : weather.cloud > .65 ? 'Cloud cover' :
+  const condition = weather.snow ? (weather.snow > .65 ? 'Snow squall' : 'Light flurries') : weather.rain > .2 ? 'Passing showers' : weather.cloud > .65 ? 'Cloud cover' :
     weather.mist > .2 ? 'Coastal mist' : weather.wet > .3 ? 'Clearing skies' : 'Fair skies';
   return time + ' · ' + condition;
 }

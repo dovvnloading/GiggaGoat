@@ -15,6 +15,15 @@ describe('island environmental recordings', () => {
     expect(environmentLayers('mt-gigga', false, { ...wet, rain: 0 }).weather).toBeUndefined();
   });
 
+  it('brings in ridge wind during snowfall and muffles it under cover', () => {
+    const outside = environmentLayers('whispering-pines',true,{...clear,snow:1});
+    expect(outside.detail).toBeUndefined();
+    expect(outside.weather?.key).toBe('mt-gigga');
+    expect(environmentLayers('whispering-pines',true,{...clear,snow:1,sheltered:true}).weather!.level)
+      .toBeLessThan(outside.weather!.level / 3);
+    expect(environmentLayers('mt-gigga',true,{...clear,snow:1}).weather).toBeUndefined();
+  });
+
   it('brings out the forest insects after sunset and quiets them in heavy rain', () => {
     expect(environmentLayers('whispering-pines', false, clear).detail).toBeUndefined();
     expect(environmentLayers('whispering-pines', true, clear).detail?.key).toBe('pine-crickets');

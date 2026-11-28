@@ -14,6 +14,19 @@ export class IslandAtmosphere {
   private readonly positions = new Float32Array(COUNT * 6);
   private readonly rain = new THREE.LineSegments(new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ color: 0xc3dfec, transparent: true, depthWrite: false, opacity: 0 }));
+  private readonly flakes = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, uniforms:{ uBrightness:{value:1} },
+    vertexShader:`varying float vFade;
+      void main() { vec4 eye = modelViewMatrix * vec4(position,1.0);
+        gl_Position = projectionMatrix * eye;
+        gl_PointSize = clamp(27.0/max(.7,-eye.z),1.35,5.4);
+        vFade = smoothstep(.5,2.0,-eye.z)*(1.0-smoothstep(12.0,24.0,-eye.z)); }`,
+    fragmentShader:`uniform float uBrightness; varying float vFade;
+      void main() { float a=1.0-smoothstep(.12,.5,length(gl_PointCoord-.5));
+        gl_FragColor=vec4(vec3(.83,.92,1.0)*uBrightness,a*vFade*.85);
+        #include <colorspace_fragment>
+      }`
+  }));
   private readonly seeds = new Float32Array(COUNT * 3);
   private readonly lamps: THREE.Vector3[];
   private readonly lights = [new THREE.PointLight(0xffb45e, 0, 13, 2), new THREE.PointLight(0xffb45e, 0, 13, 2)];
@@ -35,7 +48,11 @@ export class IslandAtmosphere {
       const { x,y,z } = p.transform.position;
       return new THREE.Vector3(x, y + .34*p.size.y, z);
     });
-    this.group.add(this.rain, ...this.lights);
+    this.flakes.name = 'island-flurries';
+    this.flakes.frustumCulled = false;
+    this.flakes.visible = false;
+    this.flakes.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(COUNT*3),3).setUsage(THREE.DynamicDrawUsage));
+    this.group.add(this.rain, this.flakes, ...this.lights);
   }
 
   private hasRoofAbove(position: Vec3): boolean {
@@ -51,8 +68,8 @@ export class IslandAtmosphere {
     const lightPower = 115 * (1 - dusk);
     if (time >= this.nextCheck || time < this.nextCheck - .5) {
       this.nextCheck = time + .32;
-      this.cameraUnderCover = rain > .01 && this.hasRoofAbove(camera);
-      this.goatUnderCover = (rain > .01 || weather.wet > .15) && this.hasRoofAbove(player);
+      this.cameraUnderCover = (rain > .01 || !!weather.snow) && this.hasRoofAbove(camera);
+      this.goatUnderCover = (rain > .01 || !!weather.snow || weather.wet > .15) && this.hasRoofAbove(player);
       if (lightPower > .01) {
         let first: THREE.Vector3 | undefined, second: THREE.Vector3 | undefined;
         let a = Infinity, b = Infinity;
@@ -66,6 +83,22 @@ export class IslandAtmosphere {
       }
     }
     for (const light of this.lights) light.intensity = lightPower;
+    this.flakes.visible = !!weather.snow && !this.cameraUnderCover;
+    if (this.flakes.visible) {
+      const snow = weather.snow!;
+      const count = Math.round(COUNT * (.26 + .74*snow) * (low ? .48 : 1));
+      const pts = this.flakes.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const gust = .80*Math.sin(time*.37) + .48*Math.sin(time*.61);
+      for (let i=0;i<count;i++) {
+        const k=i*3, seed=this.seeds[k]!, spin=time*(.75+seed)+seed*48;
+        pts.setXYZ(i, camera.x + wrap(seed*SPAN + time*1.13 + gust + .49*Math.sin(spin)-camera.x,SPAN)-SPAN/2,
+          camera.y + wrap(this.seeds[k+1]!*16-time*(.67+seed*.75)-camera.y,16)-6,
+          camera.z + wrap(this.seeds[k+2]!*SPAN-time*.34+.46*Math.cos(spin)-camera.z,SPAN)-SPAN/2);
+      }
+      pts.needsUpdate=true;
+      this.flakes.geometry.setDrawRange(0,count);
+      this.flakes.material.uniforms.uBrightness!.value=.35+.65*dusk;
+    }
     this.rain.visible = rain > .012 && !this.cameraUnderCover;
     if (!this.rain.visible) return;
     const count = Math.ceil(COUNT * rain * (low ? .46 : 1));
@@ -84,6 +117,7 @@ export class IslandAtmosphere {
   }
 
   dispose(): void {
+    this.flakes.geometry.dispose(); this.flakes.material.dispose();
     this.rain.geometry.dispose();
     this.rain.material.dispose();
     this.group.removeFromParent();

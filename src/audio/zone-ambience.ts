@@ -6,6 +6,7 @@ export type EnvironmentSound = 'rain-lane' | 'rain-shelter' | 'after-rain' | 'pi
 export type AmbienceLibrary = Readonly<Record<AudioLocation | Habitat, string> &
   Partial<Record<EnvironmentSound, string>>>;
 export interface EnvironmentMix {
+  snow?: number;
   rain: number;
   wet: number;
   sheltered: boolean;
@@ -13,14 +14,16 @@ export interface EnvironmentMix {
   mill: number;
   turbine: number;
 }
-interface Layer { key: EnvironmentSound; level: number }
+interface Layer { key: EnvironmentSound | 'mt-gigga'; level: number }
 
 export function environmentLayers(location: AudioLocation, night: boolean,
   environment?: EnvironmentMix): { weather?: Layer; detail?: Layer } {
   if (!environment) return {};
   const { rain, wet, sheltered, atPier, mill, turbine } = environment;
   let weather: Layer | undefined;
-  if (rain > .035) {
+  if (environment.snow && location !== 'mt-gigga') {
+    weather = { key:'mt-gigga', level:(.09 + .26*environment.snow)*(sheltered ? .22 : 1) };
+  } else if (rain > .035) {
     weather = { key: sheltered ? 'rain-shelter' : 'rain-lane', level: .46 * rain };
   } else if (wet > .15 && (sheltered || location === 'whispering-pines' || location === 'hoofington')) {
     weather = { key: 'after-rain', level: .30 * wet };
@@ -29,7 +32,7 @@ export function environmentLayers(location: AudioLocation, night: boolean,
   if (location === 'hoofington' && mill > .015) detail = { key: 'mill-axle', level: mill * .56 };
   else if (turbine > .015) detail = { key: 'turbine-house', level: turbine * .60 };
   else if (location === 'baa-ardwalk' && atPier) detail = { key: 'pier-rigging', level: .44 };
-  else if (location === 'whispering-pines' && night && rain < .90) {
+  else if (location === 'whispering-pines' && night && !environment.snow && rain < .90) {
     detail = { key: 'pine-crickets', level: .50 * (1 - rain) };
   }
   return { weather, detail };
@@ -123,7 +126,9 @@ export class ZoneAmbience {
     const layers = environmentLayers(location, night, env);
     const rain = env?.rain ?? 0;
     const bedtime = night && location === 'whispering-pines' ? .62 : 1;
-    this.base.update(this.files[habitat ?? location], .40 * bedtime * (1 - rain * .42));
+    const field = env?.snow ? location : habitat ?? location;
+    const baseLevel = env?.snow && location !== 'mt-gigga' ? .68 - .2*env.snow : 1;
+    this.base.update(this.files[field], .40 * bedtime * (1 - rain * .42) * baseLevel);
     this.weather.update(layers.weather && this.files[layers.weather.key], layers.weather?.level ?? 0);
     this.detail.update(layers.detail && this.files[layers.detail.key], layers.detail?.level ?? 0);
   }

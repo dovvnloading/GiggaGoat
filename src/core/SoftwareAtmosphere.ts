@@ -48,8 +48,17 @@ export class SoftwareAtmosphere {
         const edge = .69-cloud*.38;
         const mass = ease(density,edge-.07,edge+.08)*ease(h,.002,.115)*.88;
         const light = (.29+.71*day)*(1-.30*storm);
-        const r = base[0]!+(top[0]!-base[0]!)*grad, g = base[1]!+(top[1]!-base[1]!)*grad;
-        const b = base[2]!+(top[2]!-base[2]!)*grad;
+        let r = base[0]!+(top[0]!-base[0]!)*grad, g = base[1]!+(top[1]!-base[1]!)*grad;
+        let b = base[2]!+(top[2]!-base[2]!)*grad;
+        if (weather.snow && day < .45 && h > .015 && cloud < .87) {
+          const az = Math.atan2(rx,-rz), drift = time*.01092;
+          const above = h - .22 - .10*Math.sin(2*az+drift) - .046*Math.sin(5*az-drift*.6);
+          const rays = .53+.29*Math.sin(65*az+2.6*Math.sin(9*az+drift));
+          const glow = ease(above,-.034,.012)*Math.exp(-Math.max(0,above)*8.5)*rays*(.52+.48*Math.cos(az))
+            *(1-ease(day,0,.45))*(1-ease(cloud,.45,.87));
+          const violet=ease(above,.025,.20);
+          r+=glow*(16+69*violet); g+=glow*(158-117*violet); b+=glow*(110+38*violet);
+        }
         samples[j * columns + i] = pixel(r+(222*light-r)*mass,g+((232-22*gold)*light-g)*mass,
           b+((247-48*gold)*light-b)*mass);
       }
@@ -90,6 +99,20 @@ export class SoftwareAtmosphere {
       if (iz <= 0) continue;
       const k = Math.min(63, (.25 / iz) | 0) * 768, c = pixels[i]!;
       pixels[i] = pixel(lut[k+(c&255)]!,lut[k+256+((c>>>8)&255)]!,lut[k+512+((c>>>16)&255)]!);
+    }
+  }
+
+  snow(frame: SoftwareFrame, points: THREE.Points, camera: THREE.Camera): void {
+    const attr=points.geometry.getAttribute('position'), {width,height}=frame.image;
+    for (let i=0;i<points.geometry.drawRange.count;i++) {
+      const p=this.start.fromBufferAttribute(attr,i).applyMatrix4(camera.matrixWorldInverse);
+      if (p.z>=-.55) continue;
+      const iz=-1/p.z;
+      p.applyMatrix4(camera.projectionMatrix);
+      const x=Math.floor((.5+.5*p.x)*width), y=Math.floor((.5-.5*p.y)*height);
+      if (x<0 || y<0 || x>=width || y>=height) continue;
+      const k=y*width+x;
+      if (iz>frame.depth[k]!) frame.pixels[k]=blendSky(frame.pixels[k]!,pixel(218,232,242),146);
     }
   }
 

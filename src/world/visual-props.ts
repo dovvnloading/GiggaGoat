@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { winterSurface } from './winter-surfaces';
 import { LANTERN_HEIGHT } from './lantern';
 import { isTerrainTreeAnchor, roundOakArtCenterY, treeArtCenterY } from './visual-tree-grounding';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -178,7 +179,7 @@ function poseSummitLandmark(prop: PropDescriptor, art: THREE.Object3D): void {
 /** Spatially batched instancing; LOD/culling works without per-object draw calls. */
 export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 96,
   island?: IslandData, replacedPropIds?: ReadonlySet<string>, distantPinesGround?: TerrainHeight,
-  sharedWind?: WindUniforms): PropVisuals {
+  sharedWind?: WindUniforms, winter?: { value: number }): PropVisuals {
   const group = new THREE.Group();
   group.name = 'handcrafted-props';
   // A full-detail far batch uses the near mesh. Preserve existing far-name
@@ -275,6 +276,9 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
       }
       const finish = propFinish(kind);
       if (finish && island) paintPropFinish(material, finish, island.size / 600);
+      if (winter && /^(tree-oak|tree-pine|rock|barn|house|shop|tower|bush|log-bridge|stepping-stone|fence)$/.test(kind)) {
+        winterSurface(material, winter, kind === 'tree-oak' || kind === 'tree-pine' || kind === 'bush' ? 'foliage' : 'scenery');
+      }
       materials.set(kind, material);
     }
     const mesh = new THREE.InstancedMesh(geometry, material, entries.length);

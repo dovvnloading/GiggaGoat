@@ -1,3 +1,4 @@
+import { SnowGoats } from './SnowGoats';
 import { IslandPost } from './IslandPost';
 import type { HappeningId } from './IslandHappenings';
 import { IslandTravel, type Ride } from './IslandTravel';
@@ -157,6 +158,8 @@ export class Game {
   readonly gigs: GigSession;
   readonly post: IslandPost;
   private readonly mailboxes: Vec3[];
+  season: import('../world/island-weather').IslandSeason = 'summer';
+  readonly snowGoats: SnowGoats;
   readonly happenings: IslandHappenings;
   readonly life: IslandLifeDirector;
   readonly traffic: IslandTraffic;
@@ -220,6 +223,7 @@ export class Game {
   private constructor(physics: PhysicsWorld, island: IslandData, colliders: ColliderBuild, options: GameOptions) {
     this.physics = physics;
     this.island = island;
+    this.snowGoats = new SnowGoats(island, options.progress?.snowGoats);
     this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps);
     this.colliders = colliders;
     this.craneCenter = island.pois.find(poi => poi.id === 'crane-yard')!.center;
@@ -858,11 +862,12 @@ export class Game {
 
   private beforeTick(dt: number): void {
     const ambientEnabled = this.ambientLifeEnabled;
+    this.snowGoats.syncColliders(this.physics, this.season === 'winter');
     this.crew.step(dt, this.physics.time, this.goat.torso.translation(), this.water.seaLevel, ambientEnabled || !!this.travel.active);
     this.postmaster.step(ambientEnabled, this.water.seaLevel, this.goat.torso.translation());
     this.traffic.step(dt, {enabled:this.travelAvailable,seaLevel:this.water.seaLevel,
       player:{position:this.goat.torso.translation(),radius:.61*this.goat.size,height:1.15*this.goat.size},
-      residents:ambientEnabled ? this.life.residents : [],obstacles:this.lifeObstacles,wet:islandWeather(this.physics.time).wet});
+      residents:ambientEnabled ? this.life.residents : [],obstacles:this.lifeObstacles,wet:this.season === 'winter' ? .52 : islandWeather(this.physics.time).wet});
     if (!ambientEnabled) this.happenings.records?.stop();
     // Do not carry a cosmetic tether into a mode that disables its target.
     if (!ambientEnabled && this.marketFruitTether) this.goat.interactions.detachTongue('replaced', false);
@@ -1291,6 +1296,10 @@ export class Game {
         if (!this.party.match && this.gigs.active?.status !== 'running' && !this.buildMode) {
           const reward = this.happenings.bleat(this.happeningPosition(), this.physics.time, this.postPerformed);
           if (reward) this.rules.wallet.credit(reward, 'island-discovery');
+          if (this.season === 'winter' && this.ambientLifeEnabled && g.locomotion.grounded && !g.isRagdoll) {
+            const coins = this.snowGoats.bleat(this.happeningPosition(), g.locomotion.heading, g.size, this.physics.time, this.snowExposed);
+            if (coins) this.rules.wallet.credit(coins, 'snow-goat');
+          }
         }
       }
       g.interactions.bleat();
@@ -1341,6 +1350,9 @@ export class Game {
     }
     if (!this.party.match) this.gigs.tick(tickClimb);
     this.party.afterTick();
+    if (this.season === 'winter' && this.ambientLifeEnabled && g.locomotion.grounded && !g.isRagdoll) {
+      this.snowGoats.walk(this.happeningPosition(), g.locomotion.heading, g.size, this.physics.time, this.snowExposed);
+    } else this.snowGoats.stopWalking();
     this.updateIslandLife(dt);
   }
 
@@ -1380,7 +1392,7 @@ export class Game {
       append(body, Math.hypot(size.x,size.z)/2, size.y);
     }
     this.lifeObstacles.length = count;
-    const weather = islandWeather(this.physics.time);
+    const weather = islandWeather(this.physics.time, this.season);
     this.life.step(dt, { time:this.physics.time, phase:weather.phase, rain:weather.rain,
       tideLevel:this.water.seaLevel, player:{position:player,radius:.65*this.goat.size},
       enabled, obstacles:this.lifeObstacles });
@@ -1516,6 +1528,7 @@ export class Game {
   }
 
   private positionGoat(position: Vec3, uprightHeading?: number): void {
+    this.snowGoats.stopWalking();
     this.goat.locomotion.leaveTraversal();
     this.goat.interactions.detachTongue('replaced');
     const current = this.goat.torso.translation();
@@ -1595,6 +1608,9 @@ export class Game {
     return V(position.x, y, position.z);
   }
 
+  private readonly snowExposed = (p: Vec3): boolean => !this.physics.raycast(
+    V(p.x,p.y+.08,p.z), V(0,1,0), 36, { predicate: c => c.parent()?.isFixed() ?? true });
+
   private happeningPosition(): Vec3 {
     const p = this.goat.torso.translation();
     return { x: p.x, y: p.y - .92 * this.goat.size, z: p.z };
@@ -1639,13 +1655,15 @@ export class Game {
       const counter = this.happenings.message(feet, time);
       if (counter) return { ...counter, source: post.source };
     }
-    return post ?? this.happenings.message(feet, time);
+    return post ?? this.happenings.message(feet, time) ??
+      (this.season === 'winter' && this.ambientLifeEnabled ? this.snowGoats.message(time) : undefined);
   }
 
   exportProgress(): GameProgress {
     const progress: GameProgress = { gameplay: this.rules.toJSON(), gigs: this.gigs.director.toJSON(),
       gigBodies: this.gigs.saveBodies(), acknowledgedGigAttempt: this.acknowledgedGigAttempt,
       post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
+    if (this.snowGoats.sculptures.length) progress.snowGoats = this.snowGoats.sculptures.map(s => ({...s}));
     const run = this.gigs.active;
     if (run?.status === 'running') {
       const { x, y, z } = this.goat.torso.translation();

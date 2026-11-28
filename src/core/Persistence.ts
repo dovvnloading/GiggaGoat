@@ -20,6 +20,7 @@ export interface GameProgress {
   gigBodies: GigBodySave[];
   acknowledgedGigAttempt?: number;
   post?: import('./IslandPost').PostSave;
+  snowGoats?: import('./SnowGoats').SnowSculpture[];
   trialBests?: import('./TravelTrials').TrialBests;
   /** Stable IDs of one-time local discoveries; absent in older saves. */
   happenings?: import('./IslandHappenings').HappeningId[];
@@ -31,6 +32,7 @@ export interface GameSettings {
   mouseSensitivity: number;
   invertY: boolean;
   fov: number;
+  season: import('../world/island-weather').IslandSeason;
   graphics: 'low' | 'medium' | 'high';
   /** Master, music and effects gains are stored with the same versioned game save. */
   volume: number;
@@ -45,7 +47,7 @@ export interface GameSave {
 export const SAVE_KEY = 'gigga-goat/save/v1';
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = Object.freeze({
   mouseSensitivity: 1, invertY: false, fov: DEFAULT_FIELD_OF_VIEW, graphics: 'high',
-  volume: .8, musicVolume: .52, effectsVolume: .88,
+  season: 'summer', volume: .8, musicVolume: .52, effectsVolume: .88,
 });
 
 export function validateSettings(raw: unknown): GameSettings {
@@ -57,6 +59,7 @@ export function validateSettings(raw: unknown): GameSettings {
     mouseSensitivity: between(s.mouseSensitivity, .25, 3, DEFAULT_SETTINGS.mouseSensitivity),
     invertY: typeof s.invertY === 'boolean' ? s.invertY : DEFAULT_SETTINGS.invertY,
     fov: between(s.fov, 55, 95, DEFAULT_SETTINGS.fov),
+    season: s.season === 'winter' ? 'winter' : 'summer',
     graphics: s.graphics === 'low' || s.graphics === 'medium' || s.graphics === 'high'
       ? s.graphics : DEFAULT_SETTINGS.graphics,
     volume: between(s.volume, 0, 1, DEFAULT_SETTINGS.volume),

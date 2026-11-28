@@ -58,7 +58,7 @@ export class SoftwareGameRenderer {
   private canDecodeGround = true;
   private frameTime = 0;
   private groundTints = new WeakMap<SoftwareGeometry, Uint32Array>();
-  private readonly faceTints = new WeakMap<THREE.Mesh, ShadedFaces[]>();
+  private faceTints = new WeakMap<THREE.Mesh, ShadedFaces[]>();
   private readonly diffuse = new THREE.Color();
   private readonly srgb = Uint8Array.from({ length: 4097 }, (_, i) =>
     Math.round(255 * THREE.ColorManagement.workingToColorSpace(
@@ -67,10 +67,14 @@ export class SoftwareGameRenderer {
   private readonly air = new SoftwareAtmosphere();
   private lightStep = -1;
   private rain?: THREE.LineSegments;
+  private flakes?: THREE.Points;
   private readonly groundOverlays: THREE.Mesh[] = [];
   private near = .1;
 
   setEnvironment(weather: IslandWeather, key: THREE.Vector3, target: THREE.Vector3): void {
+    if (!!weather.snow !== !!this.weather?.snow) {
+      this.faceTints = new WeakMap(); this.lightStep = -1;
+    }
     this.weather = weather;
     const step = Math.floor(weather.phase * 96);
     if (step === this.lightStep) return;
@@ -138,11 +142,12 @@ export class SoftwareGameRenderer {
     const horizon = scene.fog?.color ?? this.clearColour;
     frame.clear(horizon.getHex(), scene.background instanceof THREE.Color
       ? scene.background.getHex() : horizon.getHex());
-    this.rain = undefined;
+    this.rain = undefined; this.flakes = undefined;
     this.groundOverlays.length = 0;
     if (this.weather) this.air.sky(frame, camera, this.weather, horizon.getHex());
     scene.traverseVisible(object => {
       if (!object.layers.test(camera.layers)) return;
+      if (object instanceof THREE.Points && object.name === 'island-flurries') this.flakes = object;
       if (object instanceof THREE.LineSegments && object.name === 'island-rain') this.rain = object;
       if (object instanceof THREE.Mesh) {
         if (object.material.transparent && object.geometry.getAttribute('color')?.itemSize === 4) {
@@ -157,6 +162,7 @@ export class SoftwareGameRenderer {
     for (const mesh of this.groundOverlays) this.drawMesh(mesh);
     if (this.weather) this.air.grade(frame, this.weather, horizon.getHex(),
       scene.fog instanceof THREE.FogExp2 ? scene.fog.density : .002);
+    if (this.flakes) this.air.snow(frame, this.flakes, camera);
     if (this.rain) this.air.drops(frame, this.rain, camera);
     this.ctx.putImageData(frame.image, 0, 0);
   }
@@ -309,6 +315,14 @@ export class SoftwareGameRenderer {
           g *= (1 + lawn * .31) * (1 - contact * .27);
           b *= (1 + lawn * .21) * (1 - contact * .37);
         }
+      }
+      if (this.weather?.snow && normal) {
+        const ny = normal.getY(source), h = data.positions[3*i+1]! + mesh.matrixWorld.elements[13];
+        const section = mesh.geometry.getAttribute('roadCrossSection');
+        const bank = Math.sin(x*.12+z*.09)*.08;
+        const cover = map.kind === 'road' && section ? .08+.80*THREE.MathUtils.smoothstep(Math.abs(section.getX(source))+bank,.58,.97) :
+          .96*THREE.MathUtils.smoothstep(ny+bank,.26,.86)*THREE.MathUtils.smoothstep(h,.3,2.8);
+        r += (.74+bank*.24-r)*cover; g += (.82-g)*cover; b += (.87-b)*cover;
       }
       const light = normal ? this.position.fromBufferAttribute(normal, source).dot(this.sun) : 1;
       const shade = .75 + .27 * Math.max(-.6, light);
@@ -478,6 +492,13 @@ export class SoftwareGameRenderer {
       const k = i * 3;
       const shade = paint.unlit ? 1 : .75 + .27 * Math.max(-.6,
         normals[k]! * light.x + normals[k + 1]! * light.y + normals[k + 2]! * light.z);
+      const cover = this.weather?.snow && (paint.material.userData.snowSurface === 'scenery' || paint.material.userData.snowSurface === 'foliage') ?
+        .92*THREE.MathUtils.smoothstep(normals[k+1]!, .35, .88) : 0;
+      if (cover) {
+        const r=tint.r*(vertex ? vertex[k]! : 1), g=tint.g*(vertex ? vertex[k+1]! : 1), b=tint.b*(vertex ? vertex[k+2]! : 1);
+        entry.colours[i] = pixel(this.channel(r+(.75-r)*cover,shade),this.channel(g+(.81-g)*cover,shade),this.channel(b+(.87-b)*cover,shade));
+        continue;
+      }
       entry.colours[i] = pixel(this.channel(tint.r * (vertex ? vertex[k]! : 1), shade),
         this.channel(tint.g * (vertex ? vertex[k + 1]! : 1), shade),
         this.channel(tint.b * (vertex ? vertex[k + 2]! : 1), shade));

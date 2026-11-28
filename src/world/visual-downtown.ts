@@ -402,7 +402,7 @@ function suppressOldArt(island: IslandData, oldProps: THREE.Group,
 
 /** Browser-only GLTF loading for the painted storefronts, street props and lanterns. */
 export function buildDowntownVisuals(
-  island: IslandData, oldProps: THREE.Group, destroyedProps?: ReadonlySet<string>,
+  island: IslandData, oldProps: THREE.Group, destroyedProps?: ReadonlySet<string>, winter?: { value: number },
 ): DowntownVisuals {
   const group = new THREE.Group();
   group.name = 'downtown-library-models';
@@ -452,7 +452,7 @@ export function buildDowntownVisuals(
         if (!geometry && !lanterns) return;
         if (geometry) {
           const lod = await createDistrictLod(island, geometry, ranges, group,
-            'downtown-library-batched');
+            'downtown-library-batched', winter);
           if (disposed) { lod.dispose(); return; }
           districtLod = lod;
         }

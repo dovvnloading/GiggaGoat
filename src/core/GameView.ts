@@ -4,6 +4,7 @@ import {
   buildAmbientLifeVisuals, buildMarketFruitVisuals, islandWeather,
 } from '../world';
 import { Q, RAPIER, type Vec3 } from '../physics';
+import { WinterVisuals } from './WinterVisuals';
 import { IslandAtmosphere } from './IslandAtmosphere';
 import { SKY_HORIZON_COLOR } from '../world/visual-sky';
 import { DEFAULT_SETTINGS, type GameSettings } from './Persistence';
@@ -64,6 +65,7 @@ const PAUSED_SCENE_INTERVAL_MS = 1000 / 12;
 import { ToyEffects } from './ToyEffects';
 
 export class GameView {
+  private readonly winter: WinterVisuals;
   private readonly atmosphere: IslandAtmosphere;
   private clearFogDensity = .0016;
   private readonly toyEffects: ToyEffects;
@@ -179,6 +181,8 @@ export class GameView {
       externallyRenderedPropKinds: WORLD_LIBRARY_KINDS,
       destroyedProps: game.destroyedProps,
     });
+    this.winter = new WinterVisuals(game.island, game.snowGoats);
+    this.scene.add(this.winter.root);
     this.atmosphere = new IslandAtmosphere(game);
     this.scene.add(this.world.group, this.atmosphere.group, this.shadowSilhouettes);
     // Layer 1 is drawn by the sun's shadow camera only.
@@ -686,6 +690,7 @@ export class GameView {
   /** Settings now control the same render budgets, including draw distance. */
   applySettings(settings: GameSettings): void {
     if (this.currentSettings.fov !== settings.fov) this.nextPausedRender = 0;
+    this.game.season = settings.season;
     this.currentSettings = { ...settings };
     this.input.sensitivity = settings.mouseSensitivity;
     this.input.invertY = settings.invertY;
@@ -1016,7 +1021,7 @@ export class GameView {
         this.simMs += (performance.now() - start - this.simMs) * lerpAlpha(5, dt);
       }
     }
-    const weather = islandWeather(this.game.physics.time);
+    const weather = islandWeather(this.game.physics.time, this.game.season);
     const dayPhase = weather.phase;
     const night = dayPhase < .25 || dayPhase > .75;
     const throttleScene = this.paused && !this.titleCamera;
@@ -1080,6 +1085,7 @@ export class GameView {
     this.postmaster.update(this.game.physics.time, sceneDt, this.camera.position, playerPosition,
       !this.titleCamera && this.game.ambientLifeEnabled, this.currentSettings.graphics === 'low' || 'isSoftwareRenderer' in this.renderer);
     this.marketVisuals.update(this.game.market.items, this.camera.position);
+    this.winter.update(!!weather.snow, weather.time, this.camera.position);
     this.atmosphere.update(weather, this.camera.position, playerPosition, this.currentSettings.graphics === 'low');
     if ('isSoftwareRenderer' in this.renderer) {
       this.renderer.setEnvironment(weather, this.world.sun.position, this.world.sun.target.position);
@@ -1150,6 +1156,7 @@ export class GameView {
     this.input.dispose();
     this.hud.dispose();
     this.buildGhost.dispose();
+    this.winter.dispose();
     this.atmosphere.dispose();
     this.toyEffects.dispose();
     this.vehicles.dispose();
