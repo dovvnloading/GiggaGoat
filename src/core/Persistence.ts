@@ -22,6 +22,7 @@ export interface GameProgress {
   post?: import('./IslandPost').PostSave;
   snowGoats?: import('./SnowGoats').SnowSculpture[];
   trialBests?: import('./TravelTrials').TrialBests;
+  playgroundBests?: import('./FreeRoamPlaygrounds').PlaygroundBests;
   /** Stable IDs of one-time local discoveries; absent in older saves. */
   happenings?: import('./IslandHappenings').HappeningId[];
   gigPlayerPose?: GigPlayerPose;

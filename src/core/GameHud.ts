@@ -841,7 +841,7 @@ export class GameHud {
     const activeGig = game.gigs.active;
     const run = activeGig?.status === 'running' ? activeGig : game.pendingGigResult;
     // Enter a little inside the interaction radius to avoid blinking at its edge.
-    const bleatAtCounter = game.atPostalStop || game.atRecordCounter;
+    const bleatAtCounter = game.atPostalStop || game.atRecordCounter || game.atPlayground;
     const ride = game.travel?.active;
     this.hotbar.hidden = !!ride;
     const mailbox = !bleatAtCounter && game.atMailbox;
@@ -858,8 +858,9 @@ export class GameHud {
       task: game.travel.controls(device === 'gamepad', game.physics.time), detail: instruments } : undefined;
     const happening: HappeningMessage | undefined = route ?? game.happeningMessage;
     const postal = happening?.source === 'island-post';
-    this.gigHeader.textContent = ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' : 'CURRENT GIG';
-    this.gigCard.setAttribute('aria-label', ride ? 'Travel instruments' : postal ? 'Island Post dispatch' : 'Current gig');
+    const playground = happening?.source === 'playground';
+    this.gigHeader.textContent = ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' : playground ? 'FREE-ROAM PLAYGROUND' : 'CURRENT GIG';
+    this.gigCard.setAttribute('aria-label', ride ? 'Travel instruments' : postal ? 'Island Post dispatch' : playground ? 'Free-roam playground' : 'Current gig');
     const state = deriveHudState({
       tier: rules.style.tier, meter: rules.style.meter, score: rules.style.score,
       combo: rules.style.combo, stamina: carryStamina ?? rules.abilities.stamina,

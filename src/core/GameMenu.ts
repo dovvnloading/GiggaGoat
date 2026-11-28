@@ -829,7 +829,7 @@ export class GameMenu {
   private interact(): boolean {
     if (this.screen !== 'playing') return false;
     if(this.game.travel?.active){this.game.leaveRide();return true;}
-    if (this.game.atPostalStop || this.game.atRecordCounter) return false;
+    if (this.game.atPostalStop || this.game.atRecordCounter || this.game.atPlayground) return false;
     if (this.game.atMailbox) {
       this.postReturn = 'playing';
       this.audio?.playMenuCue('ui-confirm');

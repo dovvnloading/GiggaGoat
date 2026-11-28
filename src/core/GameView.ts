@@ -88,6 +88,10 @@ export class GameView {
   readonly vfx: GameVfx;
   private readonly boardRoots: THREE.Group[] = [];
   private readonly boardMarkers = new THREE.Group();
+  private readonly playgroundSigns = new THREE.Group();
+  private readonly playgroundCourse = new THREE.Group();
+  private readonly playgroundRings: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[] = [];
+  private readonly playgroundProps = new Map<number, THREE.Group>();
   private readonly gigMarkers = new THREE.Group();
   private readonly partyMarkers = new THREE.Group();
   private readonly gigProps = new Map<string, THREE.Group>();
@@ -226,6 +230,7 @@ export class GameView {
     this.bindWorldProps();
     this.createSurfaceMarkers();
     this.createBoardMarkers();
+    this.createPlaygroundMarkers();
     this.scene.add(this.gigMarkers);
     this.scene.add(this.partyMarkers, this.buildGhost.root);
     const p = vec(game.goat.torso.translation());
@@ -384,6 +389,65 @@ export class GameView {
       overlay.position.copy(root.position);
       overlay.add(this.textSprite('E · GIGS', 2.4, .64, 2.9));
       this.boardMarkers.add(overlay);
+    }
+  }
+
+  private createPlaygroundMarkers(): void {
+    this.playgroundSigns.name = 'free-roam-playground-signs';
+    this.playgroundCourse.name = 'toybox-stunt-course';
+    this.scene.add(this.playgroundSigns, this.playgroundCourse);
+    for (const site of this.game.playgrounds.sites) {
+      const sign = new THREE.Group();
+      sign.position.copy(vec(site.position));
+      sign.add(this.textSprite(site.id === 'chain' ? 'E · CHAIN REACTION' : 'E · TOYBOX STUNTS', 3.2, .8, 2.4));
+      const mat = new THREE.MeshBasicMaterial({color:0x43d8e8,transparent:true,opacity:.65,depthWrite:false});
+      const pad = new THREE.Mesh(new THREE.RingGeometry(1.1*site.scale,1.3*site.scale,32),mat);
+      pad.rotation.x = -Math.PI/2;pad.position.y=.05;
+      sign.add(pad);this.playgroundSigns.add(sign);
+      if (site.id !== 'stunt') continue;
+      for (const gate of site.gates) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.65*site.scale,.09*site.scale,8,32),
+          new THREE.MeshBasicMaterial({color:0xffd833}));
+        ring.position.copy(vec(gate));ring.rotation.y=Math.atan2(site.direction.x,site.direction.z);
+        this.playgroundRings.push(ring);this.playgroundCourse.add(ring);
+      }
+      const last=site.gates[site.gates.length-1];
+      if (last) {
+        const land = new THREE.Mesh(new THREE.RingGeometry(3.25*site.scale,3.5*site.scale,40),
+          new THREE.MeshBasicMaterial({color:0x43e3b0,transparent:true,opacity:.7,depthWrite:false}));
+        land.rotation.x=-Math.PI/2;land.position.set(last.x,heightAt(this.game.island,last.x,last.z)+.1,last.z);
+        this.playgroundCourse.add(land);
+      }
+    }
+    this.playgroundCourse.visible=false;
+  }
+
+  private updatePlaygrounds(alpha:number):void {
+    const activities=this.game.playgrounds;
+    if (!activities) return;
+    this.playgroundSigns.visible=this.game.ambientLifeEnabled;
+    this.playgroundCourse.visible=this.game.ambientLifeEnabled && activities.activeId==='stunt';
+    for (const [index,ring] of this.playgroundRings.entries()) {
+      ring.material.color.setHex(index<activities.gateIndex?0x61e997:index===activities.gateIndex?0xffd833:0x74d8ff);
+    }
+    for (const [handle,root] of this.playgroundProps) {
+      const target=activities.targets.get(handle);
+      if (!target || !target.body.isValid() || root.userData.playgroundBody!==target.body) {
+        this.releaseLibraryProp(root);this.playgroundProps.delete(handle);
+      }
+    }
+    for (const [handle,target] of activities.targets) {
+      if (!target.body.isValid()) continue;
+      let root=this.playgroundProps.get(handle);
+      if (!root) {
+        root=createWorldLibraryProp(this.propFactory,target) ?? undefined;
+        if (!root) continue;
+        root.userData.playgroundBody=target.body;
+        this.instancedProps.add(root);this.playgroundProps.set(handle,root);
+      }
+      const pose=this.game.physics.getInterpolatedTransform(target.body,alpha);
+      root.position.copy(vec(pose.translation));
+      root.quaternion.set(pose.rotation.x,pose.rotation.y,pose.rotation.z,pose.rotation.w);
     }
   }
 
@@ -1049,6 +1113,7 @@ export class GameView {
     this.updateBoardMarkers();
     this.updateGigVisuals(alpha);
     this.updateProps(alpha);
+    this.updatePlaygrounds(alpha);
     this.updateBuildings();
     this.updateDebris(alpha);
     const match = this.game.party.match;
@@ -1169,6 +1234,10 @@ export class GameView {
     this.vfx.dispose();
     this.characters.dispose();
     this.clearGroup(this.boardMarkers);
+    this.clearGroup(this.playgroundSigns);
+    this.clearGroup(this.playgroundCourse);
+    for (const root of this.playgroundProps.values()) this.releaseLibraryProp(root);
+    this.playgroundProps.clear();
     this.boardRoots.length = 0;
     this.clearGroup(this.gigMarkers);
     this.clearGroup(this.partyMarkers);
