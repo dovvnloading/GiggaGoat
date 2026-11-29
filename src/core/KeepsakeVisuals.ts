@@ -72,8 +72,7 @@ export class KeepsakeVisuals {
           }
           if(this.rigged){
             const [x,y,z,s]=fitted[item.id];mesh.position.set(x,y,z);mesh.scale.setScalar(s);
-            if(item.id==='lamp-charm')mesh.rotation.z=.12;
-            if(item.id==='backstage-rosette')mesh.rotation.y=-.45;
+            if(item.slot==='back')mesh.scale.set(1.04,.86,s);
           }else{
             mesh.position.set(...pose[item.id]);mesh.scale.setScalar(1);mesh.rotation.set(0,0,0);
           }
@@ -87,6 +86,7 @@ export class KeepsakeVisuals {
     }
     const back=this.worn.get('back');
     if(back)back.visible=this.goat.action!=='glide';
+    if(this.rigged)this.goat.fitWearables(back?.visible ? back : undefined,this.worn.get('neck'));
     this.root.visible=roam;
     if(!roam)return;
     for(const site of this.collection.sites){

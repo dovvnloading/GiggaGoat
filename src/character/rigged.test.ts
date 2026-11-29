@@ -23,6 +23,34 @@ async function attachCheckedInRig(art: GoatCharacter): Promise<void> {
   (art as unknown as { attachRig(gltf: GLTF): void }).attachRig(gltf);
 }
 
+it.each(GOAT_VARIANTS)('keeps the pack and collar on the moving %s skin before the next render', async variant => {
+  vi.stubGlobal('self',globalThis);
+  vi.stubGlobal('createImageBitmap',async()=>({width:1,height:1,close(){}}));
+  const art=new GoatCharacter(undefined,{variant});
+  try{
+    await attachCheckedInRig(art);
+    const skin=art.root.getObjectByProperty('isSkinnedMesh',true) as THREE.SkinnedMesh;
+    const pack=new THREE.Group(), badge=new THREE.Group();
+    badge.name='backstage-rosette';badge.scale.setScalar(.85);
+    art.mounts.back.add(pack);art.mounts.neck.add(badge);
+    const [dorsal,pin]={hero:[6668,6436],bandana:[10457,5509],bell:[3061,3091]}[variant] as [number,number];
+    art.setPreview('sprint');
+    for(const time of [.13,.35,.59]){
+      art.seek(time);
+      art.root.position.set(13*time,2,-5*time);
+      art.root.rotation.y=.7+time;
+      art.root.updateWorldMatrix(true,false);
+      art.fitWearables(pack,badge);
+      const contact=pack.position.clone().add(new THREE.Vector3(0,-.026,.145).applyQuaternion(pack.quaternion));
+      expect(art.mounts.back.localToWorld(contact).distanceTo(skin.localToWorld(skin.getVertexPosition(dorsal,new THREE.Vector3())))).toBeLessThan(.0001);
+      const tack=badge.localToWorld(new THREE.Vector3(0,-.075,-.145));
+      expect(tack.distanceTo(skin.localToWorld(skin.getVertexPosition(pin,new THREE.Vector3())))).toBeLessThan(.0001);
+      expect(pack.quaternion.length()).toBeCloseTo(1,5);
+      expect(badge.quaternion.length()).toBeCloseTo(1,5);
+    }
+  }finally{art.dispose();vi.unstubAllGlobals();}
+});
+
 it.each(GOAT_SIZES)('articulates the rendered feet through a complete jump at size %s', async size => {
   const world = await PhysicsWorld.create();
   world.createGround();

@@ -28,7 +28,7 @@ it('uses the moving neck socket to brighten the lantern, even with the character
   book.toggle('lamp-charm');
   const root=new Group(),neck=new Group();
   root.add(neck);neck.position.set(120,8,-60);
-  const goat={root,mounts:{neck,back:new Group(),head:new Group()},isReady:true,action:'stand'};
+  const goat={root,mounts:{neck,back:new Group(),head:new Group()},isReady:true,action:'stand',fitWearables:()=>{}};
   const visuals=new KeepsakeVisuals(book,goat as unknown as GoatCharacter,1);
   try {
     const camera=new Vector3(120,8,-55);
