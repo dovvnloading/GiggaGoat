@@ -21,6 +21,8 @@ export class KeepsakeVisuals {
   readonly root=new T.Group();
   private readonly geometries=new Map<ItemId,T.BufferGeometry>();
   private readonly material=new T.MeshStandardMaterial({vertexColors:true,roughness:.76,metalness:.13});
+  private readonly glass=new T.MeshPhysicalMaterial({vertexColors:true,transparent:true,opacity:.22,
+    roughness:.12,metalness:.08,clearcoat:1,depthWrite:false});
   private readonly worn=new Map<Slot,T.Mesh>();
   private readonly pickups=new Map<ItemId,T.Mesh>();
   private revision=-1;
@@ -51,7 +53,9 @@ export class KeepsakeVisuals {
           '#include <emissivemap_fragment>\n totalEmissiveRadiance *= step(.87,vColor.r) * (1.0-step(.12,vColor.b));');
       };
     }
-    const mesh=new T.Mesh(this.geometry(id),id==='lamp-charm' ? this.lampMaterial : this.material);
+    const geometry=this.geometry(id);
+    const finish=geometry.groups.length ? [this.material,this.glass] : (id==='lamp-charm' ? this.lampMaterial : this.material);
+    const mesh=new T.Mesh(geometry,finish);
     mesh.name=id; mesh.castShadow=true; mesh.receiveShadow=true;
     return mesh;
   }
@@ -100,7 +104,7 @@ export class KeepsakeVisuals {
   dispose(): void {
     for(const mesh of this.worn.values())mesh.removeFromParent();
     this.root.removeFromParent();this.root.clear();
-    this.geometries.forEach(g=>g.dispose());this.material.map?.dispose();this.lampMaterial?.dispose();this.material.dispose();
+    this.geometries.forEach(g=>g.dispose());this.glass.dispose();this.material.map?.dispose();this.lampMaterial?.dispose();this.material.dispose();
   }
 }
 
@@ -127,6 +131,7 @@ export function drawKeepsake(canvas: HTMLCanvasElement, geometry:T.BufferGeometr
   ctx.save();ctx.translate(0,h*.90);ctx.scale(1,.15);ctx.translate(0,-h*.90);
   ctx.fillStyle=shadow;ctx.fillRect(0,-h*4,w,h*10);ctx.restore();
   const light=new T.Vector3(-.45,.72,.88).normalize(), normal=new T.Vector3(), edge=new T.Vector3(), color=new T.Color();
+  const glassStart=geometry.groups.find(group=>group.materialIndex===1)?.start ?? Infinity;
   const faces:{i:number;z:number;color:string}[]=[];
   for(let i=0;i<points.length;i+=3){
     const a=points[i]!,b=points[i+1]!,c=points[i+2]!;
@@ -140,7 +145,9 @@ export function drawKeepsake(canvas: HTMLCanvasElement, geometry:T.BufferGeometr
   ctx.lineWidth=.62;ctx.lineJoin='round';
   for(const f of faces){
     const a=points[f.i]!,b=points[f.i+1]!,c=points[f.i+2]!;
+    ctx.globalAlpha=f.i>=glassStart ? .19 : 1;
     ctx.fillStyle=ctx.strokeStyle=f.color;ctx.beginPath();ctx.moveTo(ox+a.x*scale,oy-a.y*scale);
-    ctx.lineTo(ox+b.x*scale,oy-b.y*scale);ctx.lineTo(ox+c.x*scale,oy-c.y*scale);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.lineTo(ox+b.x*scale,oy-b.y*scale);ctx.lineTo(ox+c.x*scale,oy-c.y*scale);ctx.closePath();ctx.fill();if(f.i<glassStart)ctx.stroke();
   }
+  ctx.globalAlpha=1;
 }

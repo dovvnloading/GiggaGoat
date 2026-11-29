@@ -51,6 +51,13 @@ it('builds fifteen distinct solid models with valid pigments, atlas coordinates 
     try {
       const p=g.getAttribute('position'), uv=g.getAttribute('uv');
       expect(p.count/3,item.id).toBeLessThan(14000);
+      if(item.id==='bottled-midway' || item.id==='backflow-glass'){
+        const [solid,glass]=g.groups;
+        expect(solid?.start).toBe(0);
+        expect(glass?.materialIndex).toBe(1);
+        expect(glass?.start).toBe(solid?.count);
+        expect(glass!.start+glass!.count).toBe(p.count);
+      }
       expect(g.getAttribute('color').count).toBe(p.count);
       expect(uv.count).toBe(p.count);
       expect(uv.array.every(n=>Number.isFinite(n) && n>=0 && n<=1)).toBe(true);
