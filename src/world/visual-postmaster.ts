@@ -93,7 +93,7 @@ export class PostmasterVisual {
     const dx = goat.x - p.x, dz = goat.z - p.z, meters = Math.hypot(dx, dz) / k;
     if (meters < 5 && !this.wasNear) { this.wasNear = true; this.welcomedAt = time; }
     if (meters > 7) this.wasNear = false;
-    if (!detailed || !this.head || !this.wing) return;
+    if (!this.head || !this.wing) return;
     const age = THREE.MathUtils.clamp(time - Math.max(this.welcomedAt, this.clerk.greetedAt), 0, 1.65);
     const wave = Math.sin(age * Math.PI / 1.65) ** 2;
     const toward = THREE.MathUtils.euclideanModulo(Math.atan2(dx, dz) - this.root.rotation.y + Math.PI,
@@ -101,7 +101,9 @@ export class PostmasterVisual {
     const turn = meters < 7 ? THREE.MathUtils.clamp(toward, -.52, .52) : .11 * Math.sin(time * .7);
     this.head.rotation.y = THREE.MathUtils.damp(this.head.rotation.y, turn, 5, dt);
     this.head.rotation.x = .025 * Math.sin(time * 1.7) + .12 * wave * Math.sin(age * 7);
-    this.wing.rotation.z = -.035 - wave * (.49 + .12 * Math.sin(age * 13));
+    // A folded wing lifts from the shoulder while the mailbag stays against the breast.
+    this.wing.rotation.z = -.025 - wave * (.27 + .045 * Math.sin(age * 13));
+    this.wing.rotation.x = -.085 * wave;
   }
 
   dispose(): void {
