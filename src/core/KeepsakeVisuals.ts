@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { GoatCharacter } from '../character/GoatCharacter';
+import { SoftwareFrame, pixel, type ClipVertex } from './SoftwareFrame';
 import { makeKeepsakeGeometry } from './KeepsakeModels';
 import { WEARABLES, type ItemId, type Keepsakes, type Slot, type WearableId } from './Keepsakes';
 
@@ -108,46 +109,63 @@ export class KeepsakeVisuals {
   }
 }
 
-/** Render the actual vertex-painted model into the menu even when WebGL is unavailable.
- * Painter-sort a small orthographic view only when the selection or angle changes. */
+/** Render the real mesh with the same depth-tested rasterizer as software Free Roam.
+ * Orthographic framing keeps thin objects readable while the player rotates them. */
 export function drawKeepsake(canvas: HTMLCanvasElement, geometry:T.BufferGeometry, angle:number, elevation=.28):void {
   const ctx=canvas.getContext('2d');
   if(!ctx)return;
   const w=canvas.width,h=canvas.height;
   ctx.clearRect(0,0,w,h);
-  const bounds=geometry.boundingBox!, center=bounds.getCenter(new T.Vector3());
-  const rotation=new T.Matrix4().makeRotationFromEuler(new T.Euler(elevation,angle,0,'XYZ'));
-  const pos=geometry.getAttribute('position'), paint=geometry.getAttribute('color');
-  const points:T.Vector3[]=[];
-  let left=Infinity,right=-Infinity,low=Infinity,high=-Infinity;
-  for(let i=0;i<pos.count;i++){
-    const v=new T.Vector3().fromBufferAttribute(pos,i).sub(center).applyMatrix4(rotation);
-    points.push(v);left=Math.min(left,v.x);right=Math.max(right,v.x);low=Math.min(low,v.y);high=Math.max(high,v.y);
-  }
-  const scale=Math.min(w*.76/(right-left || 1),h*.78/(high-low || 1));
-  const ox=w*.5-(left+right)*scale/2,oy=h*.48+(high+low)*scale/2;
   const shadow=ctx.createRadialGradient(w/2,h*.90,0,w/2,h*.90,w*.28);
   shadow.addColorStop(0,'rgba(14,23,27,.44)');shadow.addColorStop(1,'rgba(14,23,27,0)');
   ctx.save();ctx.translate(0,h*.90);ctx.scale(1,.15);ctx.translate(0,-h*.90);
   ctx.fillStyle=shadow;ctx.fillRect(0,-h*4,w,h*10);ctx.restore();
-  const light=new T.Vector3(-.45,.72,.88).normalize(), normal=new T.Vector3(), edge=new T.Vector3(), color=new T.Color();
+
+  const surface=document.createElement('canvas');
+  surface.width=w*2;surface.height=h*2;
+  const surfaceCtx=surface.getContext('2d')!;
+  const frame=new SoftwareFrame(surfaceCtx.createImageData(surface.width,surface.height));
   const glassStart=geometry.groups.find(group=>group.materialIndex===1)?.start ?? Infinity;
-  const faces:{i:number;z:number;color:string}[]=[];
+  const glass=Number.isFinite(glassStart) ? new SoftwareFrame(surfaceCtx.createImageData(surface.width,surface.height)) : undefined;
+  const center=geometry.boundingBox!.getCenter(new T.Vector3());
+  const rotation=new T.Quaternion().setFromEuler(new T.Euler(elevation,angle,0,'XYZ'));
+  const pos=geometry.getAttribute('position'),paint=geometry.getAttribute('color'),normals=geometry.getAttribute('normal');
+  const points:T.Vector3[]=[];
+  let left=Infinity,right=-Infinity,low=Infinity,high=-Infinity;
+  for(let i=0;i<pos.count;i++){
+    const p=new T.Vector3().fromBufferAttribute(pos,i).sub(center).applyQuaternion(rotation);
+    points.push(p);left=Math.min(left,p.x);right=Math.max(right,p.x);low=Math.min(low,p.y);high=Math.max(high,p.y);
+  }
+  const scale=Math.min(w*.76/(right-left || 1),h*.78/(high-low || 1));
+  const ox=-(left+right)*scale/w,oy=.04-(high+low)*scale/h;
+  const localLight=new T.Vector3(-.45,.72,.88).normalize().applyQuaternion(rotation.invert());
+  const normal=new T.Vector3(),color=new T.Color(),radius=geometry.boundingSphere!.radius;
+  const corners:ClipVertex[]=Array.from({length:3},()=>({x:0,y:0,w:1,u:0,v:0}));
   for(let i=0;i<points.length;i+=3){
-    const a=points[i]!,b=points[i+1]!,c=points[i+2]!;
-    normal.subVectors(b,a).cross(edge.subVectors(c,a));
-    if(normal.z<=0)continue;
-    const shade=.59+.50*Math.max(0,normal.normalize().dot(light));
-    color.setRGB(paint.getX(i),paint.getY(i),paint.getZ(i)).multiplyScalar(shade);
-    faces.push({i,z:a.z+b.z+c.z,color:'#'+color.getHexString()});
+    for(let j=0;j<3;j++){
+      const index=i+j,point=points[index]!,v=corners[j]!;
+      // SoftwareFrame interpolates reciprocal w. Encoding linear model depth
+      // there gives exact orthographic depth even on broad, nearly coplanar flaps.
+      v.w=1/(3+point.z/radius);
+      v.x=(ox+point.x*scale*2/w)*v.w;v.y=(oy+point.y*scale*2/h)*v.w;
+      const shade=.50+.55*Math.max(0,normal.fromBufferAttribute(normals,index).dot(localLight));
+      const hex=color.fromBufferAttribute(paint,index).multiplyScalar(shade).getHex();
+      v.tint=pixel(hex>>16,hex>>8 & 255,hex & 255);
+    }
+    const layer=i>=glassStart ? glass! : frame;
+    layer.triangle(corners[0]!,corners[1]!,corners[2]!,.01,0xffffffff,undefined,T.FrontSide,1);
   }
-  faces.sort((a,b)=>a.z-b.z);
-  ctx.lineWidth=.62;ctx.lineJoin='round';
-  for(const f of faces){
-    const a=points[f.i]!,b=points[f.i+1]!,c=points[f.i+2]!;
-    ctx.globalAlpha=f.i>=glassStart ? .19 : 1;
-    ctx.fillStyle=ctx.strokeStyle=f.color;ctx.beginPath();ctx.moveTo(ox+a.x*scale,oy-a.y*scale);
-    ctx.lineTo(ox+b.x*scale,oy-b.y*scale);ctx.lineTo(ox+c.x*scale,oy-c.y*scale);ctx.closePath();ctx.fill();if(f.i<glassStart)ctx.stroke();
+  if(glass){
+    // Preserve the canvas alpha outside the object, including the clear glass
+    // between struts. Only the nearest glass surface can tint a solid pixel.
+    for(let i=0;i<frame.depth.length;i++){
+      if(glass.depth[i]!<=frame.depth[i]!)continue;
+      const tint=glass.pixels[i]!,base=frame.pixels[i]!;
+      frame.pixels[i]=frame.depth[i]===0 ? (tint & 0xffffff) | (62<<24) :
+        pixel((base&255)*.76+(tint&255)*.24,(base>>>8&255)*.76+(tint>>>8&255)*.24,
+          (base>>>16&255)*.76+(tint>>>16&255)*.24);
+    }
   }
-  ctx.globalAlpha=1;
+  surfaceCtx.putImageData(frame.image,0,0);
+  ctx.drawImage(surface,0,0,w,h);
 }
