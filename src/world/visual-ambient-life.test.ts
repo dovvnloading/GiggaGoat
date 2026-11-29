@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { loadSkinnedAsset } from '../test-utils/load-skinned-asset';
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { AmbientResidentState } from './ambient-life';
 import { buildAmbientLifeVisuals, createResidentRig, RESIDENT_MODELS, residentClip,
@@ -16,12 +16,7 @@ const assets = new Map<string, Promise<GLTF>>();
 function load(model: keyof typeof RESIDENT_MODELS): Promise<GLTF> {
   let promise = assets.get(model);
   if (!promise) {
-    // These geometry tests load the shipped skins and animation clips with a
-    // one-pixel stand-in for the browser's WebP decoder.
-    const loader = new GLTFLoader().register(() => ({ name: 'EXT_texture_webp',
-      loadTexture: () => Promise.resolve(new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)),
-    }));
-    promise = loader.parseAsync(Uint8Array.from(readFileSync('public/' + RESIDENT_MODELS[model])).buffer, '');
+    promise = loadSkinnedAsset(RESIDENT_MODELS[model]);
     assets.set(model, promise);
   }
   return promise;

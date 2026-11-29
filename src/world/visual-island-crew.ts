@@ -40,6 +40,7 @@ class WorkingFigure {
   private close?: THREE.Object3D;
   private street?: THREE.SkinnedMesh;
   private rig?: Rig;
+  private readonly elbows: { joint: THREE.Object3D; frame: THREE.Quaternion; inverse: THREE.Quaternion }[] = [];
   private loading = false;
   private disposed = false;
   private retry = 0;
@@ -80,6 +81,12 @@ class WorkingFigure {
       await this.prepareModel?.(scene);
       if (this.disposed) { release(scene); return; }
       this.rig = Object.fromEntries(joints.map((j, i) => [j, bones[i]])) as Rig;
+      for (const joint of [this.rig.forearmL, this.rig.forearmR]) {
+        // Each A-pose sleeve has its own hinge across the arm, perpendicular to the upper arm.
+        const angle = Math.atan2(joint.position.x, -joint.position.y);
+        const frame = new THREE.Quaternion(0, 0, Math.sin(angle / 2), Math.cos(angle / 2));
+        this.elbows.push({ joint, frame, inverse: frame.clone().invert() });
+      }
       this.scene = scene;
       this.close = close;
       this.street = street;
@@ -161,8 +168,9 @@ class WorkingFigure {
         r.armR.rotation.z -= (a.work ? 0.72 : 0.28) * lift;
         break;
       case 'max': // Pump a fist for the solo; lean back into the answering beat.
-        r.armR.rotation.z -= (a.work ? 1.50 : 0.56) * lift;
-        r.forearmR.rotation.x -= (0.48 + 0.42 * lift) * work;
+        r.armR.rotation.z -= (a.work ? 0.95 : 0.44) * lift;
+        r.armR.rotation.x -= 0.34 * lift;
+        r.forearmR.rotation.x -= (0.56 + 0.78 * lift) * work;
         r.chest.rotation.z += 0.10 * beat * work;
         r.head.rotation.x += 0.14 * beat * work;
         break;
@@ -198,6 +206,9 @@ class WorkingFigure {
     r.armL.rotation.z += 1.35 * salute;
     r.forearmL.rotation.x -= 0.86 * salute;
     r.forearmL.rotation.z += salute * (0.22 + 0.2 * Math.sin(wave * 24));
+    for (const { joint, frame, inverse } of this.elbows) {
+      joint.quaternion.premultiply(frame).multiply(inverse);
+    }
   }
   dispose(): void {
     this.disposed = true;
