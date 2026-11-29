@@ -925,7 +925,7 @@ export class GameView {
     const pose = this.game.physics.getInterpolatedTransform(this.game.goat.torso, alpha);
     const size = this.game.rules.style.scale;
     const { yaw, pitch } = this.input;
-    const flyingClaw=!this.titleCamera && this.game.prizes.active==='ufo-claw';
+    const flyingClaw = !this.titleCamera && this.game.prizes?.active === 'ufo-claw';
     const clawLoad=flyingClaw ? this.game.prizes.cargo.held ?? this.game.prizes.lowering?.cargo ?? this.game.prizes.cargo.target : undefined;
     const loadDepth=clawLoad?.body.isValid() ? Math.max(size,pose.translation.y-clawLoad.body.translation().y) : 1.65*size;
     this.framedClawDepth=flyingClaw ? this.framedClawDepth+(loadDepth-this.framedClawDepth)*lerpAlpha(6,dt) : 0;
