@@ -199,7 +199,9 @@ describe('Baa-ardwalk approved painting / shore-to-pier regression', () => {
         const stall = shops[index]!;
         const p = sign.transform.position, q = stall.transform.position;
         expect(p.x).toBeCloseTo(q.x, 6);
-        expect(q.z - p.z).toBeCloseTo(2.13 * scale, 6);
+        const offset = q.z - p.z;
+        expect((offset - sign.size.z / 2) / scale).toBeCloseTo(2.375, 6);
+        expect(offset + sign.size.z / 2).toBeGreaterThan(stall.size.x / 2);
         expect(p.y - floorOf(stall)).toBeCloseTo(2.43 * stall.size.y / 4.8, 6);
         expect(sign.transform.rotationY).toBe(Math.PI);
         expect(sign.collidable || sign.lickable || sign.climbable).toBe(false);

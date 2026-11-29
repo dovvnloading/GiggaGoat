@@ -18,7 +18,6 @@ interface ChunkBuffer {
 const DIRT = new THREE.Color('#B99262');
 /** Hoofington front gardens (painting 08): dark soil beds and pale stone paths. */
 const SOIL = new THREE.Color(0x7b5a3a);
-const CROP_ROW = new THREE.Color(0x6fb34a);
 const STONE_PATH = new THREE.Color('#DDD3C2');
 const STONE = new THREE.Color('#D8C7A7');
 const TILE = new THREE.Color('#C2B6A2');
@@ -66,7 +65,6 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96,
     const index = bucket.positions.length / 3;
     bucket.positions.push(x, gridSample(island, x, z) + (0.075 + lift) * scale, z);
     bucket.colors.push(...colour(color, shade));
-    if (bucket === beds) bucket.colors.push(1);
     return index;
   }
   function flowerBed(x: number, z: number, width: number, length: number, color: THREE.Color, yaw = 0) {
@@ -234,14 +232,6 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96,
       const z = farm.z + (-34 + i * 5.5) * scale;
       flowerBed(farm.x + side * 15.2 * scale, z,
         3.2 * scale, 2.0 * scale, SOIL);
-    }
-    const patchX = farm.x + side * 27 * scale;
-    const patchZ = farm.z + 30 * scale;
-    quad(patchX, patchZ, 11 * scale, 8 * scale, SOIL, 0, undefined, 0, beds);
-    // Five rows along the 11 m axis, lifted 2 cm above the soil decal.
-    for (const dz of [-3, -1.5, 0, 1.5, 3]) {
-      quad(patchX, patchZ + dz * scale,
-        10 * scale, 0.75 * scale, CROP_ROW, 0, undefined, 0.02);
     }
   }
   // Storefront slabs meet the exact sidewalk edge without overlapping it.

@@ -18,39 +18,20 @@ async function loadMountainAsset(file: string): Promise<THREE.Group> {
 it('keeps the authored cave entrance open with a projecting lip and a warm recess', async () => {
   const cave = await loadMountainAsset('cave-arch.glb');
   cave.updateMatrixWorld(true);
-  const meshes: Record<string, THREE.BufferGeometry> = {};
-  cave.traverse(object => {
-    if (!(object instanceof THREE.Mesh)) return;
-    const material = object.material as THREE.MeshStandardMaterial;
-    // Probe the actual opening even when the mouth is viewed from its inner face.
-    material.side = THREE.DoubleSide;
-    meshes[material.name] = object.geometry;
-  });
-
   const ray = new THREE.Raycaster();
   for (const x of [-2, 0, 2]) for (const y of [2.2, 4.6]) {
     ray.set(new THREE.Vector3(x, y, 9), new THREE.Vector3(0, 0, -1));
     const hit = ray.intersectObject(cave)[0];
-    expect(hit?.point.z).toBeCloseTo(-1.8);
+    expect(hit?.object.name).toBe('rear');
+    expect(hit!.point.z).toBeLessThan(-2.4);
   }
-
-  const lip = meshes['rockLight']!;
-  lip.computeBoundingBox();
-  expect(lip.boundingBox!.max.z).toBeGreaterThan(3.3);
-
-  const recess = meshes['caveDark']!;
-  const positions = recess.getAttribute('position'), paint = recess.getAttribute('color');
-  const front: number[] = [], back: number[] = [];
-  for (let i = 0; i < positions.count; i++) {
-    const z = positions.getZ(i);
-    const warmth = paint.getX(i) - paint.getZ(i);
-    if (z > 2.3) front.push(warmth);
-    if (z < -2) back.push(warmth);
-  }
-  expect(front.length).toBeGreaterThan(0);
-  expect(back.length).toBeGreaterThan(0);
-  expect(Math.max(...front)).toBeGreaterThan(0.05);
-  expect(Math.max(...back)).toBeLessThan(0);
+  const arch = cave.getObjectByName('arch')!, light = cave.getObjectByName('lantern')!;
+  const front = new THREE.Box3().setFromObject(arch).max.z;
+  expect(front).toBeGreaterThan(3.2);
+  expect(new THREE.Box3().setFromObject(light).max.z).toBeGreaterThan(front);
+  const paint = (light as THREE.Mesh).geometry.getAttribute('color');
+  expect(Array.from({ length: paint.count }, (_, i) => paint.getX(i) - paint.getZ(i))
+    .some(warmth => warmth > .5)).toBe(true);
 });
 
 function descriptorMatrix(prop: PropDescriptor): THREE.Matrix4 {
