@@ -26,6 +26,8 @@ export class StuntVisuals {
   private readonly pigment = new T.Color();
   private readonly palette = [0xff6082,0xffac40,0xffe695,0x48dbaf,0x67cadc,0x8784f1,0xf59ae8,0xdf89ff,0xffebd2];
   private readonly fireflies = new T.Group();
+  private readonly wingMaterial=new T.MeshBasicMaterial({color:0xb9f1da});
+  private readonly wings=new T.InstancedMesh(this.stampGeometry,this.wingMaterial,18);
   private readonly waveGeometry = new T.TorusGeometry(1,.025,6,64);
   private readonly wave = new T.Mesh(this.waveGeometry,this.hot);
   private readonly notes = new T.Group();
@@ -48,7 +50,8 @@ export class StuntVisuals {
       stem.scale.set(.005,.044,.005);stem.position.set(.023,.036,0);note.add(stem);
       this.notes.add(note);
     }
-    this.effects.add(this.stamps,this.fireflies,this.wave);
+    this.wings.frustumCulled=false;
+    this.effects.add(this.stamps,this.fireflies,this.wings,this.wave);
     world.add(this.effects);
     // The thin film stays clear over the prop and catches colour around its silhouette.
     this.film.onBeforeCompile = shader => {
@@ -144,19 +147,30 @@ export class StuntVisuals {
     }
     const beacon=state.beacon;
     this.fireflies.visible=!!beacon && time-beacon.at<3 && head?.name==='beacon-crown';
+    this.wings.visible=this.fireflies.visible;
     if(beacon && this.fireflies.visible){
       const age=time-beacon.at,d=beacon.direction;
       this.fireflies.children.forEach((f,i)=>{
         const phase=(age*.63+i/9)%1,dist=phase*beacon.reach,wave=Math.sin(phase*9+i)*.24;
         f.position.set(beacon.from.x+d.x*dist-d.z*wave,beacon.from.y+.26+Math.sin(phase*5+i)*.17,beacon.from.z+d.z*dist+d.x*wave);
-        f.scale.setScalar(.045+.048*Math.sin(Math.PI*phase));
+        const size=.046+.036*Math.sin(Math.PI*phase);
+        f.scale.set(size*.65,size*.63,size*1.2);
+        f.rotation.y=Math.atan2(d.x,d.z);
+        const flap=.45+.4*Math.sin(age*29+i);
+        for(const side of [-1,1]){
+          const t=this.transform;t.position.copy(f.position);t.rotation.set(0,f.rotation.y,0);
+          t.translateX(side*size*.88);t.translateZ(size*.72);t.translateY(size*.52);
+          t.rotateZ(side*flap);t.scale.set(size*.98,size*.16,size*.48);t.updateMatrix();
+          this.wings.setMatrixAt(2*i+(side===1?1:0),t.matrix);
+        }
       });
     }
+    if(this.wings.visible)this.wings.instanceMatrix.needsUpdate=true;
     const impact=state.impact;
     this.wave.visible=!!impact && back?.name==='meteor-mail' && time-impact.at<.43;
     if(impact && this.wave.visible){
       const t=(time-impact.at)/.43;
-      this.wave.position.copy(impact.position);this.wave.position.y+=.06;
+      this.wave.position.copy(impact.position);this.wave.position.y+=.13+.58*t;
       this.wave.scale.setScalar(.12+impact.radius*t);
     }
     const scratch=state.scratch;
@@ -169,6 +183,7 @@ export class StuntVisuals {
 
   dispose(): void {
     this.notes.removeFromParent();this.effects.removeFromParent();this.stamps.dispose();
+    this.wings.dispose();this.wingMaterial.dispose();
     this.waveGeometry.dispose();this.stampGeometry.dispose();this.chalkMaterial.dispose();
     this.exhaust.removeFromParent();this.foam.removeFromParent();this.captured.removeFromParent();
     this.cone.dispose();this.pearl.dispose();this.rim.dispose();
