@@ -3,9 +3,10 @@ import { createAmbientNavigation, isAmbientSegmentSafe, nearestAmbientNode, type
 import { downtownChairSeat, makeDowntownPlacements } from './visual-downtown';
 import type { IslandData, Vec2, Vec3 } from './types';
 
+export const BAKERY_PICKUP_SECONDS = 1.4;
 export type AmbientResidentModel = 'otis' | 'iko' | 'fern' | 'bea' | 'kit';
 export type AmbientResidentRole = 'vendor' | 'shopper' | 'cafe-guest' | 'delivery' | 'walker';
-export type AmbientActivity = 'walk' | 'idle' | 'work' | 'shop' | 'shelter' | 'sit' | 'look' | 'wave' | 'startle' | 'flee';
+export type AmbientActivity = 'walk' | 'idle' | 'work' | 'collect' | 'shop' | 'shelter' | 'sit' | 'look' | 'wave' | 'startle' | 'flee';
 export type AmbientStationKind = 'market' | 'cafe' | 'fountain' | 'delivery' | 'shop' | 'shelter';
 export interface AmbientSeat {
   readonly position: Vec3;

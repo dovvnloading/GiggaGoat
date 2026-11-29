@@ -14,9 +14,12 @@ export interface IslandWeather {
 const ease = THREE.MathUtils.smoothstep;
 const wrap = THREE.MathUtils.euclideanModulo;
 
+// Whole days count from dawn. The fractional part drives the sky and shop hours.
+export const islandDays = (time: number): number => time / 480 + .09;
+
 // One playable day lasts eight minutes. Give the daylight hours more play time.
 export function islandWeather(time: number, season: IslandSeason = 'summer'): IslandWeather {
-  const clock = wrap(time / 480 + .09, 1);
+  const clock = wrap(islandDays(time), 1);
   const phase = clock < .72 ? .25 + .5 * clock / .72 : wrap(.75 + .5 * (clock - .72) / .28, 1);
   // The front travels on its own clock, so rain can arrive at any hour.
   const front = wrap(time + 8, 187);

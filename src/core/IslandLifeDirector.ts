@@ -3,6 +3,8 @@ import { createAmbientLifePlan, findAmbientPath, isAmbientFootSupported,
   type AmbientResidentDefinition, type AmbientResidentState, type IslandData,
   type Vec2, type Vec3 } from '../world';
 
+import { BAKERY_PICKUP_SECONDS } from '../world/ambient-life';
+
 export type IslandLifeEvent = 'bleat' | 'headbutt' | 'chaos';
 export interface IslandLifeObstacle { position: Vec3; radius: number; height?: number }
 export interface IslandLifeContext {
@@ -12,6 +14,7 @@ export interface IslandLifeContext {
   tideLevel: number;
   player: { position: Vec3; radius: number };
   enabled: boolean;
+  bakeryArrivals?: number;
   /** Nearby live bodies supplied by the integrator; original authored footprints
    * remain reserved even if their movable props have rolled elsewhere. */
   obstacles?: readonly IslandLifeObstacle[];
@@ -86,10 +89,35 @@ export class IslandLifeDirector {
   private responses = 0;
   private routingBudget = 0;
   private routeSearches = 0;
+  readonly bakeryDelivery?: { station: number; position: Vec3; yaw: number; waiting: boolean; collected: number };
+  private lastBakeryArrival = 0;
+  private receiver?: Resident;
+  private liftingSince?: number;
 
-  constructor(island: IslandData, excludedPositions: readonly Vec2[] = []) {
-    this.plan = createAmbientLifePlan(island, excludedPositions);
-    const nav = this.plan.navigation;
+  constructor(island: IslandData, excludedPositions: readonly Vec2[] = [], bakery?: {position: Vec3; yaw: number}) {
+    const plan = createAmbientLifePlan(island, excludedPositions);
+    const nav = plan.navigation;
+    this.plan = plan;
+    if (bakery) {
+      const components = new Set(plan.residents.filter(r => r.role === 'delivery' || r.role === 'vendor')
+        .map(r => nav.nodes[r.initialNode]!.component));
+      const facingX = Math.sin(bakery.yaw), facingZ = Math.cos(bakery.yaw);
+      // Stage beside the window, leaving the bakery gig and its customer's approach clear.
+      const target = { x: bakery.position.x + facingZ*2.8*nav.scale, z: bakery.position.z - facingX*2.8*nav.scale };
+      const nodes = nav.nodes.filter(n => components.has(n.component) && n.neighbors.length &&
+        Math.hypot(n.position.x-target.x,n.position.z-target.z) < 4.5*nav.scale &&
+        !plan.stations.some(s => s.node === n.id)).sort((a,b) =>
+          Math.hypot(a.position.x-target.x,a.position.z-target.z)-Math.hypot(b.position.x-target.x,b.position.z-target.z));
+      for (const node of nodes) {
+        const x = node.position.x - facingX*.55*nav.scale, z = node.position.z - facingZ*.55*nav.scale;
+        if (!nav.walkableAt(x,z,.35*nav.scale)) continue;
+        const yaw = bakery.yaw + Math.PI;
+        this.bakeryDelivery = { station: plan.stations.length, position: {x,y:nav.surfaceAt(x,z),z},
+          yaw, waiting:false, collected:0 };
+        this.plan = {...plan, stations:[...plan.stations,{id:'bakery-receiving',kind:'delivery',node:node.id,yaw}]};
+        break;
+      }
+    }
     this.actors = this.plan.residents.map(definition => {
       const p = nav.nodes[definition.initialNode]!.position;
       const state: AmbientResidentState = { id: definition.id, role: definition.role, model: definition.model,
@@ -172,7 +200,9 @@ export class IslandLifeDirector {
   private nextDestination(actor: Resident, time: number): boolean {
     const definition = actor.definition;
     let station = definition.home;
-    if (actor.routine === 'day') {
+    if (this.bakeryDelivery?.waiting && actor === this.receiver && actor.routine === 'day') {
+      station = this.bakeryDelivery.station;
+    } else if (actor.routine === 'day') {
       let found = false;
       for (let offset = 0; offset < definition.itinerary.length; offset++) {
         const candidate = definition.itinerary[(actor.cycle + offset) % definition.itinerary.length]!;
@@ -203,6 +233,22 @@ export class IslandLifeDirector {
     actor.dwellUntil = time + (seatedVisit ? 12 + dwell : dwell);
     actor.state.speed = 0;
     actor.state.activity = actor.reactionKind ? 'startle' : this.stationActivity(actor);
+  }
+
+  private scheduleDelivery(context: IslandLifeContext): void {
+    const drop = this.bakeryDelivery;
+    if (!drop) return;
+    const arrivals = context.bakeryArrivals ?? 0;
+    if (arrivals > this.lastBakeryArrival && context.enabled) drop.waiting = true;
+    this.lastBakeryArrival = arrivals;
+    if (!drop.waiting || !context.enabled || this.receiver || this.sheltered || context.phase < .30 || context.phase > .73) return;
+    const nav = this.plan.navigation, node = nav.nodes[this.plan.stations[drop.station]!.node]!;
+    this.receiver = this.actors.filter(a => (a.definition.role === 'delivery' || a.definition.role === 'vendor') &&
+      nav.nodes[a.definition.initialNode]!.component === node.component && !a.reactionKind &&
+      Math.abs(a.state.position.y-node.position.y)<4*nav.scale)
+      .sort((a,b) => Math.hypot(a.state.position.x-node.position.x,a.state.position.z-node.position.z) -
+        Math.hypot(b.state.position.x-node.position.x,b.state.position.z-node.position.z))[0];
+    if (this.receiver) { this.receiver.reroute = true; this.receiver.dwellUntil = context.time; }
   }
 
   private blockingObstacle(state: AmbientResidentState, next: Vec3,
@@ -339,7 +385,9 @@ export class IslandLifeDirector {
     this.lastTime = context.time;
     const justEnabled = !this.enabled && context.enabled;
     this.enabled = context.enabled;
+    if (!context.enabled) this.liftingSince = undefined;
     this.sheltered = context.rain >= .48 || (this.sheltered && context.rain > .22);
+    this.scheduleDelivery(context);
     const seconds = Math.min(dt, .1), nav = this.plan.navigation, scale = nav.scale;
     // Rain, dusk and mode changes can affect the entire cast simultaneously.
     // At most one A* search/route compaction is admitted in a fixed tick.
@@ -359,6 +407,10 @@ export class IslandLifeDirector {
       const phase = ((context.phase % 1) + 1) % 1;
       const routine: Routine = this.sheltered ? 'shelter' :
         phase < .27 + def.phase * .025 || phase > .73 + def.phase * .04 ? 'night' : 'day';
+      if (actor === this.receiver && (routine !== 'day' || actor.reactionKind)) {
+        this.receiver = undefined;
+        this.liftingSince = undefined;
+      }
       if (actor.routine !== routine) {
         actor.routine = routine;
         actor.reroute = true;
@@ -371,6 +423,20 @@ export class IslandLifeDirector {
         actor.dwellUntil = context.time;
       }
       if (this.updateSeat(actor, index, context, seconds)) continue;
+      const drop = this.bakeryDelivery;
+      if (actor === this.receiver && drop?.waiting && actor.station === drop.station &&
+          Math.hypot(state.position.x-drop.position.x,state.position.z-drop.position.z) < .64*scale) {
+        state.speed = 0;
+        if (turn(state,drop.yaw,seconds,3.6) > .16) { state.activity = 'look'; continue; }
+        state.activity = 'collect';
+        this.liftingSince ??= context.time;
+        if (context.time - this.liftingSince >= BAKERY_PICKUP_SECONDS) {
+          drop.waiting = false; drop.collected++;
+          this.receiver = undefined; this.liftingSince = undefined;
+          actor.reroute = true; actor.dwellUntil = context.time+.35;
+        }
+        continue;
+      }
       if (actor.reroute && !actor.reactionKind && this.routingBudget > 0 && context.time >= actor.dwellUntil)
         this.nextDestination(actor, context.time);
       if (actor.reactionKind) {

@@ -1,4 +1,5 @@
 import { SnowGoats } from './SnowGoats';
+import { RoadsideBreaks } from './RoadsideBreaks';
 import { IslandPost } from './IslandPost';
 import type { HappeningId } from './IslandHappenings';
 import { IslandTravel, type Ride } from './IslandTravel';
@@ -114,7 +115,9 @@ export type MaterialAudioContact =
   | { type: 'headbutt'; event?: KnockedBodyEvent; material: ImpactAudioMaterial;
       position: Vec3; goatId: string; intensity: number }
   | { type: 'break'; event: DestructionEvent; material: SceneryAudioMaterial; position: Vec3 }
-  | { type: 'gnome-break'; position: Vec3 };
+  | { type: 'gnome-break'; position: Vec3 }
+  | { type: 'eat-roll'; position: Vec3 }
+  | { type: 'bakery-cartons'; position: Vec3; pickedUp: boolean };
 
 function sceneryAudioMaterial(prop: PropDescriptor | undefined): SceneryAudioMaterial | undefined {
   switch (prop?.kind) {
@@ -160,6 +163,7 @@ export class Game {
   private readonly mailboxes: Vec3[];
   season: import('../world/island-weather').IslandSeason = 'summer';
   readonly snowGoats: SnowGoats;
+  readonly roadsideBreaks: RoadsideBreaks;
   readonly happenings: IslandHappenings;
   readonly life: IslandLifeDirector;
   readonly traffic: IslandTraffic;
@@ -183,6 +187,7 @@ export class Game {
   private readonly vfxCueListeners = new Set<(cue: GameVfxCue) => void>();
   private readonly materialAudioListeners = new Set<(contact: MaterialAudioContact) => void>();
   private intent: PlayerIntent = {};
+  private grazePending = false;
   private readonly buttons = buttonTransitions();
   private pendingSize: GoatSize | null = null;
   private teleports = 0;
@@ -221,6 +226,7 @@ export class Game {
   }
 
   private constructor(physics: PhysicsWorld, island: IslandData, colliders: ColliderBuild, options: GameOptions) {
+    this.roadsideBreaks = new RoadsideBreaks(island);
     this.physics = physics;
     this.island = island;
     this.snowGoats = new SnowGoats(island, options.progress?.snowGoats);
@@ -383,7 +389,7 @@ export class Game {
       const { x, y, z } = prop.transform.position;
       return { x, y: y - prop.size.y / 2, z };
     });
-    this.life = new IslandLifeDirector(island, this.gigs.boards.map(board => board.position));
+    this.life = new IslandLifeDirector(island, this.gigs.boards.map(board => board.position), this.happenings.bakery?.site);
     this.crew = new IslandCrew(island, this.happenings, this.travel, this.life.plan.navigation.surfaceAt, physics,
       [colliders.terrain, ...colliders.paths]);
     this.postmaster = new Postmaster(island, this.life.plan.navigation.surfaceAt, physics);
@@ -823,6 +829,7 @@ export class Game {
     }
     if (this.travel.active && (this.party.match || this.gigs.active?.status === 'running')) this.leaveRide(true);
     this.intent = intent;
+    this.grazePending ||= !!intent.graze;
     // The renderer can sample both edges before physics advances. Keep their
     // order so the ability state machine sees every press and its release.
     for (const button of EDGE_BUTTONS) {
@@ -862,17 +869,20 @@ export class Game {
 
   private beforeTick(dt: number): void {
     const ambientEnabled = this.ambientLifeEnabled;
+    const weather = islandWeather(this.physics.time, this.season);
+    this.roadsideBreaks.update(weather, this.water.seaLevel);
     this.snowGoats.syncColliders(this.physics, this.season === 'winter');
     this.crew.step(dt, this.physics.time, this.goat.torso.translation(), this.water.seaLevel, ambientEnabled || !!this.travel.active);
     this.postmaster.step(ambientEnabled, this.water.seaLevel, this.goat.torso.translation());
     this.traffic.step(dt, {enabled:this.travelAvailable,seaLevel:this.water.seaLevel,
       player:{position:this.goat.torso.translation(),radius:.61*this.goat.size,height:1.15*this.goat.size},
-      residents:ambientEnabled ? this.life.residents : [],obstacles:this.lifeObstacles,wet:this.season === 'winter' ? .52 : islandWeather(this.physics.time).wet});
+      residents:ambientEnabled ? this.life.residents : [],obstacles:this.lifeObstacles,wet:this.season === 'winter' ? .52 : weather.wet});
     if (!ambientEnabled) this.happenings.records?.stop();
     // Do not carry a cosmetic tether into a mode that disables its target.
     if (!ambientEnabled && this.marketFruitTether) this.goat.interactions.detachTongue('replaced', false);
     this.market.setEnabled(ambientEnabled);
-    const intent = { ...this.intent };
+    const intent = { ...this.intent, graze:this.grazePending };
+    this.grazePending = false;
     for (const button of EDGE_BUTTONS) {
       const state = this.buttons[button];
       const transition = state.pending.shift();
@@ -996,9 +1006,12 @@ export class Game {
     });
     this.water.setPaddle(goat.torso, wish);
     this.executeCommands(commands, goat, player, assistedAim?.direction ?? courierAim);
-    if (player && input.graze && this.canGraze() &&
-        this.gigs.active?.setup.config.kind === 'mow-down') {
-      this.gigs.noteAbility({ type: 'eat' });
+    if (player && input.graze && this.canGraze()) {
+      if (this.gigs.active?.setup.config.kind === 'mow-down') this.gigs.noteAbility({ type: 'eat' });
+      else if (this.ambientLifeEnabled && !goat.isRagdoll && this.roadsideBreaks.eat(this.happeningPosition(), this.physics.time)) {
+        this.rules.abilities.eatHoneyRolls(1);
+        this.sendMaterialAudio({ type: 'eat-roll', position: goat.head.translation() });
+      }
     }
   }
 
@@ -1393,9 +1406,13 @@ export class Game {
     }
     this.lifeObstacles.length = count;
     const weather = islandWeather(this.physics.time, this.season);
+    const delivery = this.life.bakeryDelivery, wasWaiting = delivery?.waiting;
     this.life.step(dt, { time:this.physics.time, phase:weather.phase, rain:weather.rain,
       tideLevel:this.water.seaLevel, player:{position:player,radius:.65*this.goat.size},
-      enabled, obstacles:this.lifeObstacles });
+      enabled, obstacles:this.lifeObstacles, bakeryArrivals:this.traffic.bakeryArrivals });
+    if (delivery && delivery.waiting !== wasWaiting) this.sendMaterialAudio({
+      type:'bakery-cartons',position:delivery.position,pickedUp:!delivery.waiting,
+    });
   }
 
   private onGoatEvent(event: PhysicsEvent): void {
@@ -1572,6 +1589,7 @@ export class Game {
   }
 
   private syncHeldButtons(): PlayerIntent {
+    this.grazePending = false;
     const held = { ...this.intent };
     for (const button of EDGE_BUTTONS) {
       const state = this.buttons[button];
@@ -1656,6 +1674,7 @@ export class Game {
       if (counter) return { ...counter, source: post.source };
     }
     return post ?? this.happenings.message(feet, time) ??
+      (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
       (this.season === 'winter' && this.ambientLifeEnabled ? this.snowGoats.message(time) : undefined);
   }
 

@@ -10,6 +10,7 @@ import { groundGrain, groundGrainTexture } from './ground-kit-grain';
 import { terrainCliffMaps, terrainRockAtlas } from './terrain-paint';
 import { paintDowntownGround } from './downtown-public-space';
 import { buildRoadsideSigns, paintRoadsideGravel } from './visual-roadside-stops';
+import { meadowTrailWear, roadsideStops, type RoadsideStop } from './roadside-stops';
 import { makeVillageGroundPaint, paintAsphalt } from './surface-paint';
 import { roadRibbonData, SUMMIT_ASCENT_TRAIL } from './road-ribbons';
 import { buildPropVisuals, TOON_RAMP } from './visual-props';
@@ -162,7 +163,7 @@ function roadMix(lookup: Map<string, RoadSample[]>, x: number, z: number,
 }
 function terrainGeometry(
   island: IslandData, startX: number, startZ: number, countX: number, countZ: number,
-  roads: Map<string, RoadSample[]>,
+  roads: Map<string, RoadSample[]>, picnic?: RoadsideStop,
 ): THREE.BufferGeometry {
   const n = island.resolution, metres = island.size / (n - 1);
   const cx = gridCoordinate(island.size, n, startX + countX / 2);
@@ -265,6 +266,11 @@ function terrainGeometry(
       paved = site.district === 'the-dam' || site.district === 'downtown-bleatsville' || site.district === 'crane-yard';
     }
     if (soil) color.lerp(soil, wear * (.80 + fine * .09));
+    if (picnic) {
+      const walked = meadowTrailWear(picnic,x,z);
+      color.lerp(COLORS.dirt,walked*.64);
+      wear = Math.max(wear,walked);
+    }
     const concrete = (1 - cliff) * Math.max(paved ? wear : 0, biome === 'industrial' ? .82 : 0);
     const softGround = Math.max(0, 1 - cliff - concrete);
     const dirt = softGround * Math.max(trail, wear, biome === 'beach' ? 1 : biome === 'pine-forest' ? .38 : 0);
@@ -420,6 +426,7 @@ diffuseColor.rgb *= 1.0 + .65 * (dot(grain, vGroundWeights) - .5);`,
   };
   winterSurface(material, atmosphere.uWinter, 'terrain');
   const lookup = roadGrid(island, 22);
+  const picnic = roadsideStops(island).find(s => s.plan.id === 'meadow-picnic');
   const chunks: Chunk[] = [];
   for (let startZ = 0; startZ < n - 1; startZ += segments) {
     for (let startX = 0; startX < n - 1; startX += segments) {
@@ -427,7 +434,9 @@ diffuseColor.rgb *= 1.0 + .65 * (dot(grain, vGroundWeights) - .5);`,
       const countZ = Math.min(segments, n - 1 - startZ);
       const cx = gridCoordinate(island.size, n, startX + countX / 2);
       const cz = gridCoordinate(island.size, n, startZ + countZ / 2);
-      const vertices = terrainGeometry(island, startX, startZ, countX, countZ, lookup);
+      const vertices = terrainGeometry(island, startX, startZ, countX, countZ, lookup,
+        picnic && Math.abs(cx-picnic.origin.x)<countX*island.size/(n-1)/2+24*picnic.scale &&
+        Math.abs(cz-picnic.origin.z)<countZ*island.size/(n-1)/2+24*picnic.scale ? picnic : undefined);
       const high = terrainLod(vertices, countX, countZ, 1);
       const low = terrainLod(vertices, countX, countZ, 2);
       // Preserve the graded summit switchbacks and their cut banks at every distance.
@@ -584,7 +593,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   const pollinators = buildPollinators(island, gardens);
   const spinners = buildGardenSpinners(island, gardens);
   const flowers = buildPocketFlowers(island, gardens, wind);
-  const beds = buildHabitatBeds(island);
+  const beds = buildHabitatBeds(island, chunks[0]!.mesh.material);
   group.add(groundStory.group, pollinators.group, beds.group, flowers.group, spinners.group);
   const fireflies = pinesFireflies(island);
   group.add(fireflies.swarm);
@@ -680,7 +689,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   function setDayNight(phase: number, weather?: IslandWeather): void {
     const state = sky.update(((phase % 1) + 1) % 1, weather);
     const summer = !weather?.snow;
-    meadow.visible = flowers.group.visible = pollinators.group.visible = verges.group.visible = summer;
+    meadow.visible = flowers.group.visible = pollinators.group.visible = verges.group.visible = beds.summer.visible = summer;
     if (!summer && !requestedPowder && typeof document !== 'undefined' && typeof document.createElementNS === 'function') {
       requestedPowder = true;
       new THREE.TextureLoader().load(powderUrl, texture => {

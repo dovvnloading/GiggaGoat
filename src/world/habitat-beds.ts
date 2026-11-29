@@ -4,10 +4,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGroundedKitGeometry } from './library-props';
 import { SeededRandom } from './random';
 import { makeLocalStreets } from './roads';
-import { gridSample, riverAt, segmentProjection } from './terrain';
+import { gridSample, riverAt, segmentProjection, terrainFaceHeight } from './terrain';
 import type { IslandData, PropDescriptor } from './types';
 
-interface Planting { x: number; y: number; z: number; height: number; yaw: number }
+interface Planting { x: number; y: number; z: number; height: number; yaw: number; harvested?: boolean }
 type BedModel = 'crops_dirtSingle' | 'crops_cornStageD' | 'crops_wheatStageB' |
   'crop_turnip' | 'mushroom_tanGroup' | 'mushroom_redGroup' | 'grass_leafsLarge' | 'rock_smallFlatC' | 'flower_yellowA';
 type Beds = Map<BedModel, Planting[]>;
@@ -29,9 +29,9 @@ export function planHabitatBeds(island: IslandData): Beds {
   const beds: Beds = new Map();
   const scale = island.size / 600;
   const rng = new SeededRandom(String(island.seed) + ':island-plantings');
-  const plant = (model: BedModel, x: number, z: number, height: number, yaw: number, lift = 0): void => {
+  const plant = (model: BedModel, x: number, z: number, height: number, yaw: number, lift = 0, harvested = false): void => {
     const batch = beds.get(model) ?? [];
-    batch.push({ x, z, height: height * scale, y: gridSample(island, x, z) + lift * scale, yaw });
+    batch.push({ x, z, height: height * scale, y: gridSample(island, x, z) + lift * scale, yaw, harvested });
     beds.set(model, batch);
   };
   const kit = (island.districtSets ?? []).flatMap(set => set.pieces);
@@ -83,7 +83,8 @@ export function planHabitatBeds(island: IslandData): Beds {
         const px = x + row * 1.45 * scale, pz = z + col * 1.14 * scale;
         plant('crops_dirtSingle', px, pz, .14, 0, -.055);
         const height = crop === 'crops_cornStageD' ? 1.27 : crop === 'crop_turnip' ? .47 : .84;
-        plant(crop, px, pz, height * rng.range(.84, 1.08), rng.range(-.35, .35), .035);
+        plant(crop, px, pz, height * rng.range(.84, 1.08), rng.range(-.35, .35), .035,
+          used.length % 2 === 1 && row === -1 && col <= 1);
       }
       break;
     }
@@ -152,17 +153,63 @@ function removeCoincidentFaces(geometry: THREE.BufferGeometry): void {
   if (indices.length < positions.count) geometry.setIndex(indices);
 }
 
-export function buildHabitatBeds(island: IslandData) {
+/** Five plantings share each ridge. Bury the tapered ends and sides in the
+ * terrain so the rows read as worked earth at grazing height. */
+function plantedFurrows(island: IslandData, sites: Planting[]) {
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [], groundWeights: number[] = [];
+  const scale = island.size / 600, tint = new THREE.Color();
+  const earth = new THREE.Color(0x63503b), ridge = new THREE.Color(0x997654);
+  for (let i = 0; i < sites.length; i += 5) {
+    const first = sites[i]!, last = sites[i + 4]!, start = positions.length / 3;
+    for (let section = 0; section <= 16; section++) {
+      const t = section / 16, tip = Math.min(1, (section + .15) / 1.6, (16 - section + .15) / 1.6);
+      const z = first.z - .48 * scale + (last.z - first.z + .96 * scale) * t;
+      const drift = .048 * Math.sin(section * 1.3 + i);
+      for (let edge = 0; edge < 5; edge++) {
+        const u = (edge - 2) / 2;
+        const x = first.x + (drift + u * (.49 + .05 * Math.sin(i + section)) * tip) * scale;
+        const height = (1 - u * u) * tip * (.11 + .03 * Math.sin(section * .8 + i));
+        positions.push(x, terrainFaceHeight(island, x, z) + (height - .012) * scale, z);
+        tint.copy(earth).lerp(ridge, (.24 + .60 * (1 - u * u) + .09 * Math.sin(section * 2 + edge + i)) * tip);
+        colors.push(tint.r, tint.g, tint.b);
+        groundWeights.push(0, 1, 0, 0);
+        if (section && edge) {
+          const d = start + section * 5 + edge;
+          indices.push(d - 6, d - 1, d, d - 6, d, d - 5);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setAttribute('kitGroundWeights', new THREE.Float32BufferAttribute(groundWeights, 4));
+  g.setIndex(indices); g.computeVertexNormals();
+  return g;
+}
+
+export function buildHabitatBeds(island: IslandData, terrainMaterial: THREE.Mesh['material']) {
   const group = new THREE.Group();
   group.name = 'district-plantings';
-  if (typeof document === 'undefined') return { group, dispose() { } };
+  const summer = new THREE.Group();
+  summer.name = 'summer-plantings';
+  group.add(summer);
+  if (typeof document === 'undefined') return { group, summer, dispose() { } };
   const loader = new GLTFLoader(), beds = planHabitatBeds(island);
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   let disposed = false;
+  const soil = beds.get('crops_dirtSingle') ?? [];
+  // Sample rain, snow and soil grain in the same world coordinates as the ground underneath.
+  const furrows = new THREE.Mesh(plantedFurrows(island, soil), terrainMaterial);
+  furrows.name = 'tilled-furrows';
+  furrows.receiveShadow = true;
+  group.add(furrows);
 
   async function load(): Promise<void> {
-    for (const [model, sites] of beds) {
+    for (const [model, planted] of beds) {
       if (disposed) return;
+      if (model === 'crops_dirtSingle') continue;
+      const sites = planted.filter(p=>!p.harvested);
       try {
         const geometry = await loadGroundedKitGeometry('assets/library/kenney/nature-kit/' + model + '.glb', loader);
         if (disposed) { geometry.dispose(); return; }
@@ -182,21 +229,21 @@ export function buildHabitatBeds(island: IslandData) {
           transform.position.set(p.x, p.y, p.z);
           transform.rotation.y = p.yaw;
           transform.scale.setScalar(p.height / Math.max(.001, span.y));
-          if (model === 'crops_dirtSingle') transform.scale.set(1.19 * island.size / 600 / span.x,
-            p.height / span.y, 1.17 * island.size / 600 / span.z);
           transform.updateMatrix(); mesh.setMatrixAt(i, transform.matrix);
         }
         mesh.name = 'planted-' + model; mesh.receiveShadow = true;
         mesh.computeBoundingSphere();
-        group.add(mesh);
+        // Rocks remain after harvest. Seasonal foliage and
+        // its streamed LOD copies inherit the current season from this parent.
+        (model === 'rock_smallFlatC' ? group : summer).add(mesh);
       } catch (error) { console.warn('Could not load planted kit ' + model, error); }
     }
   }
   void load();
   return {
-    group, dispose() {
+    group, summer, dispose() {
       disposed = true;
-      for (const mesh of group.children) if (mesh instanceof THREE.InstancedMesh) mesh.dispose();
+      group.traverse(mesh => { if (mesh instanceof THREE.InstancedMesh) mesh.dispose(); });
       material.dispose();
     }
   };

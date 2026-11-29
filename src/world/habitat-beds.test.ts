@@ -1,10 +1,44 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
 import { generateIsland } from './island';
-import { planHabitatBeds } from './habitat-beds';
+import { buildHabitatBeds, planHabitatBeds } from './habitat-beds';
+import * as library from './library-props';
 import { plantKitBatches } from './plant-palette';
 import { gridSample } from './terrain';
 
 describe('planted island habitats', () => {
+  it('keeps late-loading summer art dormant while winter soil and stones remain visible', async () => {
+    const island = generateIsland();
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release=resolve; });
+    const loader = vi.spyOn(library,'loadGroundedKitGeometry').mockImplementation(async () => {
+      await waiting;
+      const geo = new THREE.BoxGeometry(1,1,1).toNonIndexed();
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(new Array(geo.attributes.position!.count*3).fill(.5),3));
+      geo.computeBoundingBox(); return geo;
+    });
+    vi.stubGlobal('document',{});
+    const ground = new THREE.MeshToonMaterial();
+    const beds = buildHabitatBeds(island, ground);
+    try {
+      beds.summer.visible=false;
+      release();
+      await vi.waitFor(() => expect(beds.group.getObjectByName('planted-flower_yellowA')).toBeDefined());
+      const visible = new Set<string>();
+      beds.group.traverseVisible(obj=>visible.add(obj.name));
+      expect(visible.has('tilled-furrows')).toBe(true);
+      expect((beds.group.getObjectByName('tilled-furrows') as THREE.Mesh).material).toBe(ground);
+      expect(visible.has('planted-rock_smallFlatC')).toBe(true);
+      expect(visible.has('planted-crops_cornStageD')).toBe(false);
+      expect(visible.has('planted-flower_yellowA')).toBe(false);
+      beds.summer.visible=true;
+      beds.group.traverseVisible(obj=>visible.add(obj.name));
+      expect(visible.has('planted-flower_yellowA')).toBe(true);
+      expect(visible.has('tilled-furrows')).toBe(true);
+    } finally {
+      beds.dispose(); ground.dispose(); loader.mockRestore(); vi.unstubAllGlobals();
+    }
+  });
   it('plants continuous rows with grounded roots, and leaves ensemble footprints clear', () => {
     const island = generateIsland({ seed: 'billy-isle' });
     const beds = planHabitatBeds(island);

@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { EnvironmentLodOverride } from './environment-lod';
-import type { GardenPatch } from './insect-habitats';
+import { pocketFlowerStems, type GardenPatch } from './insect-habitats';
 import { capeSurface } from './lighthouse-access';
-import { SeededRandom } from './random';
 import type { IslandData } from './types';
 import { applyWindShader, prepareWindGeometry, type WindUniforms } from './visual-wind';
 
@@ -142,16 +141,11 @@ export function buildPocketFlowers(island: IslandData, gardens: readonly GardenP
     const plot = new THREE.Mesh(soilGeometry(island, garden), soil);
     plot.receiveShadow = true;
     group.add(plot);
-    const rng = new SeededRandom(String(island.seed) + ':pocket-flowers:' + index);
-    for (let stem = 0; stem < 18; stem++) {
-      const angle = garden.phase + stem * 2.39996;
-      const radius = (.18 + .71 * Math.sqrt(stem / 17)) * garden.radius;
-      const x = garden.position.x + radius * Math.cos(angle), z = garden.position.z + radius * Math.sin(angle);
+    for (const [stem,plant] of pocketFlowerStems(island,garden,index).entries()) {
       const mesh = batches[(stem + index) % batches.length]!;
-      const height = rng.range(.32, .59) * scale;
-      pose.position.set(x, capeSurface(island, x, z) - .038 * scale, z);
-      pose.rotation.y = angle;
-      pose.scale.set(height * rng.range(.82, 1.16), height, height);
+      pose.position.set(plant.x,plant.y,plant.z);
+      pose.rotation.y = plant.angle;
+      pose.scale.set(plant.width,plant.height,plant.height);
       pose.updateMatrix();
       mesh.setMatrixAt(mesh.count++, pose.matrix);
     }

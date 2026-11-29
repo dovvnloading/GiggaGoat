@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { gridSample } from '../world/terrain';
 import type { IslandData, Vec3 } from '../world/types';
 import { IslandHappenings, type HappeningSite } from './IslandHappenings';
+import type { RoadsideBreaks } from './RoadsideBreaks';
+import { buildRoadsideBreakVisuals } from '../world/visual-roadside-breaks';
+import type { IslandLifeDirector } from './IslandLifeDirector';
 
 type Shape = 'box' | 'cylinder' | 'cone' | 'ball' | 'ring' | 'bun' | 'icing';
 const WOOD = 0x8e5735, DARK = 0x344756, CREAM = 0xffeac0, METAL = 0x7896a1;
@@ -32,9 +35,40 @@ export class HappeningVisuals {
     spark: THREE.Mesh; bursts: THREE.Mesh[];
   }> = [];
 
-  constructor(private readonly island: IslandData, private readonly happenings: IslandHappenings) {
+  private readonly breaks?: ReturnType<typeof buildRoadsideBreakVisuals>;
+  private deliveryBoxes?: THREE.Group;
+  constructor(private readonly island: IslandData, private readonly happenings: IslandHappenings,
+    breaks?: RoadsideBreaks, private readonly delivery?: IslandLifeDirector['bakeryDelivery']) {
     this.root.name = 'island-happenings';
     for (const site of happenings.sites) this.build(site);
+    if (breaks) {
+      this.breaks = buildRoadsideBreakVisuals(island, breaks, () => this.honeyRoll());
+      this.root.add(this.breaks.group);
+    }
+    if (delivery) {
+      const boxes = new THREE.Group();
+      boxes.name = 'eaps-van-delivery';
+      boxes.position.copy(delivery.position); boxes.rotation.y = delivery.yaw;
+      boxes.scale.setScalar(island.size/600);
+      for (const [x,y,rotation] of [[0,0,0],[.045,.205,.08]] as const) {
+        const carton = this.pivot(boxes,x,y,0);
+        carton.rotation.y = rotation;
+        this.mesh(carton,'box',0xc9935d,0,.10,0,.62,.20,.44);
+        this.mesh(carton,'box',0xf3dfb3,0,.195,0,.65,.035,.47);
+        this.mesh(carton,'box',0x993e39,-.12,.104,0,.08,.216,.476);
+      }
+      boxes.visible=false;
+      this.deliveryBoxes=boxes;
+      this.root.add(boxes);
+    }
+  }
+
+  private honeyRoll(): THREE.Group {
+    const bun = new THREE.Group();
+    bun.name = 'honey-roll';
+    this.mesh(bun, 'bun', 0xd78a43, 0,0,0, .61,.34,.57);
+    this.mesh(bun, 'icing', 0xffe0a8, 0,.012,0, 1,1,1);
+    return bun;
   }
 
   private mesh(parent: THREE.Group, shape: Shape, color: number, x: number, y: number, z: number,
@@ -122,11 +156,8 @@ export class HappeningVisuals {
     }
     if (site.definition.id === 'honey-rolls') {
       this.bakeryRolls = Array.from({ length: 3 }, () => {
-        const bun = new THREE.Group();
-        bun.name = 'honey-roll';
+        const bun = this.honeyRoll();
         bun.scale.setScalar(site.scale);
-        this.mesh(bun, 'bun', 0xd78a43, 0,0,0, .61,.34,.57);
-        this.mesh(bun, 'icing', 0xffe0a8, 0,.012,0, 1,1,1);
         bun.visible = false;
         this.root.add(bun);
         return bun;
@@ -278,6 +309,9 @@ export class HappeningVisuals {
   private bakeryRolls: THREE.Group[] = [];
 
   update(time: number, camera: Vec3, enabled: boolean, bakeryEnabled = enabled): void {
+    this.breaks?.update(camera, enabled);
+    if (this.deliveryBoxes) this.deliveryBoxes.visible = enabled && !!this.delivery?.waiting &&
+      this.deliveryBoxes.position.distanceToSquared(camera) < (65*this.island.size/600)**2;
     const records = this.happenings.records;
     if (this.recordShop && records) {
       this.recordShop.group.visible = this.recordShop.group.position.distanceToSquared(camera) < (140 * records.site.scale) ** 2;
@@ -309,6 +343,7 @@ export class HappeningVisuals {
   }
 
   dispose(): void {
+    this.breaks?.dispose();
     this.recordShop?.dispose();
     this.root.removeFromParent();
     for (const geometry of Object.values(this.shapes)) geometry.dispose();

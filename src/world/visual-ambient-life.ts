@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { residentStride, type AmbientResidentState } from './ambient-life';
+import { BAKERY_PICKUP_SECONDS, residentStride, type AmbientResidentState } from './ambient-life';
 import { publicAssetUrl } from './public-assets';
 import { applyAmbientDistanceFade } from './visual-wind';
 
@@ -88,6 +88,7 @@ export function residentClip(activity: AmbientResidentState['activity'], phase: 
     case 'flee': return 'sprint';
     case 'sit': return 'sit';
     case 'work': return phase < .5 ? 'interact-left' : 'pick-up';
+    case 'collect': return 'pick-up';
     case 'shop': return 'interact-right';
     case 'wave': return 'emote-yes';
     case 'startle': return 'emote-no';
@@ -204,6 +205,8 @@ export function createResidentRig(asset: GLTF, initial: AmbientResidentState, su
       const duration = action.getClip().duration;
       if (name === 'walk' || name === 'sprint') {
         action.time = ((state.distanceTravelled / residentStride(state.height, name === 'sprint') + state.phase) % 1) * duration;
+      } else if (name === 'pick-up' && state.activity === 'collect') {
+        action.time = Math.min(duration - .001, Math.max(0, time - shotStart) / BAKERY_PICKUP_SECONDS * duration);
       } else if (name === 'emote-yes' || name === 'emote-no') {
         action.time = Math.min(Math.max(0, time - shotStart), duration - .001);
       } else {
