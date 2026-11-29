@@ -25,6 +25,7 @@ export class KeepsakeVisuals {
   private readonly pickups=new Map<ItemId,T.Mesh>();
   private revision=-1;
   private rigged?:boolean;
+  private readonly lanternPosition=new T.Vector3();
   private lampMaterial?:T.MeshStandardMaterial;
 
   constructor(private readonly collection: Keepsakes, private readonly goat: GoatCharacter, private readonly scale:number) {
@@ -43,10 +44,11 @@ export class KeepsakeVisuals {
   private mesh(id: ItemId): T.Mesh {
     if(id==='lamp-charm' && !this.lampMaterial){
       this.lampMaterial=this.material.clone();
+      this.lampMaterial.emissive.setRGB(.52,.20,.035);
       // Only the painted amber pane emits in darkness. The iron cage still responds to scene lighting.
       this.lampMaterial.onBeforeCompile=shader=>{
         shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(.52,.20,.035) * step(.87,vColor.r) * (1.0-step(.12,vColor.b));');
+          '#include <emissivemap_fragment>\n totalEmissiveRadiance *= step(.87,vColor.r) * (1.0-step(.12,vColor.b));');
       };
     }
     const mesh=new T.Mesh(this.geometry(id),id==='lamp-charm' ? this.lampMaterial : this.material);
@@ -74,6 +76,11 @@ export class KeepsakeVisuals {
         } else if(current?.name===item.id){current.removeFromParent();this.worn.delete(item.slot);}
       }
     }
+    if(this.worn.get('neck')?.name==='lamp-charm' && this.lampMaterial){
+      this.goat.root.getWorldPosition(this.lanternPosition);
+      const strength=roam ? this.collection.lanternStrength(this.lanternPosition,24*this.scale) : 0;
+      this.lampMaterial.emissiveIntensity=.36+2.4*strength;
+    }
     const back=this.worn.get('back');
     if(back)back.visible=this.goat.action!=='glide';
     this.root.visible=roam;
@@ -83,8 +90,8 @@ export class KeepsakeVisuals {
       const visible=!this.collection.found.has(site.id) && (p.x-camera.x)**2+(p.z-camera.z)**2 < (53*this.scale)**2;
       let mesh=this.pickups.get(site.id);
       if(visible && !mesh){
-        mesh=this.mesh(site.id);mesh.position.set(p.x,p.y,p.z);mesh.rotation.y=site.yaw;
-        mesh.scale.setScalar(this.scale*1.29);
+        mesh=this.mesh(site.id);mesh.scale.setScalar(this.scale*1.29);
+        mesh.position.set(p.x,p.y-mesh.geometry.boundingBox!.min.y*mesh.scale.y,p.z);mesh.rotation.y=site.yaw;
         this.pickups.set(site.id,mesh);this.root.add(mesh);
       }
       if(mesh)mesh.visible=visible;

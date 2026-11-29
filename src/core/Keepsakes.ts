@@ -1,4 +1,4 @@
-import { gridSample } from '../world/terrain';
+import { terrainFaceHeight } from '../world/terrain';
 import type { IslandData, PoiId, Vec3 } from '../world/types';
 import type { HappeningId, HappeningMessage, HappeningSite } from './IslandHappenings';
 
@@ -19,7 +19,7 @@ export const WEARABLES = [
   { id: 'dispatch-satchel', name: 'Dispatch Satchel', slot: 'back', clue: 'Finish any Island Post dispatch for Marnie.', note: 'Waxed blue canvas keeps the letters dry. The red flap means outgoing mail.' },
   { id: 'saltwind-goggles', name: 'Saltwind Goggles', slot: 'head', clue: 'Complete the Saltwind checkride in a plane.', note: 'Sea-green lenses, brass rims and a bridge cut to fit between a goat’s horns.' },
   { id: 'harbour-cap', name: 'Harbour Watch Cap', slot: 'head', clue: 'Finish the Harbourmaster’s ticket in the runabout.', note: 'A soft wool watch cap with a turned cuff and a little harbour badge.' },
-  { id: 'lamp-charm', name: 'Lamplighter’s Lantern', slot: 'neck', clue: 'Find three different island artifacts.', note: 'A small amber storm lantern on a leather keeper. Its glow is visible after sundown.' },
+  { id: 'lamp-charm', name: 'Lamplighter’s Lantern', slot: 'neck', clue: 'Find three different island artifacts.', note: 'Wear it to hunt by night. The amber light brightens within 24 metres of an undiscovered artifact.' },
   { id: 'surveyor-roll', name: 'Surveyor’s Bedroll', slot: 'back', clue: 'Find all eight island artifacts.', note: 'The survey crew stitched eight brass stars onto the straps. There is a map tube under the roll.' },
 ] as const;
 export const KEEPSAKES = [...ARTIFACTS, ...WEARABLES] as const;
@@ -40,13 +40,14 @@ export function placeArtifacts(island: IslandData, sites: readonly HappeningSite
     const fallback = island.relics.find(r => r.poiId === def.district);
     let yaw = station?.yaw ?? 0;
     let {x,y,z} = fallback?.position ?? poi.center;
-    y = gridSample(island,x,z);
+    y = terrainFaceHeight(island,x,z);
     if (station) {
-      const side = def.id === 'moon-side' ? -2.6 : 1.35;
-      const forward = def.id === 'moon-side' ? 1.8 : 2.3;
+      // Keep the Noni's display clear of the planter and the dam exhibit behind the road edge.
+      const [side,forward] = def.id === 'moon-side' ? [-2.6,1.8] as const
+        : def.id === 'backflow-glass' ? [1.8,-.5] as const : [1.35,2.3] as const;
       x = station.position.x + (side*Math.cos(yaw) + forward*Math.sin(yaw))*scale;
       z = station.position.z + (-side*Math.sin(yaw) + forward*Math.cos(yaw))*scale;
-      y = gridSample(island,x,z) + (def.id === 'moon-side' ? .22 : .04)*scale;
+      y = terrainFaceHeight(island,x,z) + .006*scale;
     }
     if (def.id === 'bottled-midway') {
       const stall = island.props.find(p=>p.kind === 'kiosk-games' && p.poiId === poi.id);
@@ -54,7 +55,7 @@ export function placeArtifacts(island: IslandData, sites: readonly HappeningSite
         yaw = stall.transform.rotationY;
         x = stall.transform.position.x + Math.sin(yaw)*(stall.size.z/2 + 1.1*scale);
         z = stall.transform.position.z + Math.cos(yaw)*(stall.size.z/2 + 1.1*scale) + 1.25*scale;
-        y = stall.transform.position.y - stall.size.y/2 + .02*scale;
+        y = stall.transform.position.y - stall.size.y/2 - .006*scale;
       }
     } else if (def.id === 'downhill-compass') {
       const cave = island.props.find(p=>p.kind === 'cave-mouth' && p.poiId === poi.id);
@@ -62,7 +63,7 @@ export function placeArtifacts(island: IslandData, sites: readonly HappeningSite
         yaw = cave.transform.rotationY;
         x = cave.transform.position.x + (1.5*Math.cos(yaw) + 1.1*Math.sin(yaw))*scale;
         z = cave.transform.position.z + (1.1*Math.cos(yaw) - 1.5*Math.sin(yaw))*scale;
-        y = Math.max(gridSample(island,x,z), cave.transform.position.y - cave.size.y*.49 + .11*scale);
+        y = Math.max(terrainFaceHeight(island,x,z), cave.transform.position.y - cave.size.y*.465);
       }
     }
     return [{id:def.id,position:{x,y,z},yaw}];
@@ -130,6 +131,13 @@ export class Keepsakes {
   }
   notice(time: number): HappeningMessage | undefined {
     if (this.receipt && time < this.receipt.until) return {source:'keepsakes', title:this.receipt.name,task:'Added to your collection',detail:this.receipt.detail};
+  }
+  lanternStrength(at: Vec3, range: number): number {
+    let nearest=range*range;
+    for(const {id,position:p} of this.sites){
+      if(!this.found.has(id)) nearest=Math.min(nearest,(p.x-at.x)**2+(p.y-at.y)**2+(p.z-at.z)**2);
+    }
+    return 1-Math.sqrt(nearest)/range;
   }
   direction(at: Vec3): HappeningMessage | undefined {
     const site=this.tracked && this.sites.find(s=>s.id===this.tracked);

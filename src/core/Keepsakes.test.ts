@@ -44,6 +44,7 @@ it('collects all eight in Free Roam, unlocks both discovery milestones, and rest
     expect(book.sites.map(s=>s.id)).toEqual(ARTIFACTS.map(a=>a.id));
     for(const [i,site] of book.sites.entries()){
       book.toggle(site.id);
+      expect(book.lanternStrength(site.position,24)).toBe(1);
       expect(book.collect({...site.position,y:site.position.y+10},1,0)).toBe(false);
       game.teleport(site.position);
       for(let tick=0;tick<4;tick++)game.step();
@@ -55,14 +56,16 @@ it('collects all eight in Free Roam, unlocks both discovery milestones, and rest
         expect(book.notice(game.physics.time)?.detail).toContain(i===2?'Lantern':'Bedroll');
       }
     }
+    expect(book.lanternStrength(book.sites[0]!.position,24)).toBe(0);
     book.toggle('surveyor-roll');book.toggle('lamp-charm');
     const progress=game.exportProgress();
     progress.happenings=['honey-rolls','needle-drop'];
     progress.trialBests={plane:82,boat:54};
+    progress.post={stamped:['breakfast']};
     const loaded=await Game.create({seed:'billy-isle',progress});
     try{
       expect(loaded.keepsakes.snapshot()).toEqual(book.snapshot());
-      expect(loaded.keepsakes.earned).toEqual(new Set(['surveyor-roll','lamp-charm','saltwind-goggles','harbour-cap','honey-panniers','backstage-rosette']));
+      expect(loaded.keepsakes.earned).toEqual(new Set(['surveyor-roll','lamp-charm','saltwind-goggles','harbour-cap','honey-panniers','backstage-rosette','dispatch-satchel']));
       expect(loaded.keepsakes.notice(0)).toBeUndefined();
     }finally{loaded.dispose();}
   }finally{game.dispose();}
