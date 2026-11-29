@@ -42,7 +42,7 @@ export interface HappeningMessage {
   title: string;
   task: string;
   detail: string;
-  source?: 'island-post';
+  source?: 'island-post' | 'keepsakes';
 }
 export const HAPPENING_REACH = 5;
 const RESPONSE_SECONDS = 5;
@@ -169,6 +169,8 @@ export class IslandHappenings {
       if (saved.includes(definition.id)) this.completed.add(definition.id);
     }
   }
+
+  hasCompleted(id: HappeningId): boolean { return this.completed.has(id); }
 
   snapshot(): HappeningId[] {
     return HAPPENING_DEFINITIONS.filter(d => this.completed.has(d.id)).map(d => d.id);

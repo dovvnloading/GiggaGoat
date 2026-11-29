@@ -513,6 +513,7 @@ import toyIcons from './assets/toybox.webp?url';
 export class GameHud {
   private readonly root = document.createElement('div');
   private readonly styles = document.createElement('style');
+  private readonly receipt: HTMLElement;
   private readonly fill: HTMLElement;
   private readonly meterText: HTMLElement;
   private readonly stages: HTMLElement[];
@@ -662,6 +663,7 @@ export class GameHud {
       '" data-hint><span class="gg-prompt-key gg-prompt-mouse" data-hint-key data-sprite="' +
       HUD_SPRITES.keyBadge + '" aria-hidden="true">🖱</span>' +
       '<span class="gg-prompt-copy" data-hint-copy>MOUSE / IJKL LOOK · C CAPTURE MOUSE</span></div></div>' +
+      '<div class="gg-keepsake-receipt" data-keepsake-receipt role="status" hidden></div>' +
       '<div class="gg-debug" data-debug hidden></div>';
     host.appendChild(this.root);
     const get = (name: string): HTMLElement => {
@@ -669,6 +671,7 @@ export class GameHud {
       if (!element) throw new Error('HUD element missing: ' + name);
       return element;
     };
+    this.receipt = get('keepsake-receipt');
     this.fill = get('fill'); this.meterText = get('meter');
     this.stages = Array.from(this.root.querySelectorAll<HTMLElement>('[data-stage]'));
     this.stageLabels = Array.from(this.root.querySelectorAll<HTMLElement>('[data-stage-label]'));
@@ -857,9 +860,13 @@ export class GameHud {
     const route = ride ? game.travel.trials?.message(instruments) ?? { title: RIDES[ride].name,
       task: game.travel.controls(device === 'gamepad', game.physics.time), detail: instruments } : undefined;
     const happening: HappeningMessage | undefined = route ?? game.happeningMessage;
+    const receipt=!game.party.match && game.keepsakes?.notice(game.physics.time);
+    const announcement=receipt ? receipt.title+' · '+receipt.detail : '';
+    this.receipt.hidden=!receipt;
+    if(this.receipt.textContent!==announcement)this.receipt.textContent=announcement;
     const postal = happening?.source === 'island-post';
-    this.gigHeader.textContent = ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' : 'CURRENT GIG';
-    this.gigCard.setAttribute('aria-label', ride ? 'Travel instruments' : postal ? 'Island Post dispatch' : 'Current gig');
+    this.gigHeader.textContent = ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : 'CURRENT GIG';
+    this.gigCard.setAttribute('aria-label', ride ? 'Travel instruments' : postal ? 'Island Post dispatch' : happening?.source === 'keepsakes' ? 'Keepsakes' : 'Current gig');
     const state = deriveHudState({
       tier: rules.style.tier, meter: rules.style.meter, score: rules.style.score,
       combo: rules.style.combo, stamina: carryStamina ?? rules.abilities.stamina,

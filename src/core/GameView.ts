@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { KeepsakeVisuals } from './KeepsakeVisuals';
 import {
   createWorldScene, heightAt, type PropDescriptor, type WorldScene,
   buildAmbientLifeVisuals, buildMarketFruitVisuals, islandWeather,
@@ -76,6 +77,7 @@ export class GameView {
   private readonly traffic: TrafficVisuals;
   private readonly postmaster: PostmasterVisual;
   private readonly crew: IslandCrewVisual;
+  readonly keepsakeVisuals: KeepsakeVisuals;
   private readonly happeningVisuals: HappeningVisuals;
   private readonly residents: ReturnType<typeof buildAmbientLifeVisuals>;
   private readonly marketVisuals: ReturnType<typeof buildMarketFruitVisuals>;
@@ -227,6 +229,8 @@ export class GameView {
     this.marketVisuals = buildMarketFruitVisuals(game.market.items);
     this.scene.add(this.residents.root, this.marketVisuals.root);
     this.characters = new GameCharacters(this.scene, game);
+    this.keepsakeVisuals = new KeepsakeVisuals(game.keepsakes, this.characters.player, game.island.size/600);
+    this.scene.add(this.keepsakeVisuals.root);
     this.vfx = new GameVfx(this.scene, game,
       this.characters.player.root, this.characters.player.mounts.neck);
     this.bindWorldProps();
@@ -1085,6 +1089,7 @@ export class GameView {
     this.world.sun.target.updateMatrixWorld();
     this.vehicles.update(this.game.physics.time,this.camera.position);
     this.updateCameraFraming(sceneDt);
+    this.keepsakeVisuals.update(this.camera.position, !match && !this.titleCamera && this.game.ambientLifeEnabled);
     this.happeningVisuals.update(this.game.physics.time, this.camera.position, !match, this.game.ambientLifeEnabled);
     this.residents.update(this.game.life.residents, this.game.physics.time, this.camera.position, this.currentSettings.graphics);
     this.traffic.update(this.game.physics.time,alpha,this.camera.position,this.currentSettings.graphics,night);
@@ -1169,6 +1174,7 @@ export class GameView {
     this.traffic.dispose();
     this.crew.dispose();
     this.postmaster.dispose();
+    this.keepsakeVisuals.dispose();
     this.happeningVisuals.dispose();
     this.residents.dispose();
     this.marketVisuals.dispose();

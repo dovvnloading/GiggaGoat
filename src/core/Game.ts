@@ -1,6 +1,7 @@
 import { SnowGoats } from './SnowGoats';
 import { RoadsideBreaks } from './RoadsideBreaks';
 import { IslandPost } from './IslandPost';
+import { Keepsakes, placeArtifacts } from './Keepsakes';
 import type { HappeningId } from './IslandHappenings';
 import { IslandTravel, type Ride } from './IslandTravel';
 import type { TrialId } from './TravelTrials';
@@ -165,6 +166,8 @@ export class Game {
   readonly snowGoats: SnowGoats;
   readonly roadsideBreaks: RoadsideBreaks;
   readonly happenings: IslandHappenings;
+  readonly keepsakes: Keepsakes;
+  private rewardMilestones = -1;
   readonly life: IslandLifeDirector;
   readonly traffic: IslandTraffic;
   readonly postmaster: Postmaster;
@@ -385,6 +388,7 @@ export class Game {
     this.happenings = new IslandHappenings(placeIslandHappenings(island,
       this.gigs.boards.map(board => board.position)), options.progress?.happenings, (x, z) => heightAt(island, x, z));
     this.post = new IslandPost(this.happenings.sites, options.progress?.post);
+    this.keepsakes = new Keepsakes(placeArtifacts(island, this.happenings.sites), options.progress?.keepsakes, this.rewardEvidence());
     this.mailboxes = island.props.filter(prop => prop.kind === 'mailbox').map(prop => {
       const { x, y, z } = prop.transform.position;
       return { x, y: y - prop.size.y / 2, z };
@@ -1373,9 +1377,21 @@ export class Game {
     return !this.travel.active && !this.party.match && this.gigs.active?.status !== 'running' && !this.pendingGigResult && !this.buildMode;
   }
 
+  private rewardEvidence() {
+    return { bakery:this.happenings.hasCompleted('honey-rolls'), encore:this.happenings.hasCompleted('needle-drop'),
+      postal:this.post.stamped.size > 0, plane:!!this.travel.trials.best.plane, boat:!!this.travel.trials.best.boat };
+  }
+
   private updateIslandLife(dt: number): void {
     const player = this.goat.torso.translation();
     const enabled = this.ambientLifeEnabled;
+    if (enabled) this.keepsakes.collect(this.happeningPosition(), this.goat.size, this.physics.time);
+    const milestones = this.keepsakes.found.size + this.post.stamped.size + Number(!!this.travel.trials.best.plane) +
+      Number(!!this.travel.trials.best.boat) + Number(this.happenings.hasCompleted('honey-rolls')) + Number(this.happenings.hasCompleted('needle-drop'));
+    if (milestones !== this.rewardMilestones) {
+      this.rewardMilestones = milestones;
+      this.keepsakes.award(this.rewardEvidence(), this.physics.time);
+    }
     this.market.update(this.physics.time, player, enabled, this.water.seaLevel);
     const batch = this.happenings.bakery;
     if (enabled && batch?.active(this.physics.time)) {
@@ -1675,13 +1691,13 @@ export class Game {
     }
     return post ?? this.happenings.message(feet, time) ??
       (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
-      (this.season === 'winter' && this.ambientLifeEnabled ? this.snowGoats.message(time) : undefined);
+      (this.season === 'winter' && this.ambientLifeEnabled ? this.snowGoats.message(time) : undefined) ?? this.keepsakes.direction(feet);
   }
 
   exportProgress(): GameProgress {
     const progress: GameProgress = { gameplay: this.rules.toJSON(), gigs: this.gigs.director.toJSON(),
       gigBodies: this.gigs.saveBodies(), acknowledgedGigAttempt: this.acknowledgedGigAttempt,
-      post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
+      keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
     if (this.snowGoats.sculptures.length) progress.snowGoats = this.snowGoats.sculptures.map(s => ({...s}));
     const run = this.gigs.active;
     if (run?.status === 'running') {

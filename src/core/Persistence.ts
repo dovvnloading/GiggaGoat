@@ -20,6 +20,7 @@ export interface GameProgress {
   gigBodies: GigBodySave[];
   acknowledgedGigAttempt?: number;
   post?: import('./IslandPost').PostSave;
+  keepsakes?: import('./Keepsakes').KeepsakeSave;
   snowGoats?: import('./SnowGoats').SnowSculpture[];
   trialBests?: import('./TravelTrials').TrialBests;
   /** Stable IDs of one-time local discoveries; absent in older saves. */

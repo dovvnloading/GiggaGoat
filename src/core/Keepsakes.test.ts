@@ -1,0 +1,97 @@
+import { expect, it } from 'vitest';
+import { Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import type { GoatCharacter } from '../character/GoatCharacter';
+import { KeepsakeVisuals } from './KeepsakeVisuals';
+import { Game } from './Game';
+import { ARTIFACTS, KEEPSAKES, Keepsakes, type KeepsakeSave, type RewardEvidence } from './Keepsakes';
+import { makeKeepsakeGeometry } from './KeepsakeModels';
+
+const fresh: RewardEvidence = { bakery:false, encore:false, postal:false, plane:false, boat:false };
+
+it('restores only valid finds and earned gear, with one independent choice per slot', () => {
+  const damaged={found:['moon-side','moon-side','missing'],equipped:{neck:'lamp-charm',head:'harbour-cap'},tracked:'moon-side'};
+  const book=new Keepsakes([],damaged as unknown as KeepsakeSave,{...fresh,boat:true});
+  expect([...book.found]).toEqual(['moon-side']);
+  expect(book.equipped).toEqual({head:'harbour-cap'});
+  expect(book.tracked).toBeUndefined();
+  expect(book.toggle('surveyor-roll')).toBe(false);
+  book.award({...fresh,postal:true,plane:true},1);
+  book.toggle('dispatch-satchel');book.toggle('saltwind-goggles');
+  expect(book.equipped).toEqual({head:'saltwind-goggles',back:'dispatch-satchel'});
+  book.toggle('saltwind-goggles');book.toggle('starseed-cone');
+  expect(book.snapshot()).toEqual({found:['moon-side'],equipped:{back:'dispatch-satchel'},tracked:'starseed-cone'});
+});
+
+it('uses the moving neck socket to brighten the lantern, even with the character container at the origin', () => {
+  const site={id:'moon-side' as const,position:{x:120,y:8,z:-60},yaw:0};
+  const book=new Keepsakes([site],{found:['downhill-compass','starseed-cone','pocket-fresnel']},fresh);
+  book.toggle('lamp-charm');
+  const root=new Group(),neck=new Group();
+  root.add(neck);neck.position.set(120,8,-60);
+  const goat={root,mounts:{neck,back:new Group(),head:new Group()},isReady:true,action:'stand'};
+  const visuals=new KeepsakeVisuals(book,goat as unknown as GoatCharacter,1);
+  try {
+    const camera=new Vector3(120,8,-55);
+    visuals.update(camera,true);
+    const lamp=neck.getObjectByName('lamp-charm') as Mesh;
+    const material=lamp.material as MeshStandardMaterial;
+    expect(material.emissiveIntensity).toBeGreaterThan(2);
+    neck.position.x+=30;
+    visuals.update(camera,true);
+    expect(material.emissiveIntensity).toBeLessThan(.5);
+    book.toggle('lamp-charm');visuals.update(camera,true);
+    expect(neck.children).toHaveLength(0);
+  } finally { visuals.dispose(); }
+});
+
+it('builds fifteen distinct solid models with valid pigments, atlas coordinates and bounded mesh costs', () => {
+  const shapes=new Set<string>();
+  for(const item of KEEPSAKES){
+    const g=makeKeepsakeGeometry(item.id);
+    try {
+      const p=g.getAttribute('position'), uv=g.getAttribute('uv');
+      expect(p.count/3,item.id).toBeLessThan(14000);
+      expect(g.getAttribute('color').count).toBe(p.count);
+      expect(uv.count).toBe(p.count);
+      expect(uv.array.every(n=>Number.isFinite(n) && n>=0 && n<=1)).toBe(true);
+      expect(p.array.every(Number.isFinite)).toBe(true);
+      expect(g.boundingSphere!.radius).toBeGreaterThan(.1);
+      shapes.add(JSON.stringify(g.boundingBox));
+    }finally{g.dispose();}
+  }
+  expect(shapes.size).toBe(15);
+});
+
+it('collects all eight in Free Roam, unlocks both discovery milestones, and restores a real save', async () => {
+  const game=await Game.create({seed:'billy-isle'});
+  try{
+    const book=game.keepsakes;
+    expect(book.sites.map(s=>s.id)).toEqual(ARTIFACTS.map(a=>a.id));
+    for(const [i,site] of book.sites.entries()){
+      book.toggle(site.id);
+      expect(book.lanternStrength(site.position,24)).toBe(1);
+      expect(book.collect({...site.position,y:site.position.y+10},1,0)).toBe(false);
+      game.teleport(site.position);
+      for(let tick=0;tick<4;tick++)game.step();
+      expect(book.found.has(site.id),site.id).toBe(true);
+      expect(book.tracked).toBeUndefined();
+      expect(book.collect(site.position,1,10)).toBe(false);
+      if(i===2 || i===7){
+        expect(book.earned.has(i===2?'lamp-charm':'surveyor-roll')).toBe(true);
+        expect(book.notice(game.physics.time)?.detail).toContain(i===2?'Lantern':'Bedroll');
+      }
+    }
+    expect(book.lanternStrength(book.sites[0]!.position,24)).toBe(0);
+    book.toggle('surveyor-roll');book.toggle('lamp-charm');
+    const progress=game.exportProgress();
+    progress.happenings=['honey-rolls','needle-drop'];
+    progress.trialBests={plane:82,boat:54};
+    progress.post={stamped:['breakfast']};
+    const loaded=await Game.create({seed:'billy-isle',progress});
+    try{
+      expect(loaded.keepsakes.snapshot()).toEqual(book.snapshot());
+      expect(loaded.keepsakes.earned).toEqual(new Set(['surveyor-roll','lamp-charm','saltwind-goggles','harbour-cap','honey-panniers','backstage-rosette','dispatch-satchel']));
+      expect(loaded.keepsakes.notice(0)).toBeUndefined();
+    }finally{loaded.dispose();}
+  }finally{game.dispose();}
+},30000);

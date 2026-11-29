@@ -614,14 +614,14 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
             panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
         };
       };
-      const pauseActions = ['resume', 'abandon-gig', 'party', 'settings', 'title'];
+      const pauseActions = ['resume', 'abandon-gig', 'keepsakes', 'party', 'settings', 'title'];
       try {
         for (const [width, height] of [[1024, 576], [540, 360]] as const) {
           await page.send('Emulation.setDeviceMetricsOverride',
             { width, height, deviceScaleFactor: 1, mobile: false });
           await page.waitFor(`innerWidth === ${width} && innerHeight === ${height}`, 'pause viewport');
           expect(await page.evaluate('(' + pauseGeometry.toString() + ')()'), `${width}×${height} pause`).toEqual({
-            actions: pauseActions, rows: width === 540 ? 3 : 5, labelsAndTargetsFit: true, panelFits: true,
+            actions: pauseActions, rows: 3, labelsAndTargetsFit: true, panelFits: true,
           });
           for (const action of [...pauseActions.slice(1), 'resume']) {
             await page.tap('Tab');
@@ -631,6 +631,13 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       } finally {
         await page.send('Emulation.clearDeviceMetricsOverride');
       }
+      await page.click('[data-action="keepsakes"]');
+      await page.waitFor('document.querySelectorAll(".gg-keepsake-list button").length === 15', 'all fifteen rewards');
+      await page.evaluate(`document.querySelector('[data-action="browse-saltwind-goggles"]').scrollIntoView({block:'nearest'})`);
+      await page.click('[data-action="browse-saltwind-goggles"]');
+      await page.waitFor('document.querySelector(".gg-keepsake-exhibit h3")?.textContent === "Saltwind Goggles"', 'wearable preview');
+      await page.tap('Escape');
+      await page.waitFor('document.activeElement?.dataset.action === "keepsakes"', 'return focus to the wardrobe button');
       await page.click('[data-action="abandon-gig"]');
       await page.waitFor('document.querySelector(".gg-shell")?.hidden === true', 'return from pause');
       page.phase = 'free roam';
