@@ -230,6 +230,7 @@ const CSS = `
 @media(max-height:660px) and (min-width:511px){
  .gg-shell :is(.gg-title-actions,.gg-pause-panel) .gg-art-button{min-height:54px;
    padding:2px 9px;border-width:14px;border-image-width:14px}
+ .gg-shell .gg-pause-panel .gg-options:has(> :nth-child(6)){grid-template-columns:repeat(2,minmax(0,1fr))}
  .gg-shell .gg-pause-panel h2{margin:3px 0 5px}
  .gg-shell .gg-pause-panel p{margin:4px 0 10px}
  .gg-shell .gg-pause-panel footer{margin-top:8px}
@@ -238,6 +239,7 @@ const CSS = `
  .gg-shell .gg-pause-panel{padding:8px 12px;border-width:20px;border-image-width:20px}
  .gg-shell .gg-pause-panel .gg-options{grid-template-columns:repeat(2,minmax(0,1fr))}
  .gg-shell .gg-pause-panel .gg-primary{grid-column:1/-1}
+ .gg-shell .gg-pause-panel .gg-options:has(> :last-child:nth-child(even)) .gg-primary{grid-column:auto}
  .gg-shell .gg-pause-panel .gg-art-button{min-height:48px;padding:2px 9px;
    border-width:12px;border-image-width:12px}
  .gg-shell .gg-party-grid{gap:7px 10px;margin:7px 0 9px}
@@ -1281,7 +1283,7 @@ export class GameMenu {
          ${this.game.ambientLifeEnabled ? menuButton('season',this.settings.season === 'winter' ? 'RETURN TO SUMMER' : '❄ WINTER FREE ROAM') : ''}
          ${this.game.gigs.active?.status === 'running' ? menuButton('abandon-gig','✕ ABANDON GIG') : ''}
          ${this.game.travel?.active ? menuButton('return-station','RETURN TO STATION') : this.game.travelAvailable ? menuButton('travel','ISLAND TRAVEL') : ''}
-         ${this.game.keepsakes && !this.game.party.match ? menuButton('keepsakes','KEEPSAKES · COLLECTION &amp; WARDROBE') : ''}
+         ${this.game.keepsakes && !this.game.party.match ? menuButton('keepsakes','KEEPSAKES &amp; WARDROBE') : ''}
          ${this.game.toys?.available && !this.game.travel?.active ? menuButton('toybox','TOY BOX') : ''}
          ${this.game.party.match ? '' : menuButton('party','⚡ PARTY MODES')}
          ${!this.game.party.match && !this.game.rules.unlocks.isUnlocked('glide') &&
