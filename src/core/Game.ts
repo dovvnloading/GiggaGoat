@@ -238,6 +238,7 @@ export class Game {
     this.roadsideBreaks = new RoadsideBreaks(island);
     this.physics = physics;
     this.island = island;
+    this.landShark = new LandShark(island);
     this.snowGoats = new SnowGoats(island, options.progress?.snowGoats);
     this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps);
     this.colliders = colliders;
@@ -394,7 +395,6 @@ export class Game {
     this.happenings = new IslandHappenings(placeIslandHappenings(island,
       this.gigs.boards.map(board => board.position)), options.progress?.happenings, (x, z) => heightAt(island, x, z));
     this.post = new IslandPost(this.happenings.sites, options.progress?.post);
-    this.landShark = new LandShark(island);
     const sign=this.landShark.station, s=this.landShark.scale;
     if (sign) {
       const timber=(x:number,y:number,w:number,h:number,d:number)=>physics.raw.createCollider(
