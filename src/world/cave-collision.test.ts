@@ -20,10 +20,8 @@ async function mountainMasonry(cave: PropDescriptor): Promise<THREE.Object3D> {
     import.meta.url));
   const model = (await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer, '')).scene;
   const bounds = new THREE.Box3().setFromObject(model);
-  const masonry = model.getObjectsByProperty('type', 'Mesh').find(object =>
-    (object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name === 'rockDark')!;
   const fitted = new THREE.Group();
-  fitted.add(masonry);
+  fitted.add(model.getObjectByName('arch')!);
   fitted.scale.copy(cave.size).multiplyScalar(.98).divide(bounds.getSize(new THREE.Vector3()));
   fitted.position.copy(bounds.getCenter(new THREE.Vector3())).multiply(fitted.scale).negate();
   const arch = new THREE.Group();
@@ -68,6 +66,7 @@ it('matches both faces of the rendered cave masonry and keeps the opening clear 
         // The Lighthouse merges the arch with its rough face stones into one draw.
         const separation = Math.min(...visible.map(hit => Math.abs(hit.distance - solid!.distance)));
         expect(separation, context).toBeLessThan(.001);
+        if (cave.poiId === 'mt-gigga') expect(visible[0]!.distance, context).toBeCloseTo(solid!.distance, 3);
       }
       for (const x of [-.18, 0, .18]) {
         const origin = cavePoint(cave, x, -.22, .8);
@@ -107,13 +106,19 @@ it('walks into the Mt. Gigga cave and stops against either visible jamb from out
   const game = await Game.create();
   try {
     const cave = game.island.props.find(p => p.kind === 'cave-mouth' && p.poiId === 'mt-gigga')!;
+    const masonry = await mountainMasonry(cave);
     const entrance = walk(game, cave, 0, 4.4, 0, 100);
     expect(Math.min(...entrance.map(point => point.z))).toBeLessThan(-1.2);
     for (const side of [-1, 1]) {
       const exterior = walk(game, cave, side * 3.5, 4.4, 0, 105);
-      const nearest = Math.min(...exterior.map(point => point.z));
-      expect(nearest).toBeGreaterThan(1.45);
-      expect(nearest).toBeLessThan(2.45);
+      const nearest = exterior.reduce((a, b) => a.z < b.z ? a : b);
+      const origin = cavePoint(cave, nearest.x / cave.size.x, nearest.y / cave.size.y, 4.4 / cave.size.z);
+      const inward = cavePoint(cave, nearest.x / cave.size.x, nearest.y / cave.size.y, 0).sub(origin).normalize();
+      const face = new THREE.Raycaster(origin, inward).intersectObject(masonry)[0]!;
+      const clearance = nearest.z - (4.4 - face.distance);
+      expect(clearance).toBeGreaterThan(-.06);
+      expect(clearance).toBeLessThan(.9);
+      expect(nearest.z).toBeLessThan(3.2);
 
       const interior = walk(game, cave, 0, .2, side * Math.PI / 2, 120);
       const furthest = Math.max(...interior.map(point => point.x * side));

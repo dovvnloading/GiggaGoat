@@ -90,7 +90,8 @@ export function addSummitJunction(
       };
       const first = positions.length / 3;
       positions.push(a.x, ay, a.y, a.x, bottom(a, ay), a.y, b.x, by, b.y, b.x, bottom(b, by), b.y);
-      skirts.push(first, first + 1, first + 2, first + 3);
+      // Same top pair / bottom pair order as the main trail embankment.
+      skirts.push(first, first + 2, first + 1, first + 3);
       indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3);
     }
   }

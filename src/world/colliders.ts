@@ -15,6 +15,7 @@ import { LIGHTHOUSE_ACCESS_GUARD_ID, LIGHTHOUSE_ACCESS_ID, keeperCottagePierColl
   lighthouseFoundationDepth, lighthouseGuards, lighthouseModelY, lighthouseUpperColliders } from './lighthouse-access';
 import { gridSample } from './terrain';
 import siloMesh from './silo-collision.json';
+import mountainCave from './mountain-cave-collision.json';
 import lookoutMesh from './lookout-collision.json';
 import { LANTERN_HEIGHT } from './lantern';
 
@@ -89,29 +90,24 @@ const SEA_CAVE_BLOCKS: readonly CaveBlock[] = [
   ['lintel', [-.54, .18, -.56], [.54, .50, .56]],
 ];
 
-// Solid rockDark blocks measured in cave-arch.glb. The rough perimeter
-// stones and hanging lantern can overhang these structural cores.
-const MOUNTAIN_CAVE_BLOCKS: readonly CaveBlock[] = [
-  ['left-jamb', [-5.06, 0, -3.05], [-2.86, 6.4, 2.05]],
-  ['right-jamb', [2.86, 0, -3.05], [5.06, 6.4, 2.05]],
-  ['lintel', [-5.225, 6.6, -2.75], [5.225, 8, 2.35]],
-];
-
-function fitMountainCavePoint([x, y, z]: CavePoint): CavePoint {
-  // Match bakeLibraryPropGeometry's centred 98% fit, including the
-  // lantern at +Z in the source bounds.
-  return [x * .98 / 11, (y - 4.005) * .98 / 8.01, (z - .385) * .98 / 6.87];
+function mountainCaveColliders(prop: PropDescriptor): PropColliderDescriptor[] {
+  const scale = [prop.size.x, prop.size.y, prop.size.z];
+  return (['arch', 'rear'] as const).map(part => {
+    const mesh = mountainCave[part];
+    return {
+      id: part === 'rear' ? prop.id : prop.id + '-arch',
+      shape: 'trimesh', size: prop.size, body: prop.body, transform: prop.transform,
+      vertices: Float32Array.from(mesh.positions, (n, i) => n * scale[i % 3]! / mountainCave.units),
+      indices: Uint32Array.from(mesh.triangles),
+    };
+  });
 }
 
-function caveArchColliders(prop: PropDescriptor): PropColliderDescriptor[] {
+function seaCaveColliders(prop: PropDescriptor): PropColliderDescriptor[] {
   const { position, rotationY } = prop.transform;
   const { size } = prop;
   const cos = Math.cos(rotationY), sin = Math.sin(rotationY);
-  const mountain = prop.poiId === 'mt-gigga';
-  const blocks = mountain ? MOUNTAIN_CAVE_BLOCKS : SEA_CAVE_BLOCKS;
-  return blocks.map(([part, low, high]) => {
-    const min = mountain ? fitMountainCavePoint(low) : low;
-    const max = mountain ? fitMountainCavePoint(high) : high;
+  return SEA_CAVE_BLOCKS.map(([part, min, max]) => {
     const x = (min[0] + max[0]) * size.x / 2;
     const y = (min[1] + max[1]) * size.y / 2;
     const z = (min[2] + max[2]) * size.z / 2;
@@ -195,7 +191,11 @@ export function makeColliderDescriptors(island: IslandData): ColliderDescriptor[
     }
     if (prop.kind === 'cave-mouth') {
       // The jambs and lintel leave the centre open all the way to the existing back wall.
-      colliders.push(...caveArchColliders(prop));
+      if (prop.poiId === 'mt-gigga') {
+        colliders.push(...mountainCaveColliders(prop));
+        continue;
+      }
+      colliders.push(...seaCaveColliders(prop));
       size.x = prop.size.x * 0.65;
       size.y = prop.size.y * 0.72;
       size.z = prop.size.z * 0.12;

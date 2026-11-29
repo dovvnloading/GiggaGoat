@@ -178,7 +178,8 @@ describe('Billy Isle hi-fi environment map', () => {
         expect(collider, prop.id).toBeDefined();
         if (!collider) continue;
         const modelCollider = (prop.kind === 'silo' && prop.poiId === 'hoofington') ||
-          (prop.kind === 'lookout' && prop.poiId === 'whispering-pines');
+          (prop.kind === 'lookout' && prop.poiId === 'whispering-pines') ||
+          (prop.kind === 'cave-mouth' && prop.poiId === 'mt-gigga');
         expect(collider.shape).toBe(modelCollider ? 'trimesh' : prop.shape);
         expect(Object.values(collider.size).every(v => Number.isFinite(v) && v > 0)).toBe(true);
         expect(Object.values(collider.transform.position).every(Number.isFinite)).toBe(true);

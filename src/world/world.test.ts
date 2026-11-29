@@ -7,6 +7,7 @@ import {
   isSafeCollectiblePosition, landAreaAtTideLevel, zoneAt,
 } from './index';
 import { ROOFTOP_SPAN_PREFIX } from './rooftop-course';
+import { islandWeather } from './island-weather';
 
 describe('Billy Isle deterministic world generation', () => {
   it('is byte-for-byte reproducible and changes with the seed', () => {
@@ -193,6 +194,13 @@ describe('rendering and Rapier integration', () => {
     camera.lookAt(0, 0, 0);
     view.updateCulling(camera);
     expect(view.chunks.some(chunk => chunk.visible)).toBe(true);
+    for (const season of ['winter', 'summer'] as const) {
+      view.setDayNight(.5, islandWeather(173, season));
+      view.updateCulling(camera);
+      for (const layer of ['district-ground-finishes', 'ground-detail-orchard-beds']) {
+        expect(view.group.getObjectByName(layer)?.visible, layer).toBe(season === 'summer');
+      }
+    }
     view.dispose();
   });
 

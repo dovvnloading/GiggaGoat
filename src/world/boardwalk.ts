@@ -271,9 +271,9 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
     place(kiosk, side * 8.55, z, 5.0, height, depth, {
       floor: deckY, yaw,
     });
-    // The sidewall sits 2.1 m from centre inside the overhanging roof.
-    // Put each name on the shore-facing wall at eye level for arrivals.
-    place(sign, side * 8.55, z - 2.13, 3.0, 0.87, 0.21, {
+    // The fitted wall reaches 2.39 m. Seat the frame's back against it,
+    // with the lettering forward of the scalloped trim at 2.45 m.
+    place(sign, side * 8.55, z - 2.48, 3.0, 0.87, 0.21, {
       centreY: deckY + 2.43 * height / 4.8 * scale, yaw: Math.PI,
       collidable: false, lickable: false, climbable: false,
     });

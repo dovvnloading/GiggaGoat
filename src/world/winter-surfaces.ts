@@ -2,15 +2,42 @@ import type * as THREE from 'three';
 
 type SnowSurface = 'terrain' | 'road' | 'scenery' | 'foliage';
 
+export interface TrailPowder {
+  uKitGround: { value: THREE.Texture };
+  uPowderReady: { value: number };
+  uTerrainScale: { value: number };
+}
+
+const powderDetail = `if (uPowderReady > .5) {
+          vec2 snowP = p + vec2(.41,.67) * vSnowWorld.y;
+          vec2 driftUV = snowP / (6.2*uTerrainScale) + .035*vec2(sin(snowP.y*.45), sin(snowP.x*.52));
+          vec3 finePowder = texture2D(uKitGround,driftUV).rgb;
+          vec3 broadPowder = texture2D(uKitGround,snowP/(14.2*uTerrainScale) + .21).rgb;
+          powder = mix(broadPowder,finePowder,.70)*vec3(.87,.93,1.0) * (.94+.08*bank);
+        }`;
+
 /** Pigment on the existing triangles keeps the silhouette, collision and every LOD aligned. */
-export function winterSurface(material: THREE.MeshToonMaterial, winter: { value: number }, kind: SnowSurface): void {
+export function winterSurface(material: THREE.MeshToonMaterial, winter: { value: number }, kind: SnowSurface,
+  trailPowder?: TrailPowder): void {
   const paint = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + '/winter-' + kind;
+  material.customProgramCacheKey = () => key + '/winter-' + kind + (trailPowder ? '-powder' : '');
   material.userData.snowSurface = kind;
   material.onBeforeCompile = (shader, renderer) => {
     paint.call(material, shader, renderer);
     shader.uniforms.uSnowCover = winter;
+    if (trailPowder) {
+      Object.assign(shader.uniforms, trailPowder);
+      shader.vertexShader = shader.vertexShader.replace('#include <common>',
+        '#include <common>\nattribute float bankDepth; varying float vBankDepth; uniform float uSnowCover, uTerrainScale;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vBankDepth = bankDepth;
+          // Drift against the sides of the alpine trail, anchored to the walkable top.
+          float alpine = 1.0 - smoothstep(56.0,72.0,length(position.xz)/uTerrainScale);
+          if (uSnowCover > 0.0) transformed.xz += normal.xz * alpine * min(bankDepth*1.4,1.3) * uTerrainScale;`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
+        '#include <common>\nuniform sampler2D uKitGround;\nuniform float uTerrainScale, uPowderReady; varying float vBankDepth;');
+    }
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSnowWorld;\nvarying float vSnowUp;')
       .replace('#include <project_vertex>', `#include <project_vertex>
       vSnowUp = normalize((vec4(transformedNormal,0.0) * viewMatrix).xyz).y;
@@ -33,16 +60,12 @@ export function winterSurface(material: THREE.MeshToonMaterial, winter: { value:
         crust = smoothstep(.20,.79,shelter + .14*bank + .07*(up-.6))
           * smoothstep(.3,2.8,elevation + bank*.9);
         float rockLuma = dot(diffuseColor.rgb,vec3(.24,.62,.14));
-        diffuseColor.rgb = mix(diffuseColor.rgb, rockLuma*vec3(.76,.84,.96), .72);
-        if (uPowderReady > .5) {
-          vec2 driftUV = p / (6.2*uTerrainScale) + .035*vec2(sin(p.y*.45), sin(p.x*.52));
-          vec3 finePowder = texture2D(uKitGround,driftUV).rgb;
-          vec3 broadPowder = texture2D(uKitGround,p/(14.2*uTerrainScale) + .21).rgb;
-          powder = mix(broadPowder,finePowder,.70)*vec3(.87,.93,1.0) * (.94+.08*bank);
-        }` :
+        diffuseColor.rgb = mix(diffuseColor.rgb, rockLuma*vec3(.76,.84,.96), .72);` :
         kind === 'foliage' ? `diffuseColor.rgb *= vec3(.51,.57,.67);
         crust = .93*smoothstep(.07,.68,up+bank*.21);` :
         `crust = .94*smoothstep(.20,.76,up+bank*.14);`}
+        ${trailPowder ? 'crust = max(crust, .96 * (1.0-smoothstep(.18,1.32,vBankDepth+bank*.16)));' : ''}
+        ${kind === 'terrain' || trailPowder ? powderDetail : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb,powder, clamp(crust,0.0,.975));
       }`);
   };

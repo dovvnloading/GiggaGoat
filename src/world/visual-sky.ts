@@ -101,16 +101,20 @@ vec3 cloudDeck(vec3 dir, vec3 base) {
   }
   if (uCover <= 0.0 || dir.y <= .002) return base;
   float storm = smoothstep(0.46, 0.96, uCover);
-  vec2 plane = (cameraPosition.xz + dir.xz * 140.0 / max(0.048, dir.y)) * 0.0018 + uWind;
+  // Intersect a curved cloud layer. A flat plane hits infinity at the
+  // horizon and smears a single row of texels across the distant sky.
+  float reach = 1.0 / (sqrt(dir.y * dir.y + .30) + dir.y);
+  vec2 plane = dir.xz * reach * .82 + cameraPosition.xz * .00012 + uWind;
   float density = texture2D(uCloudField, plane).r;
-  float edge = 0.69 - uCover * 0.38;
-  float mass = smoothstep(edge - 0.07, edge + 0.08, density);
-  float rim = density - texture2D(uCloudField, plane + uSun.xz * 0.023).r;
+  float edge = .68 - uCover * .29;
+  float mass = smoothstep(edge - .055, edge + .14, density);
+  float rim = density - texture2D(uCloudField, plane + uSun.xz * .016).r;
   vec3 cloud = mix(vec3(0.80, 0.87, 0.96), vec3(1.00, 0.84, 0.67), uGolden);
   cloud = mix(cloud, vec3(0.34, 0.43, 0.56), clamp(storm * 0.66 + 0.32 * mass - rim, 0.0, 1.0));
   cloud *= mix(vec3(0.28, 0.34, 0.49), vec3(1.0), max(uDay, uGolden));
   cloud += max(0.0, rim) * vec3(0.44, 0.37, 0.27) * uDay;
-  return mix(base, cloud, mass * smoothstep(0.002, 0.115, dir.y) * 0.94);
+  float haze = smoothstep(.015, .27, dir.y);
+  return mix(base, cloud, mass * haze * .87);
 }`;
 
 /** Gradient dome with an actual sun disc, cloud banks and softly glowing night stars. */
@@ -280,7 +284,7 @@ export function buildSkyVisuals(): SkyVisuals {
     uniforms.uSun.value.copy(direction);
     sun.position.copy(direction).multiplyScalar(900);
     sun.visible = altitude > -0.07;
-    cloudMaterial.opacity = 0.18 + daylight * 0.76;
+    cloudMaterial.opacity = (0.18 + daylight * 0.76) * (1 - .82 * storm);
     cloudMaterial.color.setHex(golden > 0.32 ? 0xffcdb6 : 0xffffff);
     if (weather) {
       cloudMaterial.color.lerp(stormCloudColor, storm * .74);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import powderUrl from './assets/wind-packed-snow.webp?url';
-import { winterSurface } from './winter-surfaces';
+import { winterSurface, type TrailPowder } from './winter-surfaces';
 import { buildDowntownLifeVisuals } from './visual-downtown-life';
 import type { Biome, IslandData, PropKind, Vec2, Vec3 } from './types';
 import { BIOMES } from './types';
@@ -415,6 +415,13 @@ if (rock > 0.0) {
 }
 vec2 grainUV = vWorld.xz / (5.6 * uTerrainScale);
 vec4 grain = .72 * texture2D(uKitGround, grainUV) + .28 * texture2D(uKitGround, vec2(-grainUV.y, grainUV.x) * .43);
+// Project the stone grain onto the exposed face on near-vertical headlands.
+vec3 faceAxes = abs(normalize(cross(dFdx(vWorld), dFdy(vWorld))));
+float cliffFace = (1.0 - smoothstep(.38, .75, faceAxes.y)) * rock;
+if (cliffFace > .001) {
+  vec2 sideUV = vec2(faceAxes.x > faceAxes.z ? vWorld.z : vWorld.x, vWorld.y) / (5.6 * uTerrainScale);
+  grain = mix(grain, texture2D(uKitGround, sideUV), cliffFace);
+}
 diffuseColor.rgb *= 1.0 + .65 * (dot(grain, vGroundWeights) - .5);`,
     );
     villagePaint.apply(shader);
@@ -476,7 +483,7 @@ function isHoofingtonCrossingDash(
 }
 
 function buildRoads(island: IslandData, terrain: readonly Chunk[], atmosphere: ReturnType<typeof skyUniforms>,
-  applyMap: ApplyGroundMap): THREE.Group {
+  applyMap: ApplyGroundMap, powder: TrailPowder): THREE.Group {
   const group = new THREE.Group();
   group.name = 'graded-ring-road-and-trails';
   const forward = new THREE.Vector3(0, 0, 1);
@@ -515,12 +522,19 @@ function buildRoads(island: IslandData, terrain: readonly Chunk[], atmosphere: R
       // The two skirt edges have identical XZ at top and bottom. Unwrap their
       // height separately so sloping trail embankments retain stone detail.
       const uv = geometry.getAttribute('uv');
-      for (const i of skirtVertices) {
+      const bankDepth = new Float32Array(uv.count);
+      for (const [index, i] of skirtVertices.entries()) {
         uv.setXY(i, (positions[i * 3]! + positions[i * 3 + 2]!) / tile, positions[i * 3 + 1]! / tile);
+        if (index % 4 >= 2) {
+          const upper = skirtVertices[index - 2]!;
+          bankDepth[i] = (positions[upper * 3 + 1]! - positions[i * 3 + 1]!) / (island.size / 600);
+        }
       }
+      geometry.setAttribute('bankDepth', new THREE.BufferAttribute(bankDepth, 1));
       applyMap(material, 'mt-gigga', 0xf5f1e8);
     }
-    winterSurface(material, atmosphere.uWinter, type === 'road' ? 'road' : 'scenery');
+    winterSurface(material, atmosphere.uWinter, type === 'road' ? 'road' : 'scenery',
+      type === 'trail' ? powder : undefined);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'paths-' + type;
     mesh.receiveShadow = true;
@@ -563,7 +577,8 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   for (const chunk of chunks) group.add(chunk.mesh);
   const finish = buildDistrictGround(island);
   group.add(finish.group);
-  const roads = buildRoads(island, chunks, sky.atmosphere, finish.applyMap);
+  const roads = buildRoads(island, chunks, sky.atmosphere, finish.applyMap,
+    { uKitGround: grain, uPowderReady: powderReady, uTerrainScale: { value: island.size / 600 } });
   group.add(roads);
   const kitSets = districtSetVisuals(island.districtSets ?? [], options.gameplaySelectsCasters, island);
   group.add(kitSets.group);
@@ -577,6 +592,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   group.add(streets);
   // Coalesce unchanged ground decals to keep the extra zebra mesh within the draw budget.
   const ground = buildGroundDetails(island, 192, finish.applyMap);
+  const orchardSoil = ground.getObjectByName('ground-detail-orchard-beds')!;
   const pavement=buildPavementDetails(island,ground,streets,roads);
   const surfaceMarks=pavement.children.flatMap(mark=>{
     if(!(mark instanceof THREE.Mesh))return [];
@@ -689,6 +705,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   function setDayNight(phase: number, weather?: IslandWeather): void {
     const state = sky.update(((phase % 1) + 1) % 1, weather);
     const summer = !weather?.snow;
+    finish.group.visible = orchardSoil.visible = summer;
     meadow.visible = flowers.group.visible = pollinators.group.visible = verges.group.visible = beds.summer.visible = summer;
     if (!summer && !requestedPowder && typeof document !== 'undefined' && typeof document.createElementNS === 'function') {
       requestedPowder = true;
