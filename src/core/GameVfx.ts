@@ -196,7 +196,7 @@ export class GameVfx {
   private footfall(): void {
     const goat = this.game.goat;
     const beat = Math.floor(goat.phase / (Math.PI / 2));
-    if (goat.pose === 'gallop' && goat.locomotion.grounded &&
+    if (!this.game.landShark?.diving && goat.pose === 'gallop' && goat.locomotion.grounded &&
         goat.locomotion.input.sprint && beat > this.lastHoofBeat) {
       const velocity = goat.torso.linvel();
       const ground = goat.locomotion.groundHit;

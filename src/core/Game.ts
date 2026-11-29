@@ -5,6 +5,7 @@ import { Keepsakes, placeArtifacts } from './Keepsakes';
 import type { HappeningId } from './IslandHappenings';
 import { IslandTravel, type Ride } from './IslandTravel';
 import type { TrialId } from './TravelTrials';
+import { LandShark } from './LandShark';
 import { StuntGear, type StuntSound } from './StuntGear';
 import { Toybox } from './Toybox';
 import type { RigidBody, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
@@ -119,6 +120,7 @@ export type MaterialAudioContact =
   | { type: 'break'; event: DestructionEvent; material: SceneryAudioMaterial; position: Vec3 }
   | { type: 'gnome-break'; position: Vec3 }
   | { type: StuntSound; position: Vec3 }
+  | { type: 'shark-breach' | 'shark-ring'; position: Vec3 }
   | { type: 'eat-roll'; position: Vec3 }
   | { type: 'bakery-cartons'; position: Vec3; pickedUp: boolean };
 
@@ -156,6 +158,7 @@ export class Game {
   readonly rules: GameSimulation;
   readonly goat: GoatRagdoll;
   readonly toys = new Toybox(this);
+  readonly landShark: LandShark;
   readonly stuntGear = new StuntGear(this, (type, position) => this.sendMaterialAudio({type,position}));
   readonly water: WaterSystem;
   readonly breakables: BreakableRegistry;
@@ -391,6 +394,14 @@ export class Game {
     this.happenings = new IslandHappenings(placeIslandHappenings(island,
       this.gigs.boards.map(board => board.position)), options.progress?.happenings, (x, z) => heightAt(island, x, z));
     this.post = new IslandPost(this.happenings.sites, options.progress?.post);
+    this.landShark = new LandShark(island);
+    const sign=this.landShark.station, s=this.landShark.scale;
+    if (sign) {
+      const timber=(x:number,y:number,w:number,h:number,d:number)=>physics.raw.createCollider(
+        RAPIER.ColliderDesc.cuboid(w*s/2,h*s/2,d*s/2).setTranslation(sign.x+x*s,sign.y+y*s,sign.z));
+      timber(0,1.48,1.92,1.03,.18);
+      for (const side of [-1,1]) timber(side*.76,.91,.15,1.8,.18);
+    }
     this.keepsakes = new Keepsakes(placeArtifacts(island, this.happenings.sites), options.progress?.keepsakes, this.rewardEvidence());
     this.mailboxes = island.props.filter(prop => prop.kind === 'mailbox').map(prop => {
       const { x, y, z } = prop.transform.position;
@@ -901,6 +912,7 @@ export class Game {
       intent[button] = state.applied;
     }
     if (this.travel.active) {
+      this.landShark.reset();
       this.stuntGear.reset();
       // Passengers rest while the same inputs steer the craft.
       this.rules.update(dt);
@@ -988,13 +1000,15 @@ export class Game {
       climbDistance: player ? this.climbMetres : 0,
     };
     if (player) this.climbMetres = 0;
+    if (player) this.stepLandShark(input, dt, wish);
+    const shark = player && this.ambientLifeEnabled && (this.landShark.loan || this.keepsakes.equipped.back==='land-shark');
     const rulesIntent: GoatIntent = {
       sprint: input.sprint && (carryEffects?.canSprint ?? true),
       climb: input.climb ?? (goat.locomotion.isClinging || Math.hypot(mx, mz) > .1),
       chargeHeadbutt: (player ? !this.buildMode : true) && input.chargeHeadbutt,
       tongue: !hayHeist && input.tongue, reelTongue: !hayHeist && input.reelTongue,
       flingTongue: !hayHeist && input.flingTongue, bleat: input.bleat, flop: input.flop,
-      jump: input.jump, glide: input.glide && !(player && this.ambientLifeEnabled && this.keepsakes.equipped.head === 'pinwheel-cap'),
+      jump: !shark && input.jump, glide: !shark && input.glide && !(player && this.ambientLifeEnabled && this.keepsakes.equipped.head === 'pinwheel-cap'),
     };
     const result = sim.update(dt, rulesIntent, facts);
     const commands = result.commands[0]!;
@@ -1006,15 +1020,16 @@ export class Game {
     const safetyRail = !commands.jump && !commands.ragdoll
       ? this.nearbySafetyRail(goat, wish) : undefined;
     goat.locomotion.setInput({
-      x: mx, z: mz, cameraYaw, sprint: commands.setSprint,
-      canSprint: commands.setSprint, canClimb: commands.setClimb, canGlide: commands.setGlide, climbContact,
+      x: mx, z: mz, cameraYaw, sprint: commands.setSprint || (shark && this.landShark.diving),
+      canSprint: commands.setSprint || (shark && this.landShark.diving), canClimb: commands.setClimb, canGlide: commands.setGlide, climbContact,
       inWater: this.water.sample(goat.torso).fraction > 0,
       acceptForwardSupport: parcelHeld ? this.gigs.isCourierRamp : undefined,
       safetyRail,
     });
     this.water.setPaddle(goat.torso, wish);
     this.executeCommands(commands, goat, player, assistedAim?.direction ?? courierAim);
-    if (player) this.stuntGear.step(input, commands, dt);
+    if (player && !shark) this.stuntGear.step(input, commands, dt);
+    else if (shark) this.stuntGear.reset();
     if (player && input.graze && this.canGraze()) {
       if (this.gigs.active?.setup.config.kind === 'mow-down') this.gigs.noteAbility({ type: 'eat' });
       else if (this.ambientLifeEnabled && !goat.isRagdoll && this.roadsideBreaks.eat(this.happeningPosition(), this.physics.time)) {
@@ -1566,6 +1581,7 @@ export class Game {
   }
 
   private positionGoat(position: Vec3, uprightHeading?: number): void {
+    this.landShark.reset();
     this.stuntGear.reset();
     this.snowGoats.stopWalking();
     this.goat.locomotion.leaveTraversal();
@@ -1686,9 +1702,44 @@ export class Game {
       Math.abs(feet.y - site.position.y) <= 2.5 * site.scale;
   }
 
+  get atSharkStand(): boolean {
+    return this.ambientLifeEnabled && this.landShark.near(this.happeningPosition());
+  }
+
+  tryLandShark(): boolean {
+    if (!this.atSharkStand) return false;
+    const owned=this.keepsakes.earned.has('land-shark');
+    if (owned && this.keepsakes.equipped.back!=='land-shark') this.keepsakes.toggle('land-shark');
+    this.landShark.start(owned);
+    return true;
+  }
+
+  private stepLandShark(input: PlayerIntent, dt: number, wish: Vec3): void {
+    const shark=this.landShark, goat=this.goat, floor=goat.locomotion.groundHit;
+    if (!shark.trial && !shark.diving && !shark.splash && this.keepsakes.equipped.back!=='land-shark') return;
+    const support = !goat.isRagdoll && goat.locomotion.grounded && floor && floor.normal.y>.55 && !floor.body?.isDynamic() ? floor.point.y : undefined;
+    const feet=this.happeningPosition(), cleared=shark.cleared;
+    if (goat.isRagdoll) shark.diving=false;
+    shark.update(feet,this.physics.time,this.ambientLifeEnabled,this.keepsakes.equipped.back==='land-shark',
+      !goat.isRagdoll && !!input.jump,support,()=>{
+        const lift=Math.max(0,10.8*Math.sqrt(shark.scale)-goat.torso.linvel().y);
+        for (const body of goat.bodies) body.applyImpulse(V(0,lift*body.mass(),0),true);
+        this.sendMaterialAudio({type:'shark-breach',position:feet});
+      },()=>this.keepsakes.winLandShark(this.physics.time));
+    if (shark.cleared>cleared) this.sendMaterialAudio({type:'shark-ring',position:feet});
+    if (!shark.diving) return;
+    const speed=8.3*Math.sqrt(shark.scale), velocity=goat.torso.linvel();
+    const length=Math.max(1,Math.hypot(wish.x,wish.z));
+    const dx=(wish.x/length*speed-velocity.x)*Math.min(1,dt*5);
+    const dz=(wish.z/length*speed-velocity.z)*Math.min(1,dt*5);
+    for(const body of goat.bodies) body.applyImpulse(V(dx*body.mass(),0,dz*body.mass()),true);
+  }
+
   get happeningMessage() {
     if (this.party.match || this.gigs.active?.status === 'running' || this.pendingGigResult || this.buildMode) return;
     const feet = this.happeningPosition(), time = this.physics.time;
+    const shark = this.ambientLifeEnabled && this.landShark.message(feet,time,this.keepsakes.earned.has('land-shark'));
+    if (shark) return shark;
     const post = this.post.message(feet, time);
     const target = this.post.target?.definition.id;
     if (post && this.atPostalStop && (target === 'needle-drop' || target === 'honey-rolls')) {
