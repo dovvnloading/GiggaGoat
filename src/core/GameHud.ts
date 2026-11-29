@@ -848,7 +848,7 @@ export class GameHud {
     const ride = game.travel?.active;
     this.hotbar.hidden = !!ride;
     const mailbox = !bleatAtCounter && game.atMailbox;
-    const boardInRange = !ride && !mailbox && !bleatAtCounter && game.gigs.nearBoard(this.board.hidden ? 8.75 : 9) !== null;
+    const boardInRange = !game.prizes?.trial && !game.prizes?.booth && !ride && !mailbox && !bleatAtCounter && game.gigs.nearBoard(this.board.hidden ? 8.75 : 9) !== null;
     const carryStamina = carryStaminaForHud(game.party.match, 'player');
     const stackLiftCue = game.gigs.stackLiftCue;
     const stackLiftPrompt = stackLiftCue === 'ready' ?
@@ -945,14 +945,15 @@ export class GameHud {
     const canStepOut = ride && game.travel.canDisembark(game.water.seaLevel);
     const driver=!ride && !station && !mailbox && !boardInRange && !bleatAtCounter && game.ambientLifeEnabled &&
       game.traffic?.driverNear(game.goat.torso.translation(),7*game.traffic.scale);
+    const prize=this.gamePrizePrompt(game);
     const sharkStand=game.atSharkStand && !game.landShark.trial;
-    this.board.hidden = !(sharkStand || station || canStepOut || mailbox || boardInRange || driver);
+    this.board.hidden = !(prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver);
     const prompt=this.board.querySelector('.gg-prompt-copy');
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
-    const label=ride?'DISEMBARK':sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
+    const label=ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
       driver?'BLEAT AT DRIVER':'GOAT GIGS';
     if(prompt && prompt.textContent!==label)prompt.textContent=label;
-    this.setPointerLockHint(pointerLocked, boardInRange, device, pointerLockUnavailable, runningGig, lookHintNeeded && !ride);
+    this.setPointerLockHint(pointerLocked, boardInRange, device, pointerLockUnavailable, runningGig, lookHintNeeded && !ride && !game.prizes?.active);
     this.debug.hidden = !debugVisible;
     if (debugVisible) this.debug.textContent = 'F3 · PERFORMANCE\n' +
       'FPS: ' + (perf?.fps ?? fps).toFixed(0) + '\n' +
@@ -965,6 +966,11 @@ export class GameHud {
       'PIXEL RATIO: ' + (perf?.pixelRatio ?? 1).toFixed(2) + '×\n' +
       'BODIES: ' + game.bodyCount + '\n' +
       'TICK: ' + game.physics.stepCount;
+  }
+
+  private gamePrizePrompt(game:Game):string|undefined {
+    const site=game.prizes?.booth;
+    if(site && game.prizes.trial!==site)return 'TRY '+({'ufo-claw':'UFO CLAW','ghost-sheet':'GHOST SHEET','wreck-a-rex':'WRECK-A-REX','slime-sling':'SLIME SLING'} as const)[site.id];
   }
 
   setBuildPreview(validation: Validation | null, device: InputDevice): void {
