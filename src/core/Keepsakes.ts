@@ -15,6 +15,11 @@ export const ARTIFACTS = [
 
 export const WEARABLES = [
   { id: 'soda-jumper', name: 'Pop Rocket Jetpack Jumper', slot: 'back', clue: 'Your starter stunt rig. Equip it in the wardrobe.', note: 'Tap Jump again in midair for a fizzy forward boost. Aim before you jump. Recharges when your hooves land.' },
+  { id: 'chalk-saddle', name: 'Carnival Chalk Saddle', slot: 'back', clue: 'In your wardrobe from the start.', note: 'Run to stamp a trail of split hoofprints. Bleat to change chalk colours. Follow your trail back before it fades.' },
+  { id: 'crane-winch', name: 'Crane Beetle Winch', slot: 'back', clue: 'Find the Crooked Plumb Bob at Crane Yard.', note: 'Latch your tongue onto fixed scenery, then bleat to zip towards the attachment.' },
+  { id: 'scratch-deck', name: 'Noni’s Scratch Deck', slot: 'back', clue: 'Find The Moon’s B-Side outside Noni’s.', note: 'Face a loose prop and bleat to turn it into a spinning top. Each scratch changes pitch.' },
+  { id: 'meteor-mail', name: 'Meteor Mailbag', slot: 'back', clue: 'Finish an Island Post dispatch.', note: 'Bleat while airborne to dive. Land on your hooves to send nearby loose cargo flying.' },
+  { id: 'beacon-crown', name: 'Firefly Beacon Crown', slot: 'head', clue: 'Find the Pocket Fresnel beside the lighthouse.', note: 'Bleat to send fireflies towards your tracked artifact or the nearest missing one. Once the collection is complete, they point home to the lighthouse.' },
   { id: 'pinwheel-cap', name: 'Whirlybird Cap', slot: 'head', clue: 'Find any island artifact to earn the cap.', note: 'Hold Jump while falling to spin the propeller and drift down. Release to dive. Pairs with the jetpack.' },
   { id: 'bubble-organ', name: 'Midway Bubble Organ', slot: 'back', clue: 'Find the Bottled Midway beside the games stall on Baa-ardwalk.', note: 'Face a loose prop and bleat to catch it in a giant soap bubble. Chase it as it rises, then catch it when it pops!' },
   { id: 'honey-panniers', name: 'Honey-Roll Panniers', slot: 'back', clue: 'Call for a fresh batch at EAP’s Bakery.', note: 'Two flour-canvas pockets, with a hot honey roll tucked into each.' },
@@ -91,6 +96,8 @@ export class Keepsakes {
 
   award(e: RewardEvidence, time?: number): void {
     const qualified: Record<WearableId,boolean> = {
+      'chalk-saddle':true,'crane-winch':this.found.has('crooked-bob'),'scratch-deck':this.found.has('moon-side'),
+      'meteor-mail':e.postal,'beacon-crown':this.found.has('pocket-fresnel'),
       'soda-jumper':true,'pinwheel-cap':this.found.size>0,'bubble-organ':this.found.has('bottled-midway'),
       'honey-panniers':e.bakery,'backstage-rosette':e.encore,'dispatch-satchel':e.postal,
       'saltwind-goggles':e.plane,'harbour-cap':e.boat,'lamp-charm':this.found.size>=3,'surveyor-roll':this.found.size===ARTIFACTS.length,

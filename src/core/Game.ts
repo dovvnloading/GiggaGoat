@@ -5,7 +5,7 @@ import { Keepsakes, placeArtifacts } from './Keepsakes';
 import type { HappeningId } from './IslandHappenings';
 import { IslandTravel, type Ride } from './IslandTravel';
 import type { TrialId } from './TravelTrials';
-import { StuntGear } from './StuntGear';
+import { StuntGear, type StuntSound } from './StuntGear';
 import { Toybox } from './Toybox';
 import type { RigidBody, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
 import {
@@ -118,7 +118,7 @@ export type MaterialAudioContact =
       position: Vec3; goatId: string; intensity: number }
   | { type: 'break'; event: DestructionEvent; material: SceneryAudioMaterial; position: Vec3 }
   | { type: 'gnome-break'; position: Vec3 }
-  | { type: 'jet-burst' | 'bubble-blow' | 'bubble-pop'; position: Vec3 }
+  | { type: StuntSound; position: Vec3 }
   | { type: 'eat-roll'; position: Vec3 }
   | { type: 'bakery-cartons'; position: Vec3; pickedUp: boolean };
 

@@ -97,7 +97,7 @@ it('collects all eight in Free Roam, unlocks both discovery milestones, and rest
     const loaded=await Game.create({seed:'billy-isle',progress});
     try{
       expect(loaded.keepsakes.snapshot()).toEqual(book.snapshot());
-      expect(loaded.keepsakes.earned).toEqual(new Set(['soda-jumper','pinwheel-cap','bubble-organ','surveyor-roll','lamp-charm','saltwind-goggles','harbour-cap','honey-panniers','backstage-rosette','dispatch-satchel']));
+      expect(loaded.keepsakes.earned).toEqual(new Set(['chalk-saddle','crane-winch','scratch-deck','meteor-mail','beacon-crown','soda-jumper','pinwheel-cap','bubble-organ','surveyor-roll','lamp-charm','saltwind-goggles','harbour-cap','honey-panniers','backstage-rosette','dispatch-satchel']));
       expect(loaded.keepsakes.notice(0)).toBeUndefined();
     }finally{loaded.dispose();}
   }finally{game.dispose();}
