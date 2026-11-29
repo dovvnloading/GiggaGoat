@@ -44,7 +44,7 @@ it('uses the moving neck socket to brighten the lantern, even with the character
   } finally { visuals.dispose(); }
 });
 
-it('builds fifteen distinct solid models with valid pigments, atlas coordinates and bounded mesh costs', () => {
+it('builds distinct solid models with valid pigments, atlas coordinates and bounded mesh costs', () => {
   const shapes=new Set<string>();
   for(const item of KEEPSAKES){
     const g=makeKeepsakeGeometry(item.id);
@@ -66,7 +66,7 @@ it('builds fifteen distinct solid models with valid pigments, atlas coordinates 
       shapes.add(JSON.stringify(g.boundingBox));
     }finally{g.dispose();}
   }
-  expect(shapes.size).toBe(15);
+  expect(shapes.size).toBe(KEEPSAKES.length);
 });
 
 it('collects all eight in Free Roam, unlocks both discovery milestones, and restores a real save', async () => {
@@ -97,7 +97,7 @@ it('collects all eight in Free Roam, unlocks both discovery milestones, and rest
     const loaded=await Game.create({seed:'billy-isle',progress});
     try{
       expect(loaded.keepsakes.snapshot()).toEqual(book.snapshot());
-      expect(loaded.keepsakes.earned).toEqual(new Set(['surveyor-roll','lamp-charm','saltwind-goggles','harbour-cap','honey-panniers','backstage-rosette','dispatch-satchel']));
+      expect(loaded.keepsakes.earned).toEqual(new Set(['soda-jumper','pinwheel-cap','bubble-organ','surveyor-roll','lamp-charm','saltwind-goggles','harbour-cap','honey-panniers','backstage-rosette','dispatch-satchel']));
       expect(loaded.keepsakes.notice(0)).toBeUndefined();
     }finally{loaded.dispose();}
   }finally{game.dispose();}

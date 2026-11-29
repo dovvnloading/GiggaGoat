@@ -9,7 +9,7 @@ const gold=0xe9b85e, brass=0xa16b37, iron=0x374553, dark=0x332e38, leather=0x754
 const half=Math.PI/2;
 
 /** All dimensions are local metres. Bake pigment and transforms once for a single draw per object. */
-export function makeKeepsakeGeometry(id: ItemId): T.BufferGeometry {
+export function makeKeepsakeGeometry(id: ItemId, pinwheelPart?: 'helmet' | 'rotor'): T.BufferGeometry {
   const parts:T.BufferGeometry[]=[];
   const shape=(geometry:T.BufferGeometry, color:number, p:Point, rotation:Point=[0,0,0], size:Point=[1,1,1])=>{
     geometry.scale(...size);
@@ -129,6 +129,74 @@ export function makeKeepsakeGeometry(id: ItemId): T.BufferGeometry {
     for(const g of parts.slice(start))g.scale(size,size,size);
   };
   switch(id){
+    case 'soda-jumper': {
+      // Two enamel soda siphons share a leather saddle and a copper pressure manifold.
+      saddle(.255,-.12,.25,leather);
+      box([0,.099,.075],[.27,.13,.24],iron);
+      for(const side of [-1,1]){
+        const x=side*.255, start=parts.length;
+        lathe([0,0,0],[[.001,-.17],[.077,-.17],[.106,-.105],[.108,.17],[.098,.227],
+          [.071,.262],[.043,.274],[.041,.299],[.001,.299]],0xe95743);
+        lathe([0,0,0],[[.050,-.187],[.097,-.205],[.105,-.224],[.10,-.243],[.073,-.244],
+          [.053,-.212],[.047,-.166],[.076,-.157]],iron);
+        for(const y of [-.100,.144])lathe([0,y,0],[[.106,0],[.111,.004],[.111,.027],[.106,.031]],cream);
+        lathe([0,.279,0],[[.039,0],[.052,.005],[.052,.021],[.041,.025]],gold);
+        // Raised swallowtail fins are visible from behind in the chase camera.
+        const fin=new T.Shape();fin.moveTo(.067,-.15);fin.lineTo(.17,-.19);fin.quadraticCurveTo(.19,-.13,.09,.035);fin.closePath();
+        plaque(fin,.029,0x51aeb0,[0,0,-.015],[0,side<0?Math.PI:0,0]);
+        star([side*.106,.061,.01],.049,cream,[0,side*half,0]);
+        for(const g of parts.slice(start))g.rotateX(-.62).rotateZ(side*.13).translate(x,.145,.125);
+        vein([[x-side*.05,.38,-.043],[x*.73,.391,-.02],[x*.64,.221,.051],[0,.19,.072]],.013,brass);
+      }
+      disc([0,.21,.15],.065,.033,brass,[half,0,0]);
+      disc([0,.21,.171],.054,.008,cream,[half,0,0]);
+      rod([0,.21,.178],[.032,.237,.178],.004,red);
+      break;
+    }
+    case 'pinwheel-cap': {
+      if(pinwheelPart!=='rotor'){
+        lathe([0,0,0],[[0,0],[.183,.008],[.198,.042],[.183,.106],[.141,.154],[.077,.181],[0,.185]],0x318e94);
+        lathe([0,0,0],[[.186,.009],[.201,.018],[.201,.048],[.192,.055]],gold);
+        for(const side of [-1,1]){
+          vein([[side*.182,.052,-.046],[side*.154,.105,-.071],[side*.103,.152,-.064],[0,.18,0]],.010,cream);
+        }
+        lathe([0,.18,0],[[.061,0],[.061,.015],[.034,.034],[.024,.045],[.021,.20],[.034,.21],[.034,.226]],brass);
+      }
+      if(pinwheelPart!=='helmet'){
+        const y=pinwheelPart==='rotor'?0:.405;
+        for(let i=0;i<3;i++){
+          const blade=new T.Shape();blade.moveTo(.019,-.014);blade.bezierCurveTo(.12,-.04,.22,-.108,.294,-.079);
+          blade.bezierCurveTo(.32,-.052,.236,.014,.176,.035);blade.quadraticCurveTo(.085,.051,.019,.015);blade.closePath();
+          const start=parts.length;plaque(blade,.011,[0xf26447,0xf6ca50,0x53bfc0][i]!,[0,0,0],[-half,0,0]);
+          for(const g of parts.slice(start))g.scale(1.16,1,1.16).rotateX(.15).rotateY(i*2*Math.PI/3).translate(0,y,0);
+        }
+        ball([0,y+.009,0],[.045,.039,.045],gold);
+      }
+      break;
+    }
+    case 'bubble-organ': {
+      saddle(.255,-.12,.25,navy);
+      // The reservoir sits in a brass cradle. The flared pipes and perforated
+      // pink rims read from the side as well as from the player's chase camera.
+      lathe([0,.051,.09],[[0,0],[.126,0],[.158,.04],[.16,.14],[.148,.187],[.114,.21],[.086,.21]],0x46b3b5);
+      ring([0,.103,.09],.156,.011,gold,[half,0,0]);
+      lathe([0,.25,.09],[[.08,0],[.10,.013],[.094,.029],[.032,.035],[0,.035]],brass);
+      for(const side of [-1,1]){
+        const x=side*.226, height=side<0?.30:.21;
+        vein([[side*.115,.13,.09],[side*.19,.09,.1],[x,.137,.1],[x,height,.09]],.029,brass);
+        const start=parts.length;
+        lathe([0,0,0],[[.026,0],[.037,.04],[.054,.076],[.094,.109],[.123,.126],[.125,.14],
+          [.114,.148],[.095,.131],[.045,.087],[.023,.046]],gold);
+        ring([0,.14,0],.12,.012,0xe5688b,[half,0,0]);
+        for(let i=0;i<3;i++){
+          const a=i*2*Math.PI/3;
+          ring([.048*Math.cos(a),.136,.048*Math.sin(a)],.039,.006,0xf09aab,[half,0,0]);
+        }
+        for(const g of parts.slice(start))g.rotateZ(-side*.43).rotateX(.46).translate(x,height,.09);
+      }
+      for(let i=0;i<3;i++){const x=(i-1)*.047;rod([x,.12,.234],[x,.17,.25],.011,brass);ball([x,.17,.25],[.02,.012,.016],cream);}
+      break;
+    }
     case 'tomorrow-bell': {
       // One closed profile turns back up inside the lip. The tied clapper is visible below it.
       lathe([0,0,0],[[.024,.41],[.126,.39],[.17,.26],[.20,.15],[.275,.077],[.286,.067],

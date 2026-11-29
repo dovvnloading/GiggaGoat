@@ -5,6 +5,7 @@ import { Keepsakes, placeArtifacts } from './Keepsakes';
 import type { HappeningId } from './IslandHappenings';
 import { IslandTravel, type Ride } from './IslandTravel';
 import type { TrialId } from './TravelTrials';
+import { StuntGear } from './StuntGear';
 import { Toybox } from './Toybox';
 import type { RigidBody, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
 import {
@@ -117,6 +118,7 @@ export type MaterialAudioContact =
       position: Vec3; goatId: string; intensity: number }
   | { type: 'break'; event: DestructionEvent; material: SceneryAudioMaterial; position: Vec3 }
   | { type: 'gnome-break'; position: Vec3 }
+  | { type: 'jet-burst' | 'bubble-blow' | 'bubble-pop'; position: Vec3 }
   | { type: 'eat-roll'; position: Vec3 }
   | { type: 'bakery-cartons'; position: Vec3; pickedUp: boolean };
 
@@ -154,6 +156,7 @@ export class Game {
   readonly rules: GameSimulation;
   readonly goat: GoatRagdoll;
   readonly toys = new Toybox(this);
+  readonly stuntGear = new StuntGear(this, (type, position) => this.sendMaterialAudio({type,position}));
   readonly water: WaterSystem;
   readonly breakables: BreakableRegistry;
   readonly chains: ChainReactions;
@@ -898,6 +901,7 @@ export class Game {
       intent[button] = state.applied;
     }
     if (this.travel.active) {
+      this.stuntGear.reset();
       // Passengers rest while the same inputs steer the craft.
       this.rules.update(dt);
       const reward = this.travel.tick(dt, intent, this.water.seaLevel, this.physics.time);
@@ -990,7 +994,7 @@ export class Game {
       chargeHeadbutt: (player ? !this.buildMode : true) && input.chargeHeadbutt,
       tongue: !hayHeist && input.tongue, reelTongue: !hayHeist && input.reelTongue,
       flingTongue: !hayHeist && input.flingTongue, bleat: input.bleat, flop: input.flop,
-      jump: input.jump, glide: input.glide,
+      jump: input.jump, glide: input.glide && !(player && this.ambientLifeEnabled && this.keepsakes.equipped.head === 'pinwheel-cap'),
     };
     const result = sim.update(dt, rulesIntent, facts);
     const commands = result.commands[0]!;
@@ -1010,6 +1014,7 @@ export class Game {
     });
     this.water.setPaddle(goat.torso, wish);
     this.executeCommands(commands, goat, player, assistedAim?.direction ?? courierAim);
+    if (player) this.stuntGear.step(input, commands, dt);
     if (player && input.graze && this.canGraze()) {
       if (this.gigs.active?.setup.config.kind === 'mow-down') this.gigs.noteAbility({ type: 'eat' });
       else if (this.ambientLifeEnabled && !goat.isRagdoll && this.roadsideBreaks.eat(this.happeningPosition(), this.physics.time)) {
@@ -1561,6 +1566,7 @@ export class Game {
   }
 
   private positionGoat(position: Vec3, uprightHeading?: number): void {
+    this.stuntGear.reset();
     this.snowGoats.stopWalking();
     this.goat.locomotion.leaveTraversal();
     this.goat.interactions.detachTongue('replaced');

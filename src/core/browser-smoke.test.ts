@@ -632,7 +632,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         await page.send('Emulation.clearDeviceMetricsOverride');
       }
       await page.click('[data-action="keepsakes"]');
-      await page.waitFor('document.querySelectorAll(".gg-keepsake-list button").length === 15', 'all fifteen rewards');
+      await page.waitFor('document.querySelectorAll(".gg-keepsake-list button").length === 18', 'all eighteen rewards');
       await page.evaluate(`document.querySelector('[data-action="browse-saltwind-goggles"]').scrollIntoView({block:'nearest'})`);
       await page.click('[data-action="browse-saltwind-goggles"]');
       await page.waitFor('document.querySelector(".gg-keepsake-exhibit h3")?.textContent === "Saltwind Goggles"', 'wearable preview');

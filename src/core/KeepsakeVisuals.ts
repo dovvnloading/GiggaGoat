@@ -1,11 +1,14 @@
 import * as T from 'three';
 import type { GoatCharacter } from '../character/GoatCharacter';
+import { StuntVisuals } from './StuntVisuals';
+import type { StuntGear } from './StuntGear';
 import { SoftwareFrame, pixel, type ClipVertex } from './SoftwareFrame';
 import { makeKeepsakeGeometry } from './KeepsakeModels';
 import { WEARABLES, type ItemId, type Keepsakes, type Slot, type WearableId } from './Keepsakes';
 
 // Offsets from the neutral rig's accessory mounts. The sockets rotate with their bones.
 const pose: Record<WearableId,[number,number,number]> = {
+  'soda-jumper':[0,.011,.065], 'bubble-organ':[0,.011,.065], 'pinwheel-cap':[0,.115,.032],
   'saltwind-goggles':[0,.005,-.095], 'harbour-cap':[0,.115,.032],
   'lamp-charm':[0,-.085,-.075], 'backstage-rosette':[0,-.085,-.11],
   'honey-panniers':[0,.011,.065], 'dispatch-satchel':[0,.011,.065], 'surveyor-roll':[0,.012,.07],
@@ -13,6 +16,7 @@ const pose: Record<WearableId,[number,number,number]> = {
 
 // Bone origins in the skinned model differ from the procedural fallback sockets.
 const fitted: Record<WearableId,[number,number,number,number]> = {
+  'soda-jumper':[0,-.34,.07,.92], 'bubble-organ':[0,-.34,.07,.92], 'pinwheel-cap':[0,-.14,.53,.89],
   'saltwind-goggles':[0,-.29,.405,.92], 'harbour-cap':[0,-.14,.53,.89],
   'lamp-charm':[.16,-.21,.16,.67], 'backstage-rosette':[.14,-.23,.15,.85],
   'honey-panniers':[0,-.34,.07,.92], 'dispatch-satchel':[0,-.34,.07,.92], 'surveyor-roll':[0,-.34,.07,.92],
@@ -29,6 +33,9 @@ export class KeepsakeVisuals {
   private revision=-1;
   private rigged?:boolean;
   private readonly lanternPosition=new T.Vector3();
+  private stuntVisuals?:StuntVisuals;
+  private capShell?:T.BufferGeometry;
+  private capRotor?:T.BufferGeometry;
   private lampMaterial?:T.MeshStandardMaterial;
 
   constructor(private readonly collection: Keepsakes, private readonly goat: GoatCharacter, private readonly scale:number) {
@@ -54,13 +61,17 @@ export class KeepsakeVisuals {
           '#include <emissivemap_fragment>\n totalEmissiveRadiance *= step(.87,vColor.r) * (1.0-step(.12,vColor.b));');
       };
     }
-    const geometry=this.geometry(id);
+    const geometry=id==='pinwheel-cap' ? (this.capShell ??= makeKeepsakeGeometry(id,'helmet')) : this.geometry(id);
     const finish=geometry.groups.length ? [this.material,this.glass] : (id==='lamp-charm' ? this.lampMaterial : this.material);
     const mesh=new T.Mesh(geometry,finish);
+    if(id==='pinwheel-cap'){
+      const rotor=new T.Mesh(this.capRotor ??= makeKeepsakeGeometry(id,'rotor'),this.material);
+      rotor.name='whirlybird-rotor';rotor.position.y=.405;mesh.add(rotor);
+    }
     mesh.name=id; mesh.castShadow=true; mesh.receiveShadow=true;
     return mesh;
   }
-  update(camera: T.Vector3, roam:boolean): void {
+  update(camera: T.Vector3, roam:boolean, state?:StuntGear, time=0): void {
     if(this.revision!==this.collection.revision || this.rigged!==this.goat.isReady){
       this.rigged=this.goat.isReady;
       this.revision=this.collection.revision;
@@ -88,6 +99,11 @@ export class KeepsakeVisuals {
     const back=this.worn.get('back');
     if(back)back.visible=this.goat.action!=='glide';
     if(this.rigged)this.goat.fitWearables(back?.visible ? back : undefined,this.worn.get('neck'));
+    const head=this.worn.get('head');
+    if(state && (this.stuntVisuals || back?.name==='soda-jumper' || back?.name==='bubble-organ' || head?.name==='pinwheel-cap')){
+      this.stuntVisuals ??= new StuntVisuals(this.root);
+      this.stuntVisuals.update(back,head,state,time,roam,camera);
+    }
     this.root.visible=roam;
     if(!roam)return;
     for(const site of this.collection.sites){
@@ -104,6 +120,7 @@ export class KeepsakeVisuals {
   }
   dispose(): void {
     for(const mesh of this.worn.values())mesh.removeFromParent();
+    this.stuntVisuals?.dispose();this.capShell?.dispose();this.capRotor?.dispose();
     this.root.removeFromParent();this.root.clear();
     this.geometries.forEach(g=>g.dispose());this.glass.dispose();this.material.map?.dispose();this.lampMaterial?.dispose();this.material.dispose();
   }
