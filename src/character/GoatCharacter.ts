@@ -32,6 +32,20 @@ const IDLE_SOLES: Readonly<Record<GoatVariant, readonly (readonly [number, numbe
   bell: [[-.218, -.251], [.217, -.237], [-.217, .457], [.222, .458]],
 };
 
+// Left, right, withers, rump and centre contact vertices on each shipped fleece.
+const SADDLE_CONTACTS: Record<GoatVariant, readonly [number,number,number,number,number]> = {
+  hero: [6664,6675,2216,12043,6668],
+  bandana: [9298,10459,3470,9309,10457],
+  bell: [14734,3174,2847,12227,3061],
+};
+
+// Centre, tangent and upper neck landmarks at the collar pin.
+const COLLAR_CONTACTS: Record<GoatVariant, readonly [number,number,number]> = {
+  hero: [6436,6438,8142],
+  bandana: [5509,11970,12114],
+  bell: [3091,7198,7212],
+};
+
 type AnchorHome = {
   parent: THREE.Object3D;
   position: THREE.Vector3;
@@ -42,6 +56,7 @@ type Shot = { clip: GoatOneShot; duration: number; elapsed: number };
 type Rig = {
   model: THREE.Group;
   skeleton: THREE.Object3D;
+  fleece?: THREE.SkinnedMesh;
   mixer: THREE.AnimationMixer;
   actions: Record<GoatClip, THREE.AnimationAction>;
   weights: { Idle: number; Walk: number; Run: number };
@@ -122,6 +137,8 @@ export class GoatCharacter {
   private generation = 0;
   private disposed = false;
   private readonly offset = new THREE.Vector3();
+  private readonly contactPoints = [new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()] as const;
+  private readonly contactBasis = new THREE.Matrix4();
   private readonly torsoCentre = new THREE.Vector3();
   private idleSolesGrounded = false;
   private readonly supportNormal = new THREE.Vector3();
@@ -239,6 +256,50 @@ export class GoatCharacter {
   mountWorldPosition(name: MountName, out = new THREE.Vector3()): THREE.Vector3 {
     this.root.updateWorldMatrix(true, true);
     return this.mounts[name].getWorldPosition(out);
+  }
+
+  /** A single bone cannot reproduce the blended fleece surface in a tucked jump.
+   * Sample the skinned contact patches after the locomotion and leg poses settle. */
+  fitWearables(pack: THREE.Object3D | undefined, collar: THREE.Object3D | undefined): void {
+    const rig=this.rig, fleece=rig?.fleece;
+    if (!rig || !fleece || (!pack && !collar)) return;
+    // SkinnedMesh.updateMatrixWorld also refreshes the inverse bind transform.
+    rig.model.updateMatrixWorld(true);
+    const [left,right,front,rear,centre]=this.contactPoints;
+    if (pack){
+      this.sampleContacts(fleece,this.mounts.back,SADDLE_CONTACTS[this.variantValue]);
+      right.sub(left).normalize();
+      rear.sub(front).normalize();
+      const up=left.crossVectors(rear,right).normalize();
+      rear.crossVectors(right,up);
+      pack.quaternion.setFromRotationMatrix(this.contactBasis.makeBasis(right,up,rear));
+      pack.position.copy(centre);
+      pack.translateZ(-.145);
+      pack.translateY(.026);
+    }
+    if (collar){
+      this.sampleContacts(fleece,this.mounts.neck,COLLAR_CONTACTS[this.variantValue]);
+      const pin=left, tangent=right.sub(pin).normalize(), up=front.sub(pin);
+      const inward=rear.crossVectors(tangent,up).normalize();
+      up.crossVectors(inward,tangent);
+      collar.quaternion.setFromRotationMatrix(this.contactBasis.makeBasis(tangent,up,inward));
+      collar.position.copy(pin);
+      // The rosette pins through its backing. The lantern hangs by its leather tab.
+      if(collar.name==='lamp-charm'){
+        collar.translateY(-.088*collar.scale.y);
+        collar.translateZ(.125*collar.scale.z);
+      }else{
+        collar.translateY(.075*collar.scale.y);
+        collar.translateZ(.145*collar.scale.z);
+      }
+    }
+  }
+
+  private sampleContacts(fleece: THREE.SkinnedMesh, mount: THREE.Group, indices: readonly number[]): void {
+    const toMount=this.contactBasis.copy(mount.matrixWorld).invert().multiply(fleece.matrixWorld);
+    for(let i=0;i<indices.length;i++){
+      fleece.getVertexPosition(indices[i]!,this.contactPoints[i]!).applyMatrix4(toMount);
+    }
   }
 
   /** World position for the rig's idle contact marks. The fallback uses Rapier legs. */
@@ -446,7 +507,9 @@ export class GoatCharacter {
       if (!clip) throw new Error(this.variantValue + ' GLB is missing clip ' + name);
       actions[name] = mixer.clipAction(clip);
     }
+    let fleece: THREE.SkinnedMesh | undefined;
     skeleton.traverse(object => {
+      if (object instanceof THREE.SkinnedMesh && !fleece) fleece=object;
       if (object instanceof THREE.Mesh) {
         object.castShadow = true;
         object.receiveShadow = true;
@@ -471,7 +534,7 @@ export class GoatCharacter {
         this.mounts[name].scale.setScalar(1);
       }
       this.rig = {
-        model, skeleton, mixer, actions, shot: null, previewing: !this.bound,
+        model, skeleton, fleece, mixer, actions, shot: null, previewing: !this.bound,
         ragdoll: SkinnedRagdollPose.create(model, this.variantValue),
         legs: SkinnedLegPose.create(model, this.variantValue, IDLE_SOLES[this.variantValue]),
         weights: { Idle: 1, Walk: 0, Run: 0 },

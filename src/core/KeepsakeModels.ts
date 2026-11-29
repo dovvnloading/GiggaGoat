@@ -22,8 +22,18 @@ export function makeKeepsakeGeometry(id: ItemId): T.BufferGeometry {
     const hide=[leather,0x965f3c,0xb8824d,0xd88c43].includes(color);
     const metal=[gold,brass,iron].includes(color);
     const uv=g.getAttribute('uv');
+    // ExtrudeGeometry's cap UVs are in model metres. Fit them to the swatch
+    // before packing, otherwise half a curved flap samples one stretched texel.
+    let minU=0,maxU=1,minV=0,maxV=1;
+    if(geometry.type==='ExtrudeGeometry'){
+      minU=minV=Infinity;maxU=maxV=-Infinity;
+      for(let i=0;i<uv.count;i++){
+        minU=Math.min(minU,uv.getX(i));maxU=Math.max(maxU,uv.getX(i));
+        minV=Math.min(minV,uv.getY(i));maxV=Math.max(maxV,uv.getY(i));
+      }
+    }
     for(let i=0;i<uv.count;i++){
-      const u=T.MathUtils.clamp(uv.getX(i),0,1), v=T.MathUtils.clamp(uv.getY(i),0,1);
+      const u=T.MathUtils.clamp((uv.getX(i)-minU)/(maxU-minU || 1),0,1), v=T.MathUtils.clamp((uv.getY(i)-minV)/(maxV-minV || 1),0,1);
       uv.setXY(i,(hide || (!cloth && !metal) ? .5 : 0)+.008+.484*u,(cloth || hide ? .5 : 0)+.008+.484*v);
     }
     const rgb=new T.Color(color), count=g.getAttribute('position').count;
@@ -36,7 +46,7 @@ export function makeKeepsakeGeometry(id: ItemId): T.BufferGeometry {
     shape(new RoundedBoxGeometry(...size,1,Math.min(bevel,Math.min(...size)*.45)),c,p,r);
   const ball=(p:Point,size:Point,c:number,r:Point=[0,0,0])=>shape(new T.SphereGeometry(1,16,10),c,p,r,size);
   const ring=(p:Point,radius:number,tube:number,c:number,r:Point=[0,0,0],size:Point=[1,1,1])=>
-    shape(new T.TorusGeometry(radius,tube,7,28),c,p,r,size);
+    shape(new T.TorusGeometry(radius,tube,7,40),c,p,r,size);
   const lathe=(p:Point,profile:[number,number][],c:number,r:Point=[0,0,0])=>
     shape(new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),32),c,p,r);
   const rod=(a:Point,b:Point,r:number,c:number,r2=r)=>{
@@ -57,11 +67,43 @@ export function makeKeepsakeGeometry(id: ItemId): T.BufferGeometry {
     outline.closePath();
     shape(new T.ExtrudeGeometry(outline,{depth:.013,bevelEnabled:false}),c,p,rot);
   };
+  const vein=(points:Point[], radius:number, color:number, steps=Math.max(8,points.length*2))=>{
+    const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
+    shape(new T.TubeGeometry(curve,steps,radius,6,false),color,[0,0,0]);
+  };
+  const plaque=(outline:T.Shape,depth:number,color:number,p:Point,rot:Point=[0,0,0],bevel=.004)=>{
+    shape(new T.ExtrudeGeometry(outline,{depth,curveSegments:5,bevelEnabled:true,bevelSize:bevel,
+      bevelThickness:bevel,bevelSegments:2}),color,p,rot);
+  };
+  // A contoured saddle panel. The cross-section wraps the ribcage and the
+  // hem follows the same curve, so there is no flat shelf above the wool.
+  const saddle=(halfWidth:number,front:number,rear:number,color:number)=>{
+    const section=new T.Shape();
+    section.moveTo(-halfWidth,-.094);
+    section.bezierCurveTo(-halfWidth*.77,.081,halfWidth*.77,.081,halfWidth,-.094);
+    section.lineTo(halfWidth,-.12);
+    section.bezierCurveTo(halfWidth*.77,.048,-halfWidth*.77,.048,-halfWidth,-.12);
+    section.closePath();plaque(section,rear-front,color,[0,0,front]);
+  };
+  const spiral=(turns:number,center:Point,axis:'x'|'y',outer:number,color:number,wire:number)=>{
+    const path:Point[]=[];
+    for(let k=0;k<=48;k++){
+      const t=k/48, a=t*turns*Math.PI*2, r=.008+(outer-.008)*t;
+      const [x,y,z]=center;
+      path.push(axis==='x'?[x,y+r*Math.cos(a),z+r*Math.sin(a)]:[x+r*Math.cos(a),y+.015*(1-t),z+r*Math.sin(a)]);
+    }
+    vein(path,wire,color,48);
+  };
+  const glassParts:T.BufferGeometry[]=[];
+  const glass=(profile:[number,number][],color:number)=>{
+    lathe([0,0,0],profile,color);glassParts.push(parts.pop()!);
+  };
   const lens=(x:number,y:number,z:number,r:number)=>{
-    disc([x,y,z],r,.035,iron,[half,0,0]);
-    ball([x,y,z-.018],[r*.91,r*.87,.044],0x327477);
-    ring([x,y,z-.031],r,.019,gold);
-    rod([x-r*.45,y+r*.06,z-.059],[x+r*.08,y+r*.51,z-.059],.009,0xbde5d8);
+    lathe([x,y,z],[[.005,-.024],[r*.89,-.024],[r*1.08,-.004],[r*1.09,.023],[r,.034],[r*.86,.034]],leather,[-half,0,0]);
+    ball([x,y,z-.026],[r*.92,r*.87,.034],0x39868c);
+    ring([x,y,z-.036],r*.95,.009,brass,[0,0,0],[1,.95,1]);
+    ring([x,y,z-.041],r*.87,.0035,gold,[0,0,0],[1,.95,1]);
+    vein([[x-r*.58,y+r*.24,z-.05],[x-r*.43,y+r*.46,z-.051],[x-r*.15,y+r*.58,z-.052]],.0045,0xb0e1da);
   };
   const buckle=(p:Point,w:number,h:number)=>{
     const [x,y,z]=p;
@@ -72,130 +114,273 @@ export function makeKeepsakeGeometry(id: ItemId): T.BufferGeometry {
   };
   const lamp=(size:number)=>{
     const start=parts.length;
-    lathe([0,0,0],[[.01,0],[.19,0],[.21,.045],[.18,.09],[.14,.13]],iron);
-    lathe([0,0,0],[[.12,.10],[.16,.17],[.16,.34],[.12,.40],[.01,.40]],amber);
+    lathe([0,0,0],[[.001,0],[.145,0],[.18,.021],[.185,.05],[.16,.082],[.112,.098],[.105,.122]],iron);
+    ring([0,.051,0],.184,.006,brass,[half,0,0]);
+    lathe([0,0,0],[[.091,.097],[.126,.129],[.145,.19],[.137,.255],[.10,.36],[.093,.389]],amber);
     for(const side of [-1,1]){
-      rod([side*.16,.07,0],[side*.17,.39,0],.018,brass);
-      rod([0,.08,side*.13],[0,.38,side*.14],.011,brass);
+      vein([[side*.108,.079,0],[side*.16,.145,0],[side*.163,.291,0],[side*.141,.371,0],[side*.112,.396,0]],.013,brass);
+      for(const face of [-1,1])vein([[side*.103,.104,face*.054],[side*.075,.166,face*.124],
+        [0,.225,face*.146],[-side*.07,.289,face*.111],[-side*.096,.361,face*.051]],.0065,iron);
     }
-    for(const side of [-1,1])rod([side*.125,.11,-.092],[-side*.125,.36,-.092],.013,gold);
-    lathe([0,0,0],[[.01,.38],[.20,.38],[.20,.412],[.135,.44],[.09,.493],[.02,.493]],iron);
-    ring([0,.52,0],.08,.014,gold);
+    lathe([0,0,0],[[.035,.365],[.139,.365],[.161,.376],[.16,.39],[.121,.408],[.094,.428],
+      [.083,.455],[.058,.458],[.057,.473],[.002,.474]],iron);
+    ring([0,.412,0],.111,.0065,gold,[half,0,0]);
+    vein([[-.10,.406,0],[-.114,.477,0],[-.074,.542,0],[0,.561,0],[.074,.542,0],[.114,.477,0],[.10,.406,0]],.010,brass);
     for(const g of parts.slice(start))g.scale(size,size,size);
   };
   switch(id){
-    case 'tomorrow-bell':
-      ball([0,.10,0],[.094,.10,.094],iron);
-      lathe([0,0,0],[[.30,.045],[.37,.06],[.37,.11],[.30,.14],[.27,.21],[.20,.45],[.14,.50],[.045,.52]],brass);
-      ring([0,.108,0],.333,.022,gold,[half,0,0]);
-      ring([0,.565,0],.092,.027,iron);
-      rod([-.16,.47,0],[.13,.61,0],.028,red);
-      star([0,.235,.258],.066,gold);break;
-    case 'bottled-midway':
-      // An openwork souvenir bottle lets the six painted wheel cars read at goat height.
-      lathe([0,0,0],[[0,0],[.25,.01],[.275,.045],[.25,.11],[.215,.12]],teal);
-      for(const a of [0,2.1,4.2]){
-        const dx=Math.cos(a),dz=Math.sin(a);
-        rod([.24*dx,.08,.24*dz],[.22*dx,.58,.22*dz],.015,blue);
-        rod([.22*dx,.58,.22*dz],[.095*dx,.68,.095*dz],.014,blue);
+    case 'tomorrow-bell': {
+      // One closed profile turns back up inside the lip. The tied clapper is visible below it.
+      lathe([0,0,0],[[.024,.41],[.126,.39],[.17,.26],[.20,.15],[.275,.077],[.286,.067],
+        [.303,.073],[.304,.094],[.289,.109],[.249,.126],[.201,.196],[.166,.337],[.151,.408],
+        [.129,.451],[.071,.476],[.019,.48]],brass);
+      for(const [y,r] of [[.103,.291],[.141,.235],[.414,.144]] as const)ring([0,y,0],r,.0075,gold,[half,0,0]);
+      rod([.015,.411,0],[.08,.088,.021],.019,iron);
+      ball([.080,.074,.021],[.052,.061,.052],iron);
+      ring([0,.524,0],.064,.015,brass);
+      vein([[-.046,.552,0],[-.087,.52,.012],[-.098,.421,.043],[-.177,.23,.09],[-.249,.127,.081],
+        [-.275,.078,.060],[-.214,.062,.039],[.079,.074,.018]],.009,red);
+      star([0,.237,.186],.036,gold,[-.23,0,0]);break;
+    }
+    case 'bottled-midway': {
+      const bottle:[number,number][]=[[.003,.048],[.192,.049],[.215,.062],[.229,.093],[.229,.447],
+        [.225,.513],[.203,.55],[.125,.591],[.079,.628],[.077,.681],[.091,.688],[.092,.709],[.073,.714]];
+      glass(bottle,0xb0e4db);
+      lathe([0,0,0],[[.002,.01],[.218,.012],[.239,.038],[.234,.066],[.217,.081]],teal);
+      for(const y of [.036,.067])ring([0,y,0],.228,.006,gold,[half,0,0]);
+      disc([0,.726,0],.076,.073,0xb8824d);ring([0,.672,0],.083,.01,teal,[half,0,0]);
+      for(const z of [-.032,.032])ring([0,.316,z],.16,.0085,gold);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,x=.157*Math.cos(a),y=.316+.157*Math.sin(a);
+        rod([0,.316,.031],[x,y,.031],.0048,cream);
+        rod([x,y,-.035],[x,y,.035],.0075,brass);
+        rod([x,y,.021],[x,y-.025,.021],.0045,iron);
+        const gondola=new T.Shape();gondola.moveTo(-.027,0);gondola.lineTo(.027,0);
+        gondola.quadraticCurveTo(.022,-.043,0,-.038);gondola.quadraticCurveTo(-.021,-.041,-.027,0);
+        plaque(gondola,.049,i%2?red:teal,[x,y-.019,-.026],[0,0,0],.0025);
       }
-      ring([0,.58,0],.22,.014,blue,[half,0,0]);
-      lathe([0,0,0],[[.10,.66],[.105,.70],[.12,.70],[.12,.74],[.09,.75]],teal);
-      disc([0,.77,0],.09,.07,leather);
-      ring([0,.34,0],.175,.017,gold);
-      for(let i=0;i<6;i++){
-        const a=i*Math.PI/3,x=.178*Math.cos(a),y=.34+.178*Math.sin(a);
-        rod([0,.34,0],[x,y,0],.010,cream);ball([x,y-.021,0],[.039,.035,.048],i%2?red:teal);
-      }
-      rod([-.113,.10,-.035],[0,.34,-.035],.02,iron);rod([.113,.10,-.035],[0,.34,-.035],.02,iron);break;
-    case 'crooked-bob':
-      lathe([0,0,0],[[.005,.09],[.18,.27],[.24,.41],[.22,.46],[.08,.52],[.035,.55]],brass,[0,0,-.24]);
-      ring([.105,.423,0],.22,.017,gold,[half,0,-.24]);
-      ring([.13,.58,0],.057,.016,iron);rod([.13,.62,0],[.13,.77,0],.011,cream);
-      rod([-.25,.79,0],[.20,.79,0],.036,leather);rod([-.25,.05,0],[-.25,.79,0],.029,iron);
-      disc([-.1,.047,0],.265,.085,iron);break;
+      for(const z of [-.058,.058])for(const side of [-1,1])
+        rod([side*.112,.069,z],[0,.316,z],.0095,iron);
+      rod([0,.316,-.069],[0,.316,.069],.026,brass);break;
+    }
+    case 'crooked-bob': {
+      const start=parts.length;
+      lathe([0,0,0],[[.001,-.32],[.026,-.268],[.048,-.24],[.138,-.096],[.157,-.044],
+        [.157,-.014],[.145,.001],[.116,.032],[.077,.052],[.059,.072],[.047,.096],[.024,.096]],brass);
+      for(const [y,r] of [[-.047,.157],[-.019,.157],[.067,.055]] as const)ring([0,y,0],r,.005,gold,[half,0,0]);
+      ring([0,.13,0],.037,.0085,iron);
+      for(const g of parts.slice(start))g.rotateZ(.25).translate(.079,.431,0);
+      rod([.04,.584,0],[.04,.748,0],.0055,cream);
+      lathe([-.12,0,0],[[.001,.008],[.217,.009],[.237,.024],[.231,.044],[.185,.064],[.001,.067]],iron);
+      vein([[-.266,.058,0],[-.266,.668,0],[-.251,.742,0],[-.199,.768,0],[.068,.769,0]],.018,iron);
+      for(const x of [-.159,-.131,-.103,-.075])ring([x,.769,0],.021,.006,brass,[0,half,0]);
+      rod([-.266,.558,0],[-.127,.765,0],.0095,brass);
+      ring([.041,.749,0],.016,.006,gold);break;
+    }
     case 'moon-side': {
       const before=parts.length;
       disc([0,0,0],.36,.039,dark,[half,0,0]);
-      for(const r of [.19,.24,.29,.335])ring([0,0,.019],r,.005,0x69656a);
+      for(const r of [.146,.166,.195,.216,.243,.266,.291,.317,.339])
+        ring([0,0,.020],r,.0019,0x595967);
+      // The B label follows the spindle; pressed silver crescent sits in the grooves.
       disc([0,0,.024],.12,.012,red,[half,0,0]);
-      disc([0,0,.035],.028,.015,gold,[half,0,0]);
+      ring([0,0,.033],.095,.0035,cream);
+      disc([0,0,.035],.014,.008,iron,[half,0,0]);
+      for(const y of [-.076,-.063])box([0,y,.033],[y<-.07?.051:.083,.004,.004],cream);
+      for(const [x,y] of [[-.21,.16],[-.145,.255],[-.05,.174]] as const)star([x,y,.027],.012,cream);
       const moon=new T.Shape();
       moon.absarc(0,0,.107,.80,Math.PI*2-.80,false);
       moon.quadraticCurveTo(-.095,0,.107*Math.cos(.80),.107*Math.sin(.80));
       shape(new T.ExtrudeGeometry(moon,{depth:.008,bevelEnabled:false}),cream,[-.14,.13,.027]);
       for(const g of parts.slice(before))g.rotateX(-.19).translate(0,.36,0);
-      box([0,.035,.05],[.45,.07,.23],brass);break;
+      box([0,.027,.018],[.32,.053,.169],leather);
+      for(const x of [-.11,.11])vein([[x,.039,-.08],[x,.142,-.1],[x,.047,.058],[x,.063,.083]],.012,brass);break;
     }
     case 'downhill-compass':
       lathe([0,0,0],[[0,0],[.29,0],[.34,.055],[.34,.13],[.30,.155],[0,.155]],brass);
       disc([0,.16,0],.286,.018,teal);ring([0,.185,0],.305,.021,gold,[half,0,0]);
-      for(let i=0;i<12;i++){const a=i*Math.PI/6;box([.24*Math.sin(a),.18,.24*Math.cos(a)],[.016,.012,i%3?.036:.065],cream,[0,a,0]);}
-      for(const side of [-1,1])shape(new T.ConeGeometry(.047,.19,4),side>0?red:cream,[.035*side,.209,.08*side],[side*half,.37,0]);
-      ball([0,.23,0],[.037,.034,.037],gold);ring([0,.09,-.385],.07,.018,gold,[half,0,0]);break;
-    case 'starseed-cone':
-      ball([0,.27,0],[.16,.25,.16],leather);
-      for(let row=0;row<3;row++)for(let i=0;i<7;i++){
-        const a=(i+row*.52)*2*Math.PI/7,r=.135-row*.009;
-        ball([r*Math.sin(a),.14+.11*row,r*Math.cos(a)],[.079,.128,.071],row%2?0xb8824d:0x965f3c,[.34*Math.cos(a),a,-.34*Math.sin(a)]);
+      for(let i=0;i<32;i++){
+        const a=i*Math.PI/16,major=i%4===0, r=major?.242:.255;
+        rod([r*Math.sin(a),.176,r*Math.cos(a)],[(r+(major?.031:.015))*Math.sin(a),.176,(r+(major?.031:.015))*Math.cos(a)],major?.005:.003,cream);
       }
-      rod([0,.42,0],[.058,.57,0],.028,teal);
-      star([.025,.52,.065],.14,gold);star([.024,.52,.045],.14,gold,[0,Math.PI,0]);break;
-    case 'backflow-glass':
-      for(const y of [.045,.68]){disc([0,y,0],.234,.075,iron);ring([0,y+.027,0],.216,.013,gold,[half,0,0]);}
-      for(let i=0;i<3;i++){const a=i*2*Math.PI/3;rod([.195*Math.cos(a),.06,.195*Math.sin(a)],[.195*Math.cos(a),.66,.195*Math.sin(a)],.016,brass);}
-      lathe([0,0,0],[[.12,.09],[.165,.14],[.145,.21],[.030,.33],[.026,.39],[.158,.51],[.17,.57],[.14,.635],[.001,.635]],blue);
-      lathe([0,0,0],[[.002,.36],[.146,.51],[.152,.55],[.002,.55]],teal);
-      ring([0,.355,0],.041,.014,gold,[half,0,0]);break;
-    case 'pocket-fresnel':
-      disc([0,.047,0],.24,.08,iron);rod([0,.06,0],[0,.165,0],.046,brass);
-      ball([0,.41,0],[.276,.276,.056],teal);
-      for(let i=0;i<5;i++)ring([0,.41,.041+i*.008],.245-i*.046,.018,i%2?blue:0x9edcd6);
-      ring([0,.41,0],.28,.027,gold);ball([0,.41,.092],[.06,.06,.026],cream);
-      ring([0,.736,0],.05,.018,brass);break;
-    case 'honey-panniers':
-    case 'dispatch-satchel':
-    case 'surveyor-roll': {
-      const mail=id==='dispatch-satchel', roll=id==='surveyor-roll';
-      box([0,.028,.07],[.49,.086,.51],roll?teal:leather,[0,0,0],.046);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,r=i%2?.112:.19;
+        const ray=new T.Shape();ray.moveTo(-.023,0);ray.lineTo(0,r);ray.lineTo(.023,0);ray.closePath();
+        plaque(ray,.002,i%2?0x70a399:0xaac0a5,[0,.18,0],[-half,0,a],.001);
+      }
       for(const side of [-1,1]){
-        const x=.284*side;
-        box([x,-.085,.08],[.059,.26,.41],leather,[0,0,side*.10]);
-        if(roll)continue;
-        const base=mail?navy:0xdaa763;
-        box([x+side*.049,-.126,.085],[.145,.29,.405],base,[0,0,side*.06],.047);
-        box([x+side*.119,-.055,.085],[.049,.165,.418],mail?red:cream,[0,0,side*.06]);
-        for(const z of [-.044,.209]){
-          box([x+side*.14,-.133,z],[.021,.139,.034],leather);
-          ball([x+side*.153,-.108,z],[.016,.015,.017],gold);
-        }
-        if(mail){
-          box([x,.06,.09],[.029,.15,.23],cream,[.13,0,0]);
-          box([x+side*.147,-.039,.09],[.014,.042,.12],cream);
-        } else {
-          ball([x,.041,.08],[.075,.095,.159],0xd88c43);
-          for(const z of [.008,.092,.166])box([x,.127,z],[.077,.012,.019],cream,[0,.25,0],.005);
+        const needle=new T.Shape();needle.moveTo(-.039,0);needle.lineTo(0,.205);needle.lineTo(.039,0);needle.closePath();
+        plaque(needle,.009,side>0?red:cream,[0,.198,0],[-half,0,.55+(side<0?Math.PI:0)],.002);
+      }
+      ball([0,.216,0],[.023,.016,.023],gold);
+      ring([0,.09,-.385],.064,.014,gold,[half,0,0]);
+      rod([0,.092,-.305],[0,.092,-.337],.026,brass);break;
+    case 'starseed-cone': {
+      // A single folded bract has a narrow root, convex keel and a pointed tip.
+      // Stagger five whorls around the core so the scales overlap like a real cone.
+      lathe([0,0,0],[[.017,.012],[.092,.042],[.133,.169],[.104,.336],[.039,.432],[.016,.45]],leather);
+      const bractProfile:[number,number,number][]=[
+        [.002,.002,0],[.028,.008,.019],[.049,.012,.049],[.061,.014,.084],
+        [.053,.013,.105],[.033,.010,.124],[.003,.003,.152]
+      ];
+      const bract=new T.BufferGeometry(),positions:number[]=[],uvs:number[]=[],indices:number[]=[];
+      for(const [row,[w,thickness,h]] of bractProfile.entries()){
+        for(let j=0;j<=12;j++){
+          const a=j*Math.PI/6, across=Math.cos(a);
+          positions.push(w*across,h,.038*(h/.152)**2+thickness*Math.sin(a)-.017*across**2*Math.sin(Math.PI*h/.152));
+          uvs.push(j/12,h/.152);
+          if(row && j){const n=row*13+j;indices.push(n-14,n-1,n,n-14,n,n-13);}
         }
       }
-      if(roll){
-        rod([-.335,.143,.17],[.335,.143,.17],.151,teal);
-        for(const side of [-1,1]){
-          const x=side*.207;
-          ring([x,.143,.17],.15,.024,leather,[0,half,0]);
-          box([x,.281,.12],[.068,.019,.08],brass);
-          for(let i=0;i<4;i++)star([side*.34,.142+.077*Math.cos(i*half),.17+.077*Math.sin(i*half)],.025,gold,[0,side*half,0]);
+      bract.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+      bract.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
+      bract.setIndex(indices);bract.computeVertexNormals();
+      for(let row=0;row<5;row++){
+        const count=[7,9,9,7,5][row]!, reach=[.064,.102,.116,.099,.061][row]!;
+        for(let i=0;i<count;i++){
+          const angle=(i+.47*row)*Math.PI*2/count, start=parts.length;
+          shape(bract.clone(),[0xaa7147,0xb47b4f,0x98613e][(i+row)%3]!,[0,0,0]);
+          for(const g of parts.slice(start))g.scale(1.26-row*.055,1.03-row*.047,1)
+            .rotateX(.32-row*.028).translate(0,.014+row*.073,reach).rotateY(angle);
         }
-        rod([-.29,.086,-.085],[.28,.086,-.085],.057,cream);
-        for(const x of [-.29,.28])ring([x,.086,-.085],.054,.012,brass,[0,half,0]);
+      }
+      bract.dispose();
+      vein([[0,.397,0],[-.012,.469,0],[.023,.50,-.011]],.015,leather);
+      star([.073,.325,.139],.053,gold,[-.30,.48,-.16]);break;
+    }
+    case 'backflow-glass': {
+      for(const y of [.015,.605]){
+        lathe([0,y,0],[[.001,0],[.171,0],[.199,.012],[.202,.027],[.189,.043],[.165,.052],[.001,.052]],iron);
+        ring([0,y+.022,0],.202,.0065,gold,[half,0,0]);
+      }
+      for(let i=0;i<3;i++){
+        const a=i*2*Math.PI/3,x=.174*Math.cos(a),z=.174*Math.sin(a);
+        lathe([x,0,z],[[.026,.057],[.028,.089],[.015,.102],[.009,.164],[.011,.519],[.019,.57],[.027,.579],[.023,.611]],brass);
+      }
+      glass([[.006,.065],[.109,.067],[.135,.089],[.146,.127],[.139,.178],[.101,.238],[.037,.306],
+        [.014,.33],[.019,.350],[.091,.425],[.141,.492],[.146,.538],[.127,.581],[.107,.606],[.001,.607]],0xcbe9e5);
+      lathe([0,0,0],[[.002,.072],[.088,.073],[.113,.090],[.123,.111],[.086,.118],[.024,.147],[.002,.154]],blue);
+      lathe([0,0,0],[[.002,.338],[.016,.354],[.089,.439],[.129,.50],[.131,.52],[.09,.512],[.021,.489],[.002,.486]],0x499aa5);
+      vein([[0,.151,0],[.007,.197,0],[-.005,.243,.003],[.004,.292,-.002],[0,.355,0]],.005,blue);
+      ring([0,.333,0],.020,.006,gold,[half,0,0]);break;
+    }
+    case 'pocket-fresnel': {
+      // A stepped optical profile creates concentric prisms with continuous faces.
+      lathe([0,.347,.008],[[.001,-.014],[.251,-.014],[.258,0],[.001,0]],0x286874,[half,0,0]);
+      for(let i=5;i>0;i--){
+        const r=i*.050, h=.008+(5-i)*.006;
+        lathe([0,.347,.008],[[r+.002,h],[r,h+.009],[r-.038,h+.033]],i%2?0x74bcb9:0x81c5bf,[half,0,0]);
+        lathe([0,.347,.008],[[r-.038,h+.033],[r-.045,h+.032],[r-.048,h+.006]],0x407f86,[half,0,0]);
+      }
+      ball([0,.347,.070],[.023,.023,.012],0x9cd9cd);
+      ring([0,.347,0],.262,.016,brass);ring([0,.347,.014],.258,.006,gold);
+      vein([[-.282,.349,0],[-.263,.23,0],[-.162,.11,0],[0,.073,0],[.162,.11,0],[.263,.23,0],[.282,.349,0]],.014,iron);
+      for(const x of [-.278,.278])rod([x-.011,.347,0],[x+.011,.347,0],.024,gold);
+      lathe([0,0,0],[[.001,.004],[.150,.004],[.161,.019],[.129,.039],[.065,.047],[.031,.076]],brass);
+      ring([0,.649,0],.040,.009,brass);break;
+    }
+    case 'honey-panniers': {
+      saddle(.269,-.12,.26,0xb8824d);
+      for(const side of [-1,1]){
+        // A gathered flour sack with a rolled mouth and a bakery napkin.
+        const start=parts.length;
+        lathe([0,0,0],[[.002,-.264],[.115,-.25],[.177,-.187],[.182,-.115],[.159,-.062],
+          [.174,-.038],[.165,-.019],[.15,-.025],[.142,-.071]],0xdaa763);
+        ring([0,-.035,0],.165,.014,cream,[half,0,0]);
+        for(let i=0;i<8;i++){
+          const a=i*Math.PI/4;
+          vein([[.142*Math.cos(a),-.221,.142*Math.sin(a)],[.179*Math.cos(a+.04),-.15,.179*Math.sin(a+.04)],
+            [.162*Math.cos(a),-.069,.162*Math.sin(a)]],.004,0xb8824d);
+        }
+        for(const g of parts.slice(start))g.scale(.62,1,1.24).translate(.288*side,0,.076);
+        const x=.288*side;
+        const cloth=new T.Shape();cloth.moveTo(-.074,.012);cloth.lineTo(.072,.012);
+        cloth.quadraticCurveTo(.030,-.062,-.012,-.118);cloth.closePath();
+        plaque(cloth,.007,red,[x+side*.10,-.035,.082],[0,side*half,0]);
+        // The bun is a coiled length of dough. Its crest rises toward the centre
+        // while its outer end tapers back into the crust.
+        ball([x,-.039,.065],[.087,.054,.136],0xd38d4d);
+        const dough:Point[]=[];
+        for(let j=0;j<=50;j++){
+          const t=j/50,a=t*Math.PI*3.85, r=.012+.106*t;
+          dough.push([.69*r*Math.cos(a),.048-.044*t,1.04*r*Math.sin(a)]);
+        }
+        const doughStart=parts.length;
+        vein(dough,.030,0xdc9955,55);
+        for(const g of parts.slice(doughStart))g.scale(1,.85,1).translate(x,0,.065);
+        for(const z of [-.075,.225])vein([[x*.75,-.007,z],[x*.91,-.052,z],[x,-.13,z]],.016,leather);
       }
       break;
     }
-    case 'backstage-rosette':
-      for(const side of [-1,1])box([side*.06,-.168,-.14],[.071,.166,.018],red,[0,0,side*-.24]);
-      disc([0,-.075,-.158],.132,.036,red,[half,0,0]);
-      disc([0,-.075,-.18],.096,.025,dark,[half,0,0]);
-      ring([0,-.075,-.195],.105,.012,gold);star([0,-.071,-.203],.052,cream,[0,Math.PI,0]);
+    case 'dispatch-satchel': {
+      saddle(.267,-.104,.248,leather);
+      for(const side of [-1,1]){
+        const start=parts.length;
+        // Draw in the side elevation so the gusset and the flap share a stitched contour.
+        const bag=new T.Shape();bag.moveTo(-.185,-.025);bag.quadraticCurveTo(-.209,-.06,-.184,-.224);
+        bag.quadraticCurveTo(-.177,-.268,-.109,-.275);bag.lineTo(.132,-.259);
+        bag.quadraticCurveTo(.199,-.245,.196,-.189);bag.lineTo(.186,-.042);
+        bag.quadraticCurveTo(.09,-.014,-.185,-.025);
+        plaque(bag,.109,navy,[0,0,0]);
+        const flap=new T.Shape();flap.moveTo(-.192,-.023);flap.quadraticCurveTo(-.02,.012,.19,-.034);
+        flap.lineTo(.177,-.106);flap.quadraticCurveTo(.12,-.137,.025,-.172);
+        flap.quadraticCurveTo(0,-.18,-.034,-.17);flap.lineTo(-.177,-.124);flap.closePath();
+        plaque(flap,.018,red,[0,0,.106]);
+        vein([[-.174,-.116,.129],[-.084,-.144,.13],[.006,-.166,.13],[.097,-.133,.13],[.165,-.107,.13]],.0038,0xd9ab83);
+        box([.003,-.177,.136],[.047,.098,.020],leather);
+        buckle([.003,-.164,.151],.045,.033);
+        const envelope=new T.Shape();envelope.moveTo(-.117,-.025);envelope.lineTo(.126,-.025);
+        envelope.lineTo(.121,.064);envelope.lineTo(-.113,.077);envelope.closePath();
+        plaque(envelope,.012,cream,[.008,-.004,.044],[0,0,-.09],.002);
+        vein([[-.103,.065,.06],[.008,.017,.06],[.122,.049,.06]],.0038,brass);
+        disc([.011,.022,.064],.016,.008,red,[half,0,0]);
+        for(const g of parts.slice(start))g.rotateY(side*half).translate(.25*side,0,.074);
+      }
       break;
+    }
+    case 'surveyor-roll': {
+      for(const x of [-.181,.181]) {
+        // Narrow cradles follow the roll and sit directly on the saddle pad.
+        box([x,.024,.092],[.052,.059,.31],leather);
+      }
+      saddle(.241,-.068,.237,navy);
+      const y=.153,z=.124;
+      lathe([0,y,z],[[0,-.302],[.123,-.302],[.136,-.294],[.139,-.248],[.132,-.181],
+        [.14,-.124],[.142,.065],[.134,.181],[.139,.238],[.135,.296],[.123,.302],[0,.302]],teal,[0,0,half]);
+      for(const side of [-1,1]){
+        const end=side*.303;
+        ring([end,y,z],.128,.0055,0x55847d,[0,half,0]);
+        spiral(2.24,[end+side*.005,y,z],'x',.117,0x567f78,.0048);
+        const x=side*.182;
+        lathe([x,y,z],[[.132,-.023],[.14,-.023],[.143,-.019],[.143,.019],[.14,.023],[.132,.023]],leather,[0,0,half]);
+        buckle([x,.267,.031],.046,.038);
+        for(let i=0;i<4;i++){
+          const a=.34+i*.70;
+          const mark=parts.length;star([0,0,0],.014,gold);parts[mark]!.scale(1,1,.22).rotateX(a-half).translate(x,y+.143*Math.cos(a),z+.143*Math.sin(a));
+        }
+      }
+      rod([-.273,.078,-.076],[.267,.078,-.076],.049,0xb8824d);
+      for(const x of [-.259,.253])rod([x-.009,.078,-.076],[x+.009,.078,-.076],.054,brass);
+      for(const x of [-.182,.182])ring([x,.078,-.076],.05,.010,leather,[0,half,0]);
+      break;
+    }
+    case 'backstage-rosette': {
+      for(const side of [-1,1]){
+        const tail=new T.Shape();tail.moveTo(-.035,0);tail.lineTo(.035,0);tail.lineTo(.038,-.135);
+        tail.lineTo(.006,-.108);tail.lineTo(-.031,-.143);tail.closePath();
+        plaque(tail,.008,red,[side*.041,-.13,-.15],[0,Math.PI,side*.29],.002);
+      }
+      const pleats=new T.Shape();
+      for(let i=0;i<48;i++){
+        const a=i*Math.PI/24,r=i%2?.116:.134;
+        if(i)pleats.lineTo(r*Math.cos(a),r*Math.sin(a));else pleats.moveTo(r,0);
+      }
+      pleats.closePath();plaque(pleats,.019,red,[0,-.075,-.157],[0,Math.PI,0]);
+      disc([0,-.075,-.183],.101,.015,dark,[half,0,0]);
+      for(const r of [.061,.074,.091])ring([0,-.075,-.192],r,.0023,0x8f8586);
+      disc([0,-.075,-.195],.042,.012,0xb66a52,[half,0,0]);
+      star([0,-.074,-.201],.027,cream,[0,Math.PI,0]);break;
+    }
     case 'lamp-charm':
       lamp(.67);for(const g of parts)g.translate(0,-.35,-.16);
       ring([0,.041,-.151],.043,.009,gold);
@@ -217,12 +402,28 @@ export function makeKeepsakeGeometry(id: ItemId): T.BufferGeometry {
     case 'harbour-cap':
       lathe([0,0,0],[[.001,0],[.182,.005],[.20,.046],[.19,.10],[.16,.155],[.085,.189],[.001,.198]],navy);
       lathe([0,0,0],[[.18,0],[.207,.01],[.207,.064],[.188,.078]],teal);
-      for(let i=0;i<22;i++){
-        const a=i*Math.PI/11;rod([.205*Math.sin(a),.014,.205*Math.cos(a)],[.20*Math.sin(a),.059,.20*Math.cos(a)],.0045,blue);
+      for(let i=0;i<42;i++){
+        const a=i*Math.PI/21;
+        vein([[.206*Math.sin(a),.015,.206*Math.cos(a)],[.208*Math.sin(a+.012),.038,.208*Math.cos(a+.012)],
+          [.204*Math.sin(a+.023),.062,.204*Math.cos(a+.023)]],.0037,0x539090,4);
       }
-      box([0,.046,-.206],[.087,.054,.012],cream);buckle([0,.046,-.214],.069,.042);break;
+      for(let i=0;i<6;i++){
+        const a=i*Math.PI/3;
+        vein([[.187*Math.sin(a),.084,.187*Math.cos(a)],[.149*Math.sin(a+.04),.156,.149*Math.cos(a+.04)],
+          [.078*Math.sin(a+.095),.19,.078*Math.cos(a+.095)],[0,.198,0]],.0037,0x426076);
+      }
+      box([0,.044,-.204],[.074,.051,.012],0xb8824d);
+      ring([0,.055,-.214],.008,.0029,cream);
+      vein([[0,.049,-.214],[0,.027,-.214]],.003,cream);
+      vein([[-.021,.041,-.214],[-.011,.030,-.214],[0,.028,-.214],[.011,.030,-.214],[.021,.041,-.214]],.0035,cream);break;
   }
+  const opaqueVertices=parts.reduce((n,g)=>n+g.getAttribute('position').count,0);
+  parts.push(...glassParts);
   const result=mergeGeometries(parts)!;
+  if(glassParts.length){
+    result.addGroup(0,opaqueVertices,0);
+    result.addGroup(opaqueVertices,result.getAttribute('position').count-opaqueVertices,1);
+  }
   for(const part of parts) part.dispose();
   result.computeBoundingBox();result.computeBoundingSphere();
   return result;

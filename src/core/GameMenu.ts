@@ -533,7 +533,7 @@ export class GameMenu {
     if (this.screen === 'keepsakes') {
       if (key.startsWith('browse-')) {
         const item = KEEPSAKES.find(i => key === 'browse-' + i.id);
-        if (item) { this.selectedKeepsake=item.id; this.keepsakeAngle='slot' in item ? 2.7 : .34; this.render('[data-action="'+key+'"]'); }
+        if (item) { this.selectedKeepsake=item.id; this.keepsakeAngle='slot' in item ? (item.slot==='back' ? -1.08 : 2.78) : -.34; this.render('[data-action="'+key+'"]'); }
         return;
       }
       if (key === 'turn-left' || key === 'turn-right') {
@@ -1254,7 +1254,8 @@ export class GameMenu {
   }
   private paintKeepsake(): void {
     const canvas=this.root.querySelector<HTMLCanvasElement>('canvas[data-keepsake]');
-    if(canvas) drawKeepsake(canvas,this.view.keepsakeVisuals.geometry(this.selectedKeepsake),this.keepsakeAngle);
+    if(canvas) drawKeepsake(canvas,this.view.keepsakeVisuals.geometry(this.selectedKeepsake),this.keepsakeAngle,
+      this.selectedKeepsake==='downhill-compass' ? 1.03 : .28);
   }
   private keepsakesBody(): string {
     const book=this.game.keepsakes, item=KEEPSAKES.find(i=>i.id===this.selectedKeepsake)!;
