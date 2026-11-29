@@ -236,7 +236,10 @@ const CSS = `
  .gg-shell .gg-pause-panel footer{margin-top:8px}
 }
 @media(max-height:460px) and (min-width:511px){
- .gg-shell .gg-pause-panel{padding:8px 12px;border-width:20px;border-image-width:20px}
+ .gg-shell .gg-pause-panel{padding:3px 12px;border-width:16px;border-image-width:16px}
+ .gg-shell .gg-pause-panel h2{font-size:25px;margin:1px 0 3px}
+ .gg-shell .gg-pause-panel footer{margin-top:4px}
+ .gg-shell .gg-pause-panel p{margin:2px 0 5px}
  .gg-shell .gg-pause-panel .gg-options{grid-template-columns:repeat(2,minmax(0,1fr))}
  .gg-shell .gg-pause-panel .gg-primary{grid-column:1/-1}
  .gg-shell .gg-pause-panel .gg-options:has(> :last-child:nth-child(even)) .gg-primary{grid-column:auto}
