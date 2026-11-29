@@ -129,6 +129,83 @@ export function makeKeepsakeGeometry(id: ItemId, pinwheelPart?: 'helmet' | 'roto
     for(const g of parts.slice(start))g.scale(size,size,size);
   };
   switch(id){
+    case 'chalk-saddle': {
+      saddle(.26,-.12,.25,teal);
+      for(const side of [-1,1]){
+        box([side*.234,-.006,.07],[.112,.147,.35],0xac6846,[0,0,side*.18]);
+        for(let i=0;i<3;i++){
+          const z=-.041+i*.115,x=side*(.23+i*.009),h=.11+.036*(i%2);
+          const paint=[0xfa7c91,0x79d6cb,0xffcf58][(side<0?i:2-i)]!;
+          rod([x,.01,z],[x+side*.052,h,z+.016],.049,paint,.043);
+          rod([x,.009,z],[x+side*.023,.061,z+.007],.052,cream);
+        }
+        box([side*.292,-.007,.071],[.012,.044,.321],navy);
+        star([side*.301,-.007,.07],.034,gold,[0,side*half,0]);
+      }
+      break;
+    }
+    case 'crane-winch': {
+      saddle(.253,-.12,.24,leather);
+      for(const side of [-1,1]){
+        const bracket=new T.Shape();bracket.moveTo(-.135,0);bracket.lineTo(.13,0);bracket.lineTo(.057,.194);
+        bracket.quadraticCurveTo(0,.25,-.059,.185);bracket.closePath();
+        plaque(bracket,.035,0xf1aa32,[side*.166,.024,.076],[0,side*half,0]);
+      }
+      rod([-.23,.205,.07],[.23,.205,.07],.043,iron);
+      for(const x of [-.14,.14])disc([x,.205,.07],.128,.024,teal,[0,0,half]);
+      rod([-.125,.205,.07],[.125,.205,.07],.082,leather);
+      const coil:Point[]=[];
+      for(let i=0;i<=100;i++){const a=i*Math.PI/8;coil.push([-.12+i*.0024,.205+.082*Math.sin(a),.07+.082*Math.cos(a)]);}
+      vein(coil,.012,cream,100);
+      vein([[.112,.222,.151],[.095,.204,.221],[.073,.121,.258],[.07,.089,.263]],.014,cream);
+      vein([[.07,.103,.263],[.072,.046,.273],[.126,.031,.273],[.15,.079,.269]],.02,brass);
+      break;
+    }
+    case 'scratch-deck': {
+      saddle(.252,-.126,.26,red);
+      const start=parts.length;
+      box([0,.102,.085],[.446,.116,.362],dark,[0,0,0],.035);
+      box([0,.162,.085],[.42,.018,.337],0xa84f72);
+      disc([-.038,.18,.08],.144,.02,iron);
+      disc([-.038,.195,.08],.138,.011,0x272435);
+      for(const r of [.072,.092,.116])ring([-.038,.202,.08],r,.0023,0x696074,[half,0,0]);
+      disc([-.038,.204,.08],.05,.009,0xf1a856);disc([-.038,.21,.08],.008,.011,cream);
+      disc([.144,.187,-.021],.028,.044,brass);
+      vein([[.144,.214,-.021],[.157,.226,.074],[.114,.222,.14],[.074,.217,.157]],.009,cream);
+      box([.073,.217,.155],[.044,.018,.024],teal);
+      for(const g of parts.slice(start))g.rotateX(.25);
+      break;
+    }
+    case 'meteor-mail': {
+      saddle(.253,-.095,.235,navy);
+      const start=parts.length;
+      box([0,.142,.101],[.394,.227,.207],0xc74743,[0,0,0],.039);
+      box([0,.164,.206],[.34,.15,.017],cream);
+      vein([[-.167,.23,.218],[0,.136,.226],[.166,.23,.218]],.007,brass);
+      disc([0,.141,.226],.031,.013,red,[half,0,0]);star([0,.141,.235],.02,gold);
+      for(const side of [-1,1]){
+        const feather=new T.Shape();feather.moveTo(0,0);feather.quadraticCurveTo(.082,-.014,.185,.086);
+        feather.quadraticCurveTo(.139,.086,.119,.085);feather.lineTo(.185,.157);
+        feather.quadraticCurveTo(.074,.124,0,.062);feather.closePath();
+        plaque(feather,.018,gold,[side*.183,.11,.12],[0,side<0?Math.PI:0,0]);
+      }
+      for(const g of parts.slice(start))g.rotateX(-.12);
+      break;
+    }
+    case 'beacon-crown': {
+      lathe([0,0,0],[[.159,.009],[.19,.009],[.199,.027],[.194,.068],[.17,.082],[.158,.067]],teal);
+      for(const side of [-1,1]){
+        vein([[side*.144,.062,-.034],[side*.13,.19,-.067],[side*.18,.255,-.091]],.014,brass);
+        const x=side*.18;
+        ball([x,.266,-.091],[.046,.057,.046],0xffcf64);
+        for(const y of [.227,.303])disc([x,y,-.091],.039,.015,brass);
+      }
+      const leaf=new T.Shape();leaf.moveTo(0,0);leaf.quadraticCurveTo(-.065,.06,0,.144);
+      leaf.quadraticCurveTo(.066,.071,0,0);leaf.closePath();
+      for(const side of [-1,1])plaque(leaf,.012,0x74c598,[side*.022,.058,-.172],[0,0,-side*.60]);
+      ball([0,.071,-.18],[.034,.041,.021],gold);
+      break;
+    }
     case 'soda-jumper': {
       // Two enamel soda siphons share a leather saddle and a copper pressure manifold.
       saddle(.255,-.12,.25,leather);

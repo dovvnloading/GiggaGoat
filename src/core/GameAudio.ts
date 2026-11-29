@@ -155,6 +155,12 @@ export class GameAudio {
 
   private readonly onMaterialContact = (contact: MaterialAudioContact): void => {
     const { position } = contact;
+    if(contact.type==='record-scratch' || contact.type==='winch-zip' || contact.type==='meteor-land' || contact.type==='beacon-call'){
+      const sound = {'record-scratch':'build-snap','winch-zip':'tongue-reel','meteor-land':'landing','beacon-call':'checkpoint'} as const;
+      this.queueCue({sound:sound[contact.type],position,intensity:.72,
+        pitch:contact.type==='record-scratch' ? [.75,1,1.25,1.5][this.game.stuntGear.scratchBeat] : 1});
+      return;
+    }
     if (contact.type === 'jet-burst' || contact.type === 'bubble-pop' || contact.type === 'bubble-blow') {
       const jet = contact.type === 'jet-burst';
       this.queueCue({sound:jet?'launch-pad':'soda-pop',position,intensity:jet ? .8 : .44,

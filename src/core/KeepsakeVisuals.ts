@@ -8,6 +8,11 @@ import { WEARABLES, type ItemId, type Keepsakes, type Slot, type WearableId } fr
 
 // Offsets from the neutral rig's accessory mounts. The sockets rotate with their bones.
 const pose: Record<WearableId,[number,number,number]> = {
+  'chalk-saddle':[0,.011,.065],
+  'crane-winch':[0,.011,.065],
+  'scratch-deck':[0,.011,.065],
+  'meteor-mail':[0,.011,.065],
+  'beacon-crown':[0,.115,.032],
   'soda-jumper':[0,.011,.065], 'bubble-organ':[0,.011,.065], 'pinwheel-cap':[0,.115,.032],
   'saltwind-goggles':[0,.005,-.095], 'harbour-cap':[0,.115,.032],
   'lamp-charm':[0,-.085,-.075], 'backstage-rosette':[0,-.085,-.11],
@@ -16,6 +21,11 @@ const pose: Record<WearableId,[number,number,number]> = {
 
 // Bone origins in the skinned model differ from the procedural fallback sockets.
 const fitted: Record<WearableId,[number,number,number,number]> = {
+  'chalk-saddle':[0,-.34,.07,.92],
+  'crane-winch':[0,-.34,.07,.92],
+  'scratch-deck':[0,-.34,.07,.92],
+  'meteor-mail':[0,-.34,.07,.92],
+  'beacon-crown':[0,-.14,.53,.89],
   'soda-jumper':[0,-.34,.07,.92], 'bubble-organ':[0,-.34,.07,.92], 'pinwheel-cap':[0,-.14,.53,.89],
   'saltwind-goggles':[0,-.29,.405,.92], 'harbour-cap':[0,-.14,.53,.89],
   'lamp-charm':[.16,-.21,.16,.67], 'backstage-rosette':[.14,-.23,.15,.85],
@@ -100,7 +110,7 @@ export class KeepsakeVisuals {
     if(back)back.visible=this.goat.action!=='glide';
     if(this.rigged)this.goat.fitWearables(back?.visible ? back : undefined,this.worn.get('neck'));
     const head=this.worn.get('head');
-    if(state && (this.stuntVisuals || back?.name==='soda-jumper' || back?.name==='bubble-organ' || head?.name==='pinwheel-cap')){
+    if(state && (this.stuntVisuals || back?.name==='chalk-saddle' || back?.name==='meteor-mail' || head?.name==='beacon-crown' || back?.name==='scratch-deck' || back?.name==='soda-jumper' || back?.name==='bubble-organ' || head?.name==='pinwheel-cap')){
       this.stuntVisuals ??= new StuntVisuals(this.root);
       this.stuntVisuals.update(back,head,state,time,roam,camera);
     }
