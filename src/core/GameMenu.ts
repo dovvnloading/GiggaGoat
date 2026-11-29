@@ -343,8 +343,8 @@ export class GameMenu {
   private difficulty: BotDifficulty = 'normal';
   private lastSavedTick = 0;
   private savedKeepsakesRevision = 0;
-  private selectedKeepsake: ItemId = 'tomorrow-bell';
-  private keepsakeAngle = -.43;
+  private selectedKeepsake: ItemId = 'soda-jumper';
+  private keepsakeAngle = -1.08;
   private padDirection = 0;
   private padHorizontal = 0;
   private padAccept = false;
@@ -1272,7 +1272,7 @@ export class GameMenu {
     return '<div class="gg-settings-head"><h2>Keepsakes</h2><button class="gg-settings-back" data-action="back">← Back</button></div>'+
       '<div class="gg-keepsake-layout"><article class="gg-keepsake-exhibit"><div class="gg-keepsake-stage"><canvas data-keepsake width="480" height="290" role="img" aria-label="'+esc(item.name)+'"></canvas><div><button data-action="turn-left" aria-label="Turn item left">↶</button><button data-action="turn-right" aria-label="Turn item right">↷</button></div></div>'+
       '<small>'+(wearable?'WEARABLE · '+item.slot.toUpperCase():'ISLAND ARTIFACT')+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(owned?item.note:item.clue)+'</p>'+
-      (action?menuButton('use-keepsake',action):'')+'</article><nav aria-label="Collection" class="gg-keepsake-list">'+list('Artifacts',ARTIFACTS,book.found.size)+list('Wardrobe',WEARABLES,book.earned.size)+'</nav></div>';
+      (action?menuButton('use-keepsake',action):'')+'</article><nav aria-label="Collection" class="gg-keepsake-list">'+list('Wardrobe',WEARABLES,book.earned.size)+list('Artifacts',ARTIFACTS,book.found.size)+'</nav></div>';
   }
   private render(focus = 'button'): void {
     this.resultLayout?.disconnect();

@@ -1089,7 +1089,8 @@ export class GameView {
     this.world.sun.target.updateMatrixWorld();
     this.vehicles.update(this.game.physics.time,this.camera.position);
     this.updateCameraFraming(sceneDt);
-    this.keepsakeVisuals.update(this.camera.position, !match && !this.titleCamera && this.game.ambientLifeEnabled);
+    this.keepsakeVisuals.update(this.camera.position, !match && !this.titleCamera && this.game.ambientLifeEnabled,
+      this.game.stuntGear,this.game.physics.time);
     this.happeningVisuals.update(this.game.physics.time, this.camera.position, !match, this.game.ambientLifeEnabled);
     this.residents.update(this.game.life.residents, this.game.physics.time, this.camera.position, this.currentSettings.graphics);
     this.traffic.update(this.game.physics.time,alpha,this.camera.position,this.currentSettings.graphics,night);

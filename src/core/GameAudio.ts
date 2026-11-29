@@ -155,6 +155,12 @@ export class GameAudio {
 
   private readonly onMaterialContact = (contact: MaterialAudioContact): void => {
     const { position } = contact;
+    if (contact.type === 'jet-burst' || contact.type === 'bubble-pop' || contact.type === 'bubble-blow') {
+      const jet = contact.type === 'jet-burst';
+      this.queueCue({sound:jet?'launch-pad':'soda-pop',position,intensity:jet ? .8 : .44,
+        pitch:contact.type === 'bubble-blow' ? .74 : 1.18});
+      return;
+    }
     if (contact.type === 'bakery-cartons') {
       this.queueCue({sound:'market-rustle',recordedEffect:'produce-crate',position,
         intensity:contact.pickedUp ? .36 : .64, pitch:contact.pickedUp ? 1.06 : .91});
@@ -175,7 +181,7 @@ export class GameAudio {
         goatId: contact.goatId, intensity: contact.intensity });
       return;
     }
-    this.materialContacts.set(contact.event, { position, recordedEffect: `break-${contact.material}` });
+    if (contact.type === 'break') this.materialContacts.set(contact.event, { position, recordedEffect: `break-${contact.material}` });
   };
 
   setVolumes(settings: GameSettings): void {

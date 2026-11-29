@@ -14,6 +14,9 @@ export const ARTIFACTS = [
 ] as const satisfies readonly { id: string; name: string; district: PoiId; site: HappeningId; clue: string; note: string }[];
 
 export const WEARABLES = [
+  { id: 'soda-jumper', name: 'Pop Rocket Jetpack Jumper', slot: 'back', clue: 'Your starter stunt rig. Equip it in the wardrobe.', note: 'Tap Jump again in midair for a fizzy forward boost. Aim before you jump. Recharges when your hooves land.' },
+  { id: 'pinwheel-cap', name: 'Whirlybird Cap', slot: 'head', clue: 'Find any island artifact to earn the cap.', note: 'Hold Jump while falling to spin the propeller and drift down. Release to dive. Pairs with the jetpack.' },
+  { id: 'bubble-organ', name: 'Midway Bubble Organ', slot: 'back', clue: 'Find the Bottled Midway beside the games stall on Baa-ardwalk.', note: 'Face a loose prop and bleat to catch it in a giant soap bubble. Chase it as it rises, then catch it when it pops!' },
   { id: 'honey-panniers', name: 'Honey-Roll Panniers', slot: 'back', clue: 'Call for a fresh batch at EAP’s Bakery.', note: 'Two flour-canvas pockets, with a hot honey roll tucked into each.' },
   { id: 'backstage-rosette', name: 'Backstage Rosette', slot: 'neck', clue: 'Play three downbeats at Noni’s to unlock the B-side.', note: 'Noni punched a tour pass out of a scratched seven-inch single.' },
   { id: 'dispatch-satchel', name: 'Dispatch Satchel', slot: 'back', clue: 'Finish any Island Post dispatch for Marnie.', note: 'Waxed blue canvas keeps the letters dry. The red flap means outgoing mail.' },
@@ -88,6 +91,7 @@ export class Keepsakes {
 
   award(e: RewardEvidence, time?: number): void {
     const qualified: Record<WearableId,boolean> = {
+      'soda-jumper':true,'pinwheel-cap':this.found.size>0,'bubble-organ':this.found.has('bottled-midway'),
       'honey-panniers':e.bakery,'backstage-rosette':e.encore,'dispatch-satchel':e.postal,
       'saltwind-goggles':e.plane,'harbour-cap':e.boat,'lamp-charm':this.found.size>=3,'surveyor-roll':this.found.size===ARTIFACTS.length,
     };
