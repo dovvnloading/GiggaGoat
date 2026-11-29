@@ -183,7 +183,7 @@ export class GameVfx {
       else effects.aura.setTier(to); // dropping from GIGGA clears the hold
     }));
     this.off.push(game.rules.events.on('coins:changed', event => {
-      if (event.after <= event.before) return; // spending isn't a pickup
+      if (event.after <= event.before || event.reason === 'town-secret') return; // Keep the discovery's own reveal in view.
       const p = game.goat.torso.translation(), size = game.goat.size;
       const position = {
         x: p.x + 1.1 * size, y: p.y + .45 * size, z: p.z + .35 * size,

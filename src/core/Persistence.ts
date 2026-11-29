@@ -24,6 +24,7 @@ export interface GameProgress {
   snowGoats?: import('./SnowGoats').SnowSculpture[];
   trialBests?: import('./TravelTrials').TrialBests;
   /** Stable IDs of one-time local discoveries; absent in older saves. */
+  townSecrets?: import('./TownSites').TownId[];
   happenings?: import('./IslandHappenings').HappeningId[];
   gigPlayerPose?: GigPlayerPose;
   /** Saves made before remote gigs kept the player's position. */

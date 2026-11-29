@@ -636,6 +636,13 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       await page.evaluate(`document.querySelector('[data-action="browse-saltwind-goggles"]').scrollIntoView({block:'nearest'})`);
       await page.click('[data-action="browse-saltwind-goggles"]');
       await page.waitFor('document.querySelector(".gg-keepsake-exhibit h3")?.textContent === "Saltwind Goggles"', 'wearable preview');
+      await page.click('[data-action="town-book"]');
+      await page.waitFor('document.querySelectorAll("[data-action^=rumour-]").length === 20','twenty town rumours');
+      await page.evaluate(`document.querySelector('[data-action="rumour-pedals"]').scrollIntoView({block:'nearest'})`);
+      await page.click('[data-action="rumour-pedals"]');
+      await page.waitFor('document.querySelector(".gg-keepsake-exhibit h3")?.textContent === "Noni’s Floor Solo"','read a street rumour');
+      await page.tap('Escape');
+      await page.waitFor('document.activeElement?.dataset.action === "town-book"','return to the rumour book button');
       await page.tap('Escape');
       await page.waitFor('document.activeElement?.dataset.action === "keepsakes"', 'return focus to the wardrobe button');
       await page.click('[data-action="abandon-gig"]');
