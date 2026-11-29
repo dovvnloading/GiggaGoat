@@ -44,7 +44,7 @@ export function placeArtifacts(island: IslandData, sites: readonly HappeningSite
     if (station) {
       // Keep the Noni's display clear of the planter and the dam exhibit behind the road edge.
       const [side,forward] = def.id === 'moon-side' ? [-2.6,1.8] as const
-        : def.id === 'backflow-glass' ? [1.8,-.5] as const : [1.35,2.3] as const;
+        : def.id === 'backflow-glass' ? [3.85,0] as const : [1.35,2.3] as const;
       x = station.position.x + (side*Math.cos(yaw) + forward*Math.sin(yaw))*scale;
       z = station.position.z + (-side*Math.sin(yaw) + forward*Math.cos(yaw))*scale;
       y = terrainFaceHeight(island,x,z) + .006*scale;

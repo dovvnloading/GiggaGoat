@@ -77,7 +77,7 @@ export class KeepsakeVisuals {
       }
     }
     if(this.worn.get('neck')?.name==='lamp-charm' && this.lampMaterial){
-      this.goat.root.getWorldPosition(this.lanternPosition);
+      this.goat.mounts.neck.getWorldPosition(this.lanternPosition);
       const strength=roam ? this.collection.lanternStrength(this.lanternPosition,24*this.scale) : 0;
       this.lampMaterial.emissiveIntensity=.36+2.4*strength;
     }

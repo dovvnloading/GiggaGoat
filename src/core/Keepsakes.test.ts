@@ -1,4 +1,7 @@
 import { expect, it } from 'vitest';
+import { Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import type { GoatCharacter } from '../character/GoatCharacter';
+import { KeepsakeVisuals } from './KeepsakeVisuals';
 import { Game } from './Game';
 import { ARTIFACTS, KEEPSAKES, Keepsakes, type KeepsakeSave, type RewardEvidence } from './Keepsakes';
 import { makeKeepsakeGeometry } from './KeepsakeModels';
@@ -17,6 +20,28 @@ it('restores only valid finds and earned gear, with one independent choice per s
   expect(book.equipped).toEqual({head:'saltwind-goggles',back:'dispatch-satchel'});
   book.toggle('saltwind-goggles');book.toggle('starseed-cone');
   expect(book.snapshot()).toEqual({found:['moon-side'],equipped:{back:'dispatch-satchel'},tracked:'starseed-cone'});
+});
+
+it('uses the moving neck socket to brighten the lantern, even with the character container at the origin', () => {
+  const site={id:'moon-side' as const,position:{x:120,y:8,z:-60},yaw:0};
+  const book=new Keepsakes([site],{found:['downhill-compass','starseed-cone','pocket-fresnel']},fresh);
+  book.toggle('lamp-charm');
+  const root=new Group(),neck=new Group();
+  root.add(neck);neck.position.set(120,8,-60);
+  const goat={root,mounts:{neck,back:new Group(),head:new Group()},isReady:true,action:'stand'};
+  const visuals=new KeepsakeVisuals(book,goat as unknown as GoatCharacter,1);
+  try {
+    const camera=new Vector3(120,8,-55);
+    visuals.update(camera,true);
+    const lamp=neck.getObjectByName('lamp-charm') as Mesh;
+    const material=lamp.material as MeshStandardMaterial;
+    expect(material.emissiveIntensity).toBeGreaterThan(2);
+    neck.position.x+=30;
+    visuals.update(camera,true);
+    expect(material.emissiveIntensity).toBeLessThan(.5);
+    book.toggle('lamp-charm');visuals.update(camera,true);
+    expect(neck.children).toHaveLength(0);
+  } finally { visuals.dispose(); }
 });
 
 it('builds fifteen distinct solid models with valid pigments, atlas coordinates and bounded mesh costs', () => {
