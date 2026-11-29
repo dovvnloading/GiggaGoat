@@ -312,7 +312,7 @@ const GAMEPLAY_BINDINGS: readonly {
   { action: 'Bleat / open gig board', keyboard: 'E', gamepad: 'X' },
   { action: 'Cycle free-roam toy', keyboard: 'V / Shift+V', gamepad: 'D-pad right / left' },
   { action: 'Use equipped toy', keyboard: 'X', gamepad: 'D-pad up' },
-  { action: 'Graze in Mow-Down', keyboard: 'G', gamepad: 'X' },
+  { action: 'Graze / eat a picnic roll', keyboard: 'G', gamepad: 'X' },
   { action: 'Flop', keyboard: 'Q', gamepad: 'B' },
   { action: 'Capture mouse', keyboard: 'C', gamepad: '—' },
   { action: 'Turn without mouse capture', keyboard: 'Hold cursor at window edge', gamepad: '—' },

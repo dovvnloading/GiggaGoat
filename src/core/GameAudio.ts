@@ -155,6 +155,15 @@ export class GameAudio {
 
   private readonly onMaterialContact = (contact: MaterialAudioContact): void => {
     const { position } = contact;
+    if (contact.type === 'bakery-cartons') {
+      this.queueCue({sound:'market-rustle',recordedEffect:'produce-crate',position,
+        intensity:contact.pickedUp ? .36 : .64, pitch:contact.pickedUp ? 1.06 : .91});
+      return;
+    }
+    if (contact.type === 'eat-roll') {
+      this.queueCue({ sound: 'graze', position, intensity: .7 });
+      return;
+    }
     if (contact.type === 'gnome-break') {
       this.cues.push({ sound: 'crate-break', position, intensity: .9, recordedEffect: 'break-stone', result: 'gig' });
       return;

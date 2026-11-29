@@ -1,4 +1,4 @@
-import { gridSample, segmentProjection } from './terrain';
+import { gridSample, segmentProjection, terrainFaceHeight } from './terrain';
 import type { IslandData, PropDescriptor, PropKind, Vec2 } from './types';
 
 interface StopProp {
@@ -112,6 +112,33 @@ function propId(plan: StopPlan, name: string): string {
 
 export const COAST_TURNOUT_GNOME_ID = propId(COAST_TURNOUT, 'gnome');
 
+/** Place a small spread at a free end of the actual bench selected for this seed. */
+export function roadsideBreakSites(island: IslandData) {
+  const scale = island.size / 600;
+  return (['meadow-picnic', 'coast-turnout'] as const).flatMap(id => {
+    const bench = island.props.find(p => p.id === 'roadside-' + id + '-bench');
+    if (!bench) return [];
+    const { position: at, rotationY: yaw } = bench.transform;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const radius = 1.24 * scale;
+    const nearby = island.props.filter(p => p.collidable &&
+      propClearance(p, at) < 7 * scale);
+    for (const depth of [.15, -.65, .85, -1.2]) for (const side of [1, -1]) {
+      const end = side * (bench.size.x / 2 + 1.55 * scale);
+      const x = at.x + c * end + s * depth * scale, z = at.z - s * end + c * depth * scale;
+      const y = terrainFaceHeight(island, x, z);
+      if (y < island.seaLevel + .5 * scale || nearby.some(p => propClearance(p, {x, z}) < radius) ||
+        island.roads.some(r => r.points.slice(1).some((b, i) =>
+          segmentProjection({x, z}, r.points[i]!, b).distance < r.width / 2 + radius))) continue;
+      const heights = [-1, 0, 1].flatMap(u => [-1, 0, 1].map(v =>
+        terrainFaceHeight(island, x + (c*u + s*v*.7)*scale, z + (-s*u + c*v*.7)*scale)));
+      if (Math.max(...heights) - Math.min(...heights) > .42 * scale) continue;
+      return [{ id, position: { x, y, z }, yaw, scale }];
+    }
+    return [];
+  });
+}
+
 function makeProp(island: IslandData, site: RoadsideStop<StopPlan>, prop: StopProp): PropDescriptor {
   const { scale } = site;
   const point = pointAt(site, prop.along, prop.across);
@@ -219,6 +246,31 @@ export const ROADSIDE_GRAVEL = {
   laneHalfWidth: 1.9, laneStart: 3.6, laneEnd: 15,
   padAlongRadius: 8.6, padAcrossCentre: 16.5, padAcrossRadius: 7.9,
 } as const;
+
+// Surveyed in the stop's road frame. The fork leads to the bench and to the
+// wagon bale, with a grass strip between the two wheel ruts.
+export const MEADOW_FOOTPATH = [[-.7,3.6],[-.6,8.3],[-1.2,13.3],[-2.5,16.7],[-4.1,17.7]] as const;
+export const MEADOW_WAGON_PATH = [[.64,3.6],[.8,8.4],[1.7,12.2],[4.2,15.8]] as const;
+
+export function meadowTrailWear(site: RoadsideStop, x: number, z: number): number {
+  const dx = (x-site.origin.x)/site.scale, dz = (z-site.origin.z)/site.scale;
+  if (dx*dx+dz*dz > 24**2) return 0;
+  const p = {x:dx*site.tangent.x+dz*site.tangent.z, z:dx*site.normal.x+dz*site.normal.z};
+  let wear = 0;
+  for (let i=1;i<MEADOW_FOOTPATH.length;i++) {
+    const [ax,az]=MEADOW_FOOTPATH[i-1]!, [bx,bz]=MEADOW_FOOTPATH[i]!;
+    const distance = segmentProjection(p,{x:ax,z:az},{x:bx,z:bz}).distance;
+    wear = Math.max(wear, 1-distance/(1.65+.12*Math.sin(p.z)));
+  }
+  for (let i=1;i<MEADOW_WAGON_PATH.length;i++) {
+    const [ax,az]=MEADOW_WAGON_PATH[i-1]!,[bx,bz]=MEADOW_WAGON_PATH[i]!;
+    for (const shift of [-.60,.60]) {
+      const d = segmentProjection(p,{x:ax+shift,z:az},{x:bx+shift,z:bz}).distance;
+      wear = Math.max(wear,.8-d/1.15);
+    }
+  }
+  return wear;
+}
 
 export function roadsideGravelAt(sites: RoadsideStop[], x: number, z: number): boolean {
   return sites.some(site => {

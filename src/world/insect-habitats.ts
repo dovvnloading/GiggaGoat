@@ -12,6 +12,19 @@ export interface GardenPatch {
   phase: number;
 }
 
+/** The nectar landing and the visible flower must share the same seeded stem. */
+export function pocketFlowerStems(island: IslandData, garden: GardenPatch, index: number) {
+  const rng = new SeededRandom(String(island.seed) + ':pocket-flowers:' + index);
+  const scale = island.size/600;
+  return Array.from({length:18}, (_,stem) => {
+    const angle = garden.phase + stem*2.39996;
+    const radius = (.18+.71*Math.sqrt(stem/17))*garden.radius;
+    const x = garden.position.x+radius*Math.cos(angle), z = garden.position.z+radius*Math.sin(angle);
+    const height = rng.range(.32,.59)*scale, width = height*rng.range(.82,1.16);
+    return {x,y:capeSurface(island,x,z)-.038*scale,z,angle,height,width};
+  });
+}
+
 export interface PollinatorFlight {
   district: PoiId;
   species: InsectSpecies;
@@ -22,6 +35,7 @@ export interface PollinatorFlight {
   size: number;
   color: number;
   bloom?: Vec3;
+  perch?: Vec3;
 }
 
 function intersectsVolume(
@@ -106,7 +120,7 @@ export function planPollinators(
     if (!center) continue;
     const rng = new SeededRandom(String(island.seed) + ':insect-habitats:' + district);
     const placed: PollinatorFlight[] = [];
-    const place = (anchor: Vec3, species: InsectSpecies, bloom?: Vec3): boolean => {
+    const place = (anchor: Vec3, species: InsectSpecies, bloom?: Vec3, perch?: Vec3): boolean => {
       if (placed.some(f => Math.hypot(f.center.x - anchor.x, f.center.z - anchor.z) < 6.4 * scale)) return false;
       const radius = rng.range(species === 'dragonfly' ? 1.18 : .66,
         species === 'dragonfly' ? 1.66 : 1.10) * scale;
@@ -121,7 +135,7 @@ export function planPollinators(
       if (y < island.seaLevel + .45 * scale || y - anchor.y > .75 * scale) return false;
       const point = { x: anchor.x, y, z: anchor.z };
       if (intersectsVolume(point, clearance, y - .24 * scale, y + 1.04 * scale, island.props)) return false;
-      placed.push({ district, species, center: point, radius, bloom,
+      placed.push({ district, species, center: point, radius, bloom, perch,
         period: rng.range(species === 'bee' ? 3.6 : 4.6, species === 'bee' ? 5.4 : 7.8),
         phase: rng.range(0, Math.PI * 2),
         size: rng.range(species === 'bee' ? .18 : .25, species === 'bee' ? .22 : .32) * scale,
@@ -130,8 +144,10 @@ export function planPollinators(
     };
     if (district === 'hoofington') {
       for (const [index, garden] of gardens.entries()) {
-        const bloom = { ...garden.position, y: garden.position.y + .46 * scale };
-        place({ ...bloom, y: bloom.y + .67 * scale }, index % 2 ? 'bee' : 'butterfly', bloom);
+        const stem = pocketFlowerStems(island,garden,index)[0]!;
+        const bloom = {x:stem.x+.115*stem.width*Math.cos(stem.angle),y:stem.y+.969*stem.height,
+          z:stem.z-.115*stem.width*Math.sin(stem.angle)};
+        place({ ...garden.position,y:garden.position.y+1.13*scale }, index % 2 ? 'bee' : 'butterfly', bloom,bloom);
       }
     }
     const reference = district === 'hoofington' ? island.spawns[0]?.position ?? center

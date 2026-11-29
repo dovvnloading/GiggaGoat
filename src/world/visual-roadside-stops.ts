@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { IslandData } from './types';
-import { ROADSIDE_GRAVEL, roadsideStops } from './roadside-stops';
+import { MEADOW_FOOTPATH, MEADOW_WAGON_PATH, ROADSIDE_GRAVEL, roadsideStops } from './roadside-stops';
 
 /** Tint the real ground so the small turnouts remain seated at every terrain LOD. */
 export function paintRoadsideGravel(shader: THREE.WebGLProgramParametersWithUniforms, island: IslandData): void {
@@ -11,10 +11,20 @@ export function paintRoadsideGravel(shader: THREE.WebGLProgramParametersWithUnif
   shader.uniforms['uRoadsideSides'] = { value: stops.map(stop => stop.plan.side) };
   shader.uniforms['uRoadsideGravel'] = { value: stops.map(stop => new THREE.Color(stop.plan.gravel)) };
   const { laneHalfWidth, laneStart, laneEnd, padAlongRadius, padAcrossCentre, padAcrossRadius } = ROADSIDE_GRAVEL;
+  const segmentDistances = (path: readonly (readonly [number, number])[], shift: number) => path.slice(1).map(([bx,bz], i) => {
+    const [ax,az] = path[i]!;
+    return 'wearDistance(p,vec2('+(ax+shift).toFixed(2)+','+az.toFixed(2)+'),vec2('+
+      (bx+shift).toFixed(2)+','+bz.toFixed(2)+'))';
+  }).reduce((a,b) => 'min('+a+','+b+')');
+  const meadow = stops.findIndex(s => s.plan.id === 'meadow-picnic');
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
 uniform vec4 uRoadsideFrames[${stops.length}];
 uniform float uRoadsideSides[${stops.length}];
 uniform vec3 uRoadsideGravel[${stops.length}];
+float wearDistance(vec2 p,vec2 a,vec2 b) {
+  vec2 ab=b-a;
+  return length(p-a-ab*clamp(dot(p-a,ab)/dot(ab,ab),0.0,1.0));
+}
 
 vec3 roadsideGravel(vec3 ground, vec2 world, float scale) {
   for (int i = 0; i < ${stops.length}; i++) {
@@ -27,6 +37,13 @@ vec3 roadsideGravel(vec3 ground, vec2 world, float scale) {
     float pad = 1.0 - length(vec2(along / ${padAlongRadius.toFixed(2)}, (across - ${padAcrossCentre.toFixed(2)}) / ${padAcrossRadius.toFixed(2)}));
     float edge = max(lane, pad * ${padAcrossRadius.toFixed(2)});
     float mask = smoothstep(-0.35, 0.52, edge);
+    if (i == ${meadow}) {
+      vec2 p = vec2(along,across);
+      float fray = .11*sin(across*3.4+along*5.6)*sin(across*.81);
+      float path = 1.0-smoothstep(.26,.93,${segmentDistances(MEADOW_FOOTPATH,0)}+fray);
+      float ruts = min(${segmentDistances(MEADOW_WAGON_PATH,-.60)},${segmentDistances(MEADOW_WAGON_PATH,.60)});
+      mask = max(.16*mask,max(path,.82*(1.0-smoothstep(.10,.41,ruts+fray*.55))));
+    }
     if (mask < 0.01) continue;
     float grain = 0.97 + 0.025 * sin(along * 3.9 + across * 2.1) * sin(across * 4.2);
     return mix(ground, uRoadsideGravel[i] * grain, mask * 0.91);

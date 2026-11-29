@@ -194,13 +194,26 @@ export function buildPollinators(island: IslandData, gardens?: readonly GardenPa
             .79 * Math.cos(travel) + response * state.awayZ);
           yaw.setFromAxisAngle(yAxis, heading);
           pose.position.set(x, y, z);
+          // One nectar visit every few circuits. A goat approaching the bed
+          // interrupts a visit; the insect takes flight before settling again.
+          const visit = f.perch ? THREE.MathUtils.smoothstep(Math.cos(cycle*.33),.52,.87) *
+            Math.max(1-THREE.MathUtils.smoothstep(age,0,.38),
+              state.approached ? 0 : THREE.MathUtils.smoothstep(age,2,5)) : 0;
+          if (visit && f.perch) {
+            pose.position.x += (f.perch.x-x)*visit;
+            pose.position.y += (f.perch.y+.026*scale-y)*visit;
+            pose.position.z += (f.perch.z-z)*visit;
+            yaw.setFromAxisAngle(yAxis,heading+Math.atan2(Math.sin(f.phase-heading),Math.cos(f.phase-heading))*visit);
+          }
           pose.scale.setScalar(f.size * Math.sqrt(activity));
           pose.quaternion.copy(yaw);
           pose.updateMatrix();
           batch.bodies.setMatrixAt(bodies++, pose.matrix);
           const beat = batch.species === 'butterfly' ? 20 : batch.species === 'bee' ? 39 : 48;
           const arc = batch.species === 'butterfly' ? .99 : .47;
-          const angle = .16 + arc * (.5 + .5 * Math.sin(time * beat + f.phase * 3));
+          const flyingAngle = .16 + arc * (.5 + .5 * Math.sin(time * beat + f.phase * 3));
+          const restingAngle = f.species === 'butterfly' ? 1.12+.12*Math.sin(time*1.8+f.phase) : .12;
+          const angle = flyingAngle + (restingAngle-flyingAngle)*visit;
           tint.setHex(batch.species === 'butterfly' ? f.color : 0xf4f4ec);
           for (const hinge of [angle, Math.PI - angle]) {
             flap.setFromAxisAngle(zAxis, hinge);

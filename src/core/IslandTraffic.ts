@@ -223,6 +223,8 @@ export class IslandTraffic {
   readonly vehicles: TrafficVehicle[] = [];
   readonly scale: number;
   enabled = true;
+  bakeryArrivals = 0;
+  private bakeryStop?: number;
   private readonly ahead = blankPose();
   private time = 0;
 
@@ -263,6 +265,7 @@ export class IslandTraffic {
       const schedule = [...new Set(service.stops.map((stop) => lane.nearest(stops[stop])))].sort(
         (a, b) => a - b
       );
+      if (service.livery === 'bakery') this.bakeryStop = lane.nearest(stops.bakery);
       const [width, height, length] = DIMENSIONS[service.model];
       const stopIndex = Math.max(
         0,
@@ -420,6 +423,7 @@ export class IslandTraffic {
           car.dwell = car.service.model === 'garbage-truck' ? 5 : 3.5;
           car.stopIndex = (car.stopIndex + 1) % car.stops.length;
           car.serviceCount++;
+          if (car.service.livery === 'bakery' && stop === this.bakeryStop) this.bakeryArrivals++;
           target = 0;
           car.nextStopAt += lane.ahead(stop, car.stops[car.stopIndex]!) || lane.length;
         } else clearance = Math.min(clearance, remaining);

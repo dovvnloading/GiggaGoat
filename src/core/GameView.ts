@@ -221,7 +221,7 @@ export class GameView {
     this.scene.add(this.postmaster.root);
     this.toyEffects = new ToyEffects(game.toys);
     this.scene.add(this.toyEffects.root);
-    this.happeningVisuals = new HappeningVisuals(game.island, game.happenings);
+    this.happeningVisuals = new HappeningVisuals(game.island, game.happenings, game.roadsideBreaks, game.life.bakeryDelivery);
     this.scene.add(this.happeningVisuals.root);
     this.residents = buildAmbientLifeVisuals(game.life.residents, { surfaceAt: game.life.plan.navigation.surfaceAt });
     this.marketVisuals = buildMarketFruitVisuals(game.market.items);
