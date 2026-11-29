@@ -22,7 +22,11 @@ import { DISPATCHES } from './IslandPost';
 import postcardSheet from './assets/island-post/postcards.webp?url';
 import postmasterPortrait from './assets/island-post/marnie.webp?url';
 
-type Screen = 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
+import { ARTIFACTS, KEEPSAKES, WEARABLES, type ItemId } from './Keepsakes';
+import { drawKeepsake } from './KeepsakeVisuals';
+import './keepsakes.css';
+
+type Screen = 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
   'board' | 'gig-results' | 'party-results';
 const CSS = `
 /* The frame, stat cards, tabs and action buttons are nine-sliced sprite PNGs.
@@ -333,6 +337,9 @@ export class GameMenu {
   private botCount = 3;
   private difficulty: BotDifficulty = 'normal';
   private lastSavedTick = 0;
+  private savedKeepsakesRevision = 0;
+  private selectedKeepsake: ItemId = 'tomorrow-bell';
+  private keepsakeAngle = -.43;
   private padDirection = 0;
   private padHorizontal = 0;
   private padAccept = false;
@@ -515,6 +522,23 @@ export class GameMenu {
   private travelReturn: 'title' | 'pause' = 'title';
   private postReturn: 'travel' | 'playing' = 'travel';
   private action(key: string, mouseClick = false): void {
+    if (key === 'keepsakes' && this.screen === 'pause') {
+      this.setScreen('keepsakes','[data-action="browse-' + this.selectedKeepsake + '"]'); return;
+    }
+    if (this.screen === 'keepsakes') {
+      if (key.startsWith('browse-')) {
+        const item = KEEPSAKES.find(i => key === 'browse-' + i.id);
+        if (item) { this.selectedKeepsake=item.id; this.keepsakeAngle='slot' in item ? 2.7 : .34; this.render('[data-action="'+key+'"]'); }
+        return;
+      }
+      if (key === 'turn-left' || key === 'turn-right') {
+        this.keepsakeAngle += key === 'turn-right' ? .55 : -.55; this.paintKeepsake(); return;
+      }
+      if (key === 'use-keepsake') {
+        if(this.game.keepsakes.toggle(this.selectedKeepsake)) { this.save(); this.render('[data-action="use-keepsake"]'); }
+        return;
+      }
+    }
     if (key === 'hear-postmaster' && this.screen === 'post') {
       this.audio?.stopPostmaster(); this.audio?.playPostmaster(); return;
     }
@@ -655,6 +679,7 @@ export class GameMenu {
     this.root.querySelector('.gg-shell-panel')?.prepend(message);
   }
   private back(mouseClick = false): void {
+    if (this.screen === 'keepsakes') { this.setScreen('pause','[data-action="keepsakes"]'); return; }
     if (this.screen === 'trials') { this.setScreen('travel','[data-action="trials"]'); return; }
     if (this.screen === 'post') {
       if (this.postReturn === 'playing') this.resume(mouseClick);
@@ -931,7 +956,9 @@ export class GameMenu {
       this.save();
       this.setScreen('gig-results');
     }
-    if (this.game.physics.stepCount - this.lastSavedTick >= 600) {
+    const revision=this.game.keepsakes?.revision ?? 0;
+    if (revision !== this.savedKeepsakesRevision || this.game.physics.stepCount - this.lastSavedTick >= 600) {
+      this.savedKeepsakesRevision=revision;
       this.lastSavedTick = this.game.physics.stepCount;
       this.save();
     }
@@ -1220,6 +1247,27 @@ export class GameMenu {
       <div class="gg-options">${menuButton('leave-party','▶ FREE ROAM',true)}
       ${menuButton('title','⌂ TITLE')}</div>`;
   }
+  private paintKeepsake(): void {
+    const canvas=this.root.querySelector<HTMLCanvasElement>('canvas[data-keepsake]');
+    if(canvas) drawKeepsake(canvas,this.view.keepsakeVisuals.geometry(this.selectedKeepsake),this.keepsakeAngle);
+  }
+  private keepsakesBody(): string {
+    const book=this.game.keepsakes, item=KEEPSAKES.find(i=>i.id===this.selectedKeepsake)!;
+    const wearable='slot' in item;
+    const owned=wearable?book.earned.has(item.id):book.found.has(item.id);
+    const action=wearable?(owned?(book.equipped[item.slot]===item.id?'Take off':'Wear on '+item.slot):''):
+      owned?'':book.tracked===item.id?'Stop tracking':'Follow this clue';
+    const list=(name:string,items:typeof ARTIFACTS|typeof WEARABLES,count:number)=>
+      '<section><h3>'+name+' <small>'+count+' / '+items.length+'</small></h3>'+items.map(i=>{
+        const collected='slot' in i?book.earned.has(i.id):book.found.has(i.id);
+        const status='slot' in i && book.equipped[i.slot]===i.id?'Worn':collected?'Owned':book.tracked===i.id?'Tracking':'';
+        return '<button type="button" data-action="browse-'+i.id+'" aria-pressed="'+(i.id===item.id)+'"><span>'+esc(i.name)+'</span><small>'+status+'</small></button>';
+      }).join('')+'</section>';
+    return '<div class="gg-settings-head"><h2>Keepsakes</h2><button class="gg-settings-back" data-action="back">← Back</button></div>'+
+      '<div class="gg-keepsake-layout"><article class="gg-keepsake-exhibit"><div class="gg-keepsake-stage"><canvas data-keepsake width="480" height="290" role="img" aria-label="'+esc(item.name)+'"></canvas><div><button data-action="turn-left" aria-label="Turn item left">↶</button><button data-action="turn-right" aria-label="Turn item right">↷</button></div></div>'+
+      '<small>'+(wearable?'WEARABLE · '+item.slot.toUpperCase():'ISLAND ARTIFACT')+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(owned?item.note:item.clue)+'</p>'+
+      (action?menuButton('use-keepsake',action):'')+'</article><nav aria-label="Collection" class="gg-keepsake-list">'+list('Artifacts',ARTIFACTS,book.found.size)+list('Wardrobe',WEARABLES,book.earned.size)+'</nav></div>';
+  }
   private render(focus = 'button'): void {
     this.resultLayout?.disconnect();
     if (this.screen === 'playing') { this.root.hidden = true; this.root.style.display='none'; return; }
@@ -1233,6 +1281,7 @@ export class GameMenu {
          ${this.game.ambientLifeEnabled ? menuButton('season',this.settings.season === 'winter' ? 'RETURN TO SUMMER' : '❄ WINTER FREE ROAM') : ''}
          ${this.game.gigs.active?.status === 'running' ? menuButton('abandon-gig','✕ ABANDON GIG') : ''}
          ${this.game.travel?.active ? menuButton('return-station','RETURN TO STATION') : this.game.travelAvailable ? menuButton('travel','ISLAND TRAVEL') : ''}
+         ${this.game.keepsakes && !this.game.party.match ? menuButton('keepsakes','KEEPSAKES · COLLECTION &amp; WARDROBE') : ''}
          ${this.game.toys?.available && !this.game.travel?.active ? menuButton('toybox','TOY BOX') : ''}
          ${this.game.party.match ? '' : menuButton('party','⚡ PARTY MODES')}
          ${!this.game.party.match && !this.game.rules.unlocks.isUnlocked('glide') &&
@@ -1245,6 +1294,7 @@ export class GameMenu {
           `<button class="gg-toy-card" data-action="toy-${i}" aria-pressed="${this.game.toys.index===i}">
           <i aria-hidden="true" style="background-position:${(i%3)*50}% ${Math.floor(i/3)*100}%"></i>
           <span><strong>${toy.name}</strong><small>${toy.hint}</small></span></button>`).join('')}</div>` :
+      this.screen === 'keepsakes' ? this.keepsakesBody() :
       this.screen === 'post' ? this.postBody() :
       this.screen === 'trials' ? `<h2>Travel trials</h2><p>Earn 60 Cud Coins for your first finish in each craft. Replay to improve your time.</p>
         <div class="gg-options gg-travel-options">${trialIds.map(id => {
@@ -1264,7 +1314,7 @@ export class GameMenu {
       this.screen === 'board' ? this.boardBody() :
       this.screen === 'gig-results' ? this.gigResultsBody() : this.partyResultsBody();
     const partyResults = this.screen === 'party-results';
-    const panel = this.screen === 'title' ? 'gg-shell-panel gg-title-panel' :
+    const panel = this.screen === 'keepsakes' ? 'gg-shell-panel gg-keepsake-panel' : this.screen === 'title' ? 'gg-shell-panel gg-title-panel' :
       this.screen === 'toybox' ? 'gg-shell-panel gg-toy-panel' :
       this.screen === 'pause' ? 'gg-shell-panel gg-pause-panel' :
       partyResults ? 'gg-shell-panel gg-party-results-panel' : 'gg-shell-panel';
@@ -1285,6 +1335,7 @@ export class GameMenu {
       if (standings) this.resultLayout?.observe(standings);
     }
     this.root.querySelector<HTMLElement>(focus)?.focus();
+    if(this.screen==='keepsakes')this.paintKeepsake();
   }
   dispose(): void {
     this.save();

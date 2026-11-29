@@ -1,0 +1,19 @@
+.gg-shell .gg-keepsake-panel{width:min(860px,100%);text-align:left}
+.gg-keepsake-layout{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:14px;align-items:start}
+.gg-keepsake-exhibit{padding:12px;border:2px solid #caa36a;border-radius:9px;background:#f5e5c5;color:#372b29;text-shadow:none}
+.gg-keepsake-stage{position:relative;overflow:hidden;border:3px solid #865f40;border-radius:6px;background:radial-gradient(ellipse at 50% 42%,#e5dcc4 0%,#cdc2a5 70%,#aa9d82 100%)}
+.gg-keepsake-stage canvas{display:block;width:100%;height:auto}
+.gg-keepsake-stage div{position:absolute;inset:auto 0 4px;display:flex;justify-content:space-between;padding:0 6px}
+.gg-keepsake-stage button{border:1px solid #977854;border-radius:50%;width:29px;height:29px;background:#f8edcf;color:#463929;font-size:18px;cursor:pointer}
+.gg-keepsake-exhibit>small{display:block;margin:13px 0 3px;color:#865028;letter-spacing:.09em}
+.gg-keepsake-exhibit h3{margin:0;font-size:clamp(18px,2.1vw,25px);line-height:1.12}
+.gg-shell .gg-keepsake-exhibit p{color:#514539;font-size:14px;min-height:2.6em;margin:8px 0;line-height:1.4}
+.gg-shell .gg-keepsake-exhibit .gg-art-button{font-size:13px;min-height:40px;width:100%}
+.gg-keepsake-list{display:grid;gap:10px;max-height:min(57vh,440px);overflow:auto;padding:0 4px 5px}
+.gg-keepsake-list h3{margin:5px 0 3px;display:flex;justify-content:space-between;color:#ffe9a9;font-size:17px}
+.gg-keepsake-list button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:5px;border:1px solid #977c69;background:#382e47;color:#fff2dd;border-radius:4px;padding:6px 7px;margin-bottom:3px;text-align:left;font:inherit;font-size:13px;cursor:pointer}
+.gg-keepsake-list button[aria-pressed=true]{background:#ffdf92;color:#3e2e34;border-color:#fff0b7}
+.gg-keepsake-list small{font-size:11px;white-space:nowrap}
+@media(max-width:570px){.gg-keepsake-layout{grid-template-columns:1fr;gap:6px}.gg-keepsake-exhibit{padding:7px}.gg-keepsake-stage canvas{max-height:142px;object-fit:contain}.gg-keepsake-list{max-height:27vh}.gg-keepsake-exhibit>small{margin:4px 0}.gg-shell .gg-keepsake-exhibit p{min-height:0;margin:4px 0}.gg-keepsake-panel .gg-settings-head h2{margin:0}}
+
+.gg-keepsake-receipt{position:absolute;left:50%;top:21%;transform:translateX(-50%);width:max-content;max-width:min(76%,36rem);box-sizing:border-box;padding:9px 16px;border:2px solid #b78645;border-radius:8px;background:#fff2d6;color:#3e3028;font:700 clamp(12px,1.3vw,16px)/1.35 system-ui;text-shadow:none;text-align:center;box-shadow:0 3px 10px #34231e42;pointer-events:none}.gg-keepsake-receipt[hidden]{display:none}
