@@ -4,10 +4,12 @@ import { StuntVisuals } from './StuntVisuals';
 import type { StuntGear } from './StuntGear';
 import { SoftwareFrame, pixel, type ClipVertex } from './SoftwareFrame';
 import { makeKeepsakeGeometry } from './KeepsakeModels';
+import type {PrizeId} from './PrizeSites';
 import { WEARABLES, type ItemId, type Keepsakes, type Slot, type WearableId } from './Keepsakes';
 
 // Offsets from the neutral rig's accessory mounts. The sockets rotate with their bones.
 const pose: Record<WearableId,[number,number,number]> = {
+  'ufo-claw':[0,.02,.05],'ghost-sheet':[0,.01,.04],'wreck-a-rex':[0,.01,.04],'slime-sling':[0,.01,.04],
   'land-shark':[0,.011,.065], 'chalk-saddle':[0,.011,.065],
   'crane-winch':[0,.011,.065],
   'scratch-deck':[0,.011,.065],
@@ -21,6 +23,7 @@ const pose: Record<WearableId,[number,number,number]> = {
 
 // Bone origins in the skinned model differ from the procedural fallback sockets.
 const fitted: Record<WearableId,[number,number,number,number]> = {
+  'ufo-claw':[0,-.34,.07,.92],'ghost-sheet':[0,-.34,.07,.92],'wreck-a-rex':[0,-.34,.07,.92],'slime-sling':[0,-.34,.07,.92],
   'land-shark':[0,-.34,.07,.92], 'chalk-saddle':[0,-.34,.07,.92],
   'crane-winch':[0,-.34,.07,.92],
   'scratch-deck':[0,-.34,.07,.92],
@@ -48,7 +51,11 @@ export class KeepsakeVisuals {
   private capRotor?:T.BufferGeometry;
   private sharkCoat?:T.BufferGeometry;
   private sharkHood?:T.Mesh<T.BufferGeometry,T.Material>;
-  private loan=false;
+  private loan: false|'land-shark'|PrizeId=false;
+  private rexCoat?:T.BufferGeometry;
+  private rexHood?:T.Mesh;
+  private ghostCoat?:T.BufferGeometry;
+  private ghostHood?:T.Mesh;
   private lampMaterial?:T.MeshStandardMaterial;
 
   constructor(private readonly collection: Keepsakes, private readonly goat: GoatCharacter, private readonly scale:number) {
@@ -74,7 +81,7 @@ export class KeepsakeVisuals {
           '#include <emissivemap_fragment>\n totalEmissiveRadiance *= step(.87,vColor.r) * (1.0-step(.12,vColor.b));');
       };
     }
-    const geometry=id==='land-shark' ? (this.sharkCoat ??= makeKeepsakeGeometry(id,'coat')) : id==='pinwheel-cap' ? (this.capShell ??= makeKeepsakeGeometry(id,'helmet')) : this.geometry(id);
+    const geometry=id==='ghost-sheet' ? (this.ghostCoat ??= makeKeepsakeGeometry(id,'coat')) : id==='wreck-a-rex' ? (this.rexCoat ??= makeKeepsakeGeometry(id,'coat')) : id==='land-shark' ? (this.sharkCoat ??= makeKeepsakeGeometry(id,'coat')) : id==='pinwheel-cap' ? (this.capShell ??= makeKeepsakeGeometry(id,'helmet')) : this.geometry(id);
     const finish=geometry.groups.length ? [this.material,this.glass] : (id==='lamp-charm' ? this.lampMaterial : this.material);
     const mesh=new T.Mesh(geometry,finish);
     if(id==='pinwheel-cap'){
@@ -84,16 +91,16 @@ export class KeepsakeVisuals {
     mesh.name=id; mesh.castShadow=true; mesh.receiveShadow=true;
     return mesh;
   }
-  update(camera: T.Vector3, roam:boolean, state?:StuntGear, time=0, loan=false): void {
+  update(camera: T.Vector3, roam:boolean, state?:StuntGear, time=0, loan:false|'land-shark'|PrizeId=false): void {
     if(this.loan!==loan || this.revision!==this.collection.revision || this.rigged!==this.goat.isReady){
       this.loan=loan;
-      const backId=loan ? 'land-shark' : this.collection.equipped.back;
+      const backId=loan || this.collection.equipped.back;
       const shark=backId==='land-shark';
       this.rigged=this.goat.isReady;
       this.revision=this.collection.revision;
       for(const item of WEARABLES){
         const current=this.worn.get(item.slot);
-        const equipped = item.slot==='back' ? backId : item.slot==='head' && shark ? undefined : this.collection.equipped[item.slot];
+        const equipped = item.slot==='back' ? backId : item.slot==='head' && (shark || backId==='wreck-a-rex' || backId==='ghost-sheet') ? undefined : this.collection.equipped[item.slot];
         if(equipped===item.id){
           const mesh=current?.name===item.id ? current : this.mesh(item.id);
           if(mesh!==current){
@@ -107,6 +114,16 @@ export class KeepsakeVisuals {
           }
         } else if(current?.name===item.id){current.removeFromParent();this.worn.delete(item.slot);}
       }
+      if(backId==='ghost-sheet'){
+        this.ghostHood??=new T.Mesh(makeKeepsakeGeometry('ghost-sheet','hood'),this.material);
+        this.goat.mounts.head.add(this.ghostHood);
+        this.ghostHood.position.set(0,this.rigged?-.14:.105,this.rigged ? .53 : .032);
+      }else this.ghostHood?.removeFromParent();
+      if(backId==='wreck-a-rex'){
+        this.rexHood??=new T.Mesh(makeKeepsakeGeometry('wreck-a-rex','hood'),this.material);
+        this.goat.mounts.head.add(this.rexHood);
+        this.rexHood.position.set(0,this.rigged?-.14:.105,this.rigged ? .53 : .032);
+      }else this.rexHood?.removeFromParent();
       if(shark){
         if(!this.sharkHood){
           this.sharkHood=new T.Mesh(makeKeepsakeGeometry('land-shark','hood'),this.material);
@@ -124,7 +141,7 @@ export class KeepsakeVisuals {
       this.lampMaterial.emissiveIntensity=.36+2.4*strength;
     }
     const back=this.worn.get('back');
-    if(back)back.visible=this.goat.action!=='glide';
+    if(back)back.visible=this.goat.action!=='glide' && back.name!=='ufo-claw';
     if(this.rigged)this.goat.fitWearables(back?.visible ? back : undefined,this.worn.get('neck'));
     const head=this.worn.get('head');
     if(state && (this.stuntVisuals || back?.name==='chalk-saddle' || back?.name==='meteor-mail' || head?.name==='beacon-crown' || back?.name==='scratch-deck' || back?.name==='soda-jumper' || back?.name==='bubble-organ' || head?.name==='pinwheel-cap')){
@@ -147,6 +164,8 @@ export class KeepsakeVisuals {
   }
   dispose(): void {
     for(const mesh of this.worn.values())mesh.removeFromParent();
+    this.ghostCoat?.dispose();this.ghostHood?.removeFromParent();this.ghostHood?.geometry.dispose();
+    this.rexCoat?.dispose();this.rexHood?.removeFromParent();this.rexHood?.geometry.dispose();
     this.sharkCoat?.dispose();this.sharkHood?.removeFromParent();this.sharkHood?.geometry.dispose();
     this.stuntVisuals?.dispose();this.capShell?.dispose();this.capRotor?.dispose();
     this.root.removeFromParent();this.root.clear();

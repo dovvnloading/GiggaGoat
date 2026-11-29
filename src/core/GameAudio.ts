@@ -155,6 +155,10 @@ export class GameAudio {
 
   private readonly onMaterialContact = (contact: MaterialAudioContact): void => {
     const { position } = contact;
+    if(contact.type==='prize-grab' || contact.type==='prize-drop' || contact.type==='prize-sling' || contact.type==='prize-win' || contact.type==='prize-stomp'){
+      const cue={'prize-grab':'build-snap','prize-drop':'soda-pop','prize-sling':'launch-pad','prize-win':'checkpoint','prize-stomp':'landing'} as const;
+      this.queueCue({sound:cue[contact.type],position,intensity:.76});return;
+    }
     if(contact.type==='shark-breach' || contact.type==='shark-ring'){
       const ring=contact.type==='shark-ring';
       this.queueCue({sound:ring?'checkpoint':'splash',position,intensity:ring ? .74 : .63,

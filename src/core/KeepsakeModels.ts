@@ -142,6 +142,101 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
     for(const g of parts.slice(start))g.scale(size,size,size);
   };
   switch(id){
+    case 'ufo-claw': {
+      const hull=0x42748b,rim=0xffbe54,light=0x92ffe5,shadow=0x293e61;
+      lathe([0,0,0],[[.69,.20],[.69,-.33],[.53,-.64],[.001,-.70],[.001,-.79],[.44,-.78],[.69,-.66],[.80,-.41],[1.03,-.25],[1.22,-.12],[1.23,-.012],[1.12,.046],[.88,.17],[.76,.224],[.69,.20]],hull);
+      ring([0,-.048,0],1.225,.026,rim,[half,0,0]);
+      ring([0,.185,0],.73,.045,shadow,[half,0,0]);
+      for(let i=0;i<10;i++){
+        const a=i*Math.PI/5,x=Math.sin(a),z=Math.cos(a);
+        ball([x*.987,.112,z*.987],[.097,.033,.065],i%2?light:0xff8bb4,[0,a,0]);
+      }
+      for(let i=0;i<3;i++){
+        const a=i*Math.PI*2/3,x=.72*Math.sin(a),z=.72*Math.cos(a);
+        lathe([x,-.265,z],[[.075,-.025],[.15,0],[.145,.12],[.104,.15]],shadow);
+        disc([x,-.29,z],.092,.024,light);
+      }
+      // The exhibit includes the winch; during flight its articulated counterpart follows the load.
+      if(part!=='coat'){
+        const winch=parts.length;
+        rod([0,-.20,0],[0,-.62,0],.028,iron);
+        ball([0,-.64,0],[.128,.105,.128],rim);
+        for(let i=0;i<3;i++){
+          const a=i*2*Math.PI/3,point=(r:number,y:number):Point=>[Math.sin(a)*r,y,Math.cos(a)*r];
+          vein([point(.07,-.63),point(.23,-.76),point(.25,-.91),point(.11,-1.03)],.031,hull);
+        }
+        for(const g of parts.slice(winch))g.translate(0,-.56,0);
+      }break;
+    }
+    case 'ghost-sheet': {
+      const cloth=0xf4edcf;
+      if(part!=='hood'){
+      const geometry=new T.SphereGeometry(1,32,20);
+      const pos=geometry.getAttribute('position');
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),a=Math.atan2(z,x);
+        const skirt=Math.max(0,-y),r=(1+.055*Math.cos(8*a)*skirt);
+        pos.setXYZ(i,x*.335*r,y*.235-.115*skirt+.046*Math.cos(8*a)*skirt,z*.51+.04);
+      }
+      geometry.computeVertexNormals();shape(geometry,cloth,[0,-.08,.025],[1.14,1.45,1.12]);
+      ring([0,.108,.18],.057,.012,0xd3b171,[half,0,0]);
+      }
+      if(part!=='coat'){
+        const start=parts.length;
+        ball([0,.062,-.07],[.255,.214,.279],cloth);
+        for(const s of [-1,1]){
+          ball([s*.127,.107,-.302],[.048,.063,.021],0x322e55,[0,-s*.36,0]);
+          ball([s*.13,.13,-.317],[.013,.017,.008],0xb7f9f4);
+          ball([s*.201,.033,-.233],[.041,.018,.015],0xf3b4ac,[0,-s*.66,0]);
+          ball([s*.201,-.086,-.049],[.073,.126,.13],cloth,[.18,0,s*.13]);
+        }
+        if(!part)for(const g of parts.slice(start))g.translate(0,.16,-.41);
+      }
+      break;
+    }
+    case 'wreck-a-rex': {
+      const green=0x5f9d53,pale=0xffdb82,spine=0xee824d;
+      if(part!=='hood'){
+        ball([0,-.076,.07],[.345,.226,.44],green);
+        ball([0,-.174,.05],[.30,.144,.37],pale);
+        vein([[0,-.02,.31],[.01,-.045,.54],[.055,.024,.74],[.117,.097,.87]],.074,green);
+        for(let i=0;i<5;i++){
+          const z=-.19+i*.178;
+          shape(new T.ConeGeometry(.071-i*.006,.165-i*.013,5),spine,[0,.173-i*.021,z],[-.24,0,0]);
+        }
+        for(const s of [-1,1]){
+          ball([s*.31,-.086,-.12],[.11,.075,.074],green);
+          for(let i=0;i<2;i++)ball([s*(.35+i*.037),-.10,-.183],[.023,.021,.037],pale);
+        }
+      }
+      if(part!=='coat'){
+        const start=parts.length;
+        ball([0,.07,-.05],[.236,.167,.265],green);
+        box([0,.045,-.285],[.37,.148,.24],green,[0,0,0],.069);
+        for(const s of [-1,1]){
+          ball([s*.177,.143,-.165],[.069,.067,.057],pale);
+          ball([s*.209,.151,-.185],[.034,.043,.032],0x283635);
+          ball([s*.218,.169,-.204],[.011,.012,.011],0xffffff);
+          ball([s*.105,.106,-.366],[.022,.011,.024],0x425e3e);
+          for(let i=0;i<4;i++)shape(new T.ConeGeometry(.028,.077,6),cream,[s*.156,-.054,-.19-i*.055],[0,0,Math.PI]);
+        }
+        if(!part)for(const g of parts.slice(start))g.translate(0,.17,-.43);
+      }
+      break;
+    }
+    case 'slime-sling': {
+      const gel=0x7ed445,mint=0xb5f573;
+      ball([0,-.062,.045],[.316,.198,.421],gel);
+      for(const side of [-1,1]){
+        ball([side*.249,-.103,.155],[.098,.108,.186],mint,[0,side*.4,0]);
+        ball([side*.245,-.088,-.11],[.098,.143,.12],gel);
+        vein([[side*.09,.085,.23],[side*.16,.176,.26],[side*.235,.19,.31],[side*.27,.13,.37]],.035,mint);
+        ball([side*.269,.115,.37],[.062,.038,.059],0x86c4c0);
+        ball([side*.166,.073,-.227],[.059,.076,.056],0xf8f3be);
+        ball([side*.182,.079,-.271],[.029,.039,.018],0x254b48);
+        ball([side*.108,.11,.055],[.055,.013,.08],0xdaf9bc);
+      }break;
+    }
     case 'land-shark': {
       const ocean=0x287a9a, crest=0x50b7bf, belly=0xffe8bd;
       if(part!=='hood'){

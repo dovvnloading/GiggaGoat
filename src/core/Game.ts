@@ -5,6 +5,7 @@ import { Keepsakes, placeArtifacts } from './Keepsakes';
 import type { HappeningId } from './IslandHappenings';
 import { IslandTravel, type Ride } from './IslandTravel';
 import type { TrialId } from './TravelTrials';
+import { PrizeArcade } from './PrizeArcade';
 import { LandShark } from './LandShark';
 import { StuntGear, type StuntSound } from './StuntGear';
 import { Toybox } from './Toybox';
@@ -120,6 +121,7 @@ export type MaterialAudioContact =
   | { type: 'break'; event: DestructionEvent; material: SceneryAudioMaterial; position: Vec3 }
   | { type: 'gnome-break'; position: Vec3 }
   | { type: StuntSound; position: Vec3 }
+  | {type:'prize-grab'|'prize-drop'|'prize-sling'|'prize-win'|'prize-stomp';position:Vec3}
   | { type: 'shark-breach' | 'shark-ring'; position: Vec3 }
   | { type: 'eat-roll'; position: Vec3 }
   | { type: 'bakery-cartons'; position: Vec3; pickedUp: boolean };
@@ -158,6 +160,7 @@ export class Game {
   readonly rules: GameSimulation;
   readonly goat: GoatRagdoll;
   readonly toys = new Toybox(this);
+  readonly prizes: PrizeArcade;
   readonly landShark: LandShark;
   readonly stuntGear = new StuntGear(this, (type, position) => this.sendMaterialAudio({type,position}));
   readonly water: WaterSystem;
@@ -394,6 +397,7 @@ export class Game {
     this.party = new PartySession(this);
     this.happenings = new IslandHappenings(placeIslandHappenings(island,
       this.gigs.boards.map(board => board.position)), options.progress?.happenings, (x, z) => heightAt(island, x, z));
+    this.prizes=new PrizeArcade(this,(type,position)=>this.sendMaterialAudio({type,position}));
     this.post = new IslandPost(this.happenings.sites, options.progress?.post);
     const sign=this.landShark.station, s=this.landShark.scale;
     if (sign) {
@@ -939,7 +943,8 @@ export class Game {
       this.lastY = this.goat.torso.translation().y;
       this.pendingSize = null;
     }
-    this.driveGoat(this.goat, intent, this.rules, true, dt);
+    const movement=this.prizes.step(intent,dt);
+    this.driveGoat(this.goat, movement, this.rules, true, dt);
     this.toys.tick(dt, intent);
     this.party.beforeTick(intent);
   }
@@ -1000,8 +1005,8 @@ export class Game {
       climbDistance: player ? this.climbMetres : 0,
     };
     if (player) this.climbMetres = 0;
-    if (player) this.stepLandShark(input, dt, wish);
-    const shark = player && this.ambientLifeEnabled && (this.landShark.loan || this.keepsakes.equipped.back==='land-shark');
+    if (player && !this.prizes.active) this.stepLandShark(input, dt, wish);
+    const shark = player && !this.prizes.active && this.ambientLifeEnabled && (this.landShark.loan || this.keepsakes.equipped.back==='land-shark');
     const rulesIntent: GoatIntent = {
       sprint: input.sprint && (carryEffects?.canSprint ?? true),
       climb: input.climb ?? (goat.locomotion.isClinging || Math.hypot(mx, mz) > .1),
@@ -1028,8 +1033,8 @@ export class Game {
     });
     this.water.setPaddle(goat.torso, wish);
     this.executeCommands(commands, goat, player, assistedAim?.direction ?? courierAim);
-    if (player && !shark) this.stuntGear.step(input, commands, dt);
-    else if (shark) this.stuntGear.reset();
+    if (player && !shark && !this.prizes.active) this.stuntGear.step(input, commands, dt);
+    else if (player) this.stuntGear.reset();
     if (player && input.graze && this.canGraze()) {
       if (this.gigs.active?.setup.config.kind === 'mow-down') this.gigs.noteAbility({ type: 'eat' });
       else if (this.ambientLifeEnabled && !goat.isRagdoll && this.roadsideBreaks.eat(this.happeningPosition(), this.physics.time)) {
@@ -1581,6 +1586,7 @@ export class Game {
   }
 
   private positionGoat(position: Vec3, uprightHeading?: number): void {
+    this.prizes?.reset(); // Saved gigs can restore the goat before the prize sites are created.
     this.landShark.reset();
     this.stuntGear.reset();
     this.snowGoats.stopWalking();
@@ -1708,6 +1714,7 @@ export class Game {
 
   tryLandShark(): boolean {
     if (!this.atSharkStand) return false;
+    this.prizes.reset();
     const owned=this.keepsakes.earned.has('land-shark');
     if (owned && this.keepsakes.equipped.back!=='land-shark') this.keepsakes.toggle('land-shark');
     this.landShark.start(owned);
@@ -1738,6 +1745,8 @@ export class Game {
   get happeningMessage() {
     if (this.party.match || this.gigs.active?.status === 'running' || this.pendingGigResult || this.buildMode) return;
     const feet = this.happeningPosition(), time = this.physics.time;
+    const prize=this.ambientLifeEnabled && this.prizes.message;
+    if(prize && this.prizes.trial)return prize;
     const shark = this.ambientLifeEnabled && this.landShark.message(feet,time,this.keepsakes.earned.has('land-shark'));
     if (shark) return shark;
     const post = this.post.message(feet, time);
@@ -1746,7 +1755,7 @@ export class Game {
       const counter = this.happenings.message(feet, time);
       if (counter) return { ...counter, source: post.source };
     }
-    return post ?? this.happenings.message(feet, time) ??
+    return post ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
       (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
       (this.season === 'winter' && this.ambientLifeEnabled ? this.snowGoats.message(time) : undefined) ?? this.keepsakes.direction(feet);
   }

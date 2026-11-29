@@ -873,7 +873,10 @@ export class GameMenu {
   private interact(): boolean {
     if (this.screen !== 'playing') return false;
     if(this.game.travel?.active){this.game.leaveRide();return true;}
+    const prize=this.game.prizes?.booth;
+    if(prize && this.game.prizes.trial!==prize){this.game.prizes.start(prize);return true;}
     if (this.game.tryLandShark?.()) return true;
+    if (this.game.prizes?.trial) return false;
     if (this.game.atPostalStop || this.game.atRecordCounter) return false;
     if (this.game.atMailbox) {
       this.postReturn = 'playing';

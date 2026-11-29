@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PrizeVisuals } from './PrizeVisuals';
 import { LandSharkVisuals } from './LandSharkVisuals';
 import { KeepsakeVisuals } from './KeepsakeVisuals';
 import {
@@ -78,6 +79,8 @@ export class GameView {
   private readonly traffic: TrafficVisuals;
   private readonly postmaster: PostmasterVisual;
   private readonly crew: IslandCrewVisual;
+  private framedClawDepth=0;
+  readonly prizeVisuals: PrizeVisuals;
   readonly sharkVisuals: LandSharkVisuals;
   readonly keepsakeVisuals: KeepsakeVisuals;
   private readonly happeningVisuals: HappeningVisuals;
@@ -233,7 +236,8 @@ export class GameView {
     this.characters = new GameCharacters(this.scene, game);
     this.keepsakeVisuals = new KeepsakeVisuals(game.keepsakes, this.characters.player, game.island.size/600);
     this.sharkVisuals = new LandSharkVisuals(game.landShark);
-    this.scene.add(this.keepsakeVisuals.root,this.sharkVisuals.root);
+    this.prizeVisuals=new PrizeVisuals(game,game.prizes);
+    this.scene.add(this.keepsakeVisuals.root,this.sharkVisuals.root,this.prizeVisuals.root);
     this.vfx = new GameVfx(this.scene, game,
       this.characters.player.root, this.characters.player.mounts.neck);
     this.bindWorldProps();
@@ -921,7 +925,12 @@ export class GameView {
     const pose = this.game.physics.getInterpolatedTransform(this.game.goat.torso, alpha);
     const size = this.game.rules.style.scale;
     const { yaw, pitch } = this.input;
-    this.cameraAim.set(pose.translation.x, pose.translation.y + CAMERA_TARGET_HEIGHT * size,
+    const flyingClaw=!this.titleCamera && this.game.prizes.active==='ufo-claw';
+    const clawLoad=flyingClaw ? this.game.prizes.cargo.held ?? this.game.prizes.lowering?.cargo ?? this.game.prizes.cargo.target : undefined;
+    const loadDepth=clawLoad?.body.isValid() ? Math.max(size,pose.translation.y-clawLoad.body.translation().y) : 1.65*size;
+    this.framedClawDepth=flyingClaw ? this.framedClawDepth+(loadDepth-this.framedClawDepth)*lerpAlpha(6,dt) : 0;
+    const cableDepth=this.framedClawDepth;
+    this.cameraAim.set(pose.translation.x, pose.translation.y + (flyingClaw ? 0 : CAMERA_TARGET_HEIGHT) * size,
       pose.translation.z);
     if (this.cameraTeleportVersion !== this.game.teleportVersion ||
         this.cameraTarget.distanceToSquared(this.cameraAim) > 16 * 16) {
@@ -934,8 +943,9 @@ export class GameView {
       this.cameraTarget.lerp(this.cameraAim, lerpAlpha(12, dt));
     }
     const offset = this.titleCamera ? goatCameraOffset(size, yaw, pitch) :
-      goatOrbitOffset(size, yaw, pitch);
+      goatOrbitOffset(size, yaw, flyingClaw?Math.min(1.22,pitch+.12):pitch);
     this.cameraOffset.set(offset.x, offset.y, offset.z);
+    if(flyingClaw)this.cameraOffset.setLength(Math.max(5.1,6.1*size)+Math.min(8.4,cableDepth)*.78);
     const desiredDistance = this.cameraOffset.length();
     this.cameraDirection.copy(this.cameraOffset).normalize();
     // Follow position and obstruction recovery can ease independently of aim.
@@ -981,6 +991,8 @@ export class GameView {
       if (this.cameraDistance < .05) {
         this.cameraAim.addScaledVector(this.cameraDirection, -.05);
       }
+    } else if(flyingClaw){
+      this.cameraAim.copy(this.cameraTarget);this.cameraAim.y-=Math.min(5.3,cableDepth*.45);
     } else {
       const direction = goatViewDirection(yaw, pitch);
       this.cameraAim.copy(this.camera.position)
@@ -1093,9 +1105,10 @@ export class GameView {
     this.vehicles.update(this.game.physics.time,this.camera.position);
     this.updateCameraFraming(sceneDt);
     this.keepsakeVisuals.update(this.camera.position, !match && !this.titleCamera && this.game.ambientLifeEnabled,
-      this.game.stuntGear,this.game.physics.time,this.game.landShark.loan);
+      this.game.stuntGear,this.game.physics.time,this.game.prizes.trial?.id || (this.game.landShark.loan && 'land-shark'));
     const sharkRoam=!match && !this.titleCamera && this.game.ambientLifeEnabled;
-    this.characters.player.root.visible=!(sharkRoam && this.game.landShark.diving);
+    this.characters.player.root.visible=!(sharkRoam && (this.game.landShark.diving || (this.game.prizes.active==='ghost-sheet' && !!this.game.prizes.cargo.held)));
+    this.prizeVisuals.update(this.camera.position,sharkRoam,alpha);
     this.sharkVisuals.update(sharkRoam,this.game.physics.getInterpolatedTransform(goat.torso,alpha).translation,
       goat.locomotion.heading,goat.size,this.game.physics.time,this.camera.position);
     this.happeningVisuals.update(this.game.physics.time, this.camera.position, !match, this.game.ambientLifeEnabled);
@@ -1182,6 +1195,7 @@ export class GameView {
     this.traffic.dispose();
     this.crew.dispose();
     this.postmaster.dispose();
+    this.prizeVisuals.dispose();
     this.sharkVisuals.dispose();
     this.keepsakeVisuals.dispose();
     this.happeningVisuals.dispose();
