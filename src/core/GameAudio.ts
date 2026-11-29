@@ -155,6 +155,12 @@ export class GameAudio {
 
   private readonly onMaterialContact = (contact: MaterialAudioContact): void => {
     const { position } = contact;
+    if(contact.type==='shark-breach' || contact.type==='shark-ring'){
+      const ring=contact.type==='shark-ring';
+      this.queueCue({sound:ring?'checkpoint':'splash',position,intensity:ring ? .74 : .63,
+        pitch:ring ? 1+.15*(this.game.landShark.cleared-1) : 1.12});
+      return;
+    }
     if(contact.type==='record-scratch' || contact.type==='winch-zip' || contact.type==='meteor-land' || contact.type==='beacon-call'){
       const sound = {'record-scratch':'build-snap','winch-zip':'tongue-reel','meteor-land':'landing','beacon-call':'checkpoint'} as const;
       this.queueCue({sound:sound[contact.type],position,intensity:.72,

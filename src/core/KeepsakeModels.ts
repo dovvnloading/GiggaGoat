@@ -8,8 +8,21 @@ const gold=0xe9b85e, brass=0xa16b37, iron=0x374553, dark=0x332e38, leather=0x754
   cream=0xf4dfab, red=0xaf4649, teal=0x367e82, navy=0x304d62, blue=0x81c2cb, amber=0xf9b245;
 const half=Math.PI/2;
 
+/** A swept, fabric-stuffed dorsal fin. Lofted ellipses keep the leading edge round. */
+export function sharkFinGeometry(): T.BufferGeometry {
+  const geometry=new T.SphereGeometry(1,20,12);
+  const pos=geometry.getAttribute('position');
+  for(let i=0;i<pos.count;i++){
+    const t=(pos.getY(i)+1)/2;
+    pos.setXYZ(i,pos.getX(i)*.099*(1-.76*t),t*.58,
+      pos.getZ(i)*.31*(1-.81*t)+t*t*.27);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** All dimensions are local metres. Bake pigment and transforms once for a single draw per object. */
-export function makeKeepsakeGeometry(id: ItemId, pinwheelPart?: 'helmet' | 'rotor'): T.BufferGeometry {
+export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'coat' | 'hood'): T.BufferGeometry {
   const parts:T.BufferGeometry[]=[];
   const shape=(geometry:T.BufferGeometry, color:number, p:Point, rotation:Point=[0,0,0], size:Point=[1,1,1])=>{
     geometry.scale(...size);
@@ -129,6 +142,48 @@ export function makeKeepsakeGeometry(id: ItemId, pinwheelPart?: 'helmet' | 'roto
     for(const g of parts.slice(start))g.scale(size,size,size);
   };
   switch(id){
+    case 'land-shark': {
+      const ocean=0x287a9a, crest=0x50b7bf, belly=0xffe8bd;
+      if(part!=='hood'){
+        ball([0,-.091,.055],[.345,.229,.476],ocean);
+        ball([0,-.188,.046],[.32,.146,.423],belly);
+        shape(sharkFinGeometry(),ocean,[0,.095,.06]);
+        vein([[0,.143,-.067],[0,.26,-.038],[0,.416,.099],[0,.54,.227]],.009,crest);
+        for (const side of [-1,1]) {
+          for (let j=0;j<3;j++){
+            const z=-.22+j*.112;
+            vein([[side*.207,.083,z],[side*.286,.035,z+.025],[side*.335,-.06,z+.041]],.014,crest);
+          }
+          ball([side*.296,-.094,.07],[.244,.055,.092],crest,[0,side*-.5,-side*.32]);
+          vein([[side*.286,-.089,-.23],[side*.319,-.093,-.07],[side*.317,-.09,.22],[side*.278,-.073,.35]],.012,belly);
+        }
+        ball([0,.003,.425],[.092,.084,.19],ocean,[.11,0,0]);
+        for(const flip of [-1,1]) ball([0,.012+flip*.079,.586],[.055,.174,.082],crest,[flip*.71,0,0]);
+      }
+      if(part!=='coat'){
+        const start=parts.length;
+        ball([0,.058,-.077],[.227,.145,.263],ocean);
+        ball([0,.022,-.225],[.202,.074,.178],crest);
+        for(const side of [-1,1]){
+          ball([side*.166,.078,-.238],[.055,.049,.048],belly);
+          ball([side*.195,.084,-.256],[.031,.033,.031],0x182e3e);
+          ball([side*.21,.098,-.272],[.011,.01,.012],0xffffff);
+          for(let j=0;j<3;j++) {
+            const z=-.13+j*.055;
+            vein([[side*.215,.069,z],[side*.221,.035,z+.018],[side*.211,.009,z+.02]],.008,navy);
+          }
+        }
+        for(let j=-3;j<=3;j++){
+          const u=j/3;
+          shape(new T.ConeGeometry(.033,.095,6),belly,[u*.15,-.038,-.36+u*u*.064],[0,0,Math.PI-u*.22]);
+        }
+        for(const g of parts.slice(start)){
+          g.scale(1.22,1.24,1.18);
+          if(!part)g.translate(0,.19,-.44);
+        }
+      }
+      break;
+    }
     case 'chalk-saddle': {
       saddle(.26,-.12,.25,teal);
       for(const side of [-1,1]){
@@ -231,7 +286,7 @@ export function makeKeepsakeGeometry(id: ItemId, pinwheelPart?: 'helmet' | 'roto
       break;
     }
     case 'pinwheel-cap': {
-      if(pinwheelPart!=='rotor'){
+      if(part!=='rotor'){
         lathe([0,0,0],[[0,0],[.183,.008],[.198,.042],[.183,.106],[.141,.154],[.077,.181],[0,.185]],0x318e94);
         lathe([0,0,0],[[.186,.009],[.201,.018],[.201,.048],[.192,.055]],gold);
         for(const side of [-1,1]){
@@ -239,8 +294,8 @@ export function makeKeepsakeGeometry(id: ItemId, pinwheelPart?: 'helmet' | 'roto
         }
         lathe([0,.18,0],[[.061,0],[.061,.015],[.034,.034],[.024,.045],[.021,.20],[.034,.21],[.034,.226]],brass);
       }
-      if(pinwheelPart!=='helmet'){
-        const y=pinwheelPart==='rotor'?0:.405;
+      if(part!=='helmet'){
+        const y=part==='rotor'?0:.405;
         for(let i=0;i<3;i++){
           const blade=new T.Shape();blade.moveTo(.019,-.014);blade.bezierCurveTo(.12,-.04,.22,-.108,.294,-.079);
           blade.bezierCurveTo(.32,-.052,.236,.014,.176,.035);blade.quadraticCurveTo(.085,.051,.019,.015);blade.closePath();

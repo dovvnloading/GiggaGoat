@@ -945,10 +945,11 @@ export class GameHud {
     const canStepOut = ride && game.travel.canDisembark(game.water.seaLevel);
     const driver=!ride && !station && !mailbox && !boardInRange && !bleatAtCounter && game.ambientLifeEnabled &&
       game.traffic?.driverNear(game.goat.torso.translation(),7*game.traffic.scale);
-    this.board.hidden = !(station || canStepOut || mailbox || boardInRange || driver);
+    const sharkStand=game.atSharkStand && !game.landShark.trial;
+    this.board.hidden = !(sharkStand || station || canStepOut || mailbox || boardInRange || driver);
     const prompt=this.board.querySelector('.gg-prompt-copy');
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
-    const label=ride?'DISEMBARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
+    const label=ride?'DISEMBARK':sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
       driver?'BLEAT AT DRIVER':'GOAT GIGS';
     if(prompt && prompt.textContent!==label)prompt.textContent=label;
     this.setPointerLockHint(pointerLocked, boardInRange, device, pointerLockUnavailable, runningGig, lookHintNeeded && !ride);
