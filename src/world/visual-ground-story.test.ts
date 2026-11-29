@@ -90,8 +90,10 @@ describe('district micro-dressing and daytime life', () => {
       expect(gardens.length).toBeGreaterThan(1);
       expect(planPocketGardens(island, () => true)).toHaveLength(0);
       const spawn = island.spawns[0]!.position;
-      expect(plan.some(flight => flight.district === 'hoofington' && flight.bloom &&
-        gardens.some(garden => garden.position.x === flight.bloom!.x && garden.position.z === flight.bloom!.z) &&
+      expect(plan.some(flight => flight.district === 'hoofington' && flight.perch &&
+        gardens.some(garden => garden.position.x === flight.center.x && garden.position.z === flight.center.z &&
+          Math.hypot(garden.position.x - flight.perch!.x, garden.position.z - flight.perch!.z) < garden.radius &&
+          flight.perch!.y > garden.position.y) &&
         Math.hypot(spawn.x - flight.center.x, spawn.z - flight.center.z) < 15 * size / 600)).toBe(true);
       expect(new Set(plan.map(flight => flight.species))).toEqual(new Set(['bee', 'butterfly', 'dragonfly']));
       const lilyPads = island.props.filter(prop => prop.kind === 'lily-pads');
@@ -103,6 +105,30 @@ describe('district micro-dressing and daytime life', () => {
         })).toBe(true);
       }
     }
+  });
+
+  it('lands on a garden bloom and takes off when the goat approaches the perch', () => {
+    const island = generateIsland({ seed: 'billy-isle', resolution: 65 });
+    const target = planPollinators(island)[0]!;
+    const perch = new THREE.Vector3().copy(target.perch!);
+    const restingTime = (2 * Math.PI / .33 - target.phase) * target.period / (2 * Math.PI);
+    const life = buildPollinators(island);
+    try {
+      const frustum = new THREE.Frustum();
+      for (const plane of frustum.planes) plane.setComponents(0, 0, 0, 1);
+      const body = life.group.getObjectByName('insect-bodies-' + target.species) as THREE.InstancedMesh;
+      const matrix = new THREE.Matrix4();
+      life.update(restingTime, island.seaLevel, 1, 0, perch, frustum);
+      body.getMatrixAt(0, matrix);
+      const rest = new THREE.Vector3().setFromMatrixPosition(matrix);
+      expect(rest.x).toBeCloseTo(perch.x, 4);
+      expect(rest.z).toBeCloseTo(perch.z, 4);
+      expect(rest.y - perch.y).toBeCloseTo(.026, 4);
+      life.update(restingTime + .02, island.seaLevel, 1, 0, perch, frustum, perch);
+      life.update(restingTime + .46, island.seaLevel, 1, 0, perch, frustum, perch);
+      body.getMatrixAt(0, matrix);
+      expect(matrix.elements[13]! - rest.y).toBeGreaterThan(.4);
+    } finally { life.dispose(); }
   });
 
   it('scatters an insect and petals once per approach, then resumes its seeded flight', () => {
