@@ -110,13 +110,13 @@ export class KeepsakeVisuals {
 
 /** Render the actual vertex-painted model into the menu even when WebGL is unavailable.
  * Painter-sort a small orthographic view only when the selection or angle changes. */
-export function drawKeepsake(canvas: HTMLCanvasElement, geometry:T.BufferGeometry, angle:number):void {
+export function drawKeepsake(canvas: HTMLCanvasElement, geometry:T.BufferGeometry, angle:number, elevation=.28):void {
   const ctx=canvas.getContext('2d');
   if(!ctx)return;
   const w=canvas.width,h=canvas.height;
   ctx.clearRect(0,0,w,h);
   const bounds=geometry.boundingBox!, center=bounds.getCenter(new T.Vector3());
-  const rotation=new T.Matrix4().makeRotationFromEuler(new T.Euler(.28,angle,0,'XYZ'));
+  const rotation=new T.Matrix4().makeRotationFromEuler(new T.Euler(elevation,angle,0,'XYZ'));
   const pos=geometry.getAttribute('position'), paint=geometry.getAttribute('color');
   const points:T.Vector3[]=[];
   let left=Infinity,right=-Infinity,low=Infinity,high=-Infinity;
