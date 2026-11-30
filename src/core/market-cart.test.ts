@@ -8,6 +8,13 @@ describe('Downtown market cart in Free Roam', () => {
     game = await Game.create();
   });
   afterAll(() => game.dispose());
+  it('stays parked beside its stock until a player boards', () => {
+    const cart = game.cart;
+    cart.recall();
+    for (let i = 0; i < 300; i++) game.step();
+    expect(Math.hypot(cart.position.x - cart.home.x, cart.position.z - cart.home.z)).toBeLessThan(.1);
+    expect(cart.position.y - cart.home.y).toBeCloseTo(.25, 1);
+  });
   function board() {
     game.cart.recall();
     game.teleport({ ...game.cart.home, z: game.cart.home.z + 2.4 });

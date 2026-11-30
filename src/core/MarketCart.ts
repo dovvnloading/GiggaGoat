@@ -23,9 +23,11 @@ import type { PlayerIntent } from './Game';
 export const CART_YAW = -Math.PI / 2;
 export const RAMP = { halfWidth: MARKET_CART_COURSE.rampHalfWidth, halfLength: 2.1, height: 1.38 };
 const groceries = [
-  { name: 'bowling ball', radius: 0.3, mass: 10, x: 1.6, z: -0.5 },
-  { name: 'melon', radius: 0.34, mass: 3, x: 1.5, z: 0.55 },
-  { name: 'rubber duck', radius: 0.31, mass: 0.55, x: 0.85, z: 1.55 },
+  // Stock sits beside the basket. At this heading the rider deck extends
+  // east of the cart and previously spawned on top of the ball and melon.
+  { name: 'bowling ball', radius: 0.3, mass: 10, x: -.75, z: -1.65 },
+  { name: 'melon', radius: 0.34, mass: 3, x: .20, z: -1.75 },
+  { name: 'rubber duck', radius: 0.31, mass: 0.55, x: -1.65, z: -1.52 },
 ] as const;
 
 export interface CartCargo {
@@ -436,7 +438,9 @@ export class MarketCart {
       lip.y < RAMP.height + 0.7 &&
       dot(v, forward(CART_YAW)) > 3
     ) {
-      const lift = Math.max(v.y, 2.6 + speed * 0.34);
+      // Even a loaded cart clearing the lip at low speed needs enough upward
+      // velocity to clear the far edge before its rear axle drops.
+      const lift = Math.max(v.y, 5.3, 2.6 + speed * 0.34);
       this.body.setLinvel(V(vel.x, lift, vel.z), true);
       for (const item of cargo) {
         const cv = item.body.linvel();
