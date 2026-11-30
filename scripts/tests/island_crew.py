@@ -31,7 +31,10 @@ def visit_crew(page, evidence):
             page.evaluate("id => visitWorker(id,2.6)", id)
             page.wait_for_function("worker.onDuty && worker.near && fig.root.visible && fig.close?.visible", timeout=65000)
             page.wait_for_function("id => document.querySelector('.gg-crew-caption')?.dataset.speaker===id && !document.querySelector('.gg-crew-caption').hidden", arg=id, timeout=20000)
-            page.wait_for_function("document.querySelector('.gg-crew-caption img')?.naturalWidth>0")
+            if id in ("pip", "vesper", "marlo", "lux", "tavi"):
+                page.wait_for_function("document.querySelector('.gg-crew-caption img')?.naturalWidth>0")
+            else:
+                assert page.locator(".gg-crew-caption img").count() == 0, id
             page.wait_for_function("g.goat.locomotion.grounded && !g.goat.isRagdoll",timeout=25000)
             first = page.evaluate("[fig.rig.armL.rotation.z,fig.rig.head.rotation.x]")
             page.screenshot(path=evidence/f"{id}-at-work.jpg",type="jpeg",quality=90)
