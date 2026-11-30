@@ -1,8 +1,8 @@
 """Measure the production WebGL triangle counter, including sun-shadow refreshes."""
+import argparse
 import base64
 import json
 from pathlib import Path
-import sys
 
 from playwright.sync_api import sync_playwright
 
@@ -24,7 +24,7 @@ def sample_view(page, settle=12):
     }""", settle)
 
 
-def check_rides(page, url, evidence, section):
+def check_views(page, url, evidence, section):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
@@ -39,11 +39,15 @@ def check_rides(page, url, evidence, section):
     def click(action):
         page.locator(f'[data-action="{action}"]').click(timeout=45000)
 
-    profile = drive_rides(page, click, evidence) if section != "downtown" else {}
+    profile = drive_rides(page, click, evidence) if section in ("all", "rides") else {}
     streets, comparisons = {}, {}
     if section != "rides":
         click("resume" if profile else "play")
-        streets, comparisons = check_downtown(page, click, evidence)
+        enter_downtown(page)
+        if section in ("all", "downtown", "skyline"):
+            streets, comparisons = check_skyline(page, evidence)
+        if section in ("all", "downtown", "ultrawide"):
+            streets.update(check_ultrawide(page, click))
     (evidence / "ride-budgets.json").write_text(json.dumps({"rides":profile,"downtown":streets,
         "sameCamera":comparisons,"errors":errors},indent=2), encoding="utf-8")
     assert not errors, errors
@@ -86,7 +90,7 @@ def drive_rides(page, click, evidence):
     return profile
 
 
-def check_downtown(page, click, evidence):
+def enter_downtown(page):
     # From this Downtown crossing, the camera can see the Hoofington skyline
     # beyond the arcade. The northwest turn exceeded budget on shadow refreshes.
     page.set_viewport_size({"width":1152,"height":680})
@@ -98,6 +102,9 @@ def check_downtown(page, click, evidence):
     page.keyboard.down("w")
     page.wait_for_function(f"g.physics.time > {start+.75}", timeout=45000)
     page.keyboard.up("w")
+
+
+def check_skyline(page, evidence):
     streets, comparisons = {}, {}
     for name, angle in [("north",0), ("northwest",-45), ("northeast",45)]:
         page.evaluate("degrees => {v.input.yaw=degrees*Math.PI/180}",angle)
@@ -132,6 +139,13 @@ def check_downtown(page, click, evidence):
                 image = stats.pop("image").split(",", 1)[1]
                 (evidence / f"downtown-{name}-{tier}.jpg").write_bytes(base64.b64decode(image))
             comparisons[name] = pair
+    assert any(p["high"]["triangles"] > p["previous"]["triangles"] for p in comparisons.values()), comparisons
+    assert all(p["high"]["triangles"] <= streets[k]["budget"] for k,p in comparisons.items()), comparisons
+    return streets, comparisons
+
+
+def check_ultrawide(page, click):
+    streets = {}
     # The northwest skyline also has to fit when the player opens the lens on an ultrawide display.
     page.set_viewport_size({"width":1260,"height":540})
     for lens in (60, 95):
@@ -150,18 +164,23 @@ def check_downtown(page, click, evidence):
         name = f"northwest-ultrawide-{lens}"
         streets[name] = sample_view(page,settle=24)
         print("Downtown",name,"peak",streets[name]["peak"],flush=True)
-    assert any(p["high"]["triangles"] > p["previous"]["triangles"] for p in comparisons.values()), comparisons
-    assert all(p["high"]["triangles"] <= streets[k]["budget"] for k,p in comparisons.items()), comparisons
-    return streets, comparisons
+    return streets
 
 
 if __name__ == "__main__":
-    output = Path(sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("url")
+    parser.add_argument("output", type=Path)
+    sections = parser.add_mutually_exclusive_group()
+    sections.add_argument("--section", choices=("all", "rides", "downtown", "skyline", "ultrawide"), default="all")
+    for flag, section in (("--render", "all"), ("--render-rides", "rides"), ("--render-downtown", "downtown")):
+        sections.add_argument(flag, dest="section", action="store_const", const=section, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    output = args.output
     output.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--enable-unsafe-swiftshader","--ignore-gpu-blocklist"])
         try:
-            section = "rides" if "--render-rides" in sys.argv else "downtown" if "--render-downtown" in sys.argv else "all"
-            check_rides(browser.new_page(viewport={"width":896,"height":504}), sys.argv[1], output, section)
+            check_views(browser.new_page(viewport={"width":896,"height":504}), args.url, output, args.section)
         finally:
             browser.close()
