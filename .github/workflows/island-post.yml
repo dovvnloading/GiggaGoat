@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        activity: [post, travel, render-rides, render-downtown, traffic, winter]
+        activity: [post, travel, render-rides, render-skyline, render-ultrawide, traffic, winter]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,10 +47,14 @@ jobs:
           cp .island-post-test/scripts/tests/island-post.html .island-post-test/island-post.html
           python -m http.server 4191 --bind 127.0.0.1 --directory .island-post-test > "$RUNNER_TEMP/post-server.log" 2>&1 &
           script=island-post
-          if [[ "$ACTIVITY" == render-* ]]; then script=travel-budget; fi
+          args=("--$ACTIVITY")
+          if [[ "$ACTIVITY" == render-* ]]; then
+            script=travel-budget
+            args=(--section "${ACTIVITY#render-}")
+          fi
           if [[ "$ACTIVITY" == traffic ]]; then script=road-traffic; fi
           if [[ "$ACTIVITY" == winter ]]; then script=winter; fi
-          python "scripts/tests/$script.py" http://127.0.0.1:4191/island-post.html "$RUNNER_TEMP/postcards" "--$ACTIVITY"
+          python "scripts/tests/$script.py" http://127.0.0.1:4191/island-post.html "$RUNNER_TEMP/postcards" "${args[@]}"
           if [[ "$ACTIVITY" == travel ]]; then
             python scripts/tests/island-post.py http://127.0.0.1:4191/island-post.html "$RUNNER_TEMP/postcards/menu" --public
           fi
