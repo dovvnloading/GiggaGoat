@@ -8,6 +8,8 @@ import {
 export interface CoinPickupSparkleOptions {
   /** Overlapping pickups, oldest active burst recycled when full (1–24). */
   capacity?: number;
+  /** Size of the coin, orbit and twinkles in world space. The flight still ends at its target. */
+  visualScale?: number;
 }
 
 interface CoinArt {
@@ -237,6 +239,7 @@ export class CoinPickupSparkle {
   private readonly art: CoinArt;
   private readonly slots: CoinSlot[] = [];
   private readonly targetScratch = new THREE.Vector3();
+  private readonly visualScale: number;
   private nextSlot = 0;
   private disposed = false;
 
@@ -244,6 +247,10 @@ export class CoinPickupSparkle {
     const capacity = options.capacity ?? 6;
     if (!Number.isInteger(capacity) || capacity < 1 || capacity > 24) {
       throw new RangeError('Coin pickup capacity must be an integer in 1..24');
+    }
+    this.visualScale = options.visualScale ?? 1;
+    if (!Number.isFinite(this.visualScale) || this.visualScale <= 0) {
+      throw new RangeError('Coin pickup visual scale must be positive and finite');
     }
     this.group.name = '10 COIN PICKUP SPARKLE';
     this.art = makeArt();
@@ -327,14 +334,14 @@ export class CoinPickupSparkle {
     slot.coin.position.set(frame.coinX - cue.position.x,
       frame.coinY - cue.position.y, frame.coinZ - cue.position.z);
     slot.coin.rotation.set(frame.coinTilt, frame.coinSpin, -0.08);
-    slot.coin.scale.setScalar(frame.coinScale);
+    slot.coin.scale.setScalar(frame.coinScale * this.visualScale);
 
     slot.swoosh.visible = frame.ringOpacity > 0.004;
     if (slot.swoosh.visible) {
       slot.swoosh.position.copy(slot.coin.position);
       slot.swoosh.rotation.y = 0.40 + 0.28 * Math.sin(frame.ringAngle);
       slot.swoosh.rotation.z = 0.13 * Math.sin(frame.ringAngle * 0.70);
-      slot.swoosh.scale.setScalar(frame.ringScale);
+      slot.swoosh.scale.setScalar(frame.ringScale * this.visualScale);
       slot.goldOrbitMaterial.opacity = frame.ringOpacity * 0.95;
       slot.whiteOrbitMaterial.opacity = frame.ringOpacity * 0.96;
     }
@@ -347,14 +354,14 @@ export class CoinPickupSparkle {
       star.visible = frame.sparkleOpacity > 0.002 && arrival > 0;
       if (!star.visible) continue;
       star.position.set(
-        frame.starX - cue.position.x + layout.x * frame.scatter,
-        frame.starY - cue.position.y + layout.y * frame.scatter,
-        frame.starZ - cue.position.z + layout.z,
+        frame.starX - cue.position.x + layout.x * frame.scatter * this.visualScale,
+        frame.starY - cue.position.y + layout.y * frame.scatter * this.visualScale,
+        frame.starZ - cue.position.z + layout.z * this.visualScale,
       );
       const twinkle = 0.83 + 0.17 * Math.sin(slot.age * 25 + i * 2.45);
       const appear = Math.min(1, arrival * 11);
       const size = layout.size * (0.52 + frame.scatter * 0.80) *
-        appear * twinkle;
+        appear * twinkle * this.visualScale;
       star.scale.set(size, size, 1);
     }
   }

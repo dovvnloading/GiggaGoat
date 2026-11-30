@@ -4,13 +4,15 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGroundedKitGeometry } from './library-props';
 import { SeededRandom } from './random';
 import { makeLocalStreets } from './roads';
-import { gridSample, riverAt, segmentProjection, terrainFaceHeight } from './terrain';
+import { gridSample, riverAt, segmentProjection, terrainFaceHeight, terrainSurfaceHeight } from './terrain';
 import type { IslandData, PropDescriptor } from './types';
 
-interface Planting { x: number; y: number; z: number; height: number; yaw: number; harvested?: boolean }
+interface Planting { x: number; y: number; z: number; height: number; yaw: number; harvested?: boolean; normal?: THREE.Vector3 }
 type BedModel = 'crops_dirtSingle' | 'crops_cornStageD' | 'crops_wheatStageB' |
-  'crop_turnip' | 'mushroom_tanGroup' | 'mushroom_redGroup' | 'grass_leafsLarge' | 'rock_smallFlatC' | 'flower_yellowA';
+  'crop_turnip' | 'mushroom_tanGroup' | 'mushroom_redGroup' | 'grass_leafsLarge' | 'rock_smallFlatC' | 'flower_yellowA'
+  | 'tree_pineGroundA' | 'plant_bushSmall' | 'flower_purpleA';
 type Beds = Map<BedModel, Planting[]>;
+const UP = new THREE.Vector3(0, 1, 0);
 
 function outsideProp(x: number, z: number, radius: number, prop: PropDescriptor): boolean {
   const p = prop.transform.position, yaw = prop.transform.rotationY;
@@ -30,8 +32,34 @@ export function planHabitatBeds(island: IslandData): Beds {
   const scale = island.size / 600;
   const rng = new SeededRandom(String(island.seed) + ':island-plantings');
   const plant = (model: BedModel, x: number, z: number, height: number, yaw: number, lift = 0, harvested = false): void => {
+    const mountain = Math.hypot(x, z) < 108 * scale;
+    const ground = mountain ? terrainSurfaceHeight(island, x, z) : gridSample(island, x, z);
+    let y = ground + lift * scale;
+    let normal: THREE.Vector3 | undefined;
+    if (mountain && model === 'rock_smallFlatC') {
+      // The source slab is over seven times wider than it is tall. Lay its
+      // base along the local grade, then measure the rotated rim for contact.
+      const h = height * scale;
+      const gx = terrainSurfaceHeight(island, x + h, z) - terrainSurfaceHeight(island, x - h, z);
+      const gz = terrainSurfaceHeight(island, x, z + h) - terrainSurfaceHeight(island, x, z - h);
+      normal = new THREE.Vector3(-gx, 2 * h, -gz).normalize();
+      if (normal.y < .76) return;
+      const tilt = new THREE.Quaternion().setFromUnitVectors(UP, normal);
+      const c = Math.cos(yaw), s = Math.sin(yaw), point = new THREE.Vector3();
+      let low = ground, high = ground;
+      for (let i = 0; i < 8; i++) {
+        const u = Math.cos(i * Math.PI / 4) * h * 3.62;
+        const v = Math.sin(i * Math.PI / 4) * h * 2.78;
+        point.set(u * c + v * s, 0, -u * s + v * c).applyQuaternion(tilt);
+        const contact = terrainSurfaceHeight(island, x + point.x, z + point.z) - point.y;
+        low = Math.min(low, contact);
+        high = Math.max(high, contact);
+      }
+      if (high - low > h * .65) return;
+      y = low - h * .05;
+    }
     const batch = beds.get(model) ?? [];
-    batch.push({ x, z, height: height * scale, y: gridSample(island, x, z) + lift * scale, yaw, harvested });
+    batch.push({ x, z, height: height * scale, y, yaw, normal, harvested });
     beds.set(model, batch);
   };
   const kit = (island.districtSets ?? []).flatMap(set => set.pieces);
@@ -132,6 +160,44 @@ export function planHabitatBeds(island: IslandData): Beds {
       }
     }
   }
+  // Loose fans widen at the foot of each bluff. Small colonies grow between slabs.
+  const scree = [[30, 10, .8], [-38, 35, -.4], [39, 54, -.8], [-24, -60, .3],
+    [14, 83, -.2], [-73, 45, .65], [72, -43, 1.2]] as const;
+  for (const [cx, cz, bearing] of scree) {
+    for (let j = 0; j < 40; j++) {
+      const run = rng.range(-8, 8), cross = rng.range(-1, 1) * (2.1 + .18 * run);
+      const x = (cx + Math.cos(bearing) * run - Math.sin(bearing) * cross) * scale;
+      const z = (cz + Math.sin(bearing) * run + Math.cos(bearing) * cross) * scale;
+      const height = rng.range(.18, .52);
+      const model = j % 5 === 0 ? 'flower_yellowA' : j % 5 === 1 ? 'grass_leafsLarge' : 'rock_smallFlatC';
+      if (safe(x, z, height * (model === 'rock_smallFlatC' ? 3.62 : 1) * scale)) {
+        plant(model, x, z, height, rng.range(0, Math.PI * 2), -.035);
+      }
+    }
+  }
+  // Low evergreen colonies follow the contour around sheltered benches.
+  // Leave the summit crown exposed and taper each colony into flowering heath.
+  const benches = [[87, .74], [86, 2.25], [85, -1.8], [84, -.25], [68, 1.3],
+    [68, -.85], [68, 2.84], [51, .68], [50, -2.7], [32, -.2]] as const;
+  for (const [radius, bearing] of benches) {
+    for (let j = 0; j < 65; j++) {
+      const along = rng.range(-14, 14);
+      const angle = bearing + along / radius;
+      const width = 4 * (1 - Math.abs(along) / 16);
+      const r = (radius + rng.range(-width, width)) * scale;
+      const x = Math.cos(angle) * r, z = Math.sin(angle) * r;
+      const model = Math.abs(along) > 10 ? 'flower_purpleA' : j % 3 ? 'tree_pineGroundA' : 'plant_bushSmall';
+      const height = model === 'flower_purpleA' ? rng.range(.23, .43) : rng.range(.52, 1.24);
+      const foot = height * scale * (model === 'plant_bushSmall' ? .85 : .27);
+      if (!safe(x, z, foot + .18 * scale)) continue;
+      const ground = terrainSurfaceHeight(island, x, z);
+      if ([[-foot, 0], [foot, 0], [0, -foot], [0, foot]].some(([dx, dz]) =>
+        Math.abs(terrainSurfaceHeight(island, x + dx!, z + dz!) - ground) > .22 * height * scale)) continue;
+      const batch = beds.get(model);
+      if (batch?.some(p => Math.hypot(p.x - x, p.z - z) < (p.height + height * scale) * .48)) continue;
+      plant(model, x, z, height, rng.range(0, Math.PI * 2), -.05);
+    }
+  }
   return beds;
 }
 
@@ -220,14 +286,15 @@ export function buildHabitatBeds(island: IslandData, terrainMaterial: THREE.Mesh
             const tint = colours.getY(i) > colours.getX(i) ? lichen : slate;
             colours.setXYZ(i, tint.r, tint.g, tint.b);
           }
-        } else paintNatureKit(geometry);
+        } else paintNatureKit(geometry, model === 'tree_pineGroundA' ? 'tree-pine' : undefined);
         removeCoincidentFaces(geometry);
         const span = geometry.boundingBox!.getSize(new THREE.Vector3());
         const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
-        const transform = new THREE.Object3D();
+        const transform = new THREE.Object3D(), tilt = new THREE.Quaternion();
         for (const [i, p] of sites.entries()) {
           transform.position.set(p.x, p.y, p.z);
-          transform.rotation.y = p.yaw;
+          transform.quaternion.setFromAxisAngle(UP, p.yaw);
+          if (p.normal) transform.quaternion.premultiply(tilt.setFromUnitVectors(UP, p.normal));
           transform.scale.setScalar(p.height / Math.max(.001, span.y));
           transform.updateMatrix(); mesh.setMatrixAt(i, transform.matrix);
         }

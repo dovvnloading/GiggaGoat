@@ -3,14 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#7A4CFF" />
+    <meta name="theme-color" content="#142e30" />
     <meta name="description" content="Gigga-Goat: run, leap, lick, headbutt and grow on Billy Isle." />
     <title>Gigga-Goat · Billy Isle</title>
     <style>
-      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #87c5f0; }
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #142e30; }
       body { overscroll-behavior: none; }
       #app { position: fixed; inset: 0; overflow: hidden; }
       canvas { display: block; }
+      .gg-boot { position: absolute; inset: 0; display: grid; align-content: end; isolation: isolate;
+        box-sizing: border-box; padding: clamp(22px,5vw,80px); color: #fff5db; background: #142e30; }
+      /* The painted wordmark occupies x=356–1188, y=123–225 of the 1672×941 cover. */
+      :root { --gg-cover-height: min(100%, 100vw); --gg-cover-position: 42% 16%; }
+      .gg-boot img { position: absolute; inset: 0; width: 100%; height: var(--gg-cover-height);
+        object-fit: cover; object-position: var(--gg-cover-position); z-index: -2; }
+      @media (orientation: portrait) {
+        .gg-boot img { mask-image: linear-gradient(#000 75%,transparent); }
+      }
+      .gg-boot::before { content: ""; position: absolute; inset: 0; z-index: -1;
+        background: linear-gradient(0deg,#10292cf5,transparent 64%); }
+      .gg-boot b { font: 700 clamp(26px,4vw,48px)/1.2 Georgia,serif; }
+      .gg-boot-track { width: min(240px,58vw); height: 3px; overflow: hidden; margin-top: 12px; background: #cadcca55; }
+      .gg-boot-track::after { content: ""; display: block; width: 36%; height: 100%; background: #ffd36c;
+        animation: gg-loading 1.6s ease-in-out infinite alternate; }
+      @keyframes gg-loading { to { transform: translateX(178%); } }
+      @media(prefers-reduced-motion:reduce) { .gg-boot-track::after { animation: none; } }
       .game-start-error {
         box-sizing: border-box; min-height: 100%; padding: 28px;
         display: flex; flex-direction: column; justify-content: center; align-items: center;
@@ -26,7 +43,12 @@
     </style>
   </head>
   <body>
-    <main id="app" aria-label="Gigga-Goat playable game"></main>
+    <main id="app" aria-label="Gigga-Goat playable game">
+      <div class="gg-boot" data-boot role="status">
+        <img src="./src/core/assets/guide/cover.webp" alt="" fetchpriority="high" width="1672" height="941" />
+        <b>Loading Billy Isle</b><span class="gg-boot-track" aria-hidden="true"></span>
+      </div>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

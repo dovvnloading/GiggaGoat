@@ -13,12 +13,14 @@ export async function bootGame(host: HTMLElement): Promise<{
 }> {
   const renderer = await createGameRenderer();
   let viewOwnsRenderer = false;
-  const loading = document.createElement('div');
-  loading.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;' +
-    'font:900 clamp(28px,5vw,52px) system-ui;color:#ffd833;' +
-    'text-shadow:3px 5px #473585;background:#75b7d4;letter-spacing:2px';
-  loading.textContent = 'GIGGA-GOAT · LOADING BILLY ISLE';
-  host.appendChild(loading);
+  const initial = host.querySelector<HTMLElement>('[data-boot]');
+  const loading = initial ?? document.createElement('div');
+  if (!initial) {
+    loading.className = 'gg-boot';
+    loading.setAttribute('role', 'status');
+    loading.textContent = 'Loading Billy Isle';
+    host.appendChild(loading);
+  }
   try {
     const save = loadSave();
     const game = await Game.create({ progress: save?.progress });

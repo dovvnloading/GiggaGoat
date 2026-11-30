@@ -41,6 +41,35 @@ describe('Billy Isle deterministic world generation', () => {
       .toBe('hoofington');
   });
 
+  it.each([
+    { seed: 'billy-isle', size: 600, resolution: 193 },
+    { seed: 'ebb', size: 400, resolution: 97 },
+    { seed: 'wash', size: 900, resolution: 193 },
+  ])('grades the open beaches continuously through sea level at $size m / $resolution samples', options => {
+    const island = generateIsland(options);
+    const n = island.resolution, cell = island.size / (n - 1);
+    const physics = island.colliders.find(c => c.shape === 'heightfield')!;
+    let crossings = 0, steepest = 0;
+    for (let z = 0; z < n - 1; z++) for (let x = 0; x < n - 1; x++) {
+      // Two stretches of sandy coast clear of the river mouth, cape and piers.
+      const degrees = Math.atan2(z - (n - 1) / 2, x - (n - 1) / 2) * 180 / Math.PI;
+      if (!(degrees >= 20 && degrees <= 55 || degrees >= 127 && degrees <= 152)) continue;
+      const a = z * n + x, b = a + 1, c = a + n;
+      for (const [i, j, distance] of [[a, b, cell], [a, c, cell], [b, c, cell * Math.SQRT2]] as const) {
+        const h = island.heights[i]!, k = island.heights[j]!;
+        if (Math.min(h, k) > island.seaLevel || Math.max(h, k) <= island.seaLevel) continue;
+        crossings++;
+        steepest = Math.max(steepest, Math.abs(h - k) / distance);
+        // Rapier stores the same two contact vertices in column-major order.
+        for (const vertex of [i, j]) {
+          expect(physics.heights[(vertex % n) * n + Math.floor(vertex / n)]).toBe(island.heights[vertex]);
+        }
+      }
+    }
+    expect(crossings).toBeGreaterThan(n / 2);
+    expect(steepest).toBeLessThan(.40);
+  });
+
   it('places all eight named POIs on land without overlaps', () => {
     for (const seed of ['placement-A', 'placement-B', 'placement-C']) {
       const island = generateIsland({ seed, resolution: 97 });

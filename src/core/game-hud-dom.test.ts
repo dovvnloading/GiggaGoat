@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GameHud } from './GameHud';
+import { buildShortfall } from './GameHudState';
 import type { Game } from './Game';
 import type { Vec3 } from '../world';
 import { fitGigCardText } from './GigCardLayout';
@@ -202,6 +203,12 @@ describe('live free-roam HUD DOM', () => {
       expect(placement.hidden).toBe(false);
       expect(placement.textContent).toBe('NEEDS SUPPORT');
       expect(placement.dataset.ready).toBe('false');
+
+      for (const [hay, message] of [[1, 'NEED 3 HAY · 1 WOOD'], [4, 'NEED 1 WOOD']] as const) {
+        hud.setBuildPreview({ valid: false, reason: 'cost' }, 'keyboard-mouse',
+          buildShortfall('ramp', { hay, wood: 0, scrap: 3 }));
+        expect(placement.textContent).toBe(message);
+      }
 
       hud.setBuildPreview({ valid: true, snapped: {
         type: 'floor', cell: { x: 0, y: 0, z: 0 }, rotation: 0,

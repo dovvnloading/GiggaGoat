@@ -91,6 +91,8 @@ describe('island sea, shoreline and horizon', () => {
     }
     expect(material.uniforms['uShallow']!.value.getHex()).toBe(0x48c9c9);
     expect(material.uniforms['uDeep']!.value.getHex()).toBe(0x2a8fc0);
+    expect(material.uniforms['uTerrainSamples']!.value).toBe(island.resolution);
+    expect(material.fragmentShader).toContain('(clamp(mapXZ + 0.5, 0.0, 1.0) * (uTerrainSamples - 1.0) + 0.5) / uTerrainSamples');
     for (const chunk of ['fog_pars_vertex', 'fog_vertex']) {
       expect(material.vertexShader).toContain('#include <' + chunk + '>');
     }
@@ -191,10 +193,7 @@ describe('island sea, shoreline and horizon', () => {
         roof.y += prop.size.y / 2;
         expect(roof.y, prop.id).toBeLessThan(tide);
         const surface = eye.clone().lerp(roof, (eye.y - tide) / (eye.y - roof.y));
-        // The height atlas uses normalized texel coordinates, which shifts
-        // this sample by up to half a texel relative to the mesh height grid.
-        const atlasScale = island.resolution / (island.resolution - 1);
-        const depth = tide - gridSample(island, surface.x * atlasScale, surface.z * atlasScale);
+        const depth = tide - gridSample(island, surface.x, surface.z);
         const cosine = (eye.y - tide) / eye.distanceTo(surface);
         expect(transmission(depth, cosine), prop.id).toBeLessThan(0.001);
       }
@@ -223,7 +222,9 @@ describe('island sea, shoreline and horizon', () => {
         const submergedDepth = THREE.MathUtils.lerp(36, depth / scale, atlas);
         const rise = (tide - island.seaLevel) / scale;
         const flood = THREE.MathUtils.smoothstep(rise, 8, 30);
-        const cover = THREE.MathUtils.lerp(1, THREE.MathUtils.smoothstep(depth, -.24, .48), atlas);
+        const tideCover = THREE.MathUtils.lerp(1, THREE.MathUtils.smoothstep(depth, -.24, .48), atlas);
+        const shoreWash = atlas * (1 - THREE.MathUtils.smoothstep(rise, .25, 2));
+        const cover = THREE.MathUtils.lerp(tideCover, THREE.MathUtils.smoothstep(depth / scale, 0, .52), shoreWash);
         // A shallow chase-camera angle reaches the shader's 0.30 cosine floor.
         const pathLength = Math.max(0, submergedDepth - .7) / .30;
         const transmission = .12 * Math.exp(-.14 * pathLength);
@@ -238,17 +239,15 @@ describe('island sea, shoreline and horizon', () => {
         return { opacity, baseline };
       }
 
-      // Bilinear GPU height atlas samples shift by half a texel at the rims.
-      const texels = island.resolution / (island.resolution - 1);
       for (const distance of [0, 4, 8, 12, 18]) {
         const x = -132.93 + Math.sin(1.04) * distance;
         const z = 123.14 - Math.cos(1.04) * distance;
-        const ground = gridSample(island, x * texels, z * texels);
+        const ground = gridSample(island, x, z);
         expect(7 - ground).toBeGreaterThan(.35);
         expect(7 - ground).toBeLessThan(.45);
         const { opacity, baseline } = sample(ground);
-        expect(baseline).toBeGreaterThan(.82);
-        expect(opacity).toBeGreaterThan(.42);
+        expect(baseline).toBeGreaterThan(.80);
+        expect(opacity).toBeGreaterThan(.41);
         expect(opacity).toBeLessThan(.48);
         expect(1 - opacity).toBeGreaterThan(3 * (1 - baseline));
       }

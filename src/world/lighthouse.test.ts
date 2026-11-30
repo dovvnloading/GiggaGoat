@@ -269,6 +269,45 @@ describe('Old Lighthouse painting rebuild', () => {
     view.dispose();
   });
 
+  it.each([
+    { seed: 'billy-isle', size: 600, resolution: 193 },
+    { seed: 'lighthouse-cape', size: 400, resolution: 97 },
+    { seed: 'sea-cave', size: 850, resolution: 193 },
+  ])('joins the dock planks and their collision across both seams at $size m', async options => {
+    await RAPIER.init();
+    const island = generateIsland(options);
+    const decks = island.props.filter(p => p.poiId === 'old-lighthouse' && p.kind === 'dock');
+    const scale = island.size / 600;
+    const view = createWorldScene(island);
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    try {
+      const { props } = buildRapierColliders(world, island);
+      const painted = view.group.getObjectByName('lighthouse-static-painted-landmarks')!;
+      view.group.updateMatrixWorld(true);
+      const art = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+      expect(decks).toHaveLength(3);
+      for (let i = 1; i < decks.length; i++) {
+        const before = decks[i - 1]!, after = decks[i]!;
+        const p = before.transform.position, q = after.transform.position;
+        const seam = p.z + before.size.z / 2;
+        const top = p.y + before.size.y / 2;
+        expect(q.x).toBe(p.x);
+        expect(q.z - after.size.z / 2).toBeCloseTo(seam, 6);
+        expect(q.y + after.size.y / 2).toBeCloseTo(top, 6);
+        for (const across of [-.35, 0, .35]) {
+          for (const [deck, dz] of [[before, -.06], [after, .06]] as const) {
+            const x = p.x + across * deck.size.x, z = seam + dz * scale;
+            art.ray.origin.set(x, top + scale, z);
+            const hit = art.intersectObject(painted)[0];
+            expect(hit?.point.y).toBeCloseTo(top, 4);
+            const ray = new RAPIER.Ray(art.ray.origin, art.ray.direction);
+            expect(props.get(deck.id)!.castRay(ray, 2 * scale, true)).toBeCloseTo(scale, 4);
+          }
+        }
+      }
+    } finally { view.dispose(); world.free(); }
+  });
+
   it('replaces the opaque GLB pane at its real radius and lights it from the live sky phase', async () => {
     const path = new URL('../../public/assets/library/custom/lighthouse/lighthouse.glb',
       import.meta.url);

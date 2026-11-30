@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { availableParallelism, totalmem } from 'node:os';
 
 const chromeTests = [
   'src/core/gig-card-layout.test.ts',
@@ -10,6 +11,8 @@ const chromeTests = [
 export default defineConfig({
   test: {
     environment: 'node',
+    // Each parallel island suite loads Rapier, Three and a production terrain fixture.
+    maxWorkers: Math.max(1, Math.min(availableParallelism(), Math.floor(totalmem() / (4 * 1024 ** 3)))),
     testTimeout: 20000,
     projects: [
       {

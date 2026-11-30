@@ -4,7 +4,7 @@ import type { IslandData, PropDescriptor, PropKind, Vec3 } from './types';
 import { gridSample } from './terrain';
 import { roundOakArtCenterY } from './visual-tree-grounding';
 import { publicAssetUrl } from './public-assets';
-import { bakeLibraryGeometry, createLanternLampInstances,
+import { bakeLibraryGeometry, createLanternLampInstances, instanceStreetFacades,
   type LanternLampBatch, type HoofPlacement } from './visual-hoofington';
 import { createDistrictLod, type BakedPlacement, type DistrictLod } from './district-lod';
 import { BAKERY_NAME } from './bakery-sign';
@@ -205,6 +205,7 @@ export function isInsideDowntownInfillFootprint(
 export function downtownBuildingModel(
   source: PropDescriptor, centre: Vec3, scale: number,
 ): DowntownBuildingModel {
+  if (source.shopStyle) return source.shopStyle;
   const { x, z } = source.transform.position;
   const dz = (z - centre.z) / scale;
   if (source.kind === 'tower') return 'highrise';
@@ -242,7 +243,7 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
   const plan: DowntownPlacement[] = [];
   let flowerIndex = 0, bushIndex = 0, oakIndex = 0;
   for (const source of island.props) {
-    if (source.poiId !== 'downtown-bleatsville' || source.body.type === 'dynamic') continue;
+    if ((source.poiId ?? source.streetDistrict) !== 'downtown-bleatsville' || source.body.type === 'dynamic') continue;
     const { position, rotationY: yaw } = source.transform;
     let model: DowntownModel | undefined;
     switch (source.kind) {
@@ -402,7 +403,7 @@ function suppressOldArt(island: IslandData, oldProps: THREE.Group,
 
 /** Browser-only GLTF loading for the painted storefronts, street props and lanterns. */
 export function buildDowntownVisuals(
-  island: IslandData, oldProps: THREE.Group, destroyedProps?: ReadonlySet<string>, winter?: { value: number },
+  island: IslandData, oldProps: THREE.Group, destroyedProps?: ReadonlySet<string>, winter?: { value: number }, night?: { value: number },
 ): DowntownVisuals {
   const group = new THREE.Group();
   group.name = 'downtown-library-models';
@@ -413,6 +414,7 @@ export function buildDowntownVisuals(
   const scale = island.size / 600;
   let disposed = false, shadowChanged = false;
   let districtLod: DistrictLod | undefined;
+  let streetFacades: ReturnType<typeof instanceStreetFacades<DowntownModel>> | undefined;
   let lanterns: LanternLampBatch | null = null;
   let storefronts: ReturnType<typeof buildDowntownStorefronts> | undefined;
   let baking = false, recordGlow = 0;
@@ -439,17 +441,19 @@ export function buildDowntownVisuals(
       try {
         if (disposed) return;
         const visible = plan.filter(p => models.has(p.model));
-        const staticPlan = visible.filter(p => p.model !== 'lamp');
         const lampModel = models.get('lamp');
         lanterns = lampModel ? await createLanternLampInstances(
           visible.filter(p => p.model === 'lamp'), lampModel, island.size, destroyedProps) : null;
         if (disposed) { lanterns?.dispose(); return; }
         if (lanterns) group.add(lanterns.group);
+        streetFacades = instanceStreetFacades(visible, models, group, island.size / 600, DOWNTOWN_MODELS, night);
+        const facades = streetFacades.drawn;
+        const staticPlan = visible.filter(p => p.model !== 'lamp' && !facades.has(p));
         const ranges: BakedPlacement<DowntownModel>[] = [];
         const geometry = bakeLibraryGeometry(staticPlan, models,
           (placement, start, count) => ranges.push({ placement, start, count }),
           DOWNTOWN_MODELS);
-        if (!geometry && !lanterns) return;
+        if (!geometry && !lanterns && !facades.size) return;
         if (geometry) {
           const lod = await createDistrictLod(island, geometry, ranges, group,
             'downtown-library-batched', winter);
@@ -458,7 +462,7 @@ export function buildDowntownVisuals(
         }
         storefronts = buildDowntownStorefronts(staticPlan, models, noniStorefront(island)?.id);
         group.add(storefronts.group);
-        suppressOldArt(island, oldProps, lanterns ? visible : staticPlan, new Set(models.keys()), fullyHidden);
+        suppressOldArt(island, oldProps, lanterns ? visible : [...staticPlan, ...facades], new Set(models.keys()), fullyHidden);
         shadowChanged = true;
       } catch (error) {
         if (!disposed) console.error('Could not assemble Downtown library art:', error);
@@ -487,7 +491,8 @@ export function buildDowntownVisuals(
         if (storefronts.group.visible) storefronts.update(daylight, distance < 105 * scale, baking, recordGlow);
       }
       const districtChanged = districtLod?.updateCulling(position, frustum, sightseeing, detailScale, nearBoost) ?? false;
-      return (lanterns?.updateCulling(position, frustum) ?? false) || districtChanged;
+      const facadesChanged = streetFacades?.updateCulling(frustum) ?? false;
+      return (lanterns?.updateCulling(position, frustum) ?? false) || districtChanged || facadesChanged;
     },
     dispose(): void {
       disposed = true;
@@ -495,6 +500,7 @@ export function buildDowntownVisuals(
       lanterns?.dispose();
       group.traverse(node => {
         if (!(node instanceof THREE.Mesh)) return;
+        if (node instanceof THREE.InstancedMesh) node.dispose();
         node.geometry.dispose();
         const materials = Array.isArray(node.material) ? node.material : [node.material];
         for (const material of materials) {

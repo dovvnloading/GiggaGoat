@@ -105,7 +105,13 @@ describe('in-game HUD state projection', () => {
     }
     expect(scenery).not.toContain('data-player>');
     expect(scenery).not.toContain('data-map-objectives>');
-    expect(map).toMatch(/<\/g><g data-map-objectives><path data-map-climb-target[^>]*\/><\/g><g data-player>/);
+    const objectives = map.indexOf('</g><g data-map-objectives>');
+    const player = map.indexOf('<g data-player>');
+    expect(objectives).toBeGreaterThan(map.indexOf('<g data-map-scenery'));
+    expect(player).toBeGreaterThan(objectives);
+    const markers = map.slice(objectives, player);
+    expect(markers).toContain('<path data-map-climb-target');
+    expect(markers).toContain('<g data-map-waypoint visibility="hidden">');
   });
 
   it('shows every growth tier and clamps the live meter without changing simulation state', () => {

@@ -39,7 +39,7 @@ export function createGameVfxEffects(): GameVfxEffects {
     launch: createLaunchPadBurst({ capacity: 4, effectsOnly: true }),
     combo: createComboPopText({ capacity: 6 }),
     aura: createGiggaGrowthPurpleAura({ capacity: 3 }),
-    coin: createCoinPickupSparkle({ capacity: 6 }),
+    coin: createCoinPickupSparkle({ capacity: 6, visualScale: .40 }),
   };
 }
 
@@ -185,7 +185,9 @@ export class GameVfx {
     this.off.push(game.rules.events.on('coins:changed', event => {
       if (event.after <= event.before) return; // spending isn't a pickup
       const p = game.goat.torso.translation(), size = game.goat.size;
-      const position = {
+      const relic = event.reason.startsWith('relic:') ?
+        game.island.relics.find(spot => spot.id === event.reason.slice(6)) : undefined;
+      const position = relic?.position ?? {
         x: p.x + 1.1 * size, y: p.y + .45 * size, z: p.z + .35 * size,
       };
       if (this.onScreen(position)) effects.coin.emit(position, this.coinTarget);

@@ -66,6 +66,7 @@ function architecturalShadow(skyline: THREE.BufferGeometry): THREE.BufferGeometr
 
 interface Cell<Model extends string> {
   small: boolean;
+  streetDressing: boolean;
   ranges: BakedPlacement<Model>[];
   vertices: number;
   keepSilhouette: boolean;
@@ -102,14 +103,15 @@ export async function createDistrictLod<Model extends string>(
   for (const range of placements) {
     if (range.count === 0) continue;
     const p = range.placement;
-    const small = isSmallWorldModel(p.model);
+    const streetDressing = !!p.source?.streetDistrict && !p.source.homeStyle && !p.source.shopStyle;
+    const small = isSmallWorldModel(p.model) || (streetDressing && p.size.y < 3 * island.size / 600);
     if (completelyOccluded(island, p.position, p.size, p.source)) continue;
     const x = Math.floor(p.position.x / WORLD_LOD.districtCellSize);
     const z = Math.floor(p.position.z / WORLD_LOD.districtCellSize);
-    const key = x + ':' + z + ':' + (small ? 'small' : 'large');
+    const key = x + ':' + z + ':' + (streetDressing ? 'street-' : '') + (small ? 'small' : 'large');
     let cell = cells.get(key);
     if (!cell) {
-      cell = { small, ranges: [], vertices: 0, keepSilhouette: false };
+      cell = { small, streetDressing, ranges: [], vertices: 0, keepSilhouette: false };
       cells.set(key, cell);
     }
     cell.ranges.push(range);
@@ -130,6 +132,8 @@ export async function createDistrictLod<Model extends string>(
     skyline: THREE.BufferGeometry;
     horizon: THREE.BufferGeometry;
     shadow?: THREE.BufferGeometry;
+    distanceLimit: number;
+    parts: Array<{ start: number; count: number; sphere: THREE.Sphere; visible: boolean }>;
   }> = [];
   // Largest (usually architectural) cell keeps the historical QA mesh name.
   const ordered = [...cells.values()].sort((a, b) =>
@@ -155,6 +159,23 @@ export async function createDistrictLod<Model extends string>(
     removeCoincidentDistrictFaces(high);
     const low = cell.keepSilhouette ? high : await simplifiedWorldGeometry(high);
     if (low !== high) removeCoincidentDistrictFaces(low);
+    const parts = [];
+    if (cell.keepSilhouette && cell.ranges.length > 1) {
+      // A street-level view often sees only one building in a merged cell.
+      // Keep its single draw and full silhouettes, and submit only the visible ranges.
+      const vertices = high.getAttribute('position').array as Float32Array;
+      const indices = cell.vertices > 65535 ? new Uint32Array(cell.vertices) : new Uint16Array(cell.vertices);
+      for (let j = 0; j < indices.length; j++) indices[j] = j;
+      high.setIndex(new THREE.BufferAttribute(indices, 1).setUsage(THREE.DynamicDrawUsage));
+      high.userData.viewDependentIndex = true;
+      let start = 0;
+      for (const { count } of cell.ranges) {
+        const positions = new THREE.BufferAttribute(vertices.subarray(3 * start, 3 * (start + count)), 3);
+        const sphere = new THREE.Box3().setFromBufferAttribute(positions).getBoundingSphere(new THREE.Sphere());
+        parts.push({ start, count, sphere, visible: true });
+        start += count;
+      }
+    }
     const material = new THREE.MeshToonMaterial({
       color: 0xffffff, vertexColors: true,
       // Buildings/trees read as solid lit volumes (BUILDING_RAMP); small
@@ -177,7 +198,8 @@ export async function createDistrictLod<Model extends string>(
     const horizon = cell.keepSilhouette ? skylineGeometry(skyline, .5, .14, skyline !== high) : skyline;
     const shadow = cell.keepSilhouette && MeshoptSimplifier.supported ? architecturalShadow(skyline) : undefined;
     entries.push({ mesh, high, low, skyline, horizon, shadow, sphere: high.boundingSphere!.clone(),
-      small: cell.small });
+      small: cell.small, parts,
+      distanceLimit: cell.streetDressing ? (cell.small ? 52 : 105) * island.size / 600 : island.size * 1.4 });
   }
   baked.dispose();
   let disposed = false;
@@ -187,8 +209,8 @@ export async function createDistrictLod<Model extends string>(
       let changed = false;
       for (const entry of entries) {
         const dist = position.distanceTo(entry.sphere.center);
-        const visible = frustum.intersectsSphere(entry.sphere) &&
-          dist - entry.sphere.radius <= island.size * 1.4 &&
+        let visible = frustum.intersectsSphere(entry.sphere) &&
+          dist - entry.sphere.radius <= entry.distanceLimit &&
           (!entry.small || dist - Math.min(entry.sphere.radius, 12) <
             WORLD_LOD.smallPropDistance);
         const far = dist > WORLD_LOD.detailedDistance * detailScale * nearBoost;
@@ -200,6 +222,26 @@ export async function createDistrictLod<Model extends string>(
         entry.mesh.userData.shadowSilhouette = sightseeing ? (entry.shadow ?? entry.skyline) : undefined;
         const distant = horizon ? entry.horizon : entry.skyline;
         const geometry = skyline && distant ? distant : far ? entry.low : entry.high;
+        if (visible && geometry === entry.high && entry.parts.length) {
+          let selectionChanged = false;
+          for (const part of entry.parts) {
+            const inView = frustum.intersectsSphere(part.sphere);
+            if (part.visible !== inView) { part.visible = inView; selectionChanged = true; }
+          }
+          if (selectionChanged) {
+            const index = geometry.index!;
+            let count = 0;
+            for (const part of entry.parts) if (part.visible) {
+              for (let j = part.start; j < part.start + part.count; j++) index.array[count++] = j;
+            }
+            geometry.setDrawRange(0, count);
+            index.clearUpdateRanges();
+            if (count) index.addUpdateRange(0, count);
+            index.needsUpdate = true;
+            if (entry.mesh.castShadow) changed = true;
+          }
+          visible = geometry.drawRange.count > 0;
+        }
         if (entry.mesh.castShadow && (entry.mesh.visible !== visible ||
             entry.mesh.geometry !== geometry)) changed = true;
         entry.mesh.visible = visible;

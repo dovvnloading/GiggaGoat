@@ -1,5 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -10,6 +11,9 @@ export function chromeBinary(): string {
   if (cachedBinary) return cachedBinary;
   const candidates = [
     process.env['CHROME_PATH'], process.env['CHROME_BIN'],
+    ...(process.platform === 'win32' ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)'],
+      process.env.LOCALAPPDATA].flatMap(dir => dir ? [join(dir, 'Google/Chrome/Application/chrome.exe'),
+        join(dir, 'Microsoft/Edge/Application/msedge.exe')] : []) : []),
     '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
     '/opt/google/chrome/chrome', '/usr/bin/chromium',
     '/usr/bin/chromium-browser', 'google-chrome',
@@ -20,6 +24,8 @@ export function chromeBinary(): string {
   for (const binary of candidates) {
     if (!binary || tried.has(binary)) continue;
     tried.add(binary);
+    // Windows GUI builds launch the browser when passed --version.
+    if (process.platform === 'win32' && /\.exe$/i.test(binary) && existsSync(binary)) return (cachedBinary = binary);
     const check = spawnSync(binary, ['--version'], { encoding: 'utf8', timeout: 5000 });
     if (check.status === 0) return (cachedBinary = binary);
     failures.push(`${binary}: ${check.error?.message ?? `exit ${check.status ?? check.signal}`}`);
@@ -65,9 +71,15 @@ export function dumpChromeDom(
   const binary = chromeBinary();
   const failures: string[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const result = spawnSync(binary, [...chromeFlags(options), '--dump-dom', url], {
-      encoding: 'utf8', timeout: options.timeoutMs ?? 35000, maxBuffer: 12 * 1024 * 1024,
-    });
+    const profile = mkdtempSync(join(tmpdir(), 'gigga-dom-'));
+    let result;
+    try {
+      result = spawnSync(binary, [...chromeFlags(options), '--user-data-dir=' + profile, '--dump-dom', url], {
+        encoding: 'utf8', timeout: options.timeoutMs ?? 35000, maxBuffer: 12 * 1024 * 1024, windowsHide: true,
+      });
+    } finally {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
     const stdout = result.stdout ?? '';
     if (result.status === 0 && stdout.trim() &&
       (!options.expectedOutput || stdout.includes(options.expectedOutput))) return stdout;

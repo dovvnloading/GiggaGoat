@@ -4,6 +4,7 @@ import type { GigSnapshot } from '../gigs';
 import type { GigBodySave } from './GigSession';
 import type { Game } from './Game';
 import type { Vec3 } from '../physics';
+import type { ExplorationSave } from './IslandExploration';
 
 export interface RooftopPose {
   position: Vec3;
@@ -16,6 +17,7 @@ export interface GigPlayerPose extends RooftopPose {
 
 export interface GameProgress {
   gameplay: GameSnapshot;
+  exploration?: ExplorationSave;
   gigs: GigSnapshot;
   gigBodies: GigBodySave[];
   acknowledgedGigAttempt?: number;

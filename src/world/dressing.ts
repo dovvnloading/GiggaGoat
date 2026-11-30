@@ -547,16 +547,17 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     { yaw: 0.28, color: 0x936943 });
   at(light, 'cave-mouth', 2, 23, 9, 5.5, 5,
     { yaw: -0.9, color: 0x8e9299 });
-  for (const [dx, dz] of [[19, 24], [25, 29], [31, 34]] as const) {
-    // Descriptors are the real planked deck collision surfaces; custom meshes
-    // and a library GLB provide the visible boards, piles and lanterns.
-    at(light, 'dock', dx, dz, 8, 1.6, 8,
-      { y: 2.1 * scale, color: 0xa17654 });
+  // Run straight out from the low rock shoulder beside the cave. Each bay
+  // shares its entire end with the next, so the goat can use the full width.
+  const dockX = 16, dockStartZ = 17, bayLength = 8, deckTop = 2.9;
+  for (let bay = 0; bay < 3; bay++) {
+    at(light, 'dock', dockX, dockStartZ + (bay + .5) * bayLength, 6, 1.6, bayLength,
+      { y: (deckTop - .8) * scale, color: 0xa17654 });
   }
-  at(light, 'crate', 33, 33, 1.8, 1.8, 1.8,
-    { y: 3.6 * scale, color: 0xb88b58 });
-  at(light, 'barrel', 27, 29, 1.6, 2, 1.6,
-    { y: 3.7 * scale, color: 0xc08a55 });
+  at(light, 'crate', dockX + 1.85, dockStartZ + 3 * bayLength - 2, 1.8, 1.8, 1.8,
+    { y: (deckTop + .9) * scale, color: 0xb88b58 });
+  at(light, 'barrel', dockX + 1.95, dockStartZ + 2 * bayLength - 1.4, 1.6, 2, 1.6,
+    { y: (deckTop + 1) * scale, color: 0xc08a55 });
   for (let i = 0; i < 13; i++) {
     const a = turn(), r = rand(12, 30);
     const dx = Math.cos(a) * r, dz = Math.sin(a) * r;
@@ -641,6 +642,7 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
         isInsideDowntownInfillFootprint(island, position.x, position.z)) continue;
     const detail = place(kind, position.x, position.z, width, height, width, near?.id,
       { shape: 'cylinder', yaw });
+    detail.wildPlant = true;
     // Keep public paths open while preserving seeded foliage draws and prop IDs.
     if (result.at(-1) === detail &&
         (downtownPublicSpaceAt(publicGround, position.x, position.z, foliageWidth * .55) ||

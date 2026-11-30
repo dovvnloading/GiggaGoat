@@ -1,23 +1,28 @@
+import { copperClawColliders } from './copper-claw';
 import type {
   Biome, IslandData, IslandOptions, PlotDescriptor, PoiDescriptor, PoiId, PropDescriptor, RiverPoint, Vec2,
 } from './types';
 export { biomeAt, zoneAt } from './terrain';
 import { hashString, SeededRandom } from './random';
 import {
-  assignBiomes, carveWater, clearTerrainUnderBridge, gridCoordinate, gridIndex, gridSample, makeTerrain,
+  assignBiomes, carveWater, clearTerrainUnderBridge, finishBeaches, gridCoordinate, gridIndex, gridSample, makeTerrain, type BeachGrade,
   preserveLighthouseChannel, sculptLighthouseSeaCave, sculptMountainCaveLanding, stampPlot,
 } from './terrain';
 import { districtSets, districtSetColliders } from './district-sets';
 import { clearDamTrafficApproach, fitPinesBridgeApproach, makeRoads, makeBridgeDecks, MOUNTAIN_SPIRAL_TRAIL, separateLighthouseFork } from './roads';
 import { makeRoadsideProps } from './roadside-stops';
+import { planVergeLamps, vergeLampColliders } from './verge-lamps';
+import { expandNeighborhoods } from './neighborhoods';
 import { clearPavedRoadScenery } from './road-scenery';
 import { uncoverPavedLanes } from './road-ribbons';
 import { fitDowntownServiceRamps, populateProps, seatDowntownStock } from './layouts';
 import { dressIsland } from './dressing';
 import { makeRelics, makeSpawns } from './collectibles';
 import { clearMountainLedges } from './mountain-ledges';
-import { clearMountainRocks } from './mountain-rocks';
-import { makeColliderDescriptors } from './colliders';
+import { finishPavedBeds } from './route-terrain';
+import { mountainShelfRoots } from './mountain-bedrock';
+import { clearMountainRocks, groundMountainRocks } from './mountain-rocks';
+import { makeHeightfieldCollider, makePropColliderDescriptors, sceneryCollider } from './colliders';
 import { sculptDamHeadwater, sculptDamOutflow } from './dam-landscape';
 
 interface SiteDefinition {
@@ -27,21 +32,21 @@ interface SiteDefinition {
 /** Map-space: north = negative Z, east = positive X. Anchors remain seed-stable. */
 const SITES: SiteDefinition[] = [
   { id: 'hoofington', name: 'Hoofington', x: -147, z: 133, radius: 37, plot: 31,
-    biome: 'farmland', flat: true, description: 'Barn, silo, windmill and a village green' },
+    biome: 'farmland', flat: true, description: 'Past the barn and windmill, Village Green leads to the houses on Mill Lane' },
   { id: 'baa-ardwalk', name: 'Baa-ardwalk', x: 58, z: 228, radius: 33, plot: 24,
-    biome: 'beach', flat: true, description: 'Sunset pier, rides, stalls and sandy launch pads' },
+    biome: 'beach', flat: true, description: 'Pier rides and sandy launch pads, with boat hire and beach stalls along Saltwater Parade' },
   { id: 'crane-yard', name: 'Crane Yard', x: 185, z: -47, radius: 36, plot: 31,
-    biome: 'industrial', flat: true, description: 'Paved and fenced construction yard with open concrete floors and two tower cranes' },
+    biome: 'industrial', flat: true, description: 'Two tower cranes overlook open concrete floors and the cargo bays on Freight Loop' },
   { id: 'downtown-bleatsville', name: 'Downtown Bleatsville', x: 145, z: 119, radius: 43, plot: 38,
-    biome: 'town', flat: true, description: 'Colourful shopping streets and rooftop parkour' },
+    biome: 'town', flat: true, description: 'Courier rooftops above the old high street, with cafés and shopfronts along Market Street and Arcade Row' },
   { id: 'mt-gigga', name: 'Mt. Gigga', x: 0, z: 0, radius: 63, plot: 8,
     biome: 'highlands', flat: false, description: 'Four grassy climbing terraces, caves and summit dish' },
   { id: 'whispering-pines', name: 'Whispering Pines', x: -147, z: -143, radius: 41, plot: 0,
-    biome: 'pine-forest', flat: false, description: 'Deep woodland, stepping-stone river and lookout' },
+    biome: 'pine-forest', flat: false, description: 'A lookout above the stepping-stone river and woodland camps along Foresters’ Walk' },
   { id: 'the-dam', name: 'The Dam', x: -17, z: -202, radius: 25, plot: 11,
-    biome: 'highlands', flat: false, description: 'Northern reservoir and foaming spillways' },
+    biome: 'highlands', flat: false, description: 'Foaming spillways and the service yards along Reservoir Lane' },
   { id: 'old-lighthouse', name: 'Old Lighthouse', x: -259, z: -18, radius: 26, plot: 12,
-    biome: 'cliff', flat: false, description: 'Detached rocky islet, rope bridge and sea cave' },
+    biome: 'cliff', flat: false, description: 'Netmakers’ Lane on the mainland, with a rope bridge out to the tower and sea cave' },
 ];
 
 /**
@@ -106,7 +111,8 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   }
   const scale = size / 600;
   const rng = new SeededRandom(seed);
-  const heights = makeTerrain(seed, size, resolution);
+  const beach: BeachGrade[] = [];
+  const heights = makeTerrain(seed, size, resolution, beach);
   // The highland stream feeds the northern dam, then arcs through the NW pines to the sea.
   const river: RiverPoint[] = [
     { x: -30, z: -65, level: 35, width: 4 },
@@ -235,9 +241,22 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   clearPavedRoadScenery(island);
   fitDowntownServiceRamps(island);
   seatDowntownStock(island);
-  island.colliders = makeColliderDescriptors(island);
+  island.colliders = makePropColliderDescriptors(island);
   island.districtSets = districtSets(island);
   island.colliders.push(...districtSetColliders(island.districtSets));
+  const firstStreetProp = island.props.length;
+  expandNeighborhoods(island);
+  island.colliders.push(...island.props.slice(firstStreetProp).filter(p => p.collidable).map(sceneryCollider));
+  island.colliders.push(...districtSetColliders(island.streets!.flatMap(street => street.courts)));
+  finishBeaches(island, beach);
+  finishPavedBeds(island);
+  // Ground scenery after placement of seeded gameplay objects. Scenery colliders
+  // share their prop transform and follow the final seated position.
+  groundMountainRocks(island);
+  island.colliders.push(...mountainShelfRoots(island));
+  island.vergeLamps = planVergeLamps(island);
+  island.colliders.push(...vergeLampColliders(island), ...copperClawColliders(island));
+  island.colliders.unshift(makeHeightfieldCollider(island));
   // The last round leaves only the mountain's highest scramble.
   const summit = island.pois.find(p => p.id === 'mt-gigga')!.center.y;
   island.tideLevels = [...[0, 3, 7, 12, 20, 32, 49, 70, 91].map(value => value * scale),
@@ -296,12 +315,21 @@ export function hashIsland(island: IslandData): string {
   }
   for (const prop of island.props) {
     updateText(prop.id); updateText(prop.kind);
+    if (prop.homeStyle || prop.shopStyle) updateText((prop.homeStyle ?? prop.shopStyle)!);
     update(prop.transform.position.x); update(prop.transform.position.y);
     update(prop.transform.position.z); update(prop.transform.rotationY);
     if (prop.transform.rotationX !== undefined) update(prop.transform.rotationX);
     update(prop.size.x); update(prop.size.y); update(prop.size.z);
     update(prop.body.type === 'dynamic' ? prop.body.mass : 0);
     if (prop.restitution !== undefined) update(prop.restitution);
+  }
+  for (const street of island.streets ?? []) {
+    updateText(street.id); update(street.width); update(street.sidewalk);
+    for (const p of street.points) { update(p.x); update(p.z); }
+    for (const court of street.courts) for (const piece of court.pieces) {
+      updateText(piece.model); update(piece.bottom.x); update(piece.bottom.y); update(piece.bottom.z);
+      update(piece.yaw); update(piece.length);
+    }
   }
   for (const p of island.spawns) {
     update(p.position.x); update(p.position.y); update(p.position.z);

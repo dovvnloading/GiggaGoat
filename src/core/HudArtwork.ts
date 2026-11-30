@@ -1,5 +1,6 @@
 import { biomeAt, type Biome, type IslandData, type PropDescriptor } from '../world';
 import { boardwalkPierDecks } from '../world/boardwalk';
+import { copperClaw } from '../world/copper-claw';
 import { gridIndex } from '../world/terrain';
 import { projectHudMap } from './GameHudState';
 import { HUD_SPRITES, hudSpriteImage, hudSpriteUrl, type HudSpriteName } from './HudSprites';
@@ -142,16 +143,17 @@ export function renderHudMinimap(island: IslandData, origin: { x: number; z: num
       '" width="' + n(MAP_TILE + .2) + '" height="' + n(MAP_TILE + .2) + '" fill="' + color + '"/>');
   }
   const roads: string[] = [];
-  for (const road of island.roads) {
+  for (const road of [...island.roads, ...(island.streets ?? [])]) {
     const points = road.points.map(p => {
       const m = projectHudMap(p, origin);
       return n(m.x) + ',' + n(m.y);
     }).join(' ');
-    const width = road.type === 'road' ? 12 : 5;
+    const paved = !('type' in road) || road.type === 'road';
+    const width = 'sidewalk' in road ? road.width * MAP_SCALE : paved ? 12 : 5;
     roads.push('<polyline points="' + points +
       '" stroke="#dfd1a3" stroke-width="' + (width + 3) +
       '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<polyline points="' + points + '" stroke="' + (road.type === 'road' ? '#c3b79c' : '#f3e6b5') +
+      '<polyline points="' + points + '" stroke="' + (paved ? '#c3b79c' : '#f3e6b5') +
       '" stroke-width="' + width + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>');
   }
   const decking = boardwalkPierDecks(island).map(deck => {
@@ -167,6 +169,12 @@ export function renderHudMinimap(island: IslandData, origin: { x: number; z: num
     return '<polygon data-pier-deck points="' + points +
       '" fill="#d6a072" stroke="#775537" stroke-width="2" stroke-linejoin="round"/>';
   }).join('');
+  const supper = copperClaw(island);
+  const pier = projectHudMap(supper.origin, origin), unit = supper.scale * MAP_SCALE;
+  const start = supper.walk[0]!.z;
+  const restaurant = '<g data-map-copper-claw transform="translate(' + n(pier.x) + ' ' + n(pier.y) +
+    ') scale(' + unit + ')"><title>The Copper Claw</title><path d="M-2 ' + n(start) + 'H2V0H12.5V18.4H-8.5V0H-2Z" ' +
+    'fill="#d6a072" stroke="#775537" stroke-width="1.2"/><rect x="-6.4" y="3" width="12.8" height="10.5" fill="#ab533e"/></g>';
   // Reserve space for destinations first, then buildings, then trees. The
   // same island and map origin always select the same landmarks.
   const occupied: { x: number; y: number }[] = [];
@@ -206,11 +214,13 @@ export function renderHudMinimap(island: IslandData, origin: { x: number; z: num
     '<rect width="280" height="280" fill="white"/>' +
     '<circle data-map-player-clearance r="43" fill="url(#gg-hud-map-clearance)"/></mask></defs>' +
     '<g shape-rendering="crispEdges">' + terrain.join('') + '</g>' + shorePaths(island, origin) +
-    roads.join('') + decking + '<g data-map-scenery mask="url(#gg-hud-map-scenery)">' +
+    roads.join('') + decking + restaurant + '<g data-map-scenery mask="url(#gg-hud-map-scenery)">' +
     trees.join('') + structures.join('') + boards.join('') + '</g>' +
     '<g data-map-objectives><path data-map-climb-target visibility="hidden" ' +
     'd="M-8 10v-21h18l-4 5 4 5H-8" stroke="#463227" stroke-width="2.5" ' +
-    'stroke-linejoin="round" fill="#ffdf74"/></g>' +
+    'stroke-linejoin="round" fill="#ffdf74"/>' +
+    '<g data-map-waypoint visibility="hidden"><path d="M0 -13 10 0 0 13 -10 0Z" ' +
+    'fill="#ffe087" stroke="#214849" stroke-width="3"/><circle r="3.5" fill="#23746c"/></g></g>' +
     '<g data-player><path d="M0 -17 L12 14 L0 8 L-12 14Z" fill="#fff7df" stroke="#88411d" stroke-width="6" stroke-linejoin="round"/>' +
     '<path d="M0 -17 L12 14 L0 8 L-12 14Z" fill="#ff8e28" stroke="#ffe883" stroke-width="2"/></g>';
 }

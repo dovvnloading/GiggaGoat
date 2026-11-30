@@ -246,7 +246,7 @@ describe('hi-fi renderer and art-comparison viewer', () => {
     expect(view.group.getObjectByName('puffy-cloud-banks')).toBeUndefined();
     expect(view.group.getObjectByName('the-dam-hero')).toBeInstanceOf(THREE.Group);
     expect(view.group.getObjectByName('dam-spillway-1')).toBeUndefined();
-    expect(view.group.getObjectByName('road-centre-dashes')).toBeInstanceOf(THREE.InstancedMesh);
+    expect(view.group.getObjectByName('road-markings')).toBeInstanceOf(THREE.Mesh);
     expect(view.sun.castShadow).toBe(true);
     const water = view.water.material as THREE.ShaderMaterial;
     expect(water.uniforms['uTerrain']).toBeDefined();

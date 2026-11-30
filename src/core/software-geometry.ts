@@ -54,7 +54,13 @@ export function softwareGeometry(geometry: THREE.BufferGeometry, detail: Geometr
   const existing = levels.get(detail);
   if (existing) return existing;
   const position = geometry.getAttribute('position'), colour = geometry.getAttribute('color');
-  const count = geometry.index?.count ?? position.count;
+  // Painted district cells maintain a GPU index of the current camera's
+  // buildings. Cache the complete triangle list for the software rasterizer,
+  // which performs its own projection and clipping on every frame.
+  const viewDependent = geometry.userData.viewDependentIndex === true;
+  const index = viewDependent ? null : geometry.index;
+  const range = viewDependent ? { start: 0, count: position.count } : geometry.drawRange;
+  const count = index?.count ?? position.count;
   const groups = geometry.groups.length ? geometry.groups : [{ start: 0, count, materialIndex: 0 }];
   const sources: number[] = [], corners: number[] = [], normals: number[] = [];
   const colours: number[] = [], materials: number[] = [];
@@ -62,14 +68,14 @@ export function softwareGeometry(geometry: THREE.BufferGeometry, detail: Geometr
   const uv = geometry.getAttribute('uv');
   // Baked scenery commonly repeats all three positions for each flat-shaded
   // face. Transform coincident corners once while retaining every face's paint.
-  const weld = !geometry.index && !geometry.getAttribute('skinIndex') &&
+  const weld = !index && !geometry.getAttribute('skinIndex') &&
     !geometry.morphAttributes.position ? new Map<string, number>() : undefined;
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (const group of groups) {
-    const start = Math.max(group.start, geometry.drawRange.start);
-    const end = Math.min(group.start + group.count, geometry.drawRange.start + geometry.drawRange.count, count);
+    const start = Math.max(group.start, range.start);
+    const end = Math.min(group.start + group.count, range.start + range.count, count);
     if (start >= end) continue;
-    const indices = Uint32Array.from({ length: end - start }, (_, i) => geometry.index?.getX(start + i) ?? start + i);
+    const indices = Uint32Array.from({ length: end - start }, (_, i) => index?.getX(start + i) ?? start + i);
     const faces = simplify(geometry, indices, detail);
     for (let k = 0; k < faces.length; k++) {
       const i = faces[k]!;

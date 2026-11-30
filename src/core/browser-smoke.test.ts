@@ -188,7 +188,7 @@ class ChromePage {
       KeyW: ['w', 87], KeyA: ['a', 65], KeyS: ['s', 83], KeyD: ['d', 68],
       KeyB: ['b', 66], Digit3: ['3', 51],
       KeyI: ['i', 73], KeyK: ['k', 75],
-      KeyE: ['e', 69], KeyP: ['p', 80], Space: [' ', 32], Escape: ['Escape', 27], Tab: ['Tab', 9],
+      KeyE: ['e', 69], KeyP: ['p', 80], KeyM: ['m', 77], Space: [' ', 32], Escape: ['Escape', 27], Tab: ['Tab', 9],
     };
     const [key, virtualKey] = keys[code] ?? [code, 0];
     await this.send('Input.dispatchKeyEvent', {
@@ -291,10 +291,62 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         'loaded PLAY · FREE ROAM menu', 90000);
       await sleep(500);
 
-      page.phase = 'free roam / gig board';
+      page.phase = 'title artwork';
+      const wordmarkFits = () => {
+        const art = document.querySelector<HTMLImageElement>('.gg-title-art img')!;
+        const box = art.getBoundingClientRect();
+        const [x, y] = getComputedStyle(art).objectPosition.split(' ').map(value => parseFloat(value) / 100);
+        const scale = Math.max(box.width / 1672, box.height / 941);
+        const left = box.left + (box.width - 1672 * scale) * x!;
+        const top = box.top + (box.height - 941 * scale) * y!;
+        // Bounds of the painted lettering on the original cover.
+        return art.naturalWidth > 0 && left + 356 * scale >= box.left + 2 &&
+          left + 1188 * scale <= box.right - 2 && top + 123 * scale >= box.top + 2 &&
+          top + 225 * scale < document.querySelector('.gg-title-options')!.getBoundingClientRect().top;
+      };
+      for (const [width, height] of [[768,1024], [1920,600], [320,568]]) {
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await page.waitFor('innerWidth === ' + width + ' && (' + wordmarkFits.toString() + ')()', 'complete title at ' + width);
+      }
+      await page.send('Emulation.clearDeviceMetricsOverride');
+
+      page.phase = 'free roam';
       await page.click('[data-action="play"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.hidden === true', 'free roam to start');
+      page.phase = 'field guide';
+      await page.tap('KeyM');
+      await page.waitFor('document.querySelectorAll("[data-guide-pin]").length === 8', 'eight mapped districts');
+      await page.click('[data-guide-pin="old-lighthouse"]');
+      await page.waitFor('document.querySelector("#gg-guide-district")?.value === "old-lighthouse"', 'district selection');
+      const guideControlsFit = () => {
+        const body = document.querySelector<HTMLElement>('.gg-guide-body')!;
+        const actions = [...document.querySelectorAll<HTMLElement>('.gg-guide-bar button,.gg-guide-back')];
+        body.scrollTop = body.scrollHeight;
+        const fits = actions.length === 3 && actions.every(button => {
+          const box = button.getBoundingClientRect();
+          return box.height >= 44 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 &&
+            box.bottom <= innerHeight && button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        }) && body.scrollWidth <= body.clientWidth + 1;
+        body.scrollTop = 0;
+        return fits;
+      };
+      for (const [width, height] of [[320,568], [540,360], [844,390]]) {
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await page.waitFor('innerWidth === ' + width + ' && (' + guideControlsFit.toString() + ')()', 'visible field-guide actions at ' + width);
+      }
+      await page.send('Emulation.clearDeviceMetricsOverride');
+      await page.click('[data-action="track-district"]');
+      await page.waitFor('document.querySelector("[data-gig-task]")?.textContent === "Old Lighthouse"', 'waypoint HUD', 20000);
+      await page.tap('KeyM');
+      await page.waitFor('document.querySelector(".gg-shell")?.dataset.screen === "guide"', 'in-game field guide');
+      await page.click('[data-action="untrack"]');
+      await page.click('[data-action="back"]');
+
+      page.phase = 'free roam / gig board';
       await page.waitFor('document.querySelector(".gg-shell")?.hidden === true',
         'free roam to start');
+      await page.waitFor('!document.querySelector("[data-gig-card]")?.hasAttribute("data-guide-face")',
+        'contract HUD to return after clearing the waypoint');
       page.phase = 'HUD geometry';
       const meterAndFooterIssues = () => {
         const growth = document.querySelector<HTMLElement>('[data-meter]')!;
@@ -364,7 +416,10 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
             const creamBottom = card.top + card.height * .875;
             if (paper.bottom >= footer.top || !inside(walletInk, footer) || !inside(modeInk, footer) ||
               walletInk.right + 4 > modeInk.left || Math.max(walletInk.bottom, modeInk.bottom) > creamBottom - 2) {
-              issues.push('desktop gig footer exceeds its inset or the labels overlap');
+              issues.push('desktop gig footer exceeds its inset or the labels overlap ' + JSON.stringify({
+                paperBottom: paper.bottom, footer: footer.toJSON(), wallet: walletInk.toJSON(),
+                mode: modeInk.toJSON(), creamBottom,
+              }));
             }
           }
           return issues;
@@ -614,7 +669,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
             panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
         };
       };
-      const pauseActions = ['resume', 'abandon-gig', 'keepsakes', 'party', 'settings', 'title'];
+      const pauseActions = ['resume', 'abandon-gig', 'keepsakes', 'guide', 'party', 'settings', 'title'];
       try {
         for (const [width, height] of [[1024, 576], [540, 360]] as const) {
           await page.send('Emulation.setDeviceMetricsOverride',
@@ -662,6 +717,18 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       // Keep the default graphics checks above and use the shipped Low preset
       // to exercise crowded rounds on the runner's software WebGL backend.
       await page.click('[data-action="settings"]');
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 540, height: 360, deviceScaleFactor: 1, mobile: false });
+      const hit = (selector: string) => {
+        const element = document.querySelector<HTMLElement>(selector)!;
+        const box = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      };
+      await page.waitFor('innerWidth === 540 && (' + hit.toString() + ')("[data-setting-toggle]")',
+        'camera switch visible in short landscape');
+      await page.click('[data-action="gameplay-controls"]');
+      await page.waitFor('document.querySelector(".gg-settings-content").scrollTop > 0 && ' +
+        '["[data-action=back]","[data-tab=controls]","[data-tab=video]","[data-tab=audio]"].every(' + hit.toString() + ')',
+        'settings navigation stays visible while reading the bindings');
       await page.click('[data-tab="video"]');
       const graphics = await page.evaluate<string>(`(() => {
         const select = document.querySelector('#gg-setting-graphics');
@@ -671,9 +738,11 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       })()`);
       expect(graphics).toBe('low');
       await page.click('[data-action="back"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.dataset.screen === "pause"', 'return from settings to pause');
       await page.click('[data-action="resume"]');
       await page.waitFor('document.querySelector(".gg-shell")?.hidden === true',
         'resume from pause');
+      await page.send('Emulation.clearDeviceMetricsOverride');
 
       const modes = [
         ['rising-tide', 'RISING TIDE', 'Last goat standing', ['GOATS LEFT', 'SEA LEVEL']],

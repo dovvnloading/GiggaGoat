@@ -48,15 +48,51 @@ export class SoftwareFrame {
     }
   }
 
+  line(a: { x: number; y: number; z: number; w: number }, b: typeof a, near: number,
+    colour: number, opacity: number, depthTest: boolean, depthWrite: boolean): void {
+    // Clip before perspective division so a wire crossing the camera cannot grow without bound.
+    let start = 0, end = 1;
+    const clip = (from: number, to: number): boolean => {
+      if (from < 0 && to < 0) return false;
+      if (from < 0) start = Math.max(start, from / (from - to));
+      if (to < 0) end = Math.min(end, from / (from - to));
+      return start <= end;
+    };
+    if (!clip(a.w - near, b.w - near) || !clip(a.w - a.z, b.w - b.z) ||
+        !clip(a.w + a.x, b.w + b.x) || !clip(a.w - a.x, b.w - b.x) ||
+        !clip(a.w + a.y, b.w + b.y) || !clip(a.w - a.y, b.w - b.y)) return;
+    const { width, height } = this.image;
+    const dx = b.x - a.x, dy = b.y - a.y, dw = b.w - a.w;
+    const iz0 = 1 / (a.w + start * dw), iz1 = 1 / (a.w + end * dw);
+    const x0 = (.5 + .5 * (a.x + start * dx) * iz0) * width;
+    const y0 = (.5 - .5 * (a.y + start * dy) * iz0) * height;
+    const x1 = (.5 + .5 * (a.x + end * dx) * iz1) * width;
+    const y1 = (.5 - .5 * (a.y + end * dy) * iz1) * height;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+    const keep = 1 - opacity;
+    for (let step = 0; step <= steps; step++) {
+      const t = step / steps;
+      const x = Math.floor(x0 + (x1 - x0) * t), y = Math.floor(y0 + (y1 - y0) * t);
+      if (x < 0 || x >= width || y < 0 || y >= height) continue;
+      const i = y * width + x, depth = iz0 + (iz1 - iz0) * t;
+      if (depthTest && depth * 1.00005 < this.depth[i]!) continue;
+      const bg = this.pixels[i]!;
+      this.pixels[i] = pixel((bg & 255) * keep + (colour & 255) * opacity,
+        (bg >>> 8 & 255) * keep + (colour >>> 8 & 255) * opacity,
+        (bg >>> 16 & 255) * keep + (colour >>> 16 & 255) * opacity);
+      if (depthWrite) this.depth[i] = depth;
+    }
+  }
+
   triangle(a: ClipVertex, b: ClipVertex, c: ClipVertex, near: number, colour: number,
-    texture: SoftwareTexture | undefined, side: number, bias: number, hashOpacity = 1): void {
+    texture: SoftwareTexture | undefined, side: number, bias: number, hashOpacity = 1, depthTest = true): void {
     if ((a.w < near && b.w < near && c.w < near) ||
         (a.x < -a.w && b.x < -b.w && c.x < -c.w) ||
         (a.x > a.w && b.x > b.w && c.x > c.w) ||
         (a.y < -a.w && b.y < -b.w && c.y < -c.w) ||
         (a.y > a.w && b.y > b.w && c.y > c.w)) return;
     if (a.w >= near && b.w >= near && c.w >= near) {
-      this.draw(a, b, c, colour, texture, side, bias, hashOpacity);
+      this.draw(a, b, c, colour, texture, side, bias, hashOpacity, depthTest);
       return;
     }
     let count = 0, previous = c;
@@ -89,7 +125,7 @@ export class SoftwareFrame {
       previous = current;
     }
     for (let i = 1; i < count - 1; i++) {
-      this.draw(this.clipped[0]!, this.clipped[i]!, this.clipped[i + 1]!, colour, texture, side, bias, hashOpacity);
+      this.draw(this.clipped[0]!, this.clipped[i]!, this.clipped[i + 1]!, colour, texture, side, bias, hashOpacity, depthTest);
     }
   }
 
@@ -113,7 +149,7 @@ export class SoftwareFrame {
   }
 
   private draw(a: ClipVertex, b: ClipVertex, c: ClipVertex, colour: number,
-    texture: SoftwareTexture | undefined, side: number, bias: number, hashOpacity: number): void {
+    texture: SoftwareTexture | undefined, side: number, bias: number, hashOpacity: number, depthTest: boolean): void {
     let top = a.screen ?? this.project(a, this.screen[0]!);
     let middle = b.screen ?? this.project(b, this.screen[1]!);
     let bottom = c.screen ?? this.project(c, this.screen[2]!);
@@ -183,7 +219,7 @@ export class SoftwareFrame {
         if (coverage) {
           let alphaZ = top.opacity + (bottom.opacity - top.opacity) * t + offset * da;
           for (; i < endIndex; i++, iz += dz, alphaZ += da) {
-            if (iz * bias <= depths[i]!) continue;
+            if (depthTest && iz * bias <= depths[i]!) continue;
             const alpha = Math.min(1, Math.max(0, alphaZ / iz)), keep = 1 - alpha;
             const bg = pixels[i]!;
             pixels[i] = pixel((bg & 255) * keep + red * alpha,
@@ -197,12 +233,12 @@ export class SoftwareFrame {
           let g = top.g + (bottom.g - top.g) * t + offset * dg;
           let b = top.b + (bottom.b - top.b) * t + offset * db;
           for (let depth = iz * bias; i < endIndex; i++, depth += step, r += dr, g += dg, b += db) {
-            if (depth > depths[i]!) { depths[i] = depth; pixels[i] = pixel(r, g, b); }
+            if (!depthTest || depth > depths[i]!) { depths[i] = depth; pixels[i] = pixel(r, g, b); }
           }
           continue;
         }
         for (let depth = iz * bias; i < endIndex; i++, depth += step) {
-          if (depth > depths[i]!) { depths[i] = depth; pixels[i] = colour; }
+          if (!depthTest || depth > depths[i]!) { depths[i] = depth; pixels[i] = colour; }
         }
         continue;
       }
@@ -211,7 +247,7 @@ export class SoftwareFrame {
       let alphaZ = top.opacity + (bottom.opacity - top.opacity) * t + offset * da;
       for (; i < endIndex; i++, iz += dz, uz += du, vz += dv, alphaZ += da) {
         const depth = iz * bias;
-        if (depth <= this.depth[i]!) continue;
+        if (depthTest && depth <= this.depth[i]!) continue;
         if (hashOpacity < 1 && DITHER[ditherRow + ((i - rowStart) & 3)]! > ditherLimit) continue;
         let u = uz / iz, v = vz / iz;
         const tu = Math.floor(u), tv = Math.floor(v);
@@ -221,8 +257,9 @@ export class SoftwareFrame {
         const ty = Math.min(texture.height - 1, Math.floor((texture.flipY ? 1 - v : v) * texture.height));
         const k = 4 * (ty * texture.width + tx);
         const texels = texture.pixels;
-        if (texels[k + 3]! < 96) continue;
-        let alpha = coverage ? Math.min(1, Math.max(0, alphaZ / iz)) : 1;
+        const texelAlpha = texels[k + 3]!;
+        if (texelAlpha < (coverage ? 1 : 96)) continue;
+        let alpha = coverage ? Math.min(1, Math.max(0, alphaZ / iz)) * texelAlpha / 255 : 1;
         let r = texels[k]!, g = texels[k + 1]!, b = texels[k + 2]!;
         if (finish && cache) {
           const sx = cache.side === texture.width ? tx : Math.min(cache.side - 1, Math.floor(u * cache.side));
