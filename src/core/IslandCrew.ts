@@ -349,18 +349,20 @@ export class IslandCrew {
       if (near) heading = Math.atan2(dx, dz);
       const delta = heading - a.heading;
       a.heading += Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, dt * 5);
-      if (distance > 14) {
-        a.collider?.setEnabled(false);
+      if (!a.collider?.isEnabled() && sameLevel && distance <= 1.2) {
+        // Defer both the figure and its solid body if a player occupies the spawn.
+        a.onDuty = false;
         continue;
       }
-      const center = { x: a.position.x, y: a.position.y + 0.58 * k, z: a.position.z };
-      if (!a.collider && (!sameLevel || distance > 1.2)) {
+      const radius = .3 * k, halfHeight = CREW[a.id].height * k / 2;
+      const center = { x: a.position.x, y: a.position.y + halfHeight, z: a.position.z };
+      if (!a.collider) {
         a.collider = this.physics.raw.createCollider(
-          RAPIER.ColliderDesc.cylinder(0.58 * k, 0.3 * k)
+          RAPIER.ColliderDesc.capsule(halfHeight - radius, radius)
             .setTranslation(center.x, center.y, center.z)
             .setCollisionGroups(collisionGroups('terrain', 'goat')),
         );
-      } else if (a.collider && (a.collider.isEnabled() || !sameLevel || distance > 1.2)) {
+      } else {
         a.collider.setTranslation(center);
         a.collider.setEnabled(true);
       }

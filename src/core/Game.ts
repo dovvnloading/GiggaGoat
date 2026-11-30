@@ -4,6 +4,7 @@ import { IslandPost } from './IslandPost';
 import { Keepsakes, placeArtifacts } from './Keepsakes';
 import type { HappeningId } from './IslandHappenings';
 import { islandDrivingSurface } from '../world/ambient-navigation';
+import { NpcCapsules } from './NpcCapsules';
 import { isMidway, rideRotation } from './MidwayRides';
 import { IslandTravel, type Ride } from './IslandTravel';
 import type { TrialId } from './TravelTrials';
@@ -188,6 +189,7 @@ export class Game {
   readonly keepsakes: Keepsakes;
   private rewardMilestones = -1;
   readonly life: IslandLifeDirector;
+  private readonly residentCapsules: NpcCapsules;
   readonly traffic: IslandTraffic;
   readonly postmaster: Postmaster;
   readonly crew: IslandCrew;
@@ -251,6 +253,7 @@ export class Game {
   private constructor(physics: PhysicsWorld, island: IslandData, colliders: ColliderBuild, options: GameOptions) {
     this.roadsideBreaks = new RoadsideBreaks(island);
     this.physics = physics;
+    this.residentCapsules = new NpcCapsules(physics);
     this.island = island;
     this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps,
       (type,position)=>this.sendMaterialAudio({type,position:{...position}}),islandDrivingSurface(island),
@@ -918,6 +921,10 @@ export class Game {
   private beforeTick(dt: number): void {
     this.cart.setAvailable(!this.party.match && this.gigs.active?.status !== 'running');
     const ambientEnabled = this.ambientLifeEnabled;
+    for (const resident of this.life.residents) {
+      const height = resident.height * (1 - .25 * (resident.seat?.progress ?? 0));
+      this.residentCapsules.sync(resident.id, resident.position, height, resident.radius);
+    }
     const weather = islandWeather(this.physics.time, this.season);
     this.roadsideBreaks.update(weather, this.water.seaLevel);
     this.snowGoats.syncColliders(this.physics, this.season === 'winter');
@@ -1934,6 +1941,7 @@ export class Game {
     this.vfxCueListeners.clear();
     this.materialAudioListeners.clear();
     this.life.dispose();
+    this.residentCapsules.dispose();
     this.traffic.dispose();
     this.crew.dispose();
     this.postmaster.dispose();

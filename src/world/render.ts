@@ -36,6 +36,7 @@ import { buildVergeVisuals } from './visual-verges';
 import { buildHarborLife } from './visual-harbor-life';
 import { buildDeliveryTruck } from './visual-delivery-truck';
 import { buildIslandGuests } from './visual-island-guests';
+import type { SyncNpcCapsule } from './island-guests';
 import { buildWaterVisuals } from './visual-water';
 import { buildTideRouteCues, meshSurfaceHeight } from './visual-tide-routes';
 import { buildDamVisuals } from './visual-dam';
@@ -59,6 +60,7 @@ import { createWindUniforms } from './visual-wind';
 export { isDowntownRoadOverlay, isHoofingtonTrailOverlay } from './road-ribbons';
 
 export interface WorldSceneOptions {
+  syncNpcCapsule?: SyncNpcCapsule;
   /** Segments per terrain chunk, default 32. */
   chunkSegments?: number;
   /** Maximum distance for full-sized geometry, defaults to 1.4 island widths. */
@@ -75,6 +77,7 @@ export interface WorldSceneOptions {
   destroyedProps?: ReadonlySet<string>;
 }
 export interface WorldScene {
+  updatePeople(time: number, tide: number, deliveryTime: number | null): void;
   group: THREE.Group;
   chunks: THREE.Mesh[];
   water: THREE.Mesh;
@@ -825,13 +828,31 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     dam.setWaterLevel(tide);
     tideRoutes.update(tide, showRoutes);
   }
+  let peopleTime = -1, peopleTide = -Infinity, peopleRoute: number | null = null;
+  const chefFoot = new THREE.Vector3();
+  function updatePeople(time: number, water: number, routeTime: number | null): void {
+    if (time === peopleTime && water === peopleTide && routeTime === peopleRoute) return;
+    peopleTime = time; peopleTide = water; peopleRoute = routeTime;
+    const boxed = restaurant.update(time, delivery && routeTime !== null ? routeTime % delivery.period : null);
+    delivery?.update(routeTime, boxed);
+    guests.update(time, water, options.syncNpcCapsule);
+    if (options.syncNpcCapsule) {
+      const scale = island.size / 600;
+      restaurant.chef.getWorldPosition(chefFoot);
+      options.syncNpcCapsule('chef-otter', chefFoot, 2.26 * scale, .41 * scale, true);
+      if (delivery) {
+        const cat = delivery.courier;
+        // The cab already blocks the goat while the courier is seated inside it.
+        options.syncNpcCapsule('courier-tabby', cat.position, cat.scale.y, .31 * scale,
+          routeTime !== null && cat.parent === delivery.service);
+      }
+    }
+  }
   function update(time: number, player?: Vec3, deliveryTime?: number | null): void {
     elapsed = Number.isFinite(time) ? Math.max(0, time) : elapsed;
     playerPosition = player;
     const routeTime = deliveryTime === undefined ? elapsed : deliveryTime;
-    const boxed = restaurant.update(elapsed, delivery && routeTime !== null ? routeTime % delivery.period : null);
-    delivery?.update(routeTime, boxed);
-    guests.update(elapsed, tide);
+    updatePeople(elapsed, tide, routeTime);
     waterVisuals.update(elapsed, tide);
     props.update(elapsed, rain);
     dam.update(elapsed);
@@ -940,6 +961,6 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   return {
     group, chunks: chunks.map(c => c.mesh), water: waterVisuals.sea,
     sun, fogColor, setDayNight, setLightingPreset, setTideLevel, setShopLighting: downtown.setShopLighting, serveDinner: restaurant.serve,
-    tideRouteTarget: tideRoutes.nearestDryCue, update, updateCulling, dispose,
+    tideRouteTarget: tideRoutes.nearestDryCue, updatePeople, update, updateCulling, dispose,
   };
 }

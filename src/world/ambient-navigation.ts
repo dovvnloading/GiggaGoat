@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, type Group, type Material } from 'three';
-import { downtownPublicSpaceAt, downtownPublicSpaces } from './downtown-public-space';
+import { downtownPublicSpaceAt, downtownPublicSpaces, MARKET_CART_COURSE } from './downtown-public-space';
 import { makeDowntownPlacements } from './visual-downtown';
 import { buildStreetDetails } from './visual-streets';
 import { buildGroundDetails } from './visual-ground';
@@ -197,6 +197,9 @@ export function createAmbientNavigation(island: IslandData, excluded: readonly V
   const surfaceAt = islandDrivingSurface(island);
   const contains = (x: number, z: number): boolean => {
     const dx = (x - city.x) / scale, dz = (z - city.z) / scale, ax = Math.abs(dx);
+    // Leave the cart launch and landing strip clear, including the footplate behind the basket.
+    if (dx <= MARKET_CART_COURSE.homeX + 2.4 && dx >= MARKET_CART_COURSE.rampX - 15 &&
+        Math.abs(dz - MARKET_CART_COURSE.z) < MARKET_CART_COURSE.rampHalfWidth / scale) return false;
     if (downtownPublicSpaceAt(spaces, x, z)) return true;
     if (ax >= 4.91 && ax <= 13.74 && Math.abs(dz) <= 43) return true;
     if (ax <= 6.2 && [-27, 7, 29].some(crossing => Math.abs(dz - crossing) <= 1.8)) return true;

@@ -657,6 +657,7 @@ export function buildCopperClaw(
   return {
     group,
     covers,
+    chef: chef.group,
     setDistance(distance: number) {
       const detailed = distance < 63 * scale;
       covers.visible = detailed;
