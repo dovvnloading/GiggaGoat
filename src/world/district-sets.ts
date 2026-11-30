@@ -215,10 +215,20 @@ function footprint(piece: SetPiece): Footprint {
   const [sx, , sz] = collision[piece.model].span;
   return { ...piece.bottom, halfX: sx! * piece.length / 2, halfZ: sz! * piece.length / 2, yaw: piece.yaw };
 }
-function clearance(block: Footprint, x: number, z: number): number {
-  const dx = x - block.x, dz = z - block.z, c = Math.cos(block.yaw), s = Math.sin(block.yaw);
-  return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - block.halfX),
-    Math.max(0, Math.abs(dx * s + dz * c) - block.halfZ));
+function withinClearance(block: Footprint, x: number, z: number, gap: number): boolean {
+  const dx = x - block.x, dz = z - block.z;
+  const reach = block.halfX + block.halfZ + gap;
+  if (Math.abs(dx) >= reach || Math.abs(dz) >= reach) return false;
+  const c = Math.cos(block.yaw), s = Math.sin(block.yaw);
+  const ex = Math.max(0, Math.abs(dx * c - dz * s) - block.halfX);
+  const ez = Math.max(0, Math.abs(dx * s + dz * c) - block.halfZ);
+  return ex * ex + ez * ez < gap * gap;
+}
+
+function withinCorridor(point: Vec2, start: Vec2, end: Vec2, gap: number): boolean {
+  if (point.x < Math.min(start.x, end.x) - gap || point.x > Math.max(start.x, end.x) + gap ||
+    point.z < Math.min(start.z, end.z) - gap || point.z > Math.max(start.z, end.z) + gap) return false;
+  return segmentProjection(point, start, end).distance < gap;
 }
 
 export function districtSets(island: IslandData): DistrictSet[] {
@@ -259,7 +269,7 @@ export function districtSets(island: IslandData): DistrictSet[] {
         localRoads.push({ road: 'Crane Yard gate', start, end, buffer: 3.3 * scale });
       }
     }
-    const localBlocks = fixed.filter(b => clearance(b, centre.x, centre.z) < 110 * scale);
+    const localBlocks = fixed.filter(b => withinClearance(b, centre.x, centre.z, 110 * scale));
     const landmarks: { x: number; z: number; name: string }[] = [];
     if (site.district === 'hoofington') {
       for (const gate of [...HOOFINGTON_FIELD_ENTRANCES, ...HOOFINGTON_YARD_ENTRANCES])
@@ -315,7 +325,7 @@ export function districtSets(island: IslandData): DistrictSet[] {
           }
           if (y < island.seaLevel + .5 * scale || wet(x, z, y, 0) ||
             zoneAt(island, x, z) !== site.district ||
-            blocks.some(b => b.top > y + .2 * scale && b.bottom < y + 2 * scale && clearance(b, x, z) < .95 * scale)) {
+            blocks.some(b => b.top > y + .2 * scale && b.bottom < y + 2 * scale && withinClearance(b, x, z, .95 * scale))) {
             clear = false; break;
           }
           // Check both sides of the corridor as well as forward grade. A level
@@ -353,13 +363,13 @@ export function districtSets(island: IslandData): DistrictSet[] {
         if (addedCraneDressing && localX + margin > 6 && localX - margin < 25 &&
           localZ + margin > -33 && localZ - margin < -16) return;
         if (zoneAt(island, px, pz) !== site.district || y < island.seaLevel + .38 * scale ||
-          localBlocks.some(b => y < b.top + .35 * scale && y + span * scale > b.bottom - .35 * scale && clearance(b, px, pz) < radius + .35 * scale) ||
+          localBlocks.some(b => y < b.top + .35 * scale && y + span * scale > b.bottom - .35 * scale && withinClearance(b, px, pz, radius + .35 * scale)) ||
           safe.some(q => Math.hypot(q.x - px, q.z - pz) < radius + 2.5 * scale) ||
-          localRoads.some(r => segmentProjection(bottom, r.start, r.end).distance < r.buffer + radius) ||
+          localRoads.some(r => withinCorridor(bottom, r.start, r.end, r.buffer + radius)) ||
           (site.district === 'the-dam' && damLanes.some(r =>
-            segmentProjection(bottom, r.start, r.end).distance < r.clearance + radius)) ||
-          result.some(set => segmentProjection(bottom, set.approach.from, set.approach.to).distance < radius + 1.3 * scale)) return;
-        if (wet(px, pz, y, radius) || landmarks.some(l => clearance(f, l.x, l.z) < 1.8 * scale)) return;
+            withinCorridor(bottom, r.start, r.end, r.clearance + radius))) ||
+          result.some(set => withinCorridor(bottom, set.approach.from, set.approach.to, radius + 1.3 * scale))) return;
+        if (wet(px, pz, y, radius) || landmarks.some(l => withinClearance(f, l.x, l.z, 1.8 * scale))) return;
         const cos = Math.cos(p.yaw), sin = Math.sin(p.yaw);
         let min = y, max = y;
         for (const vx of [-f.halfX, f.halfX]) for (const vz of [-f.halfZ, f.halfZ]) {

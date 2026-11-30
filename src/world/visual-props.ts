@@ -641,6 +641,9 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
         a.length === b.length && a.every((value, i) => value === b[i]);
       for (const job of jobs) {
         const suppressed = hidden(job.mesh);
+        // The keeper's spiral stairs and lantern room are visible to the horizon.
+        // Their striped tower shares that sightline even across the whole island.
+        const propDistance = job.kind === 'lighthouse' ? Infinity : maxDistance;
         const fallIds = cascadeBatch?.ids.get(job);
         if (fallIds && cascadeBatch) {
           for (let i = 0; i < job.entries.length; i++) {
@@ -662,7 +665,7 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
         }
         if (!job.near || !job.far) {
           const distance = job.batch.sphere.center.distanceTo(position);
-          const visible = !suppressed && distance < maxDistance +
+          const visible = !suppressed && distance < propDistance +
             job.batch.sphere.radius && frustum.intersectsSphere(job.batch.sphere);
           for (const mesh of job.batch.meshes) {
             if (mesh.castShadow && mesh.visible !== visible) changes = true;
@@ -674,7 +677,7 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
         // The hand-built loading models for individual leaves don't have a distant LOD.
         // Keep the near verge populated until the compact vegetation meshes arrive.
         const loadingLeaves = job.preview && ['grass-tuft','flower','fern','mushroom'].includes(job.kind);
-        const range = loadingLeaves ? 38 : isSmallWorldModel(job.kind) ? WORLD_LOD.smallPropDistance : maxDistance;
+        const range = loadingLeaves ? 38 : isSmallWorldModel(job.kind) ? WORLD_LOD.smallPropDistance : propDistance;
         const detailRange = horizonKinds.has(job.kind) ? range : range * detailScale;
         const nearIndices: number[] = [], farIndices: number[] = [];
         if (!suppressed) for (const i of job.slots) {

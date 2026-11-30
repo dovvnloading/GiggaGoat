@@ -22,6 +22,7 @@ import { HappeningVisuals } from './HappeningVisuals';
 import type { GameRenderer } from './game-renderer';
 import { GameCharacters } from './GameCharacters';
 import { GameVfx } from './GameVfx';
+import { RelicDisplay } from './RelicDisplay';
 import { GameInput } from './GameInput';
 import { BuildPlacementGhost } from './BuildPlacementGhost';
 import { CAMERA_TARGET_HEIGHT, PLAY_CAMERA_PITCH, SPAWN_CAMERA_PITCH, SPAWN_CAMERA_YAW_OFFSET,
@@ -35,6 +36,7 @@ import { TrafficVisuals } from '../world/visual-traffic';
 import { IslandCrewVisual } from '../world/visual-island-crew';
 import { PostmasterVisual } from '../world/visual-postmaster';
 import { GameHud, type FramePerformance } from './GameHud';
+import { buildShortfall } from './GameHudState';
 import { createSplashDiveMarkers, createSummitTrailMarker, hayHaulGuidance, type HayHaulGuidance } from './GigPresentation';
 import { MowDownPresentation } from './MowDownPresentation';
 import {
@@ -96,6 +98,7 @@ export class GameView {
   readonly hud: GameHud;
   readonly characters: GameCharacters;
   readonly vfx: GameVfx;
+  private readonly relics: RelicDisplay;
   private readonly boardRoots: THREE.Group[] = [];
   private readonly boardMarkers = new THREE.Group();
   private readonly gigMarkers = new THREE.Group();
@@ -112,6 +115,7 @@ export class GameView {
   private displayedMode: string | null = null;
   private currentSettings: GameSettings = { ...DEFAULT_SETTINGS };
   paused = false;
+  menuCoversScene = false;
   onFrame: (() => void) | null = null;
   onInteract: (() => boolean) | null = null;
   private readonly propFactory = new PropFactory();
@@ -202,6 +206,8 @@ export class GameView {
     this.scene.add(this.world.group, this.atmosphere.group, this.shadowSilhouettes);
     // Layer 1 is drawn by the sun's shadow camera only.
     this.world.sun.shadow.camera.layers.enable(1);
+    this.relics = new RelicDisplay(game.island, this.world.group);
+    this.scene.add(this.relics.root);
     if (this.scene.fog) this.scene.fog.color.copy(this.world.fogColor);
     this.renderer.setClearColor(this.world.fogColor);
     this.world.sun.castShadow = this.renderer.shadowMap.enabled;
@@ -844,7 +850,9 @@ export class GameView {
     }
     const preview = this.paused ? null : this.game.buildPreview(this.input.yaw);
     this.buildGhost.update(preview);
-    this.hud.setBuildPreview(preview?.validation ?? null, this.input.device);
+    const missing = preview && !preview.validation.valid && preview.validation.reason === 'cost'
+      ? buildShortfall(preview.placement.type, this.game.rules.inventory.all) : '';
+    this.hud.setBuildPreview(preview?.validation ?? null, this.input.device, missing);
   }
 
   private updateDebris(alpha: number): void {
@@ -908,7 +916,7 @@ export class GameView {
       ? this.world.tideRouteTarget(this.game.goat.torso.translation()) : undefined;
     this.hud.update(this.game, this.fps, this.simMs, this.input.debugVisible,
       document.pointerLockElement === this.renderer.domElement, this.perfStats, this.hayHaul,
-      this.input.device, this.input.pointerLockUnavailable, tideTarget, this.input.lookHintNeeded);
+      this.input.device, this.input.pointerLockUnavailable, tideTarget, this.input.lookHintNeeded, this.input.yaw);
   }
 
   private updateCamera(alpha: number, dt: number): void {
@@ -1082,7 +1090,7 @@ export class GameView {
     const dayPhase = weather.phase;
     const night = dayPhase < .25 || dayPhase > .75;
     const throttleScene = this.paused && !this.titleCamera;
-    if (throttleScene && timestamp < this.nextPausedRender) {
+    if ((this.menuCoversScene && this.lastSceneTimestamp > 0) || (throttleScene && timestamp < this.nextPausedRender)) {
       // Keep menu gamepad input and audio context transitions on the browser frame loop.
       this.audio?.frame(dt, this.audioPose, night, weather, this.atmosphere.playerUnderCover);
       this.onFrame?.();
@@ -1101,6 +1109,7 @@ export class GameView {
     this.vfx.frame(sceneDt, this.camera, range);
     const goat = this.game.goat;
     const playerPosition = goat.torso.translation();
+    this.relics.update(this.game.exploration, playerPosition, this.game.physics.time, this.game.exploring, range);
     this.toyEffects.update(this.game.physics.time, playerPosition, goat.size, goat.locomotion.heading, goat.locomotion.grounded);
     this.updatePartyVisuals(alpha);
     this.updateBoardMarkers();
@@ -1124,7 +1133,7 @@ export class GameView {
     const baking = this.game.ambientLifeEnabled && (this.game.happenings.bakery?.active(this.game.physics.time) ?? false);
     this.world.setShopLighting(baking, recordGlow);
     const ambientPlayer = !this.paused && !this.titleCamera && this.game.ambientLifeEnabled ? playerPosition : undefined;
-    this.world.update(this.game.physics.time, ambientPlayer);
+    this.world.update(this.game.physics.time, ambientPlayer, this.game.delivery.renderTime);
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.density = this.clearFogDensity + weather.mist * .0062 + weather.cloud * .0009;
     }
@@ -1223,6 +1232,7 @@ export class GameView {
     document.removeEventListener('visibilitychange', this.resetFrameClock);
     this.input.dispose();
     this.hud.dispose();
+    this.relics.dispose();
     this.buildGhost.dispose();
     this.winter.dispose();
     this.atmosphere.dispose();

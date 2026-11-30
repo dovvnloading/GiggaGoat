@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createWorldScene, generateIsland, heightAt } from './index';
 import { AUTHORED_HERO_DRESSING_KINDS } from './visual-props';
 import type { IslandData, PropDescriptor, WorldScene } from './index';
-import { DAM_PINES_BRIDGE_PREFIX, makeLocalStreets, MOUNTAIN_SPIRAL_BRIDGE_PREFIX } from './roads';
+import { LIGHTHOUSE_BRIDGE_PREFIX, DAM_PINES_BRIDGE_PREFIX, makeLocalStreets, MOUNTAIN_SPIRAL_BRIDGE_PREFIX } from './roads';
 import { segmentProjection } from './terrain';
 import { findBookmark } from './viewer/bookmarks';
 import { PINES_GLADE_CASCADE } from './visual-water';
@@ -105,7 +105,7 @@ describe('World visuals pass 2: geometry, streets and draw budget', () => {
             prop.transform.position.z - lookout.transform.position.z) < .001 * island.size / 600;
         if ((prop.poiId === 'old-lighthouse' && replacedLighthouseKinds.has(kind)) ||
             prop.id.startsWith(MOUNTAIN_SPIRAL_BRIDGE_PREFIX) || prop.id.startsWith(DAM_PINES_BRIDGE_PREFIX) ||
-            prop.id.startsWith(ROOFTOP_DECK_PREFIX) || prop.id.startsWith(ROOFTOP_SPAN_PREFIX) ||
+            prop.id.startsWith(LIGHTHOUSE_BRIDGE_PREFIX) || prop.id.startsWith(ROOFTOP_DECK_PREFIX) || prop.id.startsWith(ROOFTOP_SPAN_PREFIX) ||
             replacedLookoutDeck || (replacedFalls && width === 0)) {
           // A zero-scale matrix is intentional; decompose() cannot recover its
           // scale and rotation. The collider descriptor still has real size.

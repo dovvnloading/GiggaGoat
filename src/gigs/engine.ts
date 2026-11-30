@@ -157,6 +157,8 @@ export class GigDirector {
   constructor(catalog: GigCatalog) { this.catalog = catalog; }
   get tick(): number { return this.now; }
   get active(): GigRun | null { return this.current ? clone(this.current) : null; }
+  get status(): GigRun['status'] | undefined { return this.current?.status; }
+  get attemptId(): number { return this.current?.attemptId ?? 0; }
   get personalBests(): GigBest[] { return clone(this.bests); }
   get ownedCosmetics(): string[] { return [...this.cosmetics]; }
   get pendingAwards(): GigAward[] { return clone(this.awards); }

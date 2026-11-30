@@ -68,23 +68,31 @@ function drawArrow(ctx: CanvasRenderingContext2D, x: number, y: number, directio
 
 /** One atlas labels both readable faces of each ordinary, collidable signpost. */
 export function buildRoadsideSigns(island: IslandData): THREE.Mesh | null {
-  const stops = roadsideStops(island);
-  if (!stops.length || typeof document === 'undefined') return null;
+  if (typeof document === 'undefined') return null;
+  const signs = roadsideStops(island).map(stop => ({
+    sign: island.props.find(p => p.id === 'roadside-' + stop.plan.id + '-sign')!,
+    title: stop.plan.title, colour: stop.plan.sign, side: Number(stop.plan.side),
+  }));
+  for (const street of island.streets ?? []) {
+    const sign = island.props.find(p => p.id === 'street-' + street.id + '-sign');
+    if (sign) signs.push({ sign, title: street.name.toUpperCase(), colour: '#32564e', side: 0 });
+  }
+  if (!signs.length) return null;
   const canvas = document.createElement('canvas');
   const width = 512, height = 128;
   canvas.width = width * 2;
-  canvas.height = height * stops.length;
+  canvas.height = height * signs.length;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   const positions: number[] = [], uv: number[] = [], indices: number[] = [];
-  for (const [row, stop] of stops.entries()) {
-    const sign = island.props.find(p => p.id === 'roadside-' + stop.plan.id + '-sign')!;
-    const { position } = sign.transform;
+  for (const [row, { sign, title, colour, side }] of signs.entries()) {
+    const { position, rotationY } = sign.transform;
+    const forward = { x: Math.sin(rotationY), z: Math.cos(rotationY) };
     for (const col of [0, 1]) {
       const face = col === 0 ? 1 : -1;
-      const arrow = -stop.plan.side * face;
+      const arrow = -side * face;
       const startX = col * width, startY = row * height;
-      ctx.fillStyle = stop.plan.sign;
+      ctx.fillStyle = colour;
       ctx.fillRect(startX, startY, width, height);
       ctx.lineWidth = 8;
       ctx.strokeStyle = '#fae8bd';
@@ -93,20 +101,19 @@ export function buildRoadsideSigns(island: IslandData): THREE.Mesh | null {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '900 56px sans-serif';
-      ctx.fillText(stop.plan.title, startX + width / 2 - arrow * 31, startY + 67, width - 118);
-      drawArrow(ctx, startX + width / 2 + arrow * 199, startY + 65, arrow);
+      ctx.fillText(title, startX + width / 2 - arrow * 31, startY + 67, width - (arrow ? 118 : 36));
+      if (arrow) drawArrow(ctx, startX + width / 2 + arrow * 199, startY + 65, arrow);
 
-      const forward = stop.tangent;
       // The signpost GLB's inset panel reaches 0.23 of its fitted depth.
       const forwardOffset = .24 * sign.size.z * face;
       const centerX = position.x + forward.x * forwardOffset;
       const centerZ = position.z + forward.z * forwardOffset;
       for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-        const horizontal = sign.size.x * .34 * x * arrow;
-        positions.push(centerX + stop.normal.x * horizontal,
+        const horizontal = sign.size.x * .34 * x * face;
+        positions.push(centerX + forward.z * horizontal,
           position.y + sign.size.y * (.19 + y * .18),
-          centerZ + stop.normal.z * horizontal);
-        uv.push((col + (x + 1) / 2) / 2, 1 - (row + (1 - y) / 2) / stops.length);
+          centerZ - forward.x * horizontal);
+        uv.push((col + (x + 1) / 2) / 2, 1 - (row + (1 - y) / 2) / signs.length);
       }
       const corner = positions.length / 3 - 4;
       indices.push(corner, corner + 1, corner + 2, corner, corner + 2, corner + 3);

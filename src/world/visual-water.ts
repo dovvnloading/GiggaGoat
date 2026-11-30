@@ -7,6 +7,7 @@ import { DAM_FOREST_RIVER_START, DAM_UPSTREAM_RIVER_END, damHeadwaterSurface, ge
 import { findBookmark } from './viewer/bookmarks';
 
 import { circularSeaGeometry } from './sea-geometry';
+import { visibleIndexParts } from './visible-geometry';
 
 /**
  * Extend the terrain's square border down to a deep, circular seabed.
@@ -61,6 +62,7 @@ export interface WaterVisuals {
   mountain: THREE.Group;
   light: THREE.Vector3;
   replacedCascadeIds: ReadonlySet<string>;
+  updateCulling(frustum: THREE.Frustum): void;
   update(time: number, tide: number): void;
   setLighting(daylight: number, golden: number): void;
 }
@@ -104,6 +106,7 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
       ...uniforms,
       ...atmosphere,
       uTerrain: { value: atlas },
+      uTerrainSamples: { value: island.resolution },
       uSize: { value: island.size },
       uSeaDatum: { value: island.seaLevel },
       uShallow: { value: new THREE.Color(0x48c9c9) },
@@ -111,14 +114,16 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
     },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
     vertexShader: [
-      'uniform float uTime, uRain;',
+      'uniform float uTime, uRain, uSize;',
       '#include <fog_pars_vertex>',
       'varying vec3 vWorld;',
       'void main() {',
       '  vec3 p = position;',
-      '  p.z -= 0.15 * sin(position.x * 0.10 + uTime * 1.7)',
-      '        + 0.11 * cos(position.y * 0.12 - uTime * 1.3);',
-      '  p.z += uRain * .18 * sin(position.x*.23 + position.y*.09 - uTime*2.1);',
+      '  float scale = uSize / 600.0;',
+      '  vec2 waveXZ = position.xy / scale;',
+      '  p.z -= scale * (0.15 * sin(waveXZ.x * 0.10 + uTime * 1.7)',
+      '               + 0.11 * cos(waveXZ.y * 0.12 - uTime * 1.3));',
+      '  p.z += scale * uRain * .18 * sin(waveXZ.x*.23 + waveXZ.y*.09 - uTime*2.1);',
       '  vWorld = (modelMatrix * vec4(p, 1.0)).xyz;',
       '  vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);',
       '  gl_Position = projectionMatrix * mvPosition;',
@@ -127,7 +132,7 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
     ].join('\n'),
     fragmentShader: [
       'uniform sampler2D uTerrain;',
-      'uniform float uSize, uLevel, uSeaDatum, uTime, uRain;',
+      'uniform float uSize, uTerrainSamples, uLevel, uSeaDatum, uTime, uRain;',
       'uniform vec3 uShallow, uDeep, uLight;',
       'varying vec3 vWorld;',
       '#include <fog_pars_fragment>',
@@ -139,7 +144,8 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
       'void main() {',
       '  vec2 seaXZ = vWorld.xz;',
       '  vec2 mapXZ = seaXZ / uSize;',
-      '  vec2 atlasUV = clamp(mapXZ + 0.5, 0.0, 1.0);',
+      // The first and last terrain vertices are the centres of the end texels.
+      '  vec2 atlasUV = (clamp(mapXZ + 0.5, 0.0, 1.0) * (uTerrainSamples - 1.0) + 0.5) / uTerrainSamples;',
       '  float ground = texture2D(uTerrain, atlasUV).r;',
       '  float depth = uLevel - ground;',
       '  float scale = uSize / 600.0;',
@@ -170,6 +176,16 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
       '  foam *= mix(0.4, 1.0, smoothstep(0.16, 1.0, uLight.x));',
       '  color = mix(color, vec3(0.88, 0.96, 0.92), coast * foam);',
       '  float cover = mix(1.0, smoothstep(-0.24, 0.48, depth), atlasInterior);',
+      // Grade the transparent edge from the animated wave surface. A broken
+      // low crest marks the wash without drawing a hard line around the island.
+      '  float washDepth = (vWorld.y - ground) / scale;',
+      '  float shoreWash = atlasInterior * (1.0 - smoothstep(0.25, 2.0, rise));',
+      '  cover = mix(cover, smoothstep(0.0, 0.52, washDepth), shoreWash);',
+      '  float phase = dot(seaXZ / scale, vec2(.084, .052)) + .65 * swell - .88 * uTime;',
+      '  float crestDistance = abs(washDepth - (.34 + .12 * filteredRipple(phase)));',
+      '  float crest = 1.0 - smoothstep(.035, .105 + min(.18, fwidth(washDepth)), crestDistance);',
+      '  float patches = smoothstep(-.42, .56, crossWave + .32 * filteredRipple(phase * 2.3));',
+      '  color = mix(color, vec3(.84, .93, .88), .46 * crest * patches * shoreWash);',
       '  vec3 eye = cameraPosition - vWorld;',
       '  float eyeDistance = max(length(eye), 0.0001);',
       '  float viewAngle = abs(eye.y) / eyeDistance;',
@@ -1021,10 +1037,10 @@ export function buildWaterVisuals(island: IslandData,
   const nightLight = new THREE.Vector3(0.16, 0.20, 0.34);
   const dayLight = new THREE.Vector3(1, 1, 1);
   const seaMat = seaMaterial(island, uLight, atmosphere);
-  const sea = new THREE.Mesh(
-    circularSeaGeometry(island.size),
-    seaMat.material,
-  );
+  const tiles: { end: number; bounds: THREE.Box3 }[] = [];
+  const surface = circularSeaGeometry(island.size, 96, island.size * 2.15 / 2, tiles);
+  const sea = new THREE.Mesh(surface, seaMat.material);
+  const selectTiles = visibleIndexParts(surface, Uint16Array.from(surface.index!.array), tiles);
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = island.seaLevel;
   sea.name = 'rising-sea';
@@ -1119,6 +1135,14 @@ export function buildWaterVisuals(island: IslandData,
   // Keep the mountain and river cascades, but do not draw duplicate dam falls.
   return {
     sea, inland, mountain, light: uLight.value, replacedCascadeIds,
+    updateCulling(frustum) {
+      const level = sea.position.y, wave = .45 * scale;
+      selectTiles(box => {
+        box.min.y = level - wave;
+        box.max.y = level + wave;
+        return frustum.intersectsBox(box);
+      });
+    },
     setLighting(daylight: number, golden: number): void {
       const warmth = THREE.MathUtils.clamp(golden, 0, 1);
       dayLight.set(1, 1 - 0.14 * warmth, 1 - 0.26 * warmth);

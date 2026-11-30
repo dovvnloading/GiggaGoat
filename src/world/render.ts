@@ -12,7 +12,9 @@ import { terrainCliffMaps, terrainRockAtlas } from './terrain-paint';
 import { paintDowntownGround } from './downtown-public-space';
 import { buildRoadsideSigns, paintRoadsideGravel } from './visual-roadside-stops';
 import { meadowTrailWear, roadsideStops, type RoadsideStop } from './roadside-stops';
-import { makeVillageGroundPaint, paintAsphalt } from './surface-paint';
+import { makeVillageGroundPaint, paintAsphalt, paintTrail } from './surface-paint';
+import { routeMarkings } from './route-markings';
+import { routeDetailCells, surfaceTrailBanks } from './route-terrain';
 import { roadRibbonData, SUMMIT_ASCENT_TRAIL } from './road-ribbons';
 import { buildPropVisuals, TOON_RAMP } from './visual-props';
 import { buildBoardwalkRailVisuals } from './visual-boardwalk-rails';
@@ -26,10 +28,14 @@ import { planPocketGardens } from './insect-habitats';
 import { buildGardenSpinners } from './visual-garden-spinners';
 import { buildPocketFlowers } from './visual-pocket-flowers';
 import { buildStreetDetails } from './visual-streets';
+import { neighborhoodSurfaces } from './visual-neighborhoods';
+import { TerrainFrustum } from './terrain-frustum';
 import { buildHabitatBeds } from './habitat-beds';
 import { buildMeadowScatter } from './visual-meadow';
 import { buildVergeVisuals } from './visual-verges';
 import { buildHarborLife } from './visual-harbor-life';
+import { buildDeliveryTruck } from './visual-delivery-truck';
+import { buildIslandGuests } from './visual-island-guests';
 import { buildWaterVisuals } from './visual-water';
 import { buildTideRouteCues, meshSurfaceHeight } from './visual-tide-routes';
 import { buildDamVisuals } from './visual-dam';
@@ -39,8 +45,11 @@ import { buildDowntownVisuals } from './visual-downtown';
 import { buildMountainWayfinding } from './visual-mountain';
 import { paintPinesLogAprons } from './visual-pines-log-access';
 import { isPinesDeckStilt } from './visual-pines-deck-stilts';
-import { DAM_PINES_BRIDGE_PREFIX, MOUNTAIN_SPIRAL_BRIDGE_PREFIX } from './roads';
+import { LIGHTHOUSE_BRIDGE_PREFIX, DAM_PINES_BRIDGE_PREFIX, MOUNTAIN_SPIRAL_BRIDGE_PREFIX } from './roads';
 import type { IslandWeather } from './island-weather';
+import { buildCopperClaw } from './visual-copper-claw';
+import type { Dinner } from './copper-claw';
+import { buildRoadLighting } from './visual-road-lighting';
 import { pinesFireflies } from './pines-fireflies';
 import { weatherSurface } from './weather-surfaces';
 import { districtSetVisuals } from './visual-district-sets';
@@ -77,12 +86,13 @@ export interface WorldScene {
   /** Day, painterly golden hour and starry night bookmarks. */
   setLightingPreset(preset: LightingPreset): void;
   setShopLighting(baking: boolean, recordGlow: number): void;
+  serveDinner(dish: Dinner): void;
   /** Set the sea level. The Lab shows escape cues above baseline unless the host opts out. */
   setTideLevel(level: number, showRoutes?: boolean): void;
   /** Nearest painted cue still connected to the summit above this tide. */
   tideRouteTarget(position: Vec2): Vec3 | undefined;
   /** Animate scenery with elapsed seconds. A nearby player can disturb insects. */
-  update(time: number, player?: Vec3): void;
+  update(time: number, player?: Vec3, deliveryTime?: number | null): void;
   /** Cull scenery and select terrain detail. Returns true when shadow casters changed. */
   updateCulling(camera: THREE.Camera, sightseeing?: boolean, terrainDetailDistance?: number, detailScale?: number, nearBoost?: number): boolean;
   dispose(): void;
@@ -92,6 +102,7 @@ export type { LightingPreset } from './visual-sky';
 interface Chunk {
   mesh: THREE.Mesh;
   sphere: THREE.Sphere;
+  bounds: THREE.Box3;
   high: THREE.BufferGeometry;
   low: THREE.BufferGeometry;
   horizon: THREE.BufferGeometry;
@@ -123,6 +134,7 @@ const DISTRICT_GROUND = {
 
 const CAPE_GRASS = new THREE.Color('#7FBF56');
 const CAPE_STONE = new THREE.Color('#A8A9B1');
+const WET_SAND = new THREE.Color('#c8ad82');
 const MT_GIGGA_STONE = new THREE.Color(0xa39a96);
 // Terrain stretches each light band across metres of hillside. Blend the same
 // painterly palette between bands so a single terrain triangle cannot pop.
@@ -213,11 +225,16 @@ function terrainGeometry(
     const cliff = Math.max(smoothstep(0.56, 1.35, slope),
       smoothstep(82, 112, h) * 0.25);
     if (biome === 'freshwater') color.lerp(COLORS.freshwater, 0.7);
-    if (h < -0.4) color.lerp(COLORS.submerged, 0.8);
+    const radius = Math.hypot(x, z) / scale;
+    const shoreHeight = (h - island.seaLevel) / scale;
+    if (radius > 174) {
+      const wet = (1 - smoothstep(.02, .86, shoreHeight)) * (1 - smoothstep(.3, .65, slope));
+      color.lerp(WET_SAND, wet);
+    }
+    color.lerp(COLORS.submerged, .8 * (1 - smoothstep(-1.7, -.15, shoreHeight)));
 
     // Keep Mt Gigga's grassy palette in the vertex colours. Its steep
     // risers and stratified stone are blended per fragment in the shader.
-    const radius = Math.hypot(x, z) / scale;
     const mountain = 1 - smoothstep(99, 113, radius);
     if (mountain > 0) {
       const grassy = COLORS.grass.clone().lerp(COLORS.pine, 0.12);
@@ -293,7 +310,8 @@ function terrainGeometry(
 }
 
 /** All levels share the native vertices and keep the same perimeter along neighbouring chunks. */
-function terrainLod(source: THREE.BufferGeometry, countX: number, countZ: number, lodStep: number): THREE.BufferGeometry {
+function terrainLod(source: THREE.BufferGeometry, countX: number, countZ: number, lodStep: number,
+  routeCells?: Uint8Array, mapSize = 0, startX = 0, startZ = 0): THREE.BufferGeometry {
   const geometry = lodStep === 1 ? source : new THREE.BufferGeometry();
   if (geometry !== source) {
     for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
@@ -313,25 +331,38 @@ function terrainLod(source: THREE.BufferGeometry, countX: number, countZ: number
     return [...edges, length];
   };
   const xs = divisions(countX), zs = divisions(countZ);
+  const refined = (i: number, j: number) => {
+    if (!routeCells || i < 1 || j < 1 || i >= xs.length || j >= zs.length) return false;
+    for (let z = zs[j - 1]!; z < zs[j]!; z++) for (let x = xs[i - 1]!; x < xs[i]!; x++) {
+      if (routeCells[(startZ + z) * mapSize + startX + x]) return true;
+    }
+    return false;
+  };
   for (let j = 1; j < zs.length; j++) for (let i = 1; i < xs.length; i++) {
     const x = xs[i - 1]!, x1 = xs[i]!, z = zs[j - 1]!, z1 = zs[j]!;
     const a = vertex(x, z), b = vertex(x1, z);
     const c = vertex(x, z1), d = vertex(x1, z1);
-    const touchesSeam = x === 0 || z === 0 || x1 === countX || z1 === countZ;
-    if (step === 1 || !touchesSeam) {
+    if (step > 1 && refined(i, j)) {
+      for (let iz = z; iz < z1; iz++) for (let ix = x; ix < x1; ix++) {
+        const v = vertex(ix, iz);
+        indices.push(v, v + stride, v + 1, v + 1, v + stride, v + stride + 1);
+      }
+      continue;
+    }
+    const left = x === 0 || refined(i - 1, j), right = x1 === countX || refined(i + 1, j);
+    const back = z === 0 || refined(i, j - 1), front = z1 === countZ || refined(i, j + 1);
+    if (step === 1 || !(left || right || front || back) || x1 - x < 2 || z1 - z < 2) {
       indices.push(a, c, b, b, c, d);
       continue;
     }
-    // Stitch coarse interiors to high-resolution seam edge vertices by
-    // triangle fans. Adjacent high-LOD chunks share EXACT same edge triangles.
     const perimeter: number[] = [a];
-    if (x === 0) for (let k = z + 1; k < z1; k++) perimeter.push(vertex(x, k));
+    if (left) for (let k = z + 1; k < z1; k++) perimeter.push(vertex(x, k));
     perimeter.push(c);
-    if (z1 === countZ) for (let k = x + 1; k < x1; k++) perimeter.push(vertex(k, z1));
+    if (front) for (let k = x + 1; k < x1; k++) perimeter.push(vertex(k, z1));
     perimeter.push(d);
-    if (x1 === countX) for (let k = z1 - 1; k > z; k--) perimeter.push(vertex(x1, k));
+    if (right) for (let k = z1 - 1; k > z; k--) perimeter.push(vertex(x1, k));
     perimeter.push(b);
-    if (z === 0) for (let k = x1 - 1; k > x; k--) perimeter.push(vertex(k, z));
+    if (back) for (let k = x1 - 1; k > x; k--) perimeter.push(vertex(k, z));
     const centre = vertex(x + Math.floor((x1 - x) / 2),
       z + Math.floor((z1 - z) / 2));
     for (let i = 0; i < perimeter.length; i++) {
@@ -401,9 +432,13 @@ float elevation = vWorld.y / uTerrainScale;
 float rock = smoothstep(0.14, 0.51, cliffPaint.r + 0.04 * smoothstep(16.0, 85.0, elevation));
 vec3 footTint = vec3(0.70, 0.67, 0.61);
 diffuseColor.rgb *= mix(vec3(1.0), footTint, cliffPaint.g * 0.24);
+float faceGrain = .5, wall = 0.0;
 if (rock > 0.0) {
   vec2 terrainXZ = vWorld.xz / uTerrainScale;
   float mountain = 1.0 - smoothstep(99.0, 113.0, length(terrainXZ));
+  // Shade the actual cliff plane: a thin, nearly vertical face otherwise
+  // samples one strip of the overhead grass texture all the way to its foot.
+  wall = mountain * smoothstep(.18, .52, cliffPaint.r);
   vec3 uStone = mix(uRockStone, uMountainStone, mountain);
   // World-height strata cross triangles and continue round the cliff.
   // Two phases and lateral warp avoid uniform stripes on successive terraces.
@@ -412,7 +447,24 @@ if (rock > 0.0) {
   float bands = 0.74 * sin(bedding * 0.49) + 0.26 * sin(bedding * 0.23 + 0.62);
   float layer = smoothstep(-0.56, 0.52, bands);
   vec3 strata = mix(vec3(0.66, 0.70, 0.73), vec3(1.19, 1.15, 1.09), layer);
-  uStone *= mix(vec3(1.0), strata, 0.6 + 0.4 * mountain);
+  uStone *= mix(vec3(1.0), strata, 0.6 - 0.21 * mountain);
+  // Project the stone tile onto both vertical planes. Around the radial
+  // escarpment the tangential axis carries the detail without stretching it.
+  vec2 axis = abs(terrainXZ);
+  float alongX = axis.y / max(.001, axis.x + axis.y);
+  vec2 side = vec2(terrainXZ.y, elevation) * .15;
+  vec2 front = vec2(terrainXZ.x, elevation) * .15;
+  mat2 skew = mat2(.43, .26, -.26, .43);
+  float sideGrain = .60 * texture2D(uKitGround, side).b + .40 * texture2D(uKitGround, skew * side).b;
+  float frontGrain = .60 * texture2D(uKitGround, front).b + .40 * texture2D(uKitGround, skew * front).b;
+  faceGrain = .5 + .78 * (mix(sideGrain, frontGrain, alongX) - .5);
+  float grit = faceGrain - .5;
+  float joint = abs(fract(bedding * .22 + grit * .31) - .5);
+  float jointWidth = max(.022, fwidth(bedding * .22));
+  float fracture = 1.0 - smoothstep(.018, .018 + jointWidth, joint);
+  float lens = smoothstep(.08, .68, sin(terrainXZ.x*.14 - terrainXZ.y*.09 + elevation*.07));
+  vec3 granite = mix(vec3(.81,.89,.97), vec3(1.06,1.04,.98), layer);
+  uStone *= mix(vec3(1.0), granite * (1.02 + grit*.32 - fracture*lens*.18), wall);
   uStone *= mix(vec3(1.0), footTint, cliffPaint.g);
   diffuseColor.rgb = mix(diffuseColor.rgb, uStone, rock);
 }
@@ -425,7 +477,7 @@ if (cliffFace > .001) {
   vec2 sideUV = vec2(faceAxes.x > faceAxes.z ? vWorld.z : vWorld.x, vWorld.y) / (5.6 * uTerrainScale);
   grain = mix(grain, texture2D(uKitGround, sideUV), cliffFace);
 }
-diffuseColor.rgb *= 1.0 + .65 * (dot(grain, vGroundWeights) - .5);`,
+diffuseColor.rgb *= 1.0 + .65 * (mix(dot(grain, vGroundWeights), faceGrain, wall) - .5);`,
     );
     villagePaint.apply(shader);
     paintDowntownGround(shader, island);
@@ -438,6 +490,7 @@ diffuseColor.rgb *= 1.0 + .65 * (dot(grain, vGroundWeights) - .5);`,
   const lookup = roadGrid(island, 22);
   const picnic = roadsideStops(island).find(s => s.plan.id === 'meadow-picnic');
   const chunks: Chunk[] = [];
+  const routeCells = routeDetailCells(island);
   for (let startZ = 0; startZ < n - 1; startZ += segments) {
     for (let startX = 0; startX < n - 1; startX += segments) {
       const countX = Math.min(segments, n - 1 - startX);
@@ -448,12 +501,13 @@ diffuseColor.rgb *= 1.0 + .65 * (dot(grain, vGroundWeights) - .5);`,
         picnic && Math.abs(cx-picnic.origin.x)<countX*island.size/(n-1)/2+24*picnic.scale &&
         Math.abs(cz-picnic.origin.z)<countZ*island.size/(n-1)/2+24*picnic.scale ? picnic : undefined);
       const high = terrainLod(vertices, countX, countZ, 1);
-      const low = terrainLod(vertices, countX, countZ, 2);
       // Preserve the graded summit switchbacks and their cut banks at every distance.
       const cellSize = island.size / (n - 1);
       const mountainDistance = Math.hypot(Math.max(0, Math.abs(cx) - countX * cellSize / 2),
         Math.max(0, Math.abs(cz) - countZ * cellSize / 2));
-      const horizon = mountainDistance <= 100 * island.size / 600 ? low : terrainLod(vertices, countX, countZ, 6);
+      const mountain = mountainDistance < 102 * island.size / 600;
+      const low = mountain ? high : terrainLod(vertices, countX, countZ, 2, routeCells, n, startX, startZ);
+      const horizon = mountain ? low : terrainLod(vertices, countX, countZ, 6);
       const mesh = new THREE.Mesh(high, material);
       mesh.position.set(cx, 0, cz);
       mesh.receiveShadow = true;
@@ -466,32 +520,17 @@ diffuseColor.rgb *= 1.0 + .65 * (dot(grain, vGroundWeights) - .5);`,
       const local = high.boundingSphere ?? new THREE.Sphere();
       const sphere = local.clone();
       sphere.center.add(new THREE.Vector3(cx, 0, cz));
-      chunks.push({ mesh, sphere, high, low, horizon });
+      high.computeBoundingBox();
+      const bounds = high.boundingBox!.clone().translate(mesh.position);
+      chunks.push({ mesh, sphere, bounds, high, low, horizon });
     }
   }
   return chunks;
 }
-/** Avoid painting yellow centre dashes through the white zebra. */
-function isHoofingtonCrossingDash(
-  island: IslandData,
-  a: { x: number; z: number }, b: { x: number; z: number },
-): boolean {
-  const farm = island.pois.find(p => p.id === 'hoofington')?.center;
-  if (!farm) return false;
-  const scale = island.size / 600;
-  const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
-  // A dash extends 1.3 m beyond its midpoint in either horizontal axis.
-  return Math.abs(x - farm.x) < 3.4 * scale + 1.3 &&
-    Math.abs(z - (farm.z - 18 * scale)) < 3.25 * scale + 1.3;
-}
-
 function buildRoads(island: IslandData, terrain: readonly Chunk[], atmosphere: ReturnType<typeof skyUniforms>,
   applyMap: ApplyGroundMap, powder: TrailPowder): THREE.Group {
   const group = new THREE.Group();
   group.name = 'graded-ring-road-and-trails';
-  const forward = new THREE.Vector3(0, 0, 1);
-  const midpoint = new THREE.Vector3(), rotation = new THREE.Quaternion();
-  const matrix = new THREE.Matrix4();
   const route = island.roads.find(road => road.id === SUMMIT_ASCENT_TRAIL);
   const nearby = route ? terrain.filter(({ sphere }) => route.points.some(point =>
     Math.hypot(point.x - sphere.center.x, point.z - sphere.center.z) <= sphere.radius + route.width)) : [];
@@ -502,7 +541,9 @@ function buildRoads(island: IslandData, terrain: readonly Chunk[], atmosphere: R
   const summitGround = (x: number, z: number) => Math.min(near(x, z), far(x, z));
 
   for (const type of ['road', 'trail'] as const) {
-    const { positions, indices, segments, crossSections, skirtVertices } = roadRibbonData(island, type, summitGround);
+    const ribbon = roadRibbonData(island, type, summitGround, true);
+    const across = type === 'trail' ? surfaceTrailBanks(island, ribbon) : [];
+    const { positions, indices, crossSections, skirtVertices } = ribbon;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(indices);
@@ -534,6 +575,8 @@ function buildRoads(island: IslandData, terrain: readonly Chunk[], atmosphere: R
         }
       }
       geometry.setAttribute('bankDepth', new THREE.BufferAttribute(bankDepth, 1));
+      geometry.setAttribute('trailAcross', new THREE.Float32BufferAttribute(across, 1));
+      paintTrail(material, island.size / 600);
       applyMap(material, 'mt-gigga', 0xf5f1e8);
     }
     winterSurface(material, atmosphere.uWinter, type === 'road' ? 'road' : 'scenery',
@@ -543,24 +586,7 @@ function buildRoads(island: IslandData, terrain: readonly Chunk[], atmosphere: R
     mesh.receiveShadow = true;
     group.add(mesh);
 
-    if (type === 'road') {
-      // Index across every *kept* road segment, exactly as the old slabs did.
-      const marks = segments.filter((segment, i) => i % 5 === 0 &&
-        !isHoofingtonCrossingDash(island, segment.a, segment.b));
-      const dashes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshLambertMaterial({ color: 0xffe0a5 }), marks.length);
-      dashes.receiveShadow = true;
-      dashes.name = 'road-centre-dashes';
-      for (let i = 0; i < marks.length; i++) {
-        const { a, b, tangent } = marks[i]!;
-        rotation.setFromUnitVectors(forward, tangent);
-        midpoint.set((a.x + b.x) / 2, (a.y + b.y) / 2 + 0.21, (a.z + b.z) / 2);
-        matrix.compose(midpoint, rotation, new THREE.Vector3(0.18, 0.01, 2.6));
-        dashes.setMatrixAt(i, matrix);
-      }
-      dashes.instanceMatrix.needsUpdate = true;
-      group.add(dashes);
-    }
+    if (type === 'road') group.add(routeMarkings(island, ribbon));
   }
   return group;
 }
@@ -583,20 +609,49 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   const roads = buildRoads(island, chunks, sky.atmosphere, finish.applyMap,
     { uKitGround: grain, uPowderReady: powderReady, uTerrainScale: { value: island.size / 600 } });
   group.add(roads);
+  const streets = neighborhoodSurfaces(island);
+  group.add(streets.group);
   const kitSets = districtSetVisuals(island.districtSets ?? [], options.gameplaySelectsCasters, island);
-  group.add(kitSets.group);
+  const streetYards = districtSetVisuals((island.streets ?? []).flatMap(street => street.courts),
+    options.gameplaySelectsCasters, island, true);
+  group.add(kitSets.group, streetYards.group);
   const roadsideSigns = buildRoadsideSigns(island);
   if (roadsideSigns) group.add(roadsideSigns);
   const tideRoutes = buildTideRouteCues(island, roads, chunks.map(chunk => ({
     geometry: chunk.low, x: chunk.mesh.position.x, z: chunk.mesh.position.z,
   })));
   group.add(tideRoutes.mesh);
-  const streets = buildStreetDetails(island, finish.applyMap);
-  group.add(streets);
-  // Coalesce unchanged ground decals to keep the extra zebra mesh within the draw budget.
+  const streetDetails = buildStreetDetails(island, finish.applyMap);
+  group.add(streetDetails);
+  const roadLighting = buildRoadLighting(island, !!options.gameplaySelectsCasters);
+  for (const surface of [chunks[0]!.mesh, roads, streets.group, finish.group, streetDetails]) roadLighting.illuminate(surface);
+  group.add(roadLighting.group);
+  const restaurant = buildCopperClaw(island, roadLighting.night, roadLighting.illuminate);
+  roadLighting.illuminate(restaurant.group);
+  group.add(restaurant.group);
+  const deliverySurface = meshSurfaceHeight([roads.getObjectByName('paths-road'),
+    streetDetails.getObjectByName('paved-village-sidewalks'), streetDetails.getObjectByName('raised-stone-curbs'),
+    ...streets.group.children]
+    .flatMap(mesh => mesh instanceof THREE.Mesh ? [{geometry: mesh.geometry, x:0, z:0}] : []), island.size/600);
+  const hasDeliveryRoute = ['hoofington--baa-ardwalk', 'baa-ardwalk--downtown-bleatsville']
+    .every(id => island.roads.some(road => road.id === id && road.points.length >= 2));
+  const delivery = hasDeliveryRoute
+    ? buildDeliveryTruck(island, roadLighting.night, deliverySurface, roadLighting.illuminate)
+    : undefined;
+  if (delivery) group.add(delivery.root, delivery.service);
   const ground = buildGroundDetails(island, 192, finish.applyMap);
+  const guestSurfaces = [roads.getObjectByName('paths-trail'), ...[
+    'city-frontages', 'crane-apron', 'village-walks', 'orchard-beds',
+  ].map(name => ground.getObjectByName('ground-detail-' + name))];
+  const guestPaving = meshSurfaceHeight(guestSurfaces.flatMap(mesh => mesh instanceof THREE.Mesh
+    ? [{ geometry: mesh.geometry, x: mesh.position.x, z: mesh.position.z }] : []), island.size / 600);
+  const guests = buildIslandGuests(island, (x, z) => Math.max(deliverySurface(x, z), guestPaving(x, z)),
+    roadLighting.illuminate);
+  group.add(guests.group);
+  const pierBounds = new THREE.Box3().setFromObject(restaurant.group);
+  // Coalesce unchanged ground decals to keep the extra zebra mesh within the draw budget.
   const orchardSoil = ground.getObjectByName('ground-detail-orchard-beds')!;
-  const pavement=buildPavementDetails(island,ground,streets,roads);
+  const pavement=buildPavementDetails(island,ground,streetDetails,roads);
   const surfaceMarks=pavement.children.flatMap(mark=>{
     if(!(mark instanceof THREE.Mesh))return [];
     mark.geometry.computeBoundingSphere();
@@ -642,14 +697,16 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   }
   for (const deck of island.colliders) {
     if (deck.shape === 'convex' &&
-      (deck.id.startsWith(MOUNTAIN_SPIRAL_BRIDGE_PREFIX) || deck.id.startsWith(DAM_PINES_BRIDGE_PREFIX))) {
+      (deck.id.startsWith(MOUNTAIN_SPIRAL_BRIDGE_PREFIX) || deck.id.startsWith(DAM_PINES_BRIDGE_PREFIX) ||
+       deck.id.startsWith(LIGHTHOUSE_BRIDGE_PREFIX))) {
       replacedProps.add(deck.id);
     }
   }
   const instancedProps = scenery.props.filter(prop => {
     if (boardwalkRails?.replacedIds.has(prop.id)) return false;
     const { x, z } = prop.transform.position;
-    return prop.collidable || (prop.kind !== 'flower' && prop.kind !== 'grass-tuft') || !finish.pavedAt(x, z);
+    return prop.collidable || prop.streetDistrict || (prop.kind !== 'flower' && prop.kind !== 'grass-tuft') ||
+      !finish.pavedAt(x, z, false);
   });
   const pinesStilts = instancedProps.filter(isPinesDeckStilt);
   const pinesGround = chunks.filter(chunk => pinesStilts.some(stilt => {
@@ -660,9 +717,9 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   const distantPinesGround = pinesGround.length ? meshSurfaceHeight(pinesGround, island.size / 600) : undefined;
   const props = buildPropVisuals(instancedProps, options.propChunkSize ?? 96, scenery, replacedProps, distantPinesGround, wind, sky.atmosphere.uWinter);
   group.add(props.group);
-  const hoofington = buildHoofingtonVisuals(scenery, props.group, options.destroyedProps, sky.atmosphere.uWinter);
+  const hoofington = buildHoofingtonVisuals(scenery, props.group, options.destroyedProps, sky.atmosphere.uWinter, roadLighting.night);
   group.add(hoofington.group);
-  const downtown = buildDowntownVisuals(scenery, props.group, options.destroyedProps, sky.atmosphere.uWinter);
+  const downtown = buildDowntownVisuals(scenery, props.group, options.destroyedProps, sky.atmosphere.uWinter, roadLighting.night);
   group.add(downtown.group);
   const downtownLife = buildDowntownLifeVisuals(island);
   group.add(downtownLife.group);
@@ -673,6 +730,8 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   group.add(dam.group);
   const lighthouse = buildLighthouseVisuals(scenery, props.group, capeLighting, finish.applyMap);
   group.add(lighthouse.group);
+  const capeDeck = lighthouse.group.getObjectByName('lighthouse-graded-timber-deck');
+  if (capeDeck) roadLighting.illuminate(capeDeck);
   group.add(buildMountainWayfinding(island));
   const fogColor = new THREE.Color();
   group.add(sky.group);
@@ -702,7 +761,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   fill.name = 'cool-sky-fill';
   group.add(fill);
   group.add(new THREE.AmbientLight(0xb5d4eb, 0.15));
-  const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4();
+  const frustum = new TerrainFrustum(island), matrix = new THREE.Matrix4();
   const cullingDistance = options.cullingDistance ?? island.size * 1.4;
   const environmentLod = createEnvironmentLod(group, flowers.lod);
   let tide = island.seaLevel;
@@ -729,6 +788,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     grain.value = !summer && powder ? powder : summerGrain;
     powderReady.value = !summer && powder ? 1 : 0;
     daylight = state.daylight;
+    roadLighting.setLighting(daylight);
     rain = weather?.rain ?? 0;
     const storm = weather ? THREE.MathUtils.smoothstep(weather.cloud, .46, .96) : 0;
     waterVisuals.setLighting(state.daylight * (1 - .33 * storm), state.golden * (1 - storm));
@@ -765,9 +825,13 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     dam.setWaterLevel(tide);
     tideRoutes.update(tide, showRoutes);
   }
-  function update(time: number, player?: Vec3): void {
+  function update(time: number, player?: Vec3, deliveryTime?: number | null): void {
     elapsed = Number.isFinite(time) ? Math.max(0, time) : elapsed;
     playerPosition = player;
+    const routeTime = deliveryTime === undefined ? elapsed : deliveryTime;
+    const boxed = restaurant.update(elapsed, delivery && routeTime !== null ? routeTime % delivery.period : null);
+    delivery?.update(routeTime, boxed);
+    guests.update(elapsed, tide);
     waterVisuals.update(elapsed, tide);
     props.update(elapsed, rain);
     dam.update(elapsed);
@@ -779,6 +843,9 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     const pos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
     for(const {mark,bounds} of surfaceMarks)
       mark.visible=bounds.distanceToPoint(pos)<105*island.size/600*detailScale;
+    frustum.setEye(pos, camera instanceof THREE.PerspectiveCamera);
+    waterVisuals.updateCulling(frustum);
+    streets.updateCulling(frustum);
     let shadowCastersChanged = false;
     if (catwalk && catwalkBounds && !options.gameplaySelectsCasters) {
       const casts = catwalkBounds.distanceToPoint(pos) < 12 * island.size / 600;
@@ -787,7 +854,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     }
     for (const chunk of chunks) {
       const dist = chunk.sphere.center.distanceTo(pos);
-      chunk.mesh.visible = frustum.intersectsSphere(chunk.sphere);
+      chunk.mesh.visible = frustum.intersectsSphere(chunk.sphere) && frustum.intersectsBox(chunk.bounds);
       const lod = dist > terrainDetailDistance * detailScale ? chunk.horizon :
         dist > island.size * (sightseeing ? .22 : .45) * detailScale ? chunk.low : chunk.high;
       if (chunk.mesh.geometry !== lod) chunk.mesh.geometry = lod;
@@ -797,6 +864,11 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
       boardwalkRails.mesh.visible = railBounds.center.distanceTo(pos) <= cullingDistance + railBounds.radius &&
         frustum.intersectsSphere(railBounds);
     }
+    restaurant.group.visible = frustum.intersectsBox(pierBounds);
+    restaurant.setDistance(pierBounds.distanceToPoint(pos));
+    delivery?.updateCulling(pos);
+    if (guests.updateCulling(pos, frustum)) shadowCastersChanged = true;
+    roadLighting.updateCulling(pos, frustum);
     finish.update(pos);
     verges.update(pos, frustum);
     groundStory.update(pos, frustum);
@@ -806,7 +878,8 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     downtownLife.update(elapsed, daylight, rain, pos);
     dam.updateCulling(pos);
     lighthouse.updateCulling(pos);
-    if (kitSets.update(pos)) shadowCastersChanged = true;
+    if (kitSets.update(pos, frustum)) shadowCastersChanged = true;
+    if (streetYards.update(pos, frustum)) shadowCastersChanged = true;
     if (props.updateCulling(pos, frustum, cullingDistance,
       mesh => (!!sky.atmosphere.uWinter.value && (mesh.name === 'props-flower' || mesh.name === 'props-grass-tuft')) ||
         hoofington.isFallbackHidden(mesh) || downtown.isFallbackHidden(mesh) ||
@@ -824,8 +897,13 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   function dispose(): void {
     sceneDisposed = true;
     summerGrain.dispose(); powder?.dispose();
+    restaurant.dispose();
+    delivery?.dispose();
+    guests.dispose();
+    roadLighting.dispose();
     finish.dispose();
     kitSets.dispose();
+    streetYards.dispose();
     beds.dispose();
     flowers.dispose();
     harborLife.dispose();
@@ -861,7 +939,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   waterVisuals.update(elapsed, tide);
   return {
     group, chunks: chunks.map(c => c.mesh), water: waterVisuals.sea,
-    sun, fogColor, setDayNight, setLightingPreset, setTideLevel, setShopLighting: downtown.setShopLighting,
+    sun, fogColor, setDayNight, setLightingPreset, setTideLevel, setShopLighting: downtown.setShopLighting, serveDinner: restaurant.serve,
     tideRouteTarget: tideRoutes.nearestDryCue, update, updateCulling, dispose,
   };
 }

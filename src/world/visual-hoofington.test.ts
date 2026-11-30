@@ -285,7 +285,7 @@ describe('Hoofington sourced village model integration', () => {
     const island = generateIsland({ seed: 'billy-isle', resolution: 97 });
     const scale = island.size / 600;
     const placements = makeHoofingtonPlacements(island).filter(p => p.model === 'gnome');
-    const sources = island.props.filter(p => p.poiId === 'hoofington' && p.kind === 'gnome');
+    const sources = island.props.filter(p => (p.poiId ?? p.streetDistrict) === 'hoofington' && p.kind === 'gnome');
     expect(placements).toHaveLength(sources.length);
     expect(placements.length).toBeGreaterThan(1);
     const paint = new THREE.Color(0x5286ca);

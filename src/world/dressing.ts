@@ -547,16 +547,17 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     { yaw: 0.28, color: 0x936943 });
   at(light, 'cave-mouth', 2, 23, 9, 5.5, 5,
     { yaw: -0.9, color: 0x8e9299 });
-  for (const [dx, dz] of [[19, 24], [25, 29], [31, 34]] as const) {
-    // Descriptors are the real planked deck collision surfaces; custom meshes
-    // and a library GLB provide the visible boards, piles and lanterns.
-    at(light, 'dock', dx, dz, 8, 1.6, 8,
-      { y: 2.1 * scale, color: 0xa17654 });
+  // Run straight out from the low rock shoulder beside the cave. Each bay
+  // shares its entire end with the next, so the goat can use the full width.
+  const dockX = 16, dockStartZ = 17, bayLength = 8, deckTop = 2.9;
+  for (let bay = 0; bay < 3; bay++) {
+    at(light, 'dock', dockX, dockStartZ + (bay + .5) * bayLength, 6, 1.6, bayLength,
+      { y: (deckTop - .8) * scale, color: 0xa17654 });
   }
-  at(light, 'crate', 33, 33, 1.8, 1.8, 1.8,
-    { y: 3.6 * scale, color: 0xb88b58 });
-  at(light, 'barrel', 27, 29, 1.6, 2, 1.6,
-    { y: 3.7 * scale, color: 0xc08a55 });
+  at(light, 'crate', dockX + 1.85, dockStartZ + 3 * bayLength - 2, 1.8, 1.8, 1.8,
+    { y: (deckTop + .9) * scale, color: 0xb88b58 });
+  at(light, 'barrel', dockX + 1.95, dockStartZ + 2 * bayLength - 1.4, 1.6, 2, 1.6,
+    { y: (deckTop + 1) * scale, color: 0xc08a55 });
   for (let i = 0; i < 13; i++) {
     const a = turn(), r = rand(12, 30);
     const dx = Math.cos(a) * r, dz = Math.sin(a) * r;
@@ -641,6 +642,7 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
         isInsideDowntownInfillFootprint(island, position.x, position.z)) continue;
     const detail = place(kind, position.x, position.z, width, height, width, near?.id,
       { shape: 'cylinder', yaw });
+    detail.wildPlant = true;
     // Keep public paths open while preserving seeded foliage draws and prop IDs.
     if (result.at(-1) === detail &&
         (downtownPublicSpaceAt(publicGround, position.x, position.z, foliageWidth * .55) ||
@@ -884,75 +886,16 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     }
   }
 
-  // MG-12: Profile the *chosen* model rather than forcing a long, flat
-  // stepped mesh into a convex cliff. Reject buried water or a trail-side pool.
-  // Site selection retains the complete pre-waterfall dressing snapshot.
-  const trailPoints = island.roads.filter(road => road.type === 'trail')
-    .flatMap(road => road.points);
-  type CascadePlacement = Pick<PropDescriptor, 'size' | 'transform'>;
-  const poolOffTrail = (placement: CascadePlacement): boolean => {
-    const pool = cascadePoolCentre(placement, scale);
-    return trailPoints.every(point => Math.hypot(pool.x - point.x, pool.z - point.z) >=
-      placement.size.x / 2 + 1 * scale);
-  };
-  const exposedWater = (placement: CascadePlacement): boolean =>
-    cascadeWaterLine(placement, scale).every(point =>
-      gridSample(island, point.x, point.z) <= point.y + 0.2 * scale + 1e-6);
-
-  for (const site of waterfallSites({ ...island, props: [...island.props, ...result] })) {
-    const dx = site.bottom.x - site.top.x;
-    const dz = site.bottom.z - site.top.z;
-    const run = Math.hypot(dx, dz);
-    if (run < 1e-6) continue;
-    const drop = site.top.y - gridSample(island, site.bottom.x, site.bottom.z);
-    const kind = drop / run > 1.2 ? 'cascade-tall' : 'cascade';
-    const native = CASCADE_NATIVE_SIZE[kind];
-    const clamp = (wanted: number, axis: 'x' | 'y' | 'z', minimum = 0.77): number =>
-      Math.max(native[axis] * scale * minimum,
-        Math.min(native[axis] * scale * 1.3, wanted));
-    const size = {
-      x: clamp(site.width * 1.6, 'x'),
-      y: clamp(drop + 0.4 * scale, 'y', kind === 'cascade' ? 0.5 : 0.77),
-      z: clamp(run + (kind === 'cascade-tall' ? 4 : 2) * scale, 'z'),
-    };
-    const yaw = Math.atan2(dx, dz);
-    const forwardX = dx / run, forwardZ = dz / run;
-    const initialX = (site.top.x + site.bottom.x) / 2;
-    const initialZ = (site.top.z + site.bottom.z) / 2;
-    for (let step = 0; step <= 8; step++) {
-      const x = initialX + forwardX * step * 0.5 * scale;
-      const z = initialZ + forwardZ * step * 0.5 * scale;
-      // Place the base at the actual *model pool*, not the site's old
-      // bottom or the centre of the descriptor box.
-      const horizontal: CascadePlacement = {
-        size, transform: { position: { x, y: 0, z }, rotationY: yaw },
-      };
-      const pool = cascadePoolCentre(horizontal, scale);
-      const base = gridSample(island, pool.x, pool.z) - 0.2 * scale;
-      horizontal.transform.position.y = base + size.y / 2;
-      if (!exposedWater(horizontal)) continue;
-      if (!poolOffTrail(horizontal)) break;
-      const nearby = island.pois.reduce<{ id: PoiId; distance: number; radius: number } | undefined>(
-        (best, poi) => {
-          const distance = Math.hypot(x - poi.center.x, z - poi.center.z);
-          return !best || distance < best.distance ?
-            { id: poi.id, distance, radius: poi.radius } : best;
-        }, undefined);
-      const prop = place(kind, x, z, size.x / scale, size.y / scale, size.z / scale,
-        nearby && nearby.distance <= nearby.radius * 1.8 ? nearby.id : undefined,
-        { yaw, y: base + size.y / 2 });
-      prop.id = 'waterfall-cascade-' + site.id;
-      break;
-    }
-    // If no shift (up to 4 m scaled) clears all six points, do not create
-    // either a buried cascade or stray foam on the trail.
-  }
+  const cascades = makeMountainCascades({ ...island, props: [...island.props, ...result] });
+  result.push(...cascades);
+  serial += cascades.length;
 
   // WP-4: Search a true six-metre terrain drop, not authored river water
   // levels. The bridge is a river waypoint; distance is measured upstream
   // along the polyline and interpolated across segment boundaries.
   // All clearances are footprint tests against *every* collidable descriptor.
   if (gladeBridge && crossingIndex > 0) {
+    const { poolOffTrail, exposedWater } = cascadePlacementChecks(island, scale);
     interface RiverSample { x: number; z: number; width: number }
     const upstreamAt = (distance: number): RiverSample | undefined => {
       let remaining = distance;
@@ -1085,6 +1028,81 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     const ground = gridSample(finalGround, p.x, p.z);
     const delta = p.y - prop.size.y / 2 - ground;
     if (delta > 0.05 || delta < -0.15) p.y = ground + prop.size.y / 2;
+  }
+  return result;
+}
+
+type CascadePlacement = Pick<PropDescriptor, 'size' | 'transform'>;
+
+function cascadePlacementChecks(island: IslandData, scale: number) {
+  const trailPoints = island.roads.filter(road => road.type === 'trail')
+    .flatMap(road => road.points);
+  const poolOffTrail = (placement: CascadePlacement): boolean => {
+    const pool = cascadePoolCentre(placement, scale);
+    return trailPoints.every(point => Math.hypot(pool.x - point.x, pool.z - point.z) >=
+      placement.size.x / 2 + 1 * scale);
+  };
+  const exposedWater = (placement: CascadePlacement): boolean =>
+    cascadeWaterLine(placement, scale).every(point =>
+      gridSample(island, point.x, point.z) <= point.y + 0.2 * scale + 1e-6);
+  return { poolOffTrail, exposedWater };
+}
+
+export function makeMountainCascades(island: IslandData): PropDescriptor[] {
+  const scale = island.size / 600, result: PropDescriptor[] = [];
+  // MG-12: Profile the *chosen* model rather than forcing a long, flat
+  // stepped mesh into a convex cliff. Reject buried water or a trail-side pool.
+  const { poolOffTrail, exposedWater } = cascadePlacementChecks(island, scale);
+
+  for (const site of waterfallSites(island)) {
+    const dx = site.bottom.x - site.top.x;
+    const dz = site.bottom.z - site.top.z;
+    const run = Math.hypot(dx, dz);
+    if (run < 1e-6) continue;
+    const drop = site.top.y - gridSample(island, site.bottom.x, site.bottom.z);
+    const kind = drop / run > 1.2 ? 'cascade-tall' : 'cascade';
+    const native = CASCADE_NATIVE_SIZE[kind];
+    const clamp = (wanted: number, axis: 'x' | 'y' | 'z', minimum = 0.77): number =>
+      Math.max(native[axis] * scale * minimum,
+        Math.min(native[axis] * scale * 1.3, wanted));
+    const size = {
+      x: clamp(site.width * 1.6, 'x'),
+      y: clamp(drop + 0.4 * scale, 'y', kind === 'cascade' ? 0.5 : 0.77),
+      z: clamp(run + (kind === 'cascade-tall' ? 4 : 2) * scale, 'z'),
+    };
+    const yaw = Math.atan2(dx, dz);
+    const forwardX = dx / run, forwardZ = dz / run;
+    const initialX = (site.top.x + site.bottom.x) / 2;
+    const initialZ = (site.top.z + site.bottom.z) / 2;
+    for (let step = 0; step <= 8; step++) {
+      const x = initialX + forwardX * step * 0.5 * scale;
+      const z = initialZ + forwardZ * step * 0.5 * scale;
+      // Place the base at the actual *model pool*, not the site's old
+      // bottom or the centre of the descriptor box.
+      const horizontal: CascadePlacement = {
+        size, transform: { position: { x, y: 0, z }, rotationY: yaw },
+      };
+      const pool = cascadePoolCentre(horizontal, scale);
+      const base = gridSample(island, pool.x, pool.z) - 0.2 * scale;
+      horizontal.transform.position.y = base + size.y / 2;
+      if (!exposedWater(horizontal)) continue;
+      if (!poolOffTrail(horizontal)) break;
+      const nearby = island.pois.reduce<{ id: PoiId; distance: number; radius: number } | undefined>(
+        (best, poi) => {
+          const distance = Math.hypot(x - poi.center.x, z - poi.center.z);
+          return !best || distance < best.distance ?
+            { id: poi.id, distance, radius: poi.radius } : best;
+        }, undefined);
+      result.push({
+        id: 'waterfall-cascade-' + site.id, kind, size, transform: horizontal.transform,
+        ...(nearby && nearby.distance <= nearby.radius * 1.8 ? { poiId: nearby.id } : {}),
+        shape: 'cuboid', body: { type: 'static' }, collidable: false, breakable: false,
+        lickable: false, climbable: false,
+      });
+      break;
+    }
+    // If no shift (up to 4 m scaled) clears all six points, do not create
+    // either a buried cascade or stray foam on the trail.
   }
   return result;
 }

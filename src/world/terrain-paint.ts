@@ -25,13 +25,14 @@ export function paintCliffVertex(color: THREE.Color, cliffs: CliffPalette, x: nu
   const mountain = 1 - smoothstep(99, 113, Math.hypot(u, v));
   const bedding = altitude + 2.8 * Math.sin(.05 * u + .026 * v) + 1.5 * Math.sin(-.033 * u + .105 * v);
   const bands = .74 * Math.sin(.49 * bedding) + .26 * Math.sin(.23 * bedding + .62);
-  const layer = smoothstep(-.56, .52, bands), contrast = .6 + .4 * mountain;
+  const layer = smoothstep(-.56, .52, bands), contrast = .6 - .21 * mountain;
+  const wall = mountain * smoothstep(.18, .52, data[at]! / 255);
   color.r = lerp(color.r, lerp(stone.r, mountainStone.r, mountain) *
-    (1 + contrast * (-.34 + .53 * layer)) * (1 - .30 * foot), rock);
+    (1 + contrast * (-.34 + .53 * layer)) * (1 + wall * (-.19 + .25 * layer)) * (1 - .30 * foot), rock);
   color.g = lerp(color.g, lerp(stone.g, mountainStone.g, mountain) *
-    (1 + contrast * (-.30 + .45 * layer)) * (1 - .33 * foot), rock);
+    (1 + contrast * (-.30 + .45 * layer)) * (1 + wall * (-.11 + .15 * layer)) * (1 - .33 * foot), rock);
   color.b = lerp(color.b, lerp(stone.b, mountainStone.b, mountain) *
-    (1 + contrast * (-.27 + .36 * layer)) * (1 - .39 * foot), rock);
+    (1 + contrast * (-.27 + .36 * layer)) * (1 + wall * (-.03 + .01 * layer)) * (1 - .39 * foot), rock);
 }
 
 /** Red is exposed rock and green is soil accumulation at a concave cliff foot. */

@@ -152,14 +152,19 @@ export class KeepsakeVisuals {
     if(!roam)return;
     for(const site of this.collection.sites){
       const p=site.position;
-      const visible=!this.collection.found.has(site.id) && (p.x-camera.x)**2+(p.z-camera.z)**2 < (53*this.scale)**2;
+      const distanceSquared=(p.x-camera.x)**2+(p.z-camera.z)**2;
+      const visible=!this.collection.found.has(site.id) && distanceSquared < (53*this.scale)**2;
       let mesh=this.pickups.get(site.id);
       if(visible && !mesh){
         mesh=this.mesh(site.id);mesh.scale.setScalar(this.scale*1.29);
         mesh.position.set(p.x,p.y-mesh.geometry.boundingBox!.min.y*mesh.scale.y,p.z);mesh.rotation.y=site.yaw;
         this.pickups.set(site.id,mesh);this.root.add(mesh);
       }
-      if(mesh)mesh.visible=visible;
+      if(mesh){
+        mesh.visible=visible;
+        // A tabletop-sized pickup casts a readable contact shadow only close to the player.
+        mesh.castShadow=distanceSquared < (14*this.scale)**2;
+      }
     }
   }
   dispose(): void {

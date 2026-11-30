@@ -21,6 +21,10 @@ Implementation scope, reproducible captures and remaining acceptance work are do
 Track the living-world work, district backlog, milestone acceptance criteria and adversarial quality gates in
 [docs/art/LIVING_WORLD_ROADMAP.md](docs/art/LIVING_WORLD_ROADMAP.md). Its acceptance boxes remain open until the implementation, evidence and independent reviews meet the stated gates.
 
+Choose **Free roam** to play. Open the **Field guide** with **M** or the gamepad **View / Select**
+button. Pick a district on the map to pin it or track a Goat Relic. Follow the minimap diamond
+and the HUD bearing, then touch the golden goat to collect it. The guide remembers your visits
+and all 50 finds. Each relic earns 5 Cud Coins, with 20 extra for finishing a district.
 ## Develop
 
 ```bash

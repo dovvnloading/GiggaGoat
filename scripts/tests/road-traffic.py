@@ -61,7 +61,11 @@ def play(page, url, evidence):
     assert 0 <= answered < 1.5, answered
     page.evaluate("""() => g.teleport({x:crossing.x+Math.cos(crossing.yaw)*9,
       y:crossing.y+1,z:crossing.z-Math.sin(crossing.yaw)*9})""")
-    advance(6)
+    # End the observation as soon as the vehicle has covered the required distance.
+    # Retain the six-second simulation deadline when the renderer runs slowly.
+    start = page.evaluate("g.physics.time")
+    page.wait_for_function("p => car.odometer-p.distance>2 || g.physics.time>=p.deadline",
+                           arg={"distance": stopped["odometer"], "deadline": start + 6}, timeout=120000)
     moved = page.evaluate("car.odometer") - stopped["odometer"]
     assert moved > 2, moved
     page.screenshot(path=evidence / "crossing.jpg", type="jpeg", quality=85)

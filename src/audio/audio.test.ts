@@ -546,6 +546,22 @@ describe('mocked WebAudio integration', () => {
     }
   });
 
+  it('updates the camera pose on listeners that provide setPosition and setOrientation', async () => {
+    const ctx = new MockContext();
+    const listener = { setPosition: vi.fn(), setOrientation: vi.fn() };
+    Object.defineProperty(ctx, 'listener', { value: listener });
+    const audio = new AudioEngine({ contextFactory: () => ctx.asAudioContext() });
+    try {
+      await audio.unlock();
+      audio.updateFrame({
+        dt: 1 / 60,
+        camera: { position: { x: 7, y: 2, z: -4 }, forward: { x: 0, y: 0, z: -3 } },
+      });
+      expect(listener.setPosition).toHaveBeenCalledWith(7, 2, -4);
+      expect(listener.setOrientation).toHaveBeenCalledWith(0, 0, -1, 0, 1, 0);
+    } finally { audio.dispose(); }
+  });
+
   it('follows camera orientation, schedules music and accepts typed frame events', async () => {
     const ctx = new MockContext();
     const audio = new AudioEngine({ seed: 3, contextFactory: () => ctx.asAudioContext() });

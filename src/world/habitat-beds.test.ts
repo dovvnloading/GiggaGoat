@@ -4,7 +4,7 @@ import { generateIsland } from './island';
 import { buildHabitatBeds, planHabitatBeds } from './habitat-beds';
 import * as library from './library-props';
 import { plantKitBatches } from './plant-palette';
-import { gridSample } from './terrain';
+import { gridSample, terrainSurfaceHeight } from './terrain';
 
 describe('planted island habitats', () => {
   it('keeps late-loading summer art dormant while winter soil and stones remain visible', async () => {
@@ -49,8 +49,14 @@ describe('planted island habitats', () => {
     expect(crops.reduce((n, crop) => n + beds.get(crop)!.length, 0)).toBe(dirt.length);
     expect(beds.get('mushroom_tanGroup')!.length).toBeGreaterThan(0);
     expect(beds.get('grass_leafsLarge')!.length).toBeGreaterThan(0);
-    for (const batch of beds.values()) for (const p of batch) {
-      expect(Math.abs(p.y - gridSample(island, p.x, p.z))).toBeLessThan(.06);
+    expect(beds.get('tree_pineGroundA')!.length).toBeGreaterThan(20);
+    for (const [model, batch] of beds) for (const p of batch) {
+      const mountain = Math.hypot(p.x, p.z) < 108;
+      const ground = mountain ? terrainSurfaceHeight(island, p.x, p.z) : gridSample(island, p.x, p.z);
+      if (mountain && model === 'rock_smallFlatC') {
+        expect(p.y).toBeLessThan(ground);
+        expect(p.y + p.height * .71).toBeGreaterThan(ground);
+      } else expect(Math.abs(p.y - ground)).toBeLessThan(.06);
       for (const set of island.districtSets ?? []) for (const m of set.pieces) {
         expect(Math.hypot(p.x - m.bottom.x, p.z - m.bottom.z)).toBeGreaterThan(.5 * m.length);
       }

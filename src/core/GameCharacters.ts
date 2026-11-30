@@ -5,6 +5,20 @@ import type { Game, GoatVisualCue } from './Game';
 const FEET = ['frontLeft', 'frontRight', 'backLeft', 'backRight'] as const;
 const PLANE_FRONT = new THREE.Vector3(0, 0, 1);
 
+function hoofContactMaterial(): THREE.MeshBasicMaterial {
+  const side = 32;
+  const rgba = new Uint8Array(side * side * 4).fill(255);
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+    const radius = Math.hypot((x + .5) / side - .5, (y + .5) / side - .5);
+    rgba[(y * side + x) * 4 + 3] = Math.round(255 * (1 - THREE.MathUtils.smoothstep(radius, .075, .49)));
+  }
+  const map = new THREE.DataTexture(rgba, side, side);
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return new THREE.MeshBasicMaterial({ map, color: 0x1c140f, opacity: .39, transparent: true,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+}
+
 /**
  * The only goat artwork in the game scene. The character lane owns its sculpt
  * and samples the existing seven Rapier bodies; this adapter owns scene/lifetime.
@@ -21,25 +35,7 @@ export class GameCharacters {
   private readonly hoof = new THREE.Vector3();
   private readonly legRotation = new THREE.Quaternion();
   private readonly groundNormal = new THREE.Vector3();
-  private readonly contacts = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: `
-        varying vec2 vUv;
-        void main() {
-          float shade = 1.0 - smoothstep(0.075, 0.49, length(vUv - 0.5));
-          gl_FragColor = vec4(0.11, 0.08, 0.06, shade * 0.39);
-        }`,
-    }), FEET.length);
+  private readonly contacts = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hoofContactMaterial(), FEET.length);
   private readonly offCue: () => void;
 
   constructor(private readonly scene: THREE.Scene, private readonly game: Game) {
@@ -129,7 +125,9 @@ export class GameCharacters {
     this.pendingCues.length = 0;
     this.contacts.removeFromParent();
     this.contacts.geometry.dispose();
+    this.contacts.material.map?.dispose();
     this.contacts.material.dispose();
+    this.contacts.dispose();
     this.player.dispose();
     for (const character of this.bots.values()) character.dispose();
     this.bots.clear();

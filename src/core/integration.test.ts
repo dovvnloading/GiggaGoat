@@ -40,6 +40,24 @@ function walkTo(game: Game, target: { x: number; z: number }): void {
 }
 
 describe('Walkable roads and coastal routes', () => {
+  it('walks Orchard Crescent between the main roads and bounces on an outer play yard', async () => {
+    const game = await Game.create({ seed: 'billy-isle' });
+    try {
+      const orchard = game.island.streets!.find(s => s.id === 'orchard')!;
+      const start = orchard.points[0]!;
+      standAt(game, start.x, start.z);
+      for (const point of orchard.points.slice(1)) walkTo(game, point);
+      const spring = game.surfaceMarkers.find(p => p.kind === 'trampoline' && p.id.startsWith('street-'))!;
+      game.teleport(V(spring.position.x, spring.position.y + 1.3, spring.position.z));
+      let peak = spring.position.y;
+      for (let i = 0; i < 120; i++) {
+        game.step();
+        peak = Math.max(peak, game.goat.torso.translation().y);
+      }
+      expect(peak).toBeGreaterThan(spring.position.y + 3);
+    } finally { game.dispose(); }
+  });
+
   it('lets both Downtown approaches reach the board from a clear street lane', async () => {
     const game = await Game.create();
     try {

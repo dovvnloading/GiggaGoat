@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GameMenu } from './GameMenu';
+import { IslandExploration } from './IslandExploration';
+import { GameSimulation } from '../gameplay';
 import { MENU_SPRITES, menuSpriteUrl } from './MenuSprites';
 import { DEFAULT_SETTINGS } from './Persistence';
 import { MODE_DEFAULTS, type PartyMatch } from '../modes';
@@ -39,6 +41,7 @@ class NodeStub {
   private standings: NodeStub | null = null;
   private resultScrollHint: NodeStub | null = null;
   private controlReference: NodeStub | null = null;
+  private settingsContent: NodeStub | null = null;
   scrollTop = 0;
   clientHeight = 124;
   scrollHeight = 124;
@@ -55,11 +58,12 @@ class NodeStub {
     this.resultScrollHint = html.includes('data-results-scroll-hint') ? new NodeStub(this.doc) : null;
     if (this.resultScrollHint) this.resultScrollHint.hidden = true;
     this.controlReference = html.includes('id="gg-gameplay-controls"') ? new NodeStub(this.doc) : null;
+    this.settingsContent = html.includes('id="gg-settings-panel"') ? new NodeStub(this.doc) : null;
     if (this.controlReference) this.controlReference.id = 'gg-gameplay-controls';
-    this.controls = [...html.matchAll(/<(button|select|input)\b([^>]*)>/gi)].map(match => {
+    this.controls = [...html.matchAll(/<(button|select|input|summary)\b([^>]*)>/gi)].map(match => {
       const tag = match[1]!.toLowerCase();
       const node = tag === 'button' ? new ButtonStub(this.doc) :
-        tag === 'select' ? new SelectStub(this.doc) : new InputStub(this.doc);
+        tag === 'select' ? new SelectStub(this.doc) : tag === 'input' ? new InputStub(this.doc) : new NodeStub(this.doc);
       node.tagName = tag.toUpperCase();
       node.tabIndex = 0;
       node.owner = this;
@@ -108,16 +112,18 @@ class NodeStub {
   }
   querySelectorAll<T = NodeStub>(selector: string): T[] {
     if (selector === '.gg-shell-panel') return (this.panel ? [this.panel] : []) as T[];
+    if (selector === '.gg-settings-content') return (this.settingsContent ? [this.settingsContent] : []) as T[];
     if (selector === '.gg-results') return (this.standings ? [this.standings] : []) as T[];
     if (selector === '[data-results-scroll-hint]')
       return (this.resultScrollHint ? [this.resultScrollHint] : []) as T[];
     if (selector === '#gg-gameplay-controls') return (this.controlReference ? [this.controlReference] : []) as T[];
-    if (selector === 'button,select,input') return this.controls as T[];
-    if (selector === 'button,select,input,[tabindex]') return [
+    if (selector === 'button,select,input,summary') return this.controls as T[];
+    if (selector === 'button,select,input,summary,[tabindex]') return [
       ...(this.standings ? [this.standings] : []), ...this.controls,
       ...(this.controlReference ? [this.controlReference] : []),
     ] as T[];
     if (selector === 'button') return this.controls.filter(n => n.tagName === 'BUTTON') as T[];
+    if (selector === 'summary') return this.controls.filter(n => n.tagName === 'SUMMARY') as T[];
     const match = /^\[([\w-]+)(?:(\^?=)"([^"]+)")?\]$/.exec(selector);
     if (match) return [...this.controls, ...this.brief].filter(n => {
       const value = n.attrs.get(match[1]!);
@@ -197,6 +203,8 @@ function setup(audio?: ConstructorParameters<typeof GameMenu>[4]) {
   vi.stubGlobal('navigator', { getGamepads: () => [] });
   const host = new NodeStub(doc);
   const game = {
+    exploration: { revision: 0, collected: new Set<string>() },
+    island: { relics: Array.from({ length: 50 }) },
     rules: { unlocks: { isUnlocked: () => false }, wallet: { coins: 20 } },
     gigs: { director: { ownedCosmetics: [], board: vi.fn<(poi: PoiId) => GigBoard>() },
       active: null as GigRun | null, catalog: null as GigCatalog | null,
@@ -248,6 +256,30 @@ describe('sprite-backed menu DOM', () => {
     } finally { menu.dispose(); }
   });
 
+  it('opens the field guide once per gamepad View press and returns to the game with B', () => {
+    const { game, menu, root, view, setScreen } = setup();
+    const island = generateIsland({ resolution: 97 });
+    const home = island.pois.find(poi => poi.id === 'hoofington')!;
+    Object.assign(game, { island, exploration: new IslandExploration(island, new GameSimulation(1).wallet),
+      exploring: true, districtAt: () => home,
+      goat: { torso: { translation: () => home.center }, locomotion: { heading: 0 } } });
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false }));
+    vi.stubGlobal('navigator', { getGamepads: () => [{ connected: true, buttons, axes: [] }] });
+    try {
+      setScreen('playing');
+      buttons[8]!.pressed = true;
+      view.onFrame?.();
+      view.onFrame?.();
+      expect(root.dataset.screen).toBe('guide');
+      expect(view.paused).toBe(true);
+      expect(root.querySelectorAll('[data-guide-pin]')).toHaveLength(8);
+      buttons[8]!.pressed = false;
+      buttons[1]!.pressed = true;
+      view.onFrame?.();
+      expect(view.paused).toBe(false);
+      expect(root.hidden).toBe(true);
+    } finally { menu.dispose(); }
+  });
   it('keeps the result tail only on visible gig and party results', () => {
     const audio = { setVolumes: vi.fn(), setMenuOpen: vi.fn(), playResultAudio: vi.fn() };
     const { menu, game, doc, view, setScreen } =
@@ -392,7 +424,7 @@ describe('sprite-backed menu DOM', () => {
       const tabDefault = vi.fn();
       win.dispatch('keydown', { code: 'Tab', preventDefault: tabDefault });
       expect(tabDefault).not.toHaveBeenCalled();
-      const stops = root.querySelectorAll('button,select,input,[tabindex]').filter(node => node.tabIndex >= 0);
+      const stops = root.querySelectorAll('button,select,input,summary,[tabindex]').filter(node => node.tabIndex >= 0);
       const fov = stops[stops.indexOf(tabs()[1]!) + 1]!;
       expect(fov.id).toBe('gg-setting-fov');
       const graphics = root.querySelector('[id="gg-setting-graphics"]')!;
@@ -448,9 +480,13 @@ describe('sprite-backed menu DOM', () => {
 
       party.setAttribute('disabled', '');
       root.querySelector('[data-action="season"]')!.setAttribute('disabled', '');
+      root.querySelector('[data-action="guide"]')!.setAttribute('disabled', '');
       settings.hidden = true;
       expect(tab(true)).toBe(true);
-      expect(doc.activeElement).toBe(play);
+      const quickStart = root.querySelector('summary')!;
+      expect(doc.activeElement).toBe(quickStart);
+      quickStart.hidden = true;
+      play.focus();
       settings.hidden = false;
       settings.visibility = 'hidden';
       expect(tab(true)).toBe(true);
@@ -658,9 +694,11 @@ describe('sprite-backed menu DOM', () => {
       vi.stubGlobal('navigator', { getGamepads: () => [
         { connected: true, buttons: [], axes: [0, 0, 0, .7] },
       ] });
-      expect(root.querySelector('.gg-shell-panel')!.scrollTop).toBe(0);
+      const content = root.querySelector('.gg-settings-content')!;
+      expect(content.scrollTop).toBe(0);
       view.onFrame?.();
-      expect(root.querySelector('.gg-shell-panel')!.scrollTop).toBeCloseTo(9.8);
+      expect(content.scrollTop).toBeCloseTo(9.8);
+      expect(root.querySelector('.gg-shell-panel')!.scrollTop).toBe(0);
 
       win.dispatch('keydown', { code: 'Escape', repeat: false,
         preventDefault: vi.fn(), stopPropagation: vi.fn() });

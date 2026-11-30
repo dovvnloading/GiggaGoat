@@ -6,7 +6,8 @@ import * as THREE from 'three';
  * shoreline waves keep their original vertex spacing and the last ring has
  * no square silhouette from elevated cameras.
  */
-export function circularSeaGeometry(islandSize: number, divisions = 96, half = islandSize * 2.15 / 2): THREE.BufferGeometry {
+export function circularSeaGeometry(islandSize: number, divisions = 96, half = islandSize * 2.15 / 2,
+  tiles?: { end: number; bounds: THREE.Box3 }[]): THREE.BufferGeometry {
   const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
   const add = (x: number, y: number): number => {
     const index = positions.length / 3;
@@ -20,11 +21,23 @@ export function circularSeaGeometry(islandSize: number, divisions = 96, half = i
     }
   }
   const stride = divisions + 1;
-  for (let j = 0; j < divisions; j++) {
-    for (let i = 0; i < divisions; i++) {
-      const a = j * stride + i, b = a + 1, c = a + stride + 1, d = a + stride;
-      indices.push(a, b, c, a, c, d);
+  const tileWidth = tiles ? 8 : divisions;
+  const finishTile = () => {
+    if (!tiles) return;
+    const bounds = new THREE.Box3(), point = new THREE.Vector3();
+    for (let i = tiles.at(-1)?.end ?? 0; i < indices.length; i++) {
+      const k = indices[i]! * 3;
+      bounds.expandByPoint(point.set(positions[k]!, 0, -positions[k+1]!));
     }
+    tiles.push({ end: indices.length, bounds });
+  };
+  for (let row = 0; row < divisions; row += tileWidth) for (let col = 0; col < divisions; col += tileWidth) {
+    for (let j = row; j < Math.min(row + tileWidth, divisions); j++)
+      for (let i = col; i < Math.min(col + tileWidth, divisions); i++) {
+        const a = j * stride + i, b = a + 1, c = a + stride + 1, d = a + stride;
+        indices.push(a, b, c, a, c, d);
+      }
+    finishTile();
   }
 
   // Traverse the square counter-clockwise; each ring reuses the same angles
@@ -45,6 +58,7 @@ export function circularSeaGeometry(islandSize: number, divisions = 96, half = i
       const next = (i + 1) % inner.length;
       indices.push(inner[i]!, outer[i]!, outer[next]!,
         inner[i]!, outer[next]!, inner[next]!);
+      if ((i + 1) % 16 === 0 || i === inner.length - 1) finishTile();
     }
     inner = outer;
   }

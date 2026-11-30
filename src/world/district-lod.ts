@@ -3,6 +3,7 @@ import { winterSurface } from './winter-surfaces';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { removeCoincidentDistrictFaces } from './district-faces';
+import { visibleGeometryParts } from './visible-geometry';
 import type { IslandData } from './types';
 import type { HoofPlacement } from './visual-hoofington';
 import { BUILDING_RAMP, TOON_RAMP } from './visual-props';
@@ -25,8 +26,9 @@ export interface BakedPlacement<Model extends string> {
 
 // Limit the deviation in world metres. From the travel camera the allowed error
 // projects to roughly one pixel; vertex paint and the original normals survive.
-function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMetres: number, welded = false): THREE.BufferGeometry {
-  if (!MeshoptSimplifier.supported) return source;
+export function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMetres: number,
+  welded = false, pruneSmallParts = false): THREE.BufferGeometry {
+  if (!MeshoptSimplifier.supported || source.getAttribute('position').count < 12) return source;
   // The horizon is an index-only reduction of the already welded skyline.
   // Sharing the attribute buffers also avoids uploading another copy on the first distant frame.
   const mesh = welded ? new THREE.BufferGeometry() : mergeVertices(source, 1e-4);
@@ -35,10 +37,13 @@ function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMe
     mesh.setIndex(source.index);
   }
   const positions = mesh.getAttribute('position').array as Float32Array;
-  const paint = mesh.getAttribute('color').array as Float32Array;
+  const paint = mesh.getAttribute('color')?.array as Float32Array | undefined;
   const indices = Uint32Array.from(mesh.index!.array);
-  const [reduced] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, paint, 3,
-    [.35, .35, .35], null, Math.floor(indices.length * fraction / 3) * 3, errorMetres, ['ErrorAbsolute', 'Permissive']);
+  const target = Math.floor(indices.length * fraction / 3) * 3;
+  const [reduced] = paint ? MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, paint, 3,
+    [.35, .35, .35], null, target, errorMetres,
+    pruneSmallParts ? ['ErrorAbsolute', 'Permissive', 'Prune'] : ['ErrorAbsolute', 'Permissive']) :
+    MeshoptSimplifier.simplify(indices, positions, 3, target, errorMetres, ['ErrorAbsolute']);
   if (reduced.length >= indices.length) {
     mesh.dispose();
     return source;
@@ -58,7 +63,7 @@ function architecturalShadow(skyline: THREE.BufferGeometry): THREE.BufferGeometr
   const welded = mergeVertices(surface, 1e-4);
   const indices = Uint32Array.from(welded.index!.array);
   const [reduced] = MeshoptSimplifier.simplify(indices, welded.getAttribute('position').array as Float32Array,
-    3, Math.floor(indices.length / 9) * 3, .16, ['ErrorAbsolute']);
+    3, Math.floor(indices.length / 12) * 3, .16, ['ErrorAbsolute', 'Permissive', 'Prune']);
   welded.setIndex(new THREE.BufferAttribute(reduced, 1));
   welded.computeBoundingSphere();
   return welded;
@@ -66,6 +71,7 @@ function architecturalShadow(skyline: THREE.BufferGeometry): THREE.BufferGeometr
 
 interface Cell<Model extends string> {
   small: boolean;
+  streetDressing: boolean;
   ranges: BakedPlacement<Model>[];
   vertices: number;
   keepSilhouette: boolean;
@@ -102,14 +108,15 @@ export async function createDistrictLod<Model extends string>(
   for (const range of placements) {
     if (range.count === 0) continue;
     const p = range.placement;
-    const small = isSmallWorldModel(p.model);
+    const streetDressing = !!p.source?.streetDistrict && !p.source.homeStyle && !p.source.shopStyle;
+    const small = isSmallWorldModel(p.model) || (streetDressing && p.size.y < 3 * island.size / 600);
     if (completelyOccluded(island, p.position, p.size, p.source)) continue;
     const x = Math.floor(p.position.x / WORLD_LOD.districtCellSize);
     const z = Math.floor(p.position.z / WORLD_LOD.districtCellSize);
-    const key = x + ':' + z + ':' + (small ? 'small' : 'large');
+    const key = x + ':' + z + ':' + (streetDressing ? 'street-' : '') + (small ? 'small' : 'large');
     let cell = cells.get(key);
     if (!cell) {
-      cell = { small, ranges: [], vertices: 0, keepSilhouette: false };
+      cell = { small, streetDressing, ranges: [], vertices: 0, keepSilhouette: false };
       cells.set(key, cell);
     }
     cell.ranges.push(range);
@@ -130,6 +137,8 @@ export async function createDistrictLod<Model extends string>(
     skyline: THREE.BufferGeometry;
     horizon: THREE.BufferGeometry;
     shadow?: THREE.BufferGeometry;
+    distanceLimit: number;
+    cullBuildings?: ReturnType<typeof visibleGeometryParts<THREE.Sphere>>;
   }> = [];
   // Largest (usually architectural) cell keeps the historical QA mesh name.
   const ordered = [...cells.values()].sort((a, b) =>
@@ -155,6 +164,20 @@ export async function createDistrictLod<Model extends string>(
     removeCoincidentDistrictFaces(high);
     const low = cell.keepSilhouette ? high : await simplifiedWorldGeometry(high);
     if (low !== high) removeCoincidentDistrictFaces(low);
+    let cullBuildings;
+    if (cell.keepSilhouette && cell.ranges.length > 1) {
+      // A street-level view often sees only one building in a merged cell.
+      // Keep its single draw and full silhouettes, and submit only the visible ranges.
+      const vertices = high.getAttribute('position').array as Float32Array;
+      let start = 0;
+      const parts = cell.ranges.map(({ count }) => {
+        const positions = new THREE.BufferAttribute(vertices.subarray(3 * start, 3 * (start + count)), 3);
+        const bounds = new THREE.Box3().setFromBufferAttribute(positions).getBoundingSphere(new THREE.Sphere());
+        start += count;
+        return { endVertex: start, bounds };
+      });
+      cullBuildings = visibleGeometryParts(high, parts);
+    }
     const material = new THREE.MeshToonMaterial({
       color: 0xffffff, vertexColors: true,
       // Buildings/trees read as solid lit volumes (BUILDING_RAMP); small
@@ -173,11 +196,12 @@ export async function createDistrictLod<Model extends string>(
     group.add(mesh);
     // The first camera orbit can expose the whole town. Prepare its distant shell
     // before publishing the cell, so a loading frame never draws the full city twice.
-    const skyline = cell.keepSilhouette ? skylineGeometry(high,.25,.10) : low;
-    const horizon = cell.keepSilhouette ? skylineGeometry(skyline, .5, .14, skyline !== high) : skyline;
+    const skyline = cell.keepSilhouette ? skylineGeometry(high, .20, .10) : low;
+    const horizon = cell.keepSilhouette ? skylineGeometry(skyline, .32, .22, skyline !== high, true) : skyline;
     const shadow = cell.keepSilhouette && MeshoptSimplifier.supported ? architecturalShadow(skyline) : undefined;
     entries.push({ mesh, high, low, skyline, horizon, shadow, sphere: high.boundingSphere!.clone(),
-      small: cell.small });
+      small: cell.small, cullBuildings,
+      distanceLimit: cell.streetDressing ? (cell.small ? 52 : 105) * island.size / 600 : island.size * 1.4 });
   }
   baked.dispose();
   let disposed = false;
@@ -187,8 +211,8 @@ export async function createDistrictLod<Model extends string>(
       let changed = false;
       for (const entry of entries) {
         const dist = position.distanceTo(entry.sphere.center);
-        const visible = frustum.intersectsSphere(entry.sphere) &&
-          dist - entry.sphere.radius <= island.size * 1.4 &&
+        let visible = frustum.intersectsSphere(entry.sphere) &&
+          dist - entry.sphere.radius <= entry.distanceLimit &&
           (!entry.small || dist - Math.min(entry.sphere.radius, 12) <
             WORLD_LOD.smallPropDistance);
         const far = dist > WORLD_LOD.detailedDistance * detailScale * nearBoost;
@@ -196,10 +220,14 @@ export async function createDistrictLod<Model extends string>(
         // Measure to the closest point of the painted buildings' actual bounds.
         const nearest = entry.high.boundingBox!.distanceToPoint(position);
         const skyline = sightseeing && nearest > 25 * detailScale * nearBoost;
-        const horizon = sightseeing && nearest > 200 * detailScale && entry.high.userData.preserveSilhouette;
+        const horizon = sightseeing && nearest > 145 * detailScale && entry.high.userData.preserveSilhouette;
         entry.mesh.userData.shadowSilhouette = sightseeing ? (entry.shadow ?? entry.skyline) : undefined;
         const distant = horizon ? entry.horizon : entry.skyline;
         const geometry = skyline && distant ? distant : far ? entry.low : entry.high;
+        if (visible && geometry === entry.high && entry.cullBuildings) {
+          if (entry.cullBuildings(sphere => frustum.intersectsSphere(sphere)) && entry.mesh.castShadow) changed = true;
+          visible = geometry.drawRange.count > 0;
+        }
         if (entry.mesh.castShadow && (entry.mesh.visible !== visible ||
             entry.mesh.geometry !== geometry)) changed = true;
         entry.mesh.visible = visible;

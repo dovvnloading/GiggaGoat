@@ -10,7 +10,10 @@ import type { TrialId } from './TravelTrials';
 import { PrizeArcade } from './PrizeArcade';
 import { LandShark } from './LandShark';
 import { StuntGear, type StuntSound } from './StuntGear';
+import { diningFloor, dinnerInReach } from '../world/copper-claw';
+import { SeafoodDelivery } from './SeafoodDelivery';
 import { Toybox } from './Toybox';
+import { IslandExploration } from './IslandExploration';
 import type { RigidBody, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
 import {
   PhysicsWorld, GoatRagdoll, RAPIER, V, forward, add, sub, mul, rotate, collisionGroups,
@@ -161,8 +164,10 @@ export class Game {
   private readonly ballRack:Vec3;
   private aboardPose: Array<{ body: RigidBody; offset: Vec3; rotation: ReturnType<RigidBody['rotation']> }> = [];
   private embarkHeading = 0;
+  readonly delivery: SeafoodDelivery;
   readonly colliders: ColliderBuild;
   readonly rules: GameSimulation;
+  readonly exploration: IslandExploration;
   readonly goat: GoatRagdoll;
   readonly toys = new Toybox(this);
   readonly prizes: PrizeArcade;
@@ -253,6 +258,7 @@ export class Game {
     this.landShark = new LandShark(island);
     this.snowGoats = new SnowGoats(island, options.progress?.snowGoats);
     this.colliders = colliders;
+    this.delivery = new SeafoodDelivery(physics, island);
     this.craneCenter = island.pois.find(poi => poi.id === 'crane-yard')!.center;
     const noClimbGuardPrefixes = [DAM_FRONT_GUARD.prefix, DAM_BACK_GUARD.prefix,
       DAM_ACCESS_GUARD_ID, LIGHTHOUSE_ACCESS_GUARD_ID, BOARDWALK_SHORE_GUARD_ID];
@@ -283,6 +289,7 @@ export class Game {
     } catch {
       this.rules = new GameSimulation(1987);
     }
+    this.exploration = new IslandExploration(island, this.rules.wallet, options.progress?.exploration);
     const spawn = island.spawns[0]!;
     const floor = [colliders.terrain, ...colliders.paths];
     const terrainY = heightAt(island, spawn.position.x, spawn.position.z);
@@ -690,7 +697,8 @@ export class Game {
     const boardwalk = this.island.pois.find(p => p.id === 'baa-ardwalk')!;
     addLauncher(boardwalk.center.x + 6, boardwalk.center.z + 12, V(.2, .93, -.3));
     for (const prop of this.island.props) {
-      if (prop.kind !== 'trampoline' || (prop.poiId !== 'hoofington' && prop.poiId !== 'baa-ardwalk')) continue;
+      const district = prop.poiId ?? prop.streetDistrict;
+      if (prop.kind !== 'trampoline' || (district !== 'hoofington' && district !== 'baa-ardwalk')) continue;
       const position = prop.transform.position;
       const halfExtents = V(prop.size.x / 2, prop.size.y / 2, prop.size.z / 2);
       const id = this.surfaces.createTrampoline({
@@ -974,6 +982,7 @@ export class Game {
       this.movePassenger(this.travel.seat(),craft.heading,isMidway(craft.kind)?rideRotation(craft):undefined);
       return;
     }
+    this.delivery.step(dt, this.goat.torso.translation(), this.goat.size, !!this.party.match);
     if (this.pendingSize !== null && this.goat.size !== this.pendingSize) {
       this.water.untrack(this.goat.torso);
       const run = this.gigs.active;
@@ -1403,6 +1412,8 @@ export class Game {
 
   /** The authored decking is raised above both the coastline and the offshore rescue boundary. */
   isAbovePierDeck(p: Vec3): boolean {
+    const floor = diningFloor(this.island,p);
+    if (floor !== undefined && p.y >= floor) return true;
     return this.pierDecks.some(deck => {
       const { position, rotationY } = deck.transform;
       if (p.y < position.y) return false;
@@ -1428,9 +1439,12 @@ export class Game {
       p.y < -35 || p.y > 500 || !Number.isFinite(p.y);
     const offshore = heightAt(this.island, Math.max(-this.island.size/2, Math.min(this.island.size/2, p.x)),
       Math.max(-this.island.size/2, Math.min(this.island.size/2, p.z))) < this.water.seaLevel - .3;
-    const swimming = !this.travel.active && offshore && p.y < this.water.seaLevel + 2.1 * g.size;
+    const nearWater = !this.travel.active && offshore && p.y < this.water.seaLevel + 2.1 * g.size;
+    const supperPier = nearWater ? diningFloor(this.island, p) : undefined;
+    const swimming = nearWater && (supperPier === undefined || supperPier <= this.water.seaLevel || p.y < supperPier);
     this.drownSeconds = swimming ? this.drownSeconds + dt : 0;
-    if ((!this.travel.active && out) || (!this.party.match && this.drownSeconds > 2.5)) this.respawn();
+    const rescued = (!this.travel.active && out) || (!this.party.match && this.drownSeconds > 2.5);
+    if (rescued) this.respawn();
     for (const [handle, piece] of this.fallingPieces) {
       if (!this.physics.raw.getRigidBody(handle) || this.physics.time - piece.born > 14 ||
           piece.body.translation().y < -25) {
@@ -1439,6 +1453,7 @@ export class Game {
         this.fallingPieces.delete(handle);
       }
     }
+    if (this.exploring && !rescued) this.exploration.step(p, g.size, this.districtAt(p), this.physics.time);
     if (!this.party.match) this.gigs.tick(tickClimb);
     this.party.afterTick();
     if (this.season === 'winter' && this.ambientLifeEnabled && g.locomotion.grounded && !g.isRagdoll) {
@@ -1564,12 +1579,24 @@ export class Game {
   /** Incremented on every player warp so presentation can reset its own history. */
   get teleportVersion(): number { return this.teleports; }
 
-  get location(): string {
-    const p = this.goat.torso.translation();
+  get atDinnerCounter(): boolean {
+    return this.exploring && dinnerInReach(this.island, this.goat.torso.translation());
+  }
+
+  get exploring(): boolean {
+    return !this.party.match && this.gigs.director.status !== 'running' && !this.hasGigResult;
+  }
+
+  districtAt(p: Vec3) {
     const zone = this.isAbovePierDeck(p) ? 'baa-ardwalk' : zoneAt(this.island, p.x, p.z);
-    const poi = this.island.pois.find(site => site.id === zone) ??
+    return this.island.pois.find(site => site.id === zone) ??
       this.island.pois.find(site => Math.hypot(site.center.x - p.x, site.center.z - p.z) < site.radius * 1.25);
-    return poi?.name ?? 'Billy Isle';
+  }
+
+  get location(): string {
+    const p = this.goat.torso.translation(), floor = diningFloor(this.island,p);
+    if (floor !== undefined && p.y >= floor && p.y < floor + 8) return 'The Copper Claw';
+    return this.districtAt(p)?.name ?? 'Billy Isle';
   }
 
   get travelAvailable(): boolean {
@@ -1866,6 +1893,7 @@ export class Game {
   exportProgress(): GameProgress {
     const progress: GameProgress = { gameplay: this.rules.toJSON(), gigs: this.gigs.director.toJSON(),
       gigBodies: this.gigs.saveBodies(), acknowledgedGigAttempt: this.acknowledgedGigAttempt,
+      exploration: this.exploration.toJSON(),
       keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
     if (this.snowGoats.sculptures.length) progress.snowGoats = this.snowGoats.sculptures.map(s => ({...s}));
     const run = this.gigs.active;
@@ -1879,11 +1907,12 @@ export class Game {
     return progress;
   }
 
-  get pendingGigResult() {
-    const run = this.gigs.active;
-    return (run?.status === 'completed' || run?.status === 'failed') &&
-      run.attemptId > this.acknowledgedGigAttempt ? run : null;
+  private get hasGigResult(): boolean {
+    const { status, attemptId } = this.gigs.director;
+    return (status === 'completed' || status === 'failed') && attemptId > this.acknowledgedGigAttempt;
   }
+
+  get pendingGigResult() { return this.hasGigResult ? this.gigs.active : null; }
 
   acknowledgeGigResult(): void {
     const result = this.pendingGigResult;

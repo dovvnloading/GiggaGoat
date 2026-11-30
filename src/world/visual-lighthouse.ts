@@ -1,3 +1,5 @@
+import { timberDeckGeometry } from './visual-timber-decks';
+import { LIGHTHOUSE_BRIDGE_PREFIX } from './roads';
 import * as THREE from 'three';
 import { simplifiedWorldGeometry } from './lod';
 import { kitShape, kitPreview } from './kit-preview';
@@ -469,6 +471,7 @@ function makeSeaCave(island: IslandData, cave: PropDescriptor): THREE.Group {
     warmLight.name = 'lighthouse-relic-warm-cave-glow';
     warmLight.position.set(secret.position.x, secret.position.y + 0.5, secret.position.z);
     warmLight.userData['worldSpaceRelic'] = true;
+    gold.userData['collectibleId'] = warmLight.userData['collectibleId'] = secret.id;
     // The world builder lifts these out to world space below.
     gold.userData['worldSpaceRelic'] = true;
     pedestal.userData['worldSpaceRelic'] = true;
@@ -823,6 +826,42 @@ function makeKeeperStairBraces(tower: PropDescriptor, sections: readonly AccessS
   return steel.finish('lighthouse-keeper-stair-braces');
 }
 
+function makeKeeperDock(island: IslandData, decks: readonly PropDescriptor[]): THREE.Group {
+  const timber = makePainter();
+  const scale = island.size / 600;
+  const plankColors = [0xb68b64, 0xb18660, 0xb99370, 0xae8059, 0xb88e67];
+  for (const [i, deck] of decks.entries()) {
+    const { x, y, z } = deck.transform.position;
+    const top = y + deck.size.y / 2;
+    const start = z - deck.size.z / 2, end = z + deck.size.z / 2;
+    const boards = Math.max(1, Math.round(deck.size.z / (.38 * scale)));
+    const pitch = deck.size.z / boards;
+    for (let board = 0; board < boards; board++) {
+      timber.box(plankColors[(board + 2 * i) % plankColors.length]!,
+        x, top - .09 * scale, start + (board + .5) * pitch,
+        deck.size.x, .18 * scale, pitch - .012 * scale);
+    }
+    for (const side of [-1, 1]) {
+      timber.box(DARK_WOOD, x + side * (deck.size.x / 2 - .42 * scale),
+        top - .43 * scale, z, .35 * scale, .5 * scale, deck.size.z);
+    }
+    // Adjacent bays share a single row of piles and a transverse bearing beam.
+    const rows = [i === decks.length - 1 ? end - .42 * scale : end];
+    if (i === 0) rows.unshift(start + .42 * scale);
+    for (const row of rows) {
+      timber.box(WOOD, x, top - .84 * scale, row, deck.size.x, .32 * scale, .48 * scale);
+      for (const side of [-1, 1]) {
+        const px = x + side * (deck.size.x / 2 - .42 * scale);
+        const foot = Math.min(top - 1.15 * scale, capeSurface(island, px, row) - .40 * scale);
+        const cap = top + .63 * scale;
+        timber.box(0x805839, px, (foot + cap) / 2, row, .42 * scale, cap - foot, .42 * scale);
+        timber.box(0x50525a, px, cap - .17 * scale, row, .44 * scale, .10 * scale, .44 * scale);
+      }
+    }
+  }
+  return timber.finish('lighthouse-pirate-kit-dock');
+}
+
 export function buildLighthouseVisuals(island: IslandData,
   oldProps: THREE.Group, lighting: ReturnType<typeof makeCapeLighting>, applyMap?: ApplyGroundMap): LighthouseVisuals {
   const group = new THREE.Group();
@@ -879,50 +918,35 @@ export function buildLighthouseVisuals(island: IslandData,
 
   const dock = island.props.filter(prop =>
     prop.poiId === 'old-lighthouse' && prop.kind === 'dock');
-  const dockArt = new THREE.Group();
-  dockArt.name = 'lighthouse-pirate-kit-dock';
-  for (const [index, prop] of dock.entries()) {
-    // The kit includes the piles. Its walking planks are 0.9 m above the feet;
-    // using the collider thickness to fit the whole model left gaps between piers.
-    const boards = kitShape('keeperDock', true);
-    const span = boards.boundingBox!.getSize(new THREE.Vector3());
-    const sx = prop.size.x / span.x, sz = prop.size.z / span.z;
-    const upright = Math.min(sx, sz);
-    boards.scale(sx, upright, sz);
-    const mesh = new THREE.Mesh(boards, new THREE.MeshToonMaterial({ vertexColors: true }));
-    mesh.rotation.y = prop.transform.rotationY;
-    mesh.position.copy(prop.transform.position);
-    mesh.position.y += prop.size.y / 2 - .9 * upright + index * .008 * scale;
-    dockArt.add(mesh);
-  }
-  group.add(dockArt);
   const bollards = makePainter();
   const lanterns: Placement[] = [];
-  for (const [dx, dz] of [[19, 24], [31, 34], [-11, 13]]) {
-    const p = local(dx!, dz!);
-    const onDock = dx! > 0;
-    const ground = onDock ? 2.7 * scale : gridSample(island, p.x, p.z);
-    bollards.box(DARK_WOOD, p.x, ground + 1.25 * scale, p.z,
+  function addLantern(x: number, z: number, ground: number): void {
+    bollards.box(DARK_WOOD, x, ground + 1.25 * scale, z,
       0.26 * scale, 2.5 * scale, 0.26 * scale);
     lanterns.push({
-      x: p.x, y: ground + 2.20 * scale, z: p.z,
+      x, y: ground + 2.20 * scale, z,
       width: 1.25 * scale, height: 1.5 * scale, depth: 1.25 * scale,
     });
   }
+  const pathLamp = local(-11, 13);
+  addLantern(pathLamp.x, pathLamp.z, gridSample(island, pathLamp.x, pathLamp.z));
+  const ringPlacement: Placement[] = [], boatPlacement: Placement[] = [];
+  const first = dock[0], last = dock.at(-1);
+  if (first && last) {
+    group.add(makeKeeperDock(island, dock));
+    for (const deck of [first, last]) {
+      const { x, y, z } = deck.transform.position;
+      addLantern(x - deck.size.x / 2 + .42 * scale,
+        z + deck.size.z / 2 - (deck === last ? .42 * scale : 0), y + deck.size.y / 2);
+    }
+    const { x, y, z } = last.transform.position;
+    const side = x + last.size.x / 2, end = z + last.size.z / 2;
+    ringPlacement.push({ x: side - .42 * scale, y: y + last.size.y / 2 - .47 * scale,
+      z: end - .15 * scale, width: 1.15 * scale, height: 1.15 * scale, depth: .22 * scale });
+    boatPlacement.push({ x: side + 2.2 * scale, y: island.seaLevel - .30 * scale, z,
+      width: 7.5 * scale, height: 2.3 * scale, depth: 3.8 * scale });
+  }
   group.add(bollards.finish('lighthouse-warm-pier-lantern-posts'));
-
-  // The life ring is a separate silhouette mounted to the outer pier rail.
-  const ringPos = local(32, 32);
-  const ringPlacement = [{ x: ringPos.x, y: 3.17 * scale, z: ringPos.z, width: 1.56 * scale,
-    height: 1.56 * scale, depth: .32 * scale, yaw: .45 }];
-
-  const row = local(37, 37);
-  const rowY = -0.30 * scale;
-  const boatPlacement: Placement[] = [{
-    x: row.x, y: rowY, z: row.z,
-    width: 7.5 * scale, height: 2.3 * scale, depth: 3.8 * scale,
-    yaw: -0.55,
-  }];
   const wreck = get('shipwreck');
   const wreckPlacement: Placement[] = [];
   const mastPlacement: Placement[] = [];
@@ -1006,6 +1030,13 @@ export function buildLighthouseVisuals(island: IslandData,
   });
   if (beacon) group.add(beacon.glass, beacon.halo);
   // Add after the hero batch so this stays one named Mesh and one draw call.
+  const timber = timberDeckGeometry(island, LIGHTHOUSE_BRIDGE_PREFIX);
+  if (timber) {
+    const deck = new THREE.Mesh(timber, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_RAMP }));
+    deck.name = 'lighthouse-graded-timber-deck';
+    deck.receiveShadow = true;
+    group.add(deck);
+  }
   const bridgeRopes = makeRopeBridgeRopes(island);
   if (bridgeRopes) group.add(bridgeRopes);
 

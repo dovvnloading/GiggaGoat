@@ -130,6 +130,13 @@ function runningGigText(run: NonNullable<HudInput['gig']>): Pick<HudState['gig']
 
 const num = (value: number): string => Math.max(0, Math.floor(value)).toLocaleString('en-US');
 
+export function buildShortfall(piece: PieceType, inventory: HudInput['inventory']): string {
+  const cost = TUNING.build.cost[piece];
+  return (['hay', 'wood', 'scrap'] as const)
+    .filter(material => cost[material] > inventory[material])
+    .map(material => (cost[material] - inventory[material]) + ' ' + material.toUpperCase()).join(' · ');
+}
+
 /** Pixels in a north-up, 280px circular map; world -Z is north. */
 export function projectHudMap(point: { x: number; z: number },
   origin: { x: number; z: number }, pixelsPerMetre = 1.05): { x: number; y: number } {

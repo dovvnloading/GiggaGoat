@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { IslandData, PropDescriptor, PropKind, Vec3 } from './types';
 import { gridSample } from './terrain';
@@ -6,9 +7,11 @@ import { roundOakArtCenterY, treeArtCenterY } from './visual-tree-grounding';
 import { smoothstep } from './random';
 import { publicAssetUrl } from './public-assets';
 import { fitLibraryModel, isAuthoredLibraryAsset, libraryPlacementBounds } from './library-fit';
-import { createDistrictLod, type BakedPlacement, type DistrictLod } from './district-lod';
+import { createDistrictLod, skylineGeometry, type BakedPlacement, type DistrictLod } from './district-lod';
 import { WORLD_LOD, simplifiedWorldGeometry } from './lod';
 import { downtownFinish } from './material-detail';
+import { BUILDING_RAMP } from './visual-props';
+import { paintHoofingtonFacades } from './surface-paint';
 
 /**
  * CC0 authored models are resolved by publicAssetUrl, including World Lab.
@@ -105,7 +108,7 @@ export function makeHoofingtonPlacements(island: IslandData): HoofPlacement[] {
 
 
   for (const prop of island.props) {
-    if (prop.poiId !== 'hoofington' || prop.kind === 'hay-bale') continue;
+    if ((prop.poiId ?? prop.streetDistrict) !== 'hoofington' || prop.kind === 'hay-bale') continue;
     const dx = (prop.transform.position.x - farm.x) / scale;
     const dz = (prop.transform.position.z - farm.z) / scale;
     let model: HoofModel | null = null;
@@ -113,7 +116,8 @@ export function makeHoofingtonPlacements(island: IslandData): HoofPlacement[] {
       // Houses are pre-painted per part (walls, roof, trim, glass, door,
       // shutters, window boxes) in their GLBs; never repaint them here.
       case 'house':
-        if (dx < 0 && dz > 0) model = 'pinkHome';
+        if (prop.homeStyle) model = prop.homeStyle;
+        else if (dx < 0 && dz > 0) model = 'pinkHome';
         else if (dx > 0 && dz > 0) model = 'creamHome';
         else if (dx > 0) model = 'yellowHome';
         else model = 'farmhouse';
@@ -225,7 +229,9 @@ export function bakeLibraryGeometry<Model extends string>(
   models: ReadonlyMap<Model, ModelScene>,
   onPlacement?: (placement: HoofPlacement<Model>, start: number, count: number) => void,
   modelPaths?: Readonly<Partial<Record<Model, string>>>,
+  markWindowGlass = false,
 ): THREE.BufferGeometry | null {
+  const windowGlass: number[] = [];
   const coordinates: number[] = [], colours: number[] = [];
   const pathFor = (model: Model): string => modelPaths?.[model] ??
     HOOFINGTON_MODELS[model as HoofModel] ?? '';
@@ -312,6 +318,11 @@ export function bakeLibraryGeometry<Model extends string>(
           const materialIndex = groups[groupIndex]?.materialIndex ?? 0;
           const material = materials[materialIndex] ?? materials[0]!;
           const idx = indices ? indices.getX(order) : order;
+          // Both authored building atlases reserve this swatch for window panes.
+          if (markWindowGlass) {
+            const u = uvs?.getX(idx) ?? 0, v = uvs?.getY(idx) ?? 0;
+            windowGlass.push(Number(material.name.endsWith('_paint') && u > .69 && u < .75 && v > .24 && v < .49));
+          }
           vertex.fromBufferAttribute(positions as THREE.BufferAttribute, idx);
           if (mesh instanceof THREE.SkinnedMesh) mesh.applyBoneTransform(idx, vertex);
           vertex.applyMatrix4(mesh.matrixWorld);
@@ -421,6 +432,7 @@ export function bakeLibraryGeometry<Model extends string>(
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(coordinates, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  if (markWindowGlass) geometry.setAttribute('windowGlass', new THREE.Float32BufferAttribute(windowGlass, 1));
   if (facade) geometry.setAttribute('hoofingtonFacade', new THREE.Float32BufferAttribute(facade, 4));
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
@@ -429,6 +441,132 @@ export function bakeLibraryGeometry<Model extends string>(
 
 /** The original Hoofington API remains available to existing consumers. */
 export const bakeHoofingtonGeometry = bakeLibraryGeometry;
+
+interface StreetFacades<Model extends string> {
+  drawn: ReadonlySet<HoofPlacement<Model>>;
+  updateCulling(position: THREE.Vector3, frustum: THREE.Frustum, detailScale?: number, nearBoost?: number): boolean;
+}
+
+/** Share full-detail façades at street level and painted silhouettes beyond
+ * the block. Both use the same authored colours and night windows. */
+export function instanceStreetFacades<Model extends string>(
+  plan: readonly HoofPlacement<Model>[], models: ReadonlyMap<Model, ModelScene>,
+  group: THREE.Group, scale: number, paths?: Readonly<Partial<Record<Model, string>>>,
+  night?: { value: number },
+): StreetFacades<Model> {
+  const families = new Map<string, HoofPlacement<Model>[]>();
+  const drawn = new Set<HoofPlacement<Model>>();
+  const batches: Array<{ mesh: THREE.InstancedMesh; far?: THREE.InstancedMesh; horizon?: THREE.InstancedMesh;
+    instances: Array<{ matrix: THREE.Matrix4; bounds: THREE.Sphere; level: number }> }> = [];
+  for (const p of plan) {
+    if (!p.source?.homeStyle && !p.source?.shopStyle) continue;
+    const key = [p.model, p.size.x, p.size.y, p.size.z].join('/');
+    const family = families.get(key);
+    if (family) family.push(p);
+    else families.set(key, [p]);
+  }
+  for (const family of families.values()) {
+    const first = family[0]!;
+    const geometry = bakeLibraryGeometry([{ ...first, position: { x: 0, y: 0, z: 0 }, yaw: 0 }],
+      models, undefined, paths, !!night);
+    if (!geometry) continue;
+    const material = new THREE.MeshToonMaterial({
+      vertexColors: true, gradientMap: BUILDING_RAMP, side: THREE.DoubleSide, shadowSide: THREE.BackSide,
+    });
+    if (geometry.hasAttribute('hoofingtonFacade')) paintHoofingtonFacades(material, scale);
+    if (night) {
+      const paint = material.onBeforeCompile, cacheKey = material.customProgramCacheKey();
+      material.customProgramCacheKey = () => cacheKey + '-occupied-windows';
+      material.onBeforeCompile = (shader, renderer) => {
+        paint.call(material, shader, renderer);
+        shader.uniforms.uStreetNight = night;
+        shader.vertexShader = 'attribute float windowGlass; varying vec2 vWindow;\n' +
+          shader.vertexShader.replace('#include <begin_vertex>', `
+            #include <begin_vertex>
+            // Use the address, so frustum compaction cannot switch a light on or off.
+            vec2 address=instanceMatrix[3].xz;
+            float tenant=fract(sin(dot(address,vec2(.1351,.2837)))*2135.7);
+            vWindow=vec2(windowGlass,tenant);`);
+        shader.fragmentShader = 'uniform float uStreetNight; varying vec2 vWindow;\n' +
+          shader.fragmentShader.replace('#include <opaque_fragment>', `
+            float on=smoothstep(.08+vWindow.y*.64,.21+vWindow.y*.64,uStreetNight);
+            outgoingLight += step(.99,vWindow.x)*step(.23,vWindow.y)*on*
+              mix(vec3(.36,.16,.06),vec3(.75,.51,.24),vWindow.y);
+            #include <opaque_fragment>`);
+      };
+    }
+    const mesh = new THREE.InstancedMesh(geometry, material, family.length);
+    mesh.name = 'street-facade-' + first.model;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    const silhouette = skylineGeometry(geometry, .09, .14 * scale, false, true);
+    const far = silhouette === geometry ? undefined : new THREE.InstancedMesh(silhouette, material, family.length);
+    let horizon: THREE.InstancedMesh | undefined;
+    if (far) {
+      far.name = mesh.name + '-distant';
+      far.receiveShadow = true;
+      far.frustumCulled = false;
+      far.count = 0;
+      far.visible = false;
+      group.add(far);
+      const outline = skylineGeometry(silhouette, .18, .34 * scale, true, true);
+      if (outline !== silhouette) {
+        horizon = new THREE.InstancedMesh(outline, material, family.length);
+        horizon.name = mesh.name + '-horizon';
+        horizon.receiveShadow = true;
+        horizon.frustumCulled = horizon.visible = false;
+        horizon.count = 0;
+        group.add(horizon);
+      }
+    }
+    const instances = family.map((p, i) => {
+      const matrix = new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.position.x, p.position.y, p.position.z);
+      mesh.setMatrixAt(i, matrix);
+      drawn.add(p);
+      return { matrix, bounds: geometry.boundingSphere!.clone().applyMatrix4(matrix), level: 1 };
+    });
+    group.add(mesh);
+    batches.push({ mesh, far, horizon, instances });
+  }
+  return { drawn, updateCulling(position, frustum, detailScale = 1, nearBoost = 1) {
+    let shadowChanged = false;
+    for (const { mesh, far, horizon, instances } of batches) {
+      let changed = false;
+      for (const item of instances) {
+        const nearRange = 40 * scale * detailScale * nearBoost + item.bounds.radius;
+        const horizonRange = 96 * scale * detailScale + item.bounds.radius;
+        const d2 = position.distanceToSquared(item.bounds.center);
+        const level = !frustum.intersectsSphere(item.bounds) ? 0 :
+          horizon && d2 > horizonRange * horizonRange ? 3 : far && d2 > nearRange * nearRange ? 2 : 1;
+        if (level === item.level) continue;
+        if (level === 1 || item.level === 1) shadowChanged = true;
+        item.level = level;
+        changed = true;
+      }
+      if (!changed) continue;
+      let count = 0, farCount = 0, horizonCount = 0;
+      for (const item of instances) {
+        if (item.level === 1) mesh.setMatrixAt(count++, item.matrix);
+        else if (item.level === 2) far!.setMatrixAt(farCount++, item.matrix);
+        else if (item.level === 3) horizon!.setMatrixAt(horizonCount++, item.matrix);
+      }
+      mesh.count = count;
+      mesh.visible = count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (far) {
+        far.count = farCount;
+        far.visible = farCount > 0;
+        far.instanceMatrix.needsUpdate = true;
+      }
+      if (horizon) {
+        horizon.count = horizonCount;
+        horizon.visible = horizonCount > 0;
+        horizon.instanceMatrix.needsUpdate = true;
+      }
+    }
+    return shadowChanged;
+  } };
+}
 
 function disposeModel(root: THREE.Object3D): void {
   const skeletons = new Set<THREE.Skeleton>();
@@ -628,7 +766,7 @@ function suppressOldArt(
 
 /** Runtime-only loading; node tests never initiate browser/GLTF requests. */
 export function buildHoofingtonVisuals(
-  island: IslandData, oldProps: THREE.Group, destroyedProps?: ReadonlySet<string>, winter?: { value: number },
+  island: IslandData, oldProps: THREE.Group, destroyedProps?: ReadonlySet<string>, winter?: { value: number }, night?: { value: number },
 ): HoofingtonVisuals {
   const group = new THREE.Group();
   group.name = 'hoofington-library-models';
@@ -637,13 +775,14 @@ export function buildHoofingtonVisuals(
   const fullyHidden = new Set<PropKind>();
   let shadowChanged = false, disposed = false;
   let districtLod: DistrictLod | undefined;
+  let streetFacades: StreetFacades<HoofModel> | undefined;
   let lanterns: LanternLampBatch | null = null;
   if (typeof document !== 'undefined') {
     // Hoofington owns lamps on roads and the Baa-ardwalk too. Downtown owns
     // its own district lamps; all positions and collider descriptors stay put.
     const roadLamps: HoofPlacement[] = island.props.filter(p =>
-      p.kind === 'lamp' && p.poiId !== 'hoofington' &&
-      p.poiId !== 'downtown-bleatsville').map(source => ({
+      p.kind === 'lamp' && (p.poiId ?? p.streetDistrict) !== 'hoofington' &&
+      (p.poiId ?? p.streetDistrict) !== 'downtown-bleatsville').map(source => ({
         model: 'lamp', source, position: source.transform.position,
         size: source.size, yaw: source.transform.rotationY,
       }));
@@ -672,10 +811,13 @@ export function buildHoofingtonVisuals(
         else if (!disposed) console.warn('Hoofington library model unavailable:', result.reason);
       }
       try {
+        if (MeshoptSimplifier.supported) await MeshoptSimplifier.ready;
         if (disposed) return;
         // The flat-colour gnome now joins the normal vertex-colour batch.
         // Only material-authored lamps need a separate native-material draw.
-        const staticPlan = plan.filter(p => p.model !== 'lamp' && models.has(p.model));
+        streetFacades = instanceStreetFacades(plan, models, group, island.size / 600, undefined, night);
+        const facades = streetFacades.drawn;
+        const staticPlan = plan.filter(p => p.model !== 'lamp' && models.has(p.model) && !facades.has(p));
         const ranges: BakedPlacement<HoofModel>[] = [];
         const geometry = bakeLibraryGeometry(staticPlan, models,
           (placement, start, count) => ranges.push({ placement, start, count }));
@@ -690,8 +832,8 @@ export function buildHoofingtonVisuals(
         lanterns = lampModel ? await createLanternLampInstances(lampPlan, lampModel, island.size, destroyedProps) : null;
         if (disposed) { lanterns?.dispose(); return; }
         if (lanterns) group.add(lanterns.group);
-        if (geometry || lanterns) {
-          const drawn = [...(geometry ? staticPlan : []), ...(lanterns ? lampPlan : [])];
+        if (geometry || lanterns || facades.size) {
+          const drawn = [...facades, ...(geometry ? staticPlan : []), ...(lanterns ? lampPlan : [])];
           suppressOldArt(island, oldProps, new Set(drawn.map(p => p.model)),
             drawn, fullyHidden);
           shadowChanged = true;
@@ -739,8 +881,9 @@ export function buildHoofingtonVisuals(
       return changed;
     },
     updateCulling(position, frustum, sightseeing, detailScale, nearBoost = 1): boolean {
+      const facadesChanged = streetFacades?.updateCulling(position, frustum, detailScale, nearBoost) ?? false;
       const districtChanged = districtLod?.updateCulling(position, frustum, sightseeing, detailScale, nearBoost) ?? false;
-      return (lanterns?.updateCulling(position, frustum) ?? false) || districtChanged;
+      return (lanterns?.updateCulling(position, frustum) ?? false) || districtChanged || facadesChanged;
     },
     dispose(): void {
       disposed = true;
@@ -748,6 +891,7 @@ export function buildHoofingtonVisuals(
       lanterns?.dispose();
       group.traverse(object => {
         if (!(object instanceof THREE.Mesh)) return;
+        if (object instanceof THREE.InstancedMesh) object.dispose();
         object.geometry.dispose();
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         materials.forEach(material => material.dispose());

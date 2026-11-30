@@ -11,7 +11,9 @@
     canvas { display: block; }
     #app { position: fixed; inset: 0; }
     #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-    .poi { position: absolute; transform: translate(-50%, -130%); padding: 4px 9px;
+    .poi { position: absolute; left: 0; top: 0;
+      transform: translate(clamp(6px,calc(var(--poi-x) - 50%),calc(100vw - 100% - 6px)),
+        clamp(6px,calc(var(--poi-y) - 130%),calc(100dvh - 100% - 6px))); padding: 4px 9px;
       color: #fff; white-space: nowrap; font-size: 12px; font-weight: 750;
       letter-spacing: .03em; border-radius: 7px; background: #173c5fbb;
       border: 1px solid #ffffff7a; box-shadow: 0 2px 12px #0005; }
@@ -20,6 +22,13 @@
       background: #101c30e8; color: #e6f5ff; border: 1px solid #7ddfef66;
       border-radius: 15px; padding: 15px; box-shadow: 0 12px 36px #0005; }
     h1 { margin: 0 0 4px; font-size: 21px; letter-spacing: -.03em; }
+    #panel header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #panel header h1 { margin: 0; }
+    #toggle-view-settings { display: inline-flex; align-items: center; gap: 5px; padding: 6px 8px; min-height: 34px;
+      color: #c5eddf; border: 1px solid #63848a; background: #1c3543; font-size: 11px; }
+    #toggle-view-settings::after { content: ""; width: 5px; height: 5px; border: solid currentColor;
+      border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(45deg); }
+    #toggle-view-settings[aria-expanded="true"]::after { transform: translateY(1px) rotate(225deg); }
     label { display: block; margin-top: 11px; font-size: 12px; font-weight: 650; color: #d9e7ee; }
     .inline { display: flex; align-items: center; gap: 9px; margin-top: 5px; }
     input[type=text], select { flex: 1; min-width: 0; padding: 9px 10px; color: #fff;
@@ -57,10 +66,11 @@
   <main id="app" aria-label="Three-dimensional island preview"></main>
   <div id="labels"></div>
   <section id="panel" aria-label="World lab controls">
-    <h1>Billy Isle World Lab</h1>
+    <header><h1>Billy Isle World Lab</h1>
+      <button type="button" id="toggle-view-settings" aria-controls="view-settings" aria-expanded="false">Settings</button></header>
     <label for="bookmark">Scene</label>
     <div class="inline"><select id="bookmark" aria-label="Art reference camera"></select></div>
-    <div class="checkboxes">
+    <div id="view-settings" hidden><div class="checkboxes">
       <label><input id="compare" type="checkbox" /> Show concept art</label>
     </div>
     <label for="preset">Lighting preset</label>
@@ -99,7 +109,7 @@
       </div>
       <div id="stats" role="status"></div>
       <div id="perf">FPS — · Draw calls — · Triangles —</div>
-    </details>
+    </details></div>
   </section>
   <figure id="reference" hidden>
     <img id="reference-image" alt="Original Billy Isle concept illustration" />
