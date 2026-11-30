@@ -173,6 +173,7 @@ export class GameView {
   private frameMs = 16.67;
   private renderMs = 0;
   private disposed = false;
+  private travelShadersPrepared = false;
 
   constructor(private readonly host: HTMLElement, readonly game: Game,
     readonly renderer: GameRenderer, private readonly audio?: GameAudio) {
@@ -189,6 +190,7 @@ export class GameView {
     this.scene.fog = new THREE.FogExp2(SKY_HORIZON_COLOR, .0016);
     this.world = createWorldScene(game.island, {
       gameplaySelectsCasters: true,
+      bitmapGroundTextures: !('isSoftwareRenderer' in renderer),
       chunkSegments: 24,
       cullingDistance: 340,
       externallyRenderedPropKinds: WORLD_LIBRARY_KINDS,
@@ -276,7 +278,17 @@ export class GameView {
     this.renderer.setAnimationLoop(time => { this.frame(time); });
   }
 
+  /** First-time departures can expose several districts at once. Link their programs in the travel menu. */
+  prepareTravel(): void {
+    const renderer = this.renderer;
+    if (this.travelShadersPrepared || !('compileAsync' in renderer) ||
+        !renderer.extensions.has('KHR_parallel_shader_compile')) return;
+    this.travelShadersPrepared = true;
+    void renderer.compileAsync(this.scene, this.camera).catch(() => { this.travelShadersPrepared = false; });
+  }
+
   alignCameraForPlay(): void {
+    this.resetFrameClock();
     this.clearBoom.set(0, 0, 0);
     this.obstructionFraming = 0;
     const { x, y, z } = this.game.goat.torso.translation();

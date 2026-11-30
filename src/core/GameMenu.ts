@@ -556,6 +556,7 @@ export class GameMenu {
     if (key === 'travel' && this.game.travelAvailable) {
       this.travelReturn=this.screen==='title'?'title':'pause';
       this.setScreen('travel');
+      this.view.prepareTravel?.();
       return;
     }
     if (this.screen === 'travel' && key === 'post') {

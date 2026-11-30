@@ -57,10 +57,10 @@ export function groundUV(geometry: THREE.BufferGeometry, tile: number): void {
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
-export function buildDistrictGround(island: IslandData) {
+export function buildDistrictGround(island: IslandData, bitmapGroundTextures = false) {
   const group = new THREE.Group();
   group.name = 'district-ground-finishes';
-  const materials = districtMaterials();
+  const materials = districtMaterials(bitmapGroundTextures);
   const { applyMap } = materials;
   const scale = island.size / 600, n = island.resolution, step = island.size / (n - 1);
   const pavedCells = new Set<number>();

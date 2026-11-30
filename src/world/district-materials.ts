@@ -101,7 +101,7 @@ function addShader(material: FinishMaterial, district: District, field: THREE.Da
   };
 }
 
-export function districtMaterials() {
+export function districtMaterials(bitmapGroundTextures = false) {
   const zones = new Map<PoiId, District>();
   const loader = new THREE.TextureLoader();
   const field = new THREE.DataTexture(groundBlendField, blendSize, blendSize);
@@ -110,11 +110,37 @@ export function districtMaterials() {
   field.needsUpdate = true;
   let disposed = false, active = 0;
 
+  async function decodeForUpload(texture: THREE.Texture) {
+    if (!bitmapGroundTextures || typeof createImageBitmap !== 'function') return;
+    try {
+      // An HTML image can still incur WebP decode and pixel conversion inside texSubImage2D.
+      // WebGL ignores flipY for ImageBitmap, so apply the original orientation at decode time.
+      const image = texture.image as HTMLImageElement | HTMLCanvasElement;
+      if ('decode' in image) await image.decode();
+      if (disposed) return;
+      const bitmap = await createImageBitmap(image, {
+        imageOrientation: texture.flipY ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none',
+      });
+      if (disposed) { bitmap.close(); return; }
+      texture.image = bitmap;
+      texture.flipY = false;
+      texture.needsUpdate = true;
+      const releaseBitmap = () => {
+        bitmap.close();
+        texture.removeEventListener('dispose', releaseBitmap);
+      };
+      texture.addEventListener('dispose', releaseBitmap);
+    } catch {
+      // The original HTML image or mirrored canvas remains usable if this browser declines the conversion.
+    }
+  }
+
   const applyMap: ApplyGroundMap = (material, zone, texturedTint) => {
     if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return;
     let entry = zones.get(zone);
     if (!entry) {
-      const base = prepare(loader.load(publicAssetUrl('assets/terrain/' + zone + '.webp'), loaded => {
+      const base = prepare(loader.load(publicAssetUrl('assets/terrain/' + zone + '.webp'), async loaded => {
+        await decodeForUpload(loaded);
         if (disposed) return;
         for (const bind of entry!.pending.splice(0)) bind(loaded);
       }));
@@ -151,6 +177,7 @@ export function districtMaterials() {
         if (swatch) {
           try {
             variant = await loader.loadAsync(publicAssetUrl(ISLAND_ART_PATH + 'surfaces/' + swatch));
+            if (bitmapGroundTextures) await (variant.image as HTMLImageElement).decode?.();
             if (!disposed && entry.wanted) mirrorIntoTile(variant, zone);
           } catch {
             variant?.dispose();
@@ -158,7 +185,10 @@ export function districtMaterials() {
           }
           if (disposed || !entry.wanted) { variant?.dispose(); return; }
         }
-        maps.push(prepare(variant ?? await loader.loadAsync(publicAssetUrl('assets/terrain/' + zone + suffix + '.webp'))));
+        const map = prepare(variant ?? await loader.loadAsync(publicAssetUrl('assets/terrain/' + zone + suffix + '.webp')));
+        maps.push(map);
+        if (disposed || !entry.wanted) return;
+        await decodeForUpload(map);
         if (disposed || !entry.wanted) return;
       }
       entry.layers.maps = maps as GroundLayers;

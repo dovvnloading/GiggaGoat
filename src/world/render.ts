@@ -58,6 +58,8 @@ export interface WorldSceneOptions {
   propChunkSize?: number;
   /** The active game selects nearby shadow casters within its quality budget. */
   gameplaySelectsCasters?: boolean;
+  /** Decode and orient streamed ground images before their first WebGL upload. */
+  bitmapGroundTextures?: boolean;
   /** Playable views may render these props through their physics-bound roots. */
   externallyRenderedPropKinds?: ReadonlySet<PropKind>;
   /** Destruction also removes source-linked art from the district lamp batches. */
@@ -576,7 +578,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   let powder: THREE.Texture | undefined, requestedPowder = false, sceneDisposed = false;
   const chunks = buildTerrain(island, segments, capeLighting, sky.atmosphere, grain, powderReady);
   for (const chunk of chunks) group.add(chunk.mesh);
-  const finish = buildDistrictGround(island);
+  const finish = buildDistrictGround(island, options.bitmapGroundTextures);
   group.add(finish.group);
   const roads = buildRoads(island, chunks, sky.atmosphere, finish.applyMap,
     { uKitGround: grain, uPowderReady: powderReady, uTerrainScale: { value: island.size / 600 } });
