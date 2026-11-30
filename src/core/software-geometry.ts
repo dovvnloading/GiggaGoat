@@ -58,9 +58,9 @@ export function softwareGeometry(geometry: THREE.BufferGeometry, detail: Geometr
   // buildings. Cache the complete triangle list for the software rasterizer,
   // which performs its own projection and clipping on every frame.
   const viewDependent = geometry.userData.viewDependentIndex === true;
-  const index = viewDependent ? null : geometry.index;
-  const range = viewDependent ? { start: 0, count: position.count } : geometry.drawRange;
+  const index = viewDependent ? geometry.userData.fullSurfaceIndex as THREE.BufferAttribute | undefined : geometry.index;
   const count = index?.count ?? position.count;
+  const range = viewDependent ? { start: 0, count } : geometry.drawRange;
   const groups = geometry.groups.length ? geometry.groups : [{ start: 0, count, materialIndex: 0 }];
   const sources: number[] = [], corners: number[] = [], normals: number[] = [];
   const colours: number[] = [], materials: number[] = [];

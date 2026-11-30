@@ -3,6 +3,7 @@ import { winterSurface } from './winter-surfaces';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { removeCoincidentDistrictFaces } from './district-faces';
+import { visibleGeometryParts } from './visible-geometry';
 import type { IslandData } from './types';
 import type { HoofPlacement } from './visual-hoofington';
 import { BUILDING_RAMP, TOON_RAMP } from './visual-props';
@@ -25,8 +26,8 @@ export interface BakedPlacement<Model extends string> {
 
 // Limit the deviation in world metres. From the travel camera the allowed error
 // projects to roughly one pixel; vertex paint and the original normals survive.
-function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMetres: number, welded = false): THREE.BufferGeometry {
-  if (!MeshoptSimplifier.supported) return source;
+export function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMetres: number, welded = false): THREE.BufferGeometry {
+  if (!MeshoptSimplifier.supported || source.getAttribute('position').count < 12) return source;
   // The horizon is an index-only reduction of the already welded skyline.
   // Sharing the attribute buffers also avoids uploading another copy on the first distant frame.
   const mesh = welded ? new THREE.BufferGeometry() : mergeVertices(source, 1e-4);
@@ -35,10 +36,12 @@ function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMe
     mesh.setIndex(source.index);
   }
   const positions = mesh.getAttribute('position').array as Float32Array;
-  const paint = mesh.getAttribute('color').array as Float32Array;
+  const paint = mesh.getAttribute('color')?.array as Float32Array | undefined;
   const indices = Uint32Array.from(mesh.index!.array);
-  const [reduced] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, paint, 3,
-    [.35, .35, .35], null, Math.floor(indices.length * fraction / 3) * 3, errorMetres, ['ErrorAbsolute', 'Permissive']);
+  const target = Math.floor(indices.length * fraction / 3) * 3;
+  const [reduced] = paint ? MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, paint, 3,
+    [.35, .35, .35], null, target, errorMetres, ['ErrorAbsolute', 'Permissive']) :
+    MeshoptSimplifier.simplify(indices, positions, 3, target, errorMetres, ['ErrorAbsolute']);
   if (reduced.length >= indices.length) {
     mesh.dispose();
     return source;
@@ -133,7 +136,7 @@ export async function createDistrictLod<Model extends string>(
     horizon: THREE.BufferGeometry;
     shadow?: THREE.BufferGeometry;
     distanceLimit: number;
-    parts: Array<{ start: number; count: number; sphere: THREE.Sphere; visible: boolean }>;
+    cullBuildings?: ReturnType<typeof visibleGeometryParts<THREE.Sphere>>;
   }> = [];
   // Largest (usually architectural) cell keeps the historical QA mesh name.
   const ordered = [...cells.values()].sort((a, b) =>
@@ -159,22 +162,19 @@ export async function createDistrictLod<Model extends string>(
     removeCoincidentDistrictFaces(high);
     const low = cell.keepSilhouette ? high : await simplifiedWorldGeometry(high);
     if (low !== high) removeCoincidentDistrictFaces(low);
-    const parts = [];
+    let cullBuildings;
     if (cell.keepSilhouette && cell.ranges.length > 1) {
       // A street-level view often sees only one building in a merged cell.
       // Keep its single draw and full silhouettes, and submit only the visible ranges.
       const vertices = high.getAttribute('position').array as Float32Array;
-      const indices = cell.vertices > 65535 ? new Uint32Array(cell.vertices) : new Uint16Array(cell.vertices);
-      for (let j = 0; j < indices.length; j++) indices[j] = j;
-      high.setIndex(new THREE.BufferAttribute(indices, 1).setUsage(THREE.DynamicDrawUsage));
-      high.userData.viewDependentIndex = true;
       let start = 0;
-      for (const { count } of cell.ranges) {
+      const parts = cell.ranges.map(({ count }) => {
         const positions = new THREE.BufferAttribute(vertices.subarray(3 * start, 3 * (start + count)), 3);
-        const sphere = new THREE.Box3().setFromBufferAttribute(positions).getBoundingSphere(new THREE.Sphere());
-        parts.push({ start, count, sphere, visible: true });
+        const bounds = new THREE.Box3().setFromBufferAttribute(positions).getBoundingSphere(new THREE.Sphere());
         start += count;
-      }
+        return { endVertex: start, bounds };
+      });
+      cullBuildings = visibleGeometryParts(high, parts);
     }
     const material = new THREE.MeshToonMaterial({
       color: 0xffffff, vertexColors: true,
@@ -198,7 +198,7 @@ export async function createDistrictLod<Model extends string>(
     const horizon = cell.keepSilhouette ? skylineGeometry(skyline, .5, .14, skyline !== high) : skyline;
     const shadow = cell.keepSilhouette && MeshoptSimplifier.supported ? architecturalShadow(skyline) : undefined;
     entries.push({ mesh, high, low, skyline, horizon, shadow, sphere: high.boundingSphere!.clone(),
-      small: cell.small, parts,
+      small: cell.small, cullBuildings,
       distanceLimit: cell.streetDressing ? (cell.small ? 52 : 105) * island.size / 600 : island.size * 1.4 });
   }
   baked.dispose();
@@ -222,24 +222,8 @@ export async function createDistrictLod<Model extends string>(
         entry.mesh.userData.shadowSilhouette = sightseeing ? (entry.shadow ?? entry.skyline) : undefined;
         const distant = horizon ? entry.horizon : entry.skyline;
         const geometry = skyline && distant ? distant : far ? entry.low : entry.high;
-        if (visible && geometry === entry.high && entry.parts.length) {
-          let selectionChanged = false;
-          for (const part of entry.parts) {
-            const inView = frustum.intersectsSphere(part.sphere);
-            if (part.visible !== inView) { part.visible = inView; selectionChanged = true; }
-          }
-          if (selectionChanged) {
-            const index = geometry.index!;
-            let count = 0;
-            for (const part of entry.parts) if (part.visible) {
-              for (let j = part.start; j < part.start + part.count; j++) index.array[count++] = j;
-            }
-            geometry.setDrawRange(0, count);
-            index.clearUpdateRanges();
-            if (count) index.addUpdateRange(0, count);
-            index.needsUpdate = true;
-            if (entry.mesh.castShadow) changed = true;
-          }
+        if (visible && geometry === entry.high && entry.cullBuildings) {
+          if (entry.cullBuildings(sphere => frustum.intersectsSphere(sphere)) && entry.mesh.castShadow) changed = true;
           visible = geometry.drawRange.count > 0;
         }
         if (entry.mesh.castShadow && (entry.mesh.visible !== visible ||

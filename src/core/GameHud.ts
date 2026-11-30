@@ -724,7 +724,7 @@ export class GameHud {
     };
     this.receipt = get('keepsake-receipt');
     this.fill = get('fill'); this.meterText = get('meter');
-    this.gigHeader = get('gig-header'); this.discoveryStatus = get('discovery-status');
+    this.discoveryStatus = get('discovery-status');
     this.stages = Array.from(this.root.querySelectorAll<HTMLElement>('[data-stage]'));
     this.stageLabels = Array.from(this.root.querySelectorAll<HTMLElement>('[data-stage-label]'));
     this.stageElements = this.stages.concat(this.stageLabels);
@@ -947,8 +947,6 @@ export class GameHud {
     this.receipt.hidden=!receipt;
     if(this.receipt.textContent!==announcement)this.receipt.textContent=announcement;
     const postal = happening?.source === 'island-post';
-    this.gigHeader.textContent = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : 'CURRENT GIG';
-    this.gigCard.setAttribute('aria-label', cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' : happening?.source === 'keepsakes' ? 'Keepsakes' : 'Current gig');
     const state = deriveHudState({
       tier: rules.style.tier, meter: rules.style.meter, score: rules.style.score,
       combo: rules.style.combo, stamina: carryStamina ?? rules.abilities.stamina,
@@ -1010,7 +1008,7 @@ export class GameHud {
     for (const material of ['hay', 'wood', 'scrap'] as const) {
       this.supplies[material].textContent = String(inventory[material]);
     }
-    const guide = game.exploring ? game.exploration : null;
+    const guide = game.exploring && !cart && !ride && !happening ? game.exploration : null;
     const destination = guide?.destination;
     const notice = guide?.notice && guide.notice.until > game.physics.time ? guide.notice : null;
     const guideKey = (device === 'gamepad' ? 'VIEW' : 'M') + ' · FIELD GUIDE';
@@ -1019,11 +1017,12 @@ export class GameHud {
       if (face) this.gigCard.dataset.guideFace = face;
       else delete this.gigCard.dataset.guideFace;
     }
-    const header = notice || destination ? 'FIELD GUIDE' : 'CURRENT GIG';
-    if (header !== this.gigHeader.textContent) {
-      this.gigHeader.textContent = header;
-      this.gigCard.setAttribute('aria-label', header === 'FIELD GUIDE' ? 'Field guide' : 'Current gig');
-    }
+    const header = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' :
+      happening?.source === 'keepsakes' ? 'KEEPSAKES' : face ? 'FIELD GUIDE' : 'CURRENT GIG';
+    const cardLabel = cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' :
+      happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
+    if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
+    if (cardLabel !== this.gigCard.getAttribute('aria-label')) this.gigCard.setAttribute('aria-label', cardLabel);
     this.gigTitle.textContent = notice?.heading ?? (destination ?
       (guide?.waypoint?.kind === 'relic' ? 'Tracked relic' : 'District waypoint') : state.gig.title);
     this.gigTask.textContent = notice?.title ?? destination?.district.name ?? hayHaul?.task ?? state.gig.task;

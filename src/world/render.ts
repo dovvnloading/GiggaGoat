@@ -610,8 +610,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     { uKitGround: grain, uPowderReady: powderReady, uTerrainScale: { value: island.size / 600 } });
   group.add(roads);
   const streets = neighborhoodSurfaces(island);
-  group.add(streets);
-  const streetBounds = streets.children.map(mesh => new THREE.Box3().setFromObject(mesh));
+  group.add(streets.group);
   const kitSets = districtSetVisuals(island.districtSets ?? [], options.gameplaySelectsCasters, island);
   const streetYards = districtSetVisuals((island.streets ?? []).flatMap(street => street.courts),
     options.gameplaySelectsCasters, island, true);
@@ -625,15 +624,14 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   const streetDetails = buildStreetDetails(island, finish.applyMap);
   group.add(streetDetails);
   const roadLighting = buildRoadLighting(island, !!options.gameplaySelectsCasters);
-  for (const surface of [chunks[0]!.mesh, roads, streets, finish.group, streetDetails]) roadLighting.illuminate(surface);
+  for (const surface of [chunks[0]!.mesh, roads, streets.group, finish.group, streetDetails]) roadLighting.illuminate(surface);
   group.add(roadLighting.group);
   const restaurant = buildCopperClaw(island, roadLighting.night, roadLighting.illuminate);
   roadLighting.illuminate(restaurant.group);
   group.add(restaurant.group);
-  const deliveryStreets = (island.streets ?? []).filter(street => ['clover','market','arcade','mews'].includes(street.id));
   const deliverySurface = meshSurfaceHeight([roads.getObjectByName('paths-road'),
     streetDetails.getObjectByName('paved-village-sidewalks'), streetDetails.getObjectByName('raised-stone-curbs'),
-    ...deliveryStreets.map(s => streets.getObjectByName(s.name))]
+    ...streets.group.children]
     .flatMap(mesh => mesh instanceof THREE.Mesh ? [{geometry: mesh.geometry, x:0, z:0}] : []), island.size/600);
   const hasDeliveryRoute = ['hoofington--baa-ardwalk', 'baa-ardwalk--downtown-bleatsville']
     .every(id => island.roads.some(road => road.id === id && road.points.length >= 2));
@@ -846,10 +844,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     for(const {mark,bounds} of surfaceMarks)
       mark.visible=bounds.distanceToPoint(pos)<105*island.size/600*detailScale;
     frustum.setEye(pos, camera instanceof THREE.PerspectiveCamera);
-    for (const [i, box] of streetBounds.entries()) {
-      streets.children[i]!.visible = frustum.intersectsBox(box) && !frustum.occludes((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2,
-        (box.max.x - box.min.x) / 2, (box.max.z - box.min.z) / 2, box.max.y);
-    }
+    streets.updateCulling(frustum);
     let shadowCastersChanged = false;
     if (catwalk && catwalkBounds && !options.gameplaySelectsCasters) {
       const casts = catwalkBounds.distanceToPoint(pos) < 12 * island.size / 600;

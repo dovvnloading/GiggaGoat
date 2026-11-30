@@ -122,9 +122,12 @@ export function placeIslandHappenings(island: IslandData, boards: readonly Vec2[
         }
       }
     }
-    for (let r = 14; r <= poi.radius / scale + 18; r += 3) {
-      for (let i = 0; i < 32; i++) {
-        const angle = i * Math.PI / 16 + r * .17;
+    // The weather post needs a level patch between narrow summit switchbacks.
+    const summit = definition.id === 'summit-mail';
+    const steps = summit ? 180 : 32;
+    for (let r = 14; r <= poi.radius / scale + 18; r += summit ? 2 : 3) {
+      for (let i = 0; i < steps; i++) {
+        const angle = i * Math.PI * 2 / steps + (summit ? 0 : r * .17);
         candidates.push({ x: poi.center.x + Math.cos(angle) * r * scale,
           z: poi.center.z + Math.sin(angle) * r * scale, yaw: Math.atan2(-Math.cos(angle), -Math.sin(angle)),
           score: 80 + Math.abs(r - 24) });

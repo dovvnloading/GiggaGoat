@@ -676,7 +676,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
             { width, height, deviceScaleFactor: 1, mobile: false });
           await page.waitFor(`innerWidth === ${width} && innerHeight === ${height}`, 'pause viewport');
           expect(await page.evaluate('(' + pauseGeometry.toString() + ')()'), `${width}×${height} pause`).toEqual({
-            actions: pauseActions, rows: 3, labelsAndTargetsFit: true, panelFits: true,
+            actions: pauseActions, rows: Math.ceil(pauseActions.length / 2), labelsAndTargetsFit: true, panelFits: true,
           });
           for (const action of [...pauseActions.slice(1), 'resume']) {
             await page.tap('Tab');

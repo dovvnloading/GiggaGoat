@@ -16,7 +16,7 @@ import { expandNeighborhoods } from './neighborhoods';
 import { clearPavedRoadScenery } from './road-scenery';
 import { uncoverPavedLanes } from './road-ribbons';
 import { fitDowntownServiceRamps, populateProps, seatDowntownStock } from './layouts';
-import { dressIsland } from './dressing';
+import { dressIsland, makeMountainCascades } from './dressing';
 import { makeRelics, makeSpawns } from './collectibles';
 import { clearMountainLedges } from './mountain-ledges';
 import { finishPavedBeds } from './route-terrain';
@@ -253,6 +253,9 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   // Ground scenery after placement of seeded gameplay objects. Scenery colliders
   // share their prop transform and follow the final seated position.
   groundMountainRocks(island);
+  // Seat the water and foam on the final cliff after displaced boulders have settled.
+  island.props = island.props.filter(p => !p.id.startsWith('waterfall-cascade-'));
+  island.props.push(...makeMountainCascades(island));
   island.colliders.push(...mountainShelfRoots(island));
   island.vergeLamps = planVergeLamps(island);
   island.colliders.push(...vergeLampColliders(island), ...copperClawColliders(island));

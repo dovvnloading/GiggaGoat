@@ -74,6 +74,7 @@ interface GroundTriangle {
   bx: number; by: number; bz: number;
   cx: number; cy: number; cz: number;
   inverseArea: number;
+  toleranceU: number; toleranceV: number; toleranceW: number;
 }
 
 interface Surface {
@@ -85,6 +86,9 @@ interface Surface {
 /** Look up the same top triangles the renderer draws, without raycasting the whole island. */
 export function meshSurfaceHeight(surfaces: readonly Surface[], scale: number): (x: number, z: number) => number {
   const cell = 8 * scale;
+  // Positions uploaded to WebGL are Float32. Allow one rounding interval at
+  // the island edge, measured perpendicular to each edge of the triangle.
+  const epsilon = .00004 * scale;
   const bins = new Map<string, GroundTriangle[]>();
   for (const surface of surfaces) {
     const points = surface.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -97,13 +101,17 @@ export function meshSurfaceHeight(surfaces: readonly Surface[], scale: number): 
       const bx = points.getX(b) - ax, bz = points.getZ(b) - az;
       const cx = points.getX(c) - ax, cz = points.getZ(c) - az;
       const area = bx * cz - bz * cx;
-      if (Math.abs(area) < 1e-7) continue; // The vertical road skirts have no top area.
+      const ab = Math.hypot(bx, bz), ac = Math.hypot(cx, cz);
+      if (Math.abs(area) <= Number.EPSILON * ab * ac) continue;
+      const tolerance = epsilon / Math.abs(area);
       const tri = { x, y, z, bx, bz, cx, cz,
+        toleranceU: tolerance * ac, toleranceV: tolerance * ab,
+        toleranceW: tolerance * Math.hypot(cx - bx, cz - bz),
         by: points.getY(b) - y, cy: points.getY(c) - y, inverseArea: 1 / area };
-      const x0 = Math.floor((x + Math.min(0, bx, cx)) / cell);
-      const x1 = Math.floor((x + Math.max(0, bx, cx)) / cell);
-      const z0 = Math.floor((z + Math.min(0, bz, cz)) / cell);
-      const z1 = Math.floor((z + Math.max(0, bz, cz)) / cell);
+      const x0 = Math.floor((x + Math.min(0, bx, cx) - epsilon) / cell);
+      const x1 = Math.floor((x + Math.max(0, bx, cx) + epsilon) / cell);
+      const z0 = Math.floor((z + Math.min(0, bz, cz) - epsilon) / cell);
+      const z1 = Math.floor((z + Math.max(0, bz, cz) + epsilon) / cell);
       for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
         const key = ix + ',' + iz;
         const bin = bins.get(key) ?? [];
@@ -119,7 +127,12 @@ export function meshSurfaceHeight(surfaces: readonly Surface[], scale: number): 
       const dx = x - t.x, dz = z - t.z;
       const u = (dx * t.cz - dz * t.cx) * t.inverseArea;
       const v = (dz * t.bx - dx * t.bz) * t.inverseArea;
-      if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) floor = Math.max(floor, t.y + u * t.by + v * t.cy);
+      if (u >= -t.toleranceU && v >= -t.toleranceV && u + v <= 1 + t.toleranceW) {
+        // At a shared edge interpolate inside the face. Extrapolating across
+        // a very thin face can otherwise report a height above its vertices.
+        const bu = Math.max(0, u), bv = Math.max(0, v), sum = Math.max(1, bu + bv);
+        floor = Math.max(floor, t.y + (bu * t.by + bv * t.cy) / sum);
+      }
     }
     return floor;
   };

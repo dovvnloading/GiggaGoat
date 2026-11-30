@@ -306,17 +306,17 @@ export function expandNeighborhoods(island: IslandData): void {
   }
 
   // Transplant generic vegetation out of the new lots. Retain its descriptor and collider ID.
-  const occupied = [...lanes, ...parcels];
+  const occupied = [...lanes, ...parcels, ...island.props.filter(p => p.shopStyle || p.homeStyle).map(block)];
   const crane = island.pois.find(p => p.id === 'crane-yard')!.center;
   const cityPaving = downtownPublicSpaces(island);
   for (const plant of meadow) {
-    const pos = plant.transform.position, radius = Math.max(plant.size.x, plant.size.z) / 2;
+    const pos = plant.transform.position, radius = Math.hypot(plant.size.x, plant.size.z) / 2;
     if (!occupied.some(p => distance(p, pos) < radius + .2 * scale)) continue;
     const nearby = [...occupied, ...fixed, ...roads].filter(p =>
-      Math.hypot(p.x - pos.x, p.z - pos.z) < p.halfX + p.halfZ + radius + 66 * scale);
+      Math.hypot(p.x - pos.x, p.z - pos.z) < p.halfX + p.halfZ + radius + 122 * scale);
     let moved = false;
-    for (let ring = 1; ring <= 16 && !moved; ring++) for (let i = 0; i < 12; i++) {
-      const angle = i * Math.PI / 6 + ring * .31;
+    for (let ring = 1; ring <= 30 && !moved; ring++) for (let i = 0; i < 24; i++) {
+      const angle = i * Math.PI / 12 + ring * .31;
       const q = { x: pos.x + Math.cos(angle) * ring * 4 * scale, z: pos.z + Math.sin(angle) * ring * 4 * scale };
       const h = gridSample(island, q.x, q.z);
       if (h < scale || Math.abs(h - (pos.y - plant.size.y / 2)) > 2.4 * scale ||

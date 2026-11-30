@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { IslandData, PropDescriptor, PropKind, Vec3 } from './types';
 import { gridSample } from './terrain';
@@ -260,7 +261,7 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
       case 'booth': model = source.id === 'downtown-market-stall-produce' ? 'produceStall' : 'flowerStall'; break;
       default: break;
     }
-    const shop = source.kind === 'shop' ? downtownShopFront(source, centre, scale) : undefined;
+    const shop = source.kind === 'shop' && !source.shopStyle ? downtownShopFront(source, centre, scale) : undefined;
     if (model) plan.push({
       model, source, position, size: source.size,
       yaw: source.kind === 'bench' ? yaw + Math.PI : yaw,
@@ -439,6 +440,7 @@ export function buildDowntownVisuals(
         else if (!disposed) console.warn('Downtown model unavailable:', result.reason);
       }
       try {
+        if (MeshoptSimplifier.supported) await MeshoptSimplifier.ready;
         if (disposed) return;
         const visible = plan.filter(p => models.has(p.model));
         const lampModel = models.get('lamp');
@@ -491,7 +493,7 @@ export function buildDowntownVisuals(
         if (storefronts.group.visible) storefronts.update(daylight, distance < 105 * scale, baking, recordGlow);
       }
       const districtChanged = districtLod?.updateCulling(position, frustum, sightseeing, detailScale, nearBoost) ?? false;
-      const facadesChanged = streetFacades?.updateCulling(frustum) ?? false;
+      const facadesChanged = streetFacades?.updateCulling(position, frustum, detailScale, nearBoost) ?? false;
       return (lanterns?.updateCulling(position, frustum) ?? false) || districtChanged || facadesChanged;
     },
     dispose(): void {

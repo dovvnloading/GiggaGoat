@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { IslandData, PropDescriptor, PropKind, Vec3 } from './types';
 import { gridSample } from './terrain';
@@ -6,7 +7,7 @@ import { roundOakArtCenterY, treeArtCenterY } from './visual-tree-grounding';
 import { smoothstep } from './random';
 import { publicAssetUrl } from './public-assets';
 import { fitLibraryModel, isAuthoredLibraryAsset, libraryPlacementBounds } from './library-fit';
-import { createDistrictLod, type BakedPlacement, type DistrictLod } from './district-lod';
+import { createDistrictLod, skylineGeometry, type BakedPlacement, type DistrictLod } from './district-lod';
 import { WORLD_LOD, simplifiedWorldGeometry } from './lod';
 import { downtownFinish } from './material-detail';
 import { BUILDING_RAMP } from './visual-props';
@@ -443,11 +444,11 @@ export const bakeHoofingtonGeometry = bakeLibraryGeometry;
 
 interface StreetFacades<Model extends string> {
   drawn: ReadonlySet<HoofPlacement<Model>>;
-  updateCulling(frustum: THREE.Frustum): boolean;
+  updateCulling(position: THREE.Vector3, frustum: THREE.Frustum, detailScale?: number, nearBoost?: number): boolean;
 }
 
-/** One geometry and draw per painted building style. Compact the instances
- * that enter the camera frustum so an unseen street costs no triangles. */
+/** Share full-detail façades at street level and painted silhouettes beyond
+ * the block. Both use the same authored colours and night windows. */
 export function instanceStreetFacades<Model extends string>(
   plan: readonly HoofPlacement<Model>[], models: ReadonlyMap<Model, ModelScene>,
   group: THREE.Group, scale: number, paths?: Readonly<Partial<Record<Model, string>>>,
@@ -455,8 +456,8 @@ export function instanceStreetFacades<Model extends string>(
 ): StreetFacades<Model> {
   const families = new Map<string, HoofPlacement<Model>[]>();
   const drawn = new Set<HoofPlacement<Model>>();
-  const batches: Array<{ mesh: THREE.InstancedMesh;
-    instances: Array<{ matrix: THREE.Matrix4; bounds: THREE.Sphere; visible: boolean }> }> = [];
+  const batches: Array<{ mesh: THREE.InstancedMesh; far?: THREE.InstancedMesh;
+    instances: Array<{ matrix: THREE.Matrix4; bounds: THREE.Sphere; level: number }> }> = [];
   for (const p of plan) {
     if (!p.source?.homeStyle && !p.source?.shopStyle) continue;
     const key = [p.model, p.size.x, p.size.y, p.size.z].join('/');
@@ -498,30 +499,52 @@ export function instanceStreetFacades<Model extends string>(
     mesh.name = 'street-facade-' + first.model;
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
+    const silhouette = skylineGeometry(geometry, .14, .13 * scale);
+    const far = silhouette === geometry ? undefined : new THREE.InstancedMesh(silhouette, material, family.length);
+    if (far) {
+      far.name = mesh.name + '-distant';
+      far.receiveShadow = true;
+      far.frustumCulled = false;
+      far.count = 0;
+      far.visible = false;
+      group.add(far);
+    }
     const instances = family.map((p, i) => {
       const matrix = new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.position.x, p.position.y, p.position.z);
       mesh.setMatrixAt(i, matrix);
       drawn.add(p);
-      return { matrix, bounds: geometry.boundingSphere!.clone().applyMatrix4(matrix), visible: true };
+      return { matrix, bounds: geometry.boundingSphere!.clone().applyMatrix4(matrix), level: 1 };
     });
     group.add(mesh);
-    batches.push({ mesh, instances });
+    batches.push({ mesh, far, instances });
   }
-  return { drawn, updateCulling(frustum) {
+  return { drawn, updateCulling(position, frustum, detailScale = 1, nearBoost = 1) {
     let shadowChanged = false;
-    for (const { mesh, instances } of batches) {
+    for (const { mesh, far, instances } of batches) {
       let changed = false;
       for (const item of instances) {
-        const visible = frustum.intersectsSphere(item.bounds);
-        if (item.visible !== visible) { item.visible = visible; changed = true; }
+        const nearRange = 40 * scale * detailScale * nearBoost + item.bounds.radius;
+        const level = !frustum.intersectsSphere(item.bounds) ? 0 :
+          far && position.distanceToSquared(item.bounds.center) > nearRange * nearRange ? 2 : 1;
+        if (level === item.level) continue;
+        if (level === 1 || item.level === 1) shadowChanged = true;
+        item.level = level;
+        changed = true;
       }
       if (!changed) continue;
-      let count = 0;
-      for (const item of instances) if (item.visible) mesh.setMatrixAt(count++, item.matrix);
+      let count = 0, farCount = 0;
+      for (const item of instances) {
+        if (item.level === 1) mesh.setMatrixAt(count++, item.matrix);
+        else if (item.level === 2) far!.setMatrixAt(farCount++, item.matrix);
+      }
       mesh.count = count;
       mesh.visible = count > 0;
       mesh.instanceMatrix.needsUpdate = true;
-      shadowChanged = true;
+      if (far) {
+        far.count = farCount;
+        far.visible = farCount > 0;
+        far.instanceMatrix.needsUpdate = true;
+      }
     }
     return shadowChanged;
   } };
@@ -770,6 +793,7 @@ export function buildHoofingtonVisuals(
         else if (!disposed) console.warn('Hoofington library model unavailable:', result.reason);
       }
       try {
+        if (MeshoptSimplifier.supported) await MeshoptSimplifier.ready;
         if (disposed) return;
         // The flat-colour gnome now joins the normal vertex-colour batch.
         // Only material-authored lamps need a separate native-material draw.
@@ -839,7 +863,7 @@ export function buildHoofingtonVisuals(
       return changed;
     },
     updateCulling(position, frustum, sightseeing, detailScale, nearBoost = 1): boolean {
-      const facadesChanged = streetFacades?.updateCulling(frustum) ?? false;
+      const facadesChanged = streetFacades?.updateCulling(position, frustum, detailScale, nearBoost) ?? false;
       const districtChanged = districtLod?.updateCulling(position, frustum, sightseeing, detailScale, nearBoost) ?? false;
       return (lanterns?.updateCulling(position, frustum) ?? false) || districtChanged || facadesChanged;
     },

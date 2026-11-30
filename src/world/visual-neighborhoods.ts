@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { terrainSurfaceHeight } from './terrain';
 import { visitTerrainFaces } from './route-terrain';
 import { groundGrain } from './ground-kit-grain';
 import type { IslandData, Vec2 } from './types';
 import type { NeighborhoodStreet } from './neighborhoods';
 import { STREET_PLANS } from './neighborhood-plans';
+import { visibleGeometryParts } from './visible-geometry';
+import type { TerrainFrustum } from './terrain-frustum';
 
 interface Finish { lane: number; edge: number; walk: number; joint: number }
 const village = { lane: 0x87918d, edge: 0xd2c7ac, walk: 0xddcdb1, joint: 0xb7aa90 };
@@ -23,11 +26,13 @@ function finish(street: NeighborhoodStreet): Finish {
   }
 }
 
-/** One culled surface mesh per street. Cross sections follow the same walkable
- * heightfield as the goat, including on the software renderer. */
-export function neighborhoodSurfaces(island: IslandData): THREE.Group {
+/** Submit the visible streets in one draw. Cross sections follow the same
+ * walkable heightfield as the goat, including on the software renderer. */
+export function neighborhoodSurfaces(island: IslandData) {
   const group = new THREE.Group();
   group.name = 'neighborhood-streets';
+  const surfaces: THREE.BufferGeometry[] = [];
+  const parts: { endVertex: number; bounds: THREE.Box3 }[] = [];
   const scale = island.size / 600;
   const grain = new Uint8Array(64 * 64 * 4);
   for (let i = 0; i < 64 * 64; i++) {
@@ -213,10 +218,27 @@ export function neighborhoodSurfaces(island: IslandData): THREE.Group {
     for (let i = 0; i < positions.length; i += 3) uv.push(positions[i]! / (2.8 * scale), positions[i+2]! / (2.8 * scale));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geometry.setIndex(indices); geometry.computeVertexNormals(); geometry.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = street.name;
-    mesh.receiveShadow = true;
-    group.add(mesh);
+    geometry.computeBoundingBox();
+    const endVertex = (parts.at(-1)?.endVertex ?? 0) + geometry.getAttribute('position').count;
+    parts.push({ endVertex, bounds: geometry.boundingBox! });
+    surfaces.push(geometry);
   }
-  return group;
+  if (!surfaces.length) {
+    material.dispose();
+    return { group, updateCulling(_frustum: TerrainFrustum) {} };
+  }
+  const geometry = mergeGeometries(surfaces)!;
+  for (const surface of surfaces) surface.dispose();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'neighborhood-road-surfaces';
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  group.add(mesh);
+  const select = visibleGeometryParts(geometry, parts);
+  return { group, updateCulling(frustum: TerrainFrustum) {
+    select(box => frustum.intersectsBox(box) && !frustum.occludes(
+      (box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2,
+      (box.max.x - box.min.x) / 2, (box.max.z - box.min.z) / 2, box.max.y));
+    mesh.visible = geometry.drawRange.count > 0;
+  } };
 }

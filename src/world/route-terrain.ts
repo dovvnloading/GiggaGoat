@@ -41,33 +41,37 @@ export function visitTerrainFaces(island: IslandData, footprint: Vec2[],
 export function finishPavedBeds(island: IslandData): void {
   const { heights, size, resolution: n } = island;
   const cell = size / (n - 1), clearance = .075 * size / 600;
-  const { positions, supportIndices } = roadRibbonData(island, 'road');
-  for (let i = 0; i < supportIndices.length; i += 3) {
-    const vertex = (k: number) => {
-      const at = supportIndices[i + k]! * 3;
-      return { x: positions[at]!, y: positions[at + 1]!, z: positions[at + 2]! };
-    };
-    const a = vertex(0), b = vertex(1), c = vertex(2);
-    const bx = b.x - a.x, bz = b.z - a.z, cx = c.x - a.x, cz = c.z - a.z;
-    const det = bx * cz - bz * cx;
-    if (Math.abs(det) < 1e-8) continue;
-    const dx = ((b.y - a.y) * cz - (c.y - a.y) * bz) / det;
-    const dz = ((c.y - a.y) * bx - (b.y - a.y) * cx) / det;
-    visitTerrainFaces(island, [a, b, c], (polygon, ix, iz, upper) => {
-      const base = iz * n + ix, ids = upper ? [base + n + 1, base + n, base + 1] : [base, base + 1, base + n];
-      for (const p of polygon) {
-        const u = (p.x + size / 2) / cell - ix, v = (p.z + size / 2) / cell - iz;
-        const w = upper ? [u + v - 1, 1 - u, 1 - v] : [1 - u - v, u, v];
-        const surface = a.y + dx * (p.x - a.x) + dz * (p.z - a.z);
-        const excess = ids.reduce((sum, id, j) => sum + heights[id]! * w[j]!, clearance - surface);
-        if (excess <= 0) continue;
-        const divisor = w.reduce((sum, weight) => sum + weight * weight, 0);
-        for (let j = 0; j < 3; j++) {
-          const id = ids[j]!;
-          heights[id] = heights[id]! - excess * Math.max(0, w[j]!) / divisor;
+  const summit = island.pois.find(p => p.id === 'mt-gigga')!.center;
+  for (const type of ['road', 'trail'] as const) {
+    const { positions, supportIndices } = roadRibbonData(island, type);
+    for (let i = 0; i < supportIndices.length; i += 3) {
+      const vertex = (k: number) => {
+        const at = supportIndices[i + k]! * 3;
+        return { x: positions[at]!, y: positions[at + 1]!, z: positions[at + 2]! };
+      };
+      const a = vertex(0), b = vertex(1), c = vertex(2);
+      if (type === 'trail' && [a, b, c].every(p => Math.hypot(p.x - summit.x, p.z - summit.z) > 25 * size / 600)) continue;
+      const bx = b.x - a.x, bz = b.z - a.z, cx = c.x - a.x, cz = c.z - a.z;
+      const det = bx * cz - bz * cx;
+      if (Math.abs(det) < 1e-8) continue;
+      const dx = ((b.y - a.y) * cz - (c.y - a.y) * bz) / det;
+      const dz = ((c.y - a.y) * bx - (b.y - a.y) * cx) / det;
+      visitTerrainFaces(island, [a, b, c], (polygon, ix, iz, upper) => {
+        const base = iz * n + ix, ids = upper ? [base + n + 1, base + n, base + 1] : [base, base + 1, base + n];
+        for (const p of polygon) {
+          const u = (p.x + size / 2) / cell - ix, v = (p.z + size / 2) / cell - iz;
+          const w = upper ? [u + v - 1, 1 - u, 1 - v] : [1 - u - v, u, v];
+          const surface = a.y + dx * (p.x - a.x) + dz * (p.z - a.z);
+          const excess = ids.reduce((sum, id, j) => sum + heights[id]! * w[j]!, clearance - surface);
+          if (excess <= 0) continue;
+          const divisor = w.reduce((sum, weight) => sum + weight * weight, 0);
+          for (let j = 0; j < 3; j++) {
+            const id = ids[j]!;
+            heights[id] = heights[id]! - excess * Math.max(0, w[j]!) / divisor;
+          }
         }
-      }
-    });
+      });
+    }
   }
 }
 
