@@ -8,6 +8,7 @@ export interface DeliveryPose extends Vec3 {
   yaw: number;
   pitch: number;
   roll: number;
+  curvature: number;
   distance: number;
 }
 interface DeliveryRun {
@@ -250,6 +251,7 @@ export function deliveryRun(island: IslandData): DeliveryRun {
         y: a.y + (b.y - a.y) * u,
         z: a.z + (b.z - a.z) * u,
         yaw: a.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * u,
+        curvature: Math.atan2(Math.sin(turn), Math.cos(turn)) / step,
         pitch: a.pitch + (b.pitch - a.pitch) * u,
         roll: a.roll + (b.roll - a.roll) * u,
         distance,

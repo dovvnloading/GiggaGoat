@@ -11,7 +11,10 @@ import type { DistrictModel, DistrictSet, SetPiece } from './district-sets';
 import type { TerrainFrustum } from './terrain-frustum';
 
 function fitPiece(geometry: THREE.BufferGeometry, piece: SetPiece, anchor: THREE.Vector3, scale: number) {
-  return geometry.scale(scale, scale, scale).rotateY(piece.yaw).translate(
+  geometry.scale(scale, scale, scale);
+  if (piece.roll) geometry.rotateZ(piece.roll);
+  if (piece.pitch) geometry.rotateX(piece.pitch);
+  return geometry.rotateY(piece.yaw).translate(
     piece.bottom.x - anchor.x, piece.bottom.y - anchor.y, piece.bottom.z - anchor.z);
 }
 

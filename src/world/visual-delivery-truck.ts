@@ -7,6 +7,7 @@ import { truckGlassAndLights } from './truck-lights';
 import { WORLD_LOD } from './lod';
 import { diningFloor } from './copper-claw';
 import { terrainSurfaceHeight } from './terrain';
+import { axleFooting } from './vehicle-footing';
 import type { IslandData } from './types';
 
 /** An enamel trade panel on each side of the ice truck. */
@@ -152,7 +153,7 @@ export function buildDeliveryTruck(
     }
     beam([side * 0.82, 1.42, 1.73], [side * 1.016, 1.49, 1.7], 0.029, 0.029, iron);
     round(side * 1.026, 1.54, 1.7, 0.08, 0.17, 0.11, chrome, 0.026);
-    round(side * 0.82, 0.78, 1.51, 0.29, 0.29, 1.03, green, 0.115);
+    round(side * 0.82, 0.78, 1.22, 0.29, 0.29, 1.03, green, 0.115);
     round(side * 0.82, 0.77, -1.21, 0.29, 0.25, 1.0, green, 0.1);
     disc(side * 0.64, 1.078, 2.276, 0.128, 0.095, chrome);
     disc(side * 0.64, 1.078, 2.333, 0.104, 0.032, 0xf8e6b3, 0.85);
@@ -240,6 +241,7 @@ export function buildDeliveryTruck(
   distant.visible = false;
   const run = deliveryRun(island),
     matrix = new THREE.Matrix4(),
+    steering = new THREE.Matrix4(),
     spin = new THREE.Matrix4();
   const footing = (p: { x: number; y: number; z: number }) =>
     diningFloor(island, p) ?? Math.max(pavedAt(p.x, p.z), terrainSurfaceHeight(island, p.x, p.z));
@@ -259,6 +261,7 @@ export function buildDeliveryTruck(
     work.world.visible = time !== null;
     if (time === null) return;
     const pose = run.at(time);
+    Object.assign(pose, axleFooting(ground, pose.x, pose.z, pose.yaw, .79 * scale, -1.22 * scale, 1.22 * scale));
     root.position.set(pose.x, pose.y, pose.z);
     root.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ');
     const stop = work.update(time, pose, boxed);
@@ -272,12 +275,14 @@ export function buildDeliveryTruck(
     let i = 0;
     for (const end of [-1, 1])
       for (const side of [-1, 1]) {
+        const steer = end === 1 ? THREE.MathUtils.clamp(Math.atan(2.44 * scale * pose.curvature), -.41, .41) : 0;
         matrix.makeRotationY(side === 1 ? 0 : Math.PI).premultiply(spin);
+        matrix.premultiply(steering.makeRotationY(steer));
         wheel.set(side * 0.79, 0, end * 1.22).applyQuaternion(root.quaternion);
         const ride =
           (ground(pose.x + wheel.x * scale, pose.z + wheel.z * scale) - pose.y - wheel.y * scale) /
           (scale * up.y);
-        matrix.setPosition(side * 0.79, 0.34 + ride, end * 1.22);
+        matrix.setPosition(side * 0.79, 0.34 + THREE.MathUtils.clamp(ride, -.12, .12), end * 1.22);
         tyres.setMatrixAt(i++, matrix);
       }
     tyres.instanceMatrix.needsUpdate = true;

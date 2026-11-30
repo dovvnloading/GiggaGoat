@@ -286,7 +286,7 @@ export function roadRibbonRuns(island: IslandData, type: RoadDescriptor['type'])
 }
 
 /** Read the top of the shared road mesh without using a renderer or road skirts. */
-function pavementAt(positions: readonly number[], faces: readonly number[], x: number, z: number): number {
+export function pavementAt(positions: readonly number[], faces: readonly number[], x: number, z: number): number {
   let height = -Infinity;
   for (let i = 0; i < faces.length; i += 3) {
     const a = faces[i]! * 3, b = faces[i + 1]! * 3, c = faces[i + 2]! * 3;

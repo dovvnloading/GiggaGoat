@@ -216,7 +216,7 @@ interface Tick {
   seaLevel: number;
   wet: number;
 }
-const blankPose = (): DrivingPose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, curvature: 0 });
+const blankPose = (): DrivingPose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, curvature: 0 });
 
 export class IslandTraffic {
   readonly lanes: TrafficLane[];
@@ -472,7 +472,9 @@ export class IslandTraffic {
       cy = Math.cos(p.yaw * 0.5),
       sp = Math.sin(p.pitch * 0.5),
       cp = Math.cos(p.pitch * 0.5);
-    const rotation = { x: cy * sp, y: sy * cp, z: -sy * sp, w: cy * cp };
+    const sr = Math.sin(p.roll / 2), cr = Math.cos(p.roll / 2);
+    const rotation = { x: cy * sp * cr + sy * cp * sr, y: sy * cp * cr - cy * sp * sr,
+      z: cy * cp * sr - sy * sp * cr, w: cy * cp * cr + sy * sp * sr };
     // A re-enabled car must not sweep in from its previous location or materialize around the player.
     if (!car.body?.isEnabled()) {
       const dx = p.x - player.position.x,

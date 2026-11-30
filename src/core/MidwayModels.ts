@@ -98,7 +98,8 @@ function wheel(radius: number, hub: number, tread: boolean) {
   if (tread)
     for (let i = 0; i < 14; i++) {
       const t = (i * tau) / 14;
-      a.box(iron, [0, r * Math.cos(t), r * Math.sin(t)], [0.32, 0.053, r * 0.29], [t, 0, 0]);
+      const centre = Math.sqrt(r * r - (r * .145) ** 2) - .0265;
+      a.box(iron, [0, centre * Math.cos(t), centre * Math.sin(t)], [0.32, 0.053, r * 0.29], [t, 0, 0]);
     }
   return a;
 }
@@ -126,7 +127,7 @@ function makeModel(material: T.Material, deckMaterial: T.Material) {
       motions.push((d, c, _t, on) => {
         // The amphibious chassis draws its road wheels inside the hull as it takes on draft.
         if (c.kind === 'duck') {
-          const retracted = Math.min(1, -(c.lift ?? 0) / .3);
+          const retracted = Math.max(0, Math.min(1, -(c.lift ?? 0) / .3));
           w.position.y = p[1] + retracted * .24;
           w.position.x = p[0] * (1 - retracted * .42);
           w.visible = retracted < 1;

@@ -3,6 +3,20 @@ import type { Vec3 } from '../world/types';
 import type { PlayerIntent } from './Game';
 import type { Craft } from './IslandTravel';
 import type { StuntSound } from './StuntGear';
+import { axleFooting } from '../world/vehicle-footing';
+
+// Half track, rear axle Z, front axle Z, front half track. The pizza has a single nose wheel.
+const runningGear = {
+  tub: [.71, 1.03, -1.03, .71], pizza: [1.05, .82, -1.26, 0],
+  duck: [.65, .89, -.86, .65], sofa: [1.06, .89, -.78, 1.06], roller: [.83, .78, -1.27, .94],
+} as const;
+
+export function midwayFooting(c: Craft, surface: (x: number, z: number) => number) {
+  if (!(c.kind in runningGear)) return;
+  const [track, rear, front, nose] = runningGear[c.kind as keyof typeof runningGear];
+  const scale = c.scale ?? 1;
+  return axleFooting(surface, c.position.x, c.position.z, -c.heading, track * scale, rear * scale, front * scale, nose * scale);
+}
 
 export const MIDWAY = {
   tub: {
@@ -332,15 +346,24 @@ export class MidwayDrive {
     c.vertical -= gravity * dt;
     p.y = Math.max(floor, p.y + c.vertical * dt);
     if (p.y <= floor + 0.001) c.vertical = 0;
+    let slopePitch = 0;
     if (p.y <= floor + 0.12 && !this.submerged) {
-      const span = 1.1 * scale,
-        fx = Math.sin(c.heading) * span,
-        fz = -Math.cos(c.heading) * span;
-      pitch += clamp(
-        Math.atan2(ground(p.x + fx, p.z + fz) - ground(p.x - fx, p.z - fz), 2 * span),
-        -0.32,
-        0.32,
-      );
+      const fit = midwayFooting(c, (x, z) => supportAt(x, z, ground(x, z), 0));
+      if (fit) {
+        slopePitch = clamp(fit.pitch, -.32, .32);
+        pitch += slopePitch;
+        lean -= clamp(fit.roll, -.32, .32);
+        if (c.vertical === 0) p.y = Math.max(sea, clamp(fit.y, floor - .16 * scale, floor + .16 * scale));
+      } else {
+        const span = 1.1 * scale,
+          fx = Math.sin(c.heading) * span,
+          fz = -Math.cos(c.heading) * span;
+        pitch += clamp(
+          Math.atan2(ground(p.x + fx, p.z + fz) - ground(p.x - fx, p.z - fz), 2 * span),
+          -0.32,
+          0.32,
+        );
+      }
     }
     if (id === 'pizza') lean -= steer * Math.min(1, Math.abs(c.speed) / 12) * 0.075;
     c.bank = approach(c.bank, lean, dt * 1.4);
@@ -349,7 +372,7 @@ export class MidwayDrive {
       this.submerged
         ? -clamp((sea - support) / scale, 0, 0.35)
         : id === 'sofa'
-          ? Math.max(0, Math.sin(Math.min(0.47, c.pitch)) * 0.89)
+          ? Math.max(0, Math.sin(Math.min(0.47, c.pitch - slopePitch)) * 0.89)
           : 0;
     this.wheel += (c.speed * dt) / scale;
     if (id === 'roller' && Math.abs(c.speed) > 0.35 && p.y <= support + 0.085) {

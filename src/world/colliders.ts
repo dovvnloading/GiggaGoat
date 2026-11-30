@@ -262,12 +262,13 @@ export function addRapierPropCollider(world: RAPIER.World,
     if (!hullDesc) throw new Error('Invalid convex collider for ' + collider.id);
     desc = hullDesc;
   }
-  const { position, rotationY, rotationX = 0 } = collider.transform;
+  const { position, rotationY, rotationX = 0, rotationZ = 0 } = collider.transform;
   const sinYaw = Math.sin(rotationY / 2), cosYaw = Math.cos(rotationY / 2);
   const sinPitch = Math.sin(rotationX / 2), cosPitch = Math.cos(rotationX / 2);
-  const rotation = rotationX === 0 ? { x: 0, y: sinYaw, z: 0, w: cosYaw } : {
-    x: cosYaw * sinPitch, y: sinYaw * cosPitch,
-    z: -sinYaw * sinPitch, w: cosYaw * cosPitch,
+  const sr = Math.sin(rotationZ / 2), cr = Math.cos(rotationZ / 2);
+  const rotation = rotationX === 0 && rotationZ === 0 ? { x: 0, y: sinYaw, z: 0, w: cosYaw } : {
+    x: cosYaw * sinPitch * cr + sinYaw * cosPitch * sr, y: sinYaw * cosPitch * cr - cosYaw * sinPitch * sr,
+    z: cosYaw * cosPitch * sr - sinYaw * sinPitch * cr, w: cosYaw * cosPitch * cr + sinYaw * sinPitch * sr,
   };
   desc.setFriction(0.78).setRestitution(collider.restitution ?? 0.12);
   if (collider.restitution !== undefined) desc.setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min);

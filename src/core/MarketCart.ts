@@ -16,6 +16,8 @@ import {
 import { inverseRotate, multiplyRotation, yawQuaternion } from '../physics/math';
 import { heightAt, type IslandData } from '../world';
 import { MARKET_CART_COURSE } from '../world/downtown-public-space';
+import { axleFooting } from '../world/vehicle-footing';
+import { terrainFaceHeight } from '../world/terrain';
 import type { PlayerIntent } from './Game';
 
 export const CART_YAW = -Math.PI / 2;
@@ -54,6 +56,8 @@ export class MarketCart {
   private extras: CartCargo[] = [];
   private lipCooldown = 0;
   private retryHeld = false;
+  private readonly tires: Collider[] = [];
+  private readonly parkingPose: { y: number; pitch: number; roll: number };
   private jump?: { origin: Vec3; manifest: CartCargo[]; touchdown?: { time: number; metres: number } };
   result = '';
   bestFullLanding = 0;
@@ -72,13 +76,14 @@ export class MarketCart {
       return V(x, heightAt(island, x, z), z);
     };
     this.home = floor(MARKET_CART_COURSE.homeX, MARKET_CART_COURSE.z);
+    this.parkingPose = axleFooting((x,z) => terrainFaceHeight(island,x,z), this.home.x, this.home.z, -CART_YAW, .64, -.81, .81);
     this.ramp = floor(MARKET_CART_COURSE.rampX, MARKET_CART_COURSE.z);
     const world = physics.raw;
     this.body = world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setSleeping(true)
-        .setTranslation(this.home.x, this.home.y + 0.32, this.home.z)
-        .setRotation(yawQuaternion(-this.heading))
+        .setTranslation(this.home.x, this.parkingPose.y + .25, this.home.z)
+        .setRotation(this.parkedRotation())
         .lockRotations()
         .setCcdEnabled(true)
         .setLinearDamping(0.17),
@@ -94,14 +99,17 @@ export class MarketCart {
     for (const side of [-1, 1]) {
       part(RAPIER.ColliderDesc.cuboid(0.035, 0.27, 0.87), side * 0.69, 0.67, -0.12, 0.3);
       for (const end of [-1, 1])
-        part(
-          RAPIER.ColliderDesc.ball(0.17).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),
-          side * 0.55,
-          -0.08,
+        this.tires.push(part(
+          RAPIER.ColliderDesc.roundCylinder(.069, .26, .028)
+            .setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 })
+            .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),
+          side * 0.64,
+          0.038,
           end * 0.81,
           0.45,
-        );
+        ));
     }
+    for (const tire of this.tires) tire.setFriction(.95);
     for (const z of [-0.99, 0.75]) part(RAPIER.ColliderDesc.cuboid(0.69, 0.27, 0.035), 0, 0.67, z, 0.3);
     this.footplate = part(
       RAPIER.ColliderDesc.cuboid(0.63, 0.09, this.deckLength / 2),
@@ -207,10 +215,16 @@ export class MarketCart {
     );
   }
 
+  private parkedRotation() {
+    const { pitch, roll } = this.parkingPose;
+    return multiplyRotation(yawQuaternion(-CART_YAW), multiplyRotation(
+      { x: Math.sin(pitch / 2), y: 0, z: 0, w: Math.cos(pitch / 2) },
+      { x: 0, y: 0, z: Math.sin(roll / 2), w: Math.cos(roll / 2) },
+    ));
+  }
+
   recall(): void {
     this.heading = CART_YAW;
-    this.pitch = 0;
-    this.bank = 0;
     this.wheelAngle = 0;
     const reset = (body: RigidBody, at: Vec3) => {
       body.setTranslation(at, true);
@@ -218,8 +232,11 @@ export class MarketCart {
       body.setAngvel(V(), true);
       this.physics.resetInterpolation(body);
     };
-    this.body.setRotation(yawQuaternion(-this.heading), true);
-    reset(this.body, add(this.home, V(0, 0.32, 0)));
+    this.pitch = this.parkingPose.pitch;
+    this.bank = this.parkingPose.roll;
+    this.body.setRotation(this.parkedRotation(), true);
+    reset(this.body, V(this.home.x, this.parkingPose.y + .25, this.home.z));
+    for (const tire of this.tires) tire.setFriction(this.ridden ? .075 : .95);
     for (const item of this.goods) {
       item.body.setRotation(yawQuaternion(0), true);
       reset(item.body, item.home);
@@ -236,6 +253,12 @@ export class MarketCart {
     this.result = '';
   }
 
+  dismount(bail: boolean): void {
+    this.ridden = false;
+    if (!bail) for (const tire of this.tires) tire.setFriction(.95);
+    this.abandonJump();
+  }
+
   mount(input: PlayerIntent, size = 0.6): void {
     this.riderSize = size;
     this.footplate.setHalfExtents(V(0.63 * this.deckWidth, 0.09, this.deckLength / 2));
@@ -243,6 +266,7 @@ export class MarketCart {
     this.retryHeld = !!input.flop;
     this.manifest = new Map(this.load.map((g) => [g.body, g.name]));
     this.body.wakeUp();
+    for (const tire of this.tires) tire.setFriction(.075);
     this.ridden = true;
     this.jumpHeld = !!input.jump;
     this.lickHeld = !!(input.tongue || input.reelTongue);
@@ -388,7 +412,8 @@ export class MarketCart {
       ? Math.atan2(-dot(under.normal, face), under.normal.y)
       : Math.atan2(v.y, Math.max(6, Math.abs(signed))) * 0.48;
     this.pitch += (clamp(slope, -0.26, 0.33) - this.pitch) * ease;
-    this.bank += (clamp(steer * signed * 0.01, -0.12, 0.12) - this.bank) * ease;
+    const crossSlope = under ? Math.atan2(-dot(under.normal, V(Math.cos(this.heading), 0, Math.sin(this.heading))), under.normal.y) : 0;
+    this.bank += (clamp(crossSlope + steer * signed * .01, -.28, .28) - this.bank) * ease;
     this.wheelAngle += (steer * 0.44 - this.wheelAngle) * ease;
     const axle = { x: Math.sin(this.pitch / 2), y: 0, z: 0, w: Math.cos(this.pitch / 2) };
     const roll = { x: 0, y: 0, z: Math.sin(this.bank / 2), w: Math.cos(this.bank / 2) };

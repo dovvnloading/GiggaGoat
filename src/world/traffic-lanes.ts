@@ -3,12 +3,14 @@ import { roadRibbonData, roadRibbonRuns } from './road-ribbons';
 import { DAM_EAST_ROAD } from './roads';
 import { meshSurfaceHeight } from './visual-tide-routes';
 import { terrainFaceHeight } from './terrain';
+import { axleFooting } from './vehicle-footing';
 import type { IslandData, Vec2, Vec3 } from './types';
 
 type Knot = Vec3 & { width: number };
 export interface DrivingPose extends Vec3 {
   yaw: number;
   pitch: number;
+  roll: number;
   curvature: number;
 }
 const wrap = (value: number, length: number) => ((value % length) + length) % length;
@@ -48,7 +50,8 @@ export class TrafficLane {
   readonly length: number;
   constructor(
     readonly poses: readonly DrivingPose[],
-    readonly step: number
+    readonly step: number,
+    readonly ground: (x: number, z: number) => number,
   ) {
     this.length = poses.length * step;
   }
@@ -63,6 +66,7 @@ export class TrafficLane {
     out.z = a.z + (b.z - a.z) * t;
     out.yaw = a.yaw + angleDelta(b.yaw - a.yaw) * t;
     out.pitch = a.pitch + (b.pitch - a.pitch) * t;
+    out.roll = a.roll + (b.roll - a.roll) * t;
     out.curvature = a.curvature + (b.curvature - a.curvature) * t;
     return out;
   }
@@ -143,6 +147,7 @@ export function islandTrafficLanes(island: IslandData): TrafficLane[] {
     const paved = asphalt(x, z);
     return Math.max(terrainFaceHeight(island, x, z), Number.isFinite(paved) ? paved : defaultY);
   };
+  const ground = (x: number, z: number) => height(x, z, -Infinity);
   // A three-metre neighbourhood rounds steering inputs at joins without cutting across a verge.
   const knot = (i: number) => center[wrap(i, center.length)]!;
   const smooth = center.map((p, i) => {
@@ -168,18 +173,16 @@ export function islandTrafficLanes(island: IslandData): TrafficLane[] {
     const heading = (i: number) => Math.atan2(at(i + 2).x - at(i - 2).x, at(i + 2).z - at(i - 2).z);
     return new TrafficLane(
       points.map((p, i) => {
-        const a = at(i - 2),
-          b = at(i + 2);
+        const yaw = heading(i);
         return {
           x: p.x,
-          y: p.y,
           z: p.z,
-          yaw: heading(i),
-          pitch: -Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z)),
+          yaw,
+          ...axleFooting(ground, p.x, p.z, yaw, .62 * scale, -1.05 * scale, 1.05 * scale),
           curvature: angleDelta(heading(i + 3) - heading(i - 3)) / (6 * step),
         };
       }),
-      step
+      step, ground
     );
   });
 }

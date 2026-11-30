@@ -153,7 +153,7 @@ export function cartFrame(material: T.Material) {
     a.box(shade, [s * 0.55, 0.665, -1.072], [0.26, 0.177, 0.12], [-0.16, 0, 0]);
     a.box(cream, [s * 0.55, 0.68, -1.135], [0.193, 0.104, 0.035], [-0.16, 0, 0]);
   }
-  for (const z of [-0.78, 0.77]) a.rod(shade, [-0.72, 0.015, z], [0.72, 0.015, z], 0.059);
+  for (const z of [-0.81, 0.81]) a.rod(shade, [-0.64, 0.038, z], [0.64, 0.038, z], 0.059);
   return a.mesh(material);
 }
 

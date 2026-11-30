@@ -37,6 +37,46 @@ def play(page, url, evidence):
     })""")
     assert fleet["vehicles"] == 16 and fleet["models"] == 11 and fleet["liveries"] == 4, fleet
     assert fleet["rolling"] and fleet["serviceDoors"] >= 3, fleet
+    # Measure the actual animated tire vertices. Counting mounts alone lets a
+    # wheel spin beside its axle or disappear into a bank and still pass.
+    clearance = page.evaluate("""() => {
+      const point = v.camera.position.clone(), eye = point.clone(), result = {};
+      for (const rig of v.traffic.rigs) {
+        const car = rig.car, current = {...car.pose}, previous = {...car.previous};
+        const samples = ['pitch','roll','curvature'].map(key => car.lane.poses.reduce(
+          (a,b) => Math.abs(a[key]) > Math.abs(b[key]) ? a : b));
+        let error = 0;
+        try {
+          for (const pose of [current, ...samples]) {
+            Object.assign(car.pose, pose);
+            Object.assign(car.previous, pose);
+            eye.set(pose.x + 5, pose.y + 2, pose.z);
+            v.traffic.update(g.physics.time, 1, eye, 'high', false);
+            rig.root.updateWorldMatrix(true, true);
+            for (const wheel of rig.wheels) {
+              let lowest = Infinity;
+              wheel.node.traverse(part => {
+                if (!part.isMesh) return;
+                const positions = part.geometry.attributes.position;
+                for (let i = 0; i < positions.count; i++) {
+                  point.fromBufferAttribute(positions, i).applyMatrix4(part.matrixWorld);
+                  lowest = Math.min(lowest, point.y - car.lane.ground(point.x, point.z));
+                }
+              });
+              error = Math.max(error, Math.abs(lowest));
+            }
+          }
+        } finally {
+          Object.assign(car.pose, current);
+          Object.assign(car.previous, previous);
+        }
+        result[car.service.name] = error;
+      }
+      v.traffic.update(g.physics.time, 1, v.camera.position, 'high', false);
+      return result;
+    }""")
+    assert all(gap is not None and gap < 0.025 for gap in clearance.values()), clearance
+    fleet["maxTireErrorMetres"] = max(clearance.values())
 
     def advance(seconds):
         goal = page.evaluate("g.physics.time") + seconds

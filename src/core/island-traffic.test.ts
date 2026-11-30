@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BufferGeometry, Float32BufferAttribute, Matrix3, Matrix4, Vector3 } from 'three';
+import { BufferGeometry, Euler, Float32BufferAttribute, Matrix3, Matrix4, Vector3 } from 'three';
 import { OBB } from 'three/addons/math/OBB.js';
 import { generateIsland } from '../world/island';
 import { getDamHeadwater, isDamHeadwater } from '../world/dam-landscape';
@@ -9,6 +9,7 @@ import { meshSurfaceHeight } from '../world/visual-tide-routes';
 import { IslandTraffic } from './IslandTraffic';
 import { PhysicsWorld, RAPIER } from '../physics';
 import { buildRapierColliders } from '../world/colliders';
+import { axleFooting } from '../world/vehicle-footing';
 
 const clear = {
   enabled: true,
@@ -21,6 +22,18 @@ const clear = {
 const island = generateIsland({ seed: 'billy-isle', resolution: 193 });
 
 describe('island road traffic', () => {
+  it('seats asymmetric axles and a tricycle on a bank at any heading', () => {
+    const ground = (x: number, z: number) => 2 + .17 * x - .23 * z;
+    for (const yaw of [0, .83, Math.PI]) for (const nose of [0, .45, .72]) {
+      const fit = axleFooting(ground, 6, -3, yaw, .72, -.65, 1.12, nose);
+      expect(fit.y).toBeCloseTo(ground(6, -3), 9);
+      const rotation = new Euler(fit.pitch, yaw, fit.roll, 'YXZ');
+      for (const [x,z] of [[-.72,-.65],[.72,-.65],[-nose,1.12],[nose,1.12]] as const) {
+        const foot = new Vector3(x,0,z).applyEuler(rotation);
+        expect(fit.y + foot.y).toBeCloseTo(ground(6 + foot.x, -3 + foot.z), 9);
+      }
+    }
+  });
   it.each([
     ['billy-isle', 600],
     ['pine-run', 320],
