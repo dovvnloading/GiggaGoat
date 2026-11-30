@@ -1,3 +1,4 @@
+import { isMidway } from './MidwayRides';
 import { RIDES } from './IslandTravel';
 import type { HappeningMessage } from './IslandHappenings';
 import type { Game } from './Game';
@@ -640,7 +641,7 @@ export class GameHud {
       '<div class="gg-map-north" aria-label="North">' +
       hudSpriteImage(HUD_SPRITES.compassN, 'gg-compass') + '</div>' +
       '<div class="gg-map-location"><strong data-place>HOOFINGTON</strong></div></section>' +
-      '<section class="gg-cart-dash" aria-label="Market cart instruments"><span class="gg-cart-speed"><b data-cart-speed></b><small>km/h</small></span>' +
+      '<section class="gg-cart-dash" aria-label="Driving instruments"><span class="gg-cart-speed"><b data-cart-speed></b><small>km/h</small></span>' +
       '<strong class="gg-cart-load" data-cart-load></strong><span class="gg-cart-keys" data-cart-keys></span></section>' +
       '<section class="gg-gig-card" data-sprite="' + HUD_SPRITES.gigCard +
       '" data-gig-card aria-label="Current gig">' +
@@ -878,8 +879,17 @@ export class GameHud {
     const route = ride ? game.travel.trials?.message(instruments) ?? { title: RIDES[ride].name,
       task: game.travel.controls(device === 'gamepad', game.physics.time), detail: instruments } : undefined;
     const cart=game.cart?.ridden ? game.cart : undefined;
-    this.root.classList.toggle('gg-driving-cart',!!cart);
-    if (cart) {
+    const midway=ride && isMidway(ride) ? ride : undefined;
+    this.root.classList.toggle('gg-driving-cart',!!cart || !!midway);
+    if (midway) {
+      const [reading,status]=instruments.split(' · ');
+      const speed=reading?.split(' ')[0]??'0';
+      const load=[RIDES[midway].name,status].filter(Boolean).join(' · ');
+      const keys=game.travel.controls(device==='gamepad',game.physics.time)+' · '+(device==='gamepad'?'X':'E')+' exit';
+      if(this.cartSpeed.textContent!==speed)this.cartSpeed.textContent=speed;
+      if(this.cartLoad.textContent!==load)this.cartLoad.textContent=load;
+      if(this.cartKeys.textContent!==keys)this.cartKeys.textContent=keys;
+    } else if (cart) {
       const speed=String(Math.round(cart.speed*3.6));
       const load=cart.result || cart.cargoLabel;
       const keys=device==='gamepad' ? 'Stick drive   ·   LB load   ·   L3 toss   ·   A bail   ·   B retry   ·   X exit' :
@@ -976,7 +986,7 @@ export class GameHud {
       game.traffic?.driverNear(game.goat.torso.translation(),7*game.traffic.scale);
     const prize=this.gamePrizePrompt(game);
     const sharkStand=game.atSharkStand && !game.landShark.trial;
-    this.board.hidden = !!cart || !(prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver);
+    this.board.hidden = !!cart || !!midway || !(prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver);
     const prompt=this.board.querySelector('.gg-prompt-copy');
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
     const label=ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():

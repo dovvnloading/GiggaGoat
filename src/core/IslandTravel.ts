@@ -2,6 +2,9 @@ import type { IslandData, Vec3 } from '../world/types';
 import { gridSample } from '../world/terrain';
 import { boardwalkPierDecks } from '../world/boardwalk';
 import { LANTERN_HEIGHT } from '../world/lantern';
+import { MIDWAY, midwayIds, isMidway, MidwayDrive, rideRotation, type MidwayId } from './MidwayRides';
+import { add, rotate, V } from '../physics/math';
+import type { StuntSound } from './StuntGear';
 import type { PlayerIntent } from './Game';
 import { TravelTrials, type TrialBests } from './TravelTrials';
 
@@ -26,6 +29,7 @@ export const RIDES = {
     port: 'Mt. Gigga foothills',
     hint: 'Ride the cable to the summit and step out at either end.',
   },
+  ...MIDWAY,
 } as const;
 export type Ride = keyof typeof RIDES;
 export const rideIds = Object.keys(RIDES) as Ride[];
@@ -36,6 +40,7 @@ export interface Craft {
   stop: Vec3;
   heading: number;
   homeHeading: number;
+  scale?: number;
   speed: number;
   vertical: number;
   bank: number;
@@ -57,6 +62,8 @@ function cableProfile(t: number): number {
 /** Deterministic vehicle motion, boarding and landings, in metres and seconds. */
 export class IslandTravel {
   readonly trials: TravelTrials;
+  readonly midway = new MidwayDrive();
+  private readonly obstacle = (x:number,z:number,r:number,ceiling:number) => Math.max(this.top(x,z,r,ceiling),this.trafficRoof(x,z,r,ceiling));
   readonly craft: Record<Ride, Craft>;
   readonly summit: Vec3;
   readonly cableLift: number;
@@ -71,7 +78,7 @@ export class IslandTravel {
     string,
     Array<{ x: number; z: number; hx: number; hz: number; top: number; base: number; breakableId?: string }>
   >();
-  constructor(private readonly island: IslandData, best?: TrialBests, private readonly destroyed?: ReadonlySet<string>) {
+  constructor(private readonly island: IslandData, best?: TrialBests, private readonly destroyed?: ReadonlySet<string>, private readonly sound:(s:StuntSound,p:Vec3)=>void = ()=>{}, readonly terrain=(x:number,z:number)=>gridSample(island,x,z),private readonly trafficRoof:(x:number,z:number,r:number,y:number)=>number=()=>-Infinity) {
     this.trials = new TravelTrials(best);
     for (const p of island.props) {
       if (!p.collidable || p.body.type === 'dynamic') continue;
@@ -169,7 +176,41 @@ export class IslandTravel {
       pitch: 0,
     });
     const upper = this.summit;
+    const midway = {} as Record<MidwayId,Craft>;
+    for(const id of midwayIds){
+      const spec=MIDWAY[id],site=poi(spec.poi);
+      const near={x:site.x+spec.dx*k,z:site.z+spec.dz*k};
+      const road=id==='tub'?island.roads.find(r=>r.id==='downtown-bleatsville--the-dam'):undefined;
+      let departureYaw:number|undefined;
+      if(road && road.points.length>2){
+        const points=road.points;
+        let j=1;
+        for(let i=2;i<points.length-1;i++)if(distance(points[i]!,{...near,y:0})<distance(points[j]!,{...near,y:0}))j=i;
+        const a=points[j]!,b=points[j-1]!;
+        departureYaw=Math.atan2(b.x-a.x,a.z-b.z);
+        near.x=a.x+Math.cos(departureYaw)*(road.width/2+1.45);near.z=a.z+Math.sin(departureYaw)*(road.width/2+1.45);
+      }
+      const home=openGround(near.x,near.z,2.7);
+      // Point each parked ride toward a clear run-up on this particular island seed.
+      let heading=0,longest=-Infinity;
+      for(let i=0;i<16;i++){
+        const yaw=i*Math.PI/8;let clear=0;
+        for(let d=2;d<=22;d+=2){
+          const x=home.x+Math.sin(yaw)*d,z=home.z-Math.cos(yaw)*d,y=this.terrain(x,z);
+          if(this.top(x,z,spec.radius,y+1.5)>y+.35 || (id!=='duck'&&y<island.seaLevel)) break;
+          clear+=2-Math.min(1,Math.abs(y-home.y)*.04);
+          if(id==='duck'&&y<island.seaLevel)clear+=1;
+        }
+        if(departureYaw!==undefined)clear+=4*Math.cos(yaw-departureYaw);
+        if(clear>longest){longest=clear;heading=yaw;}
+      }
+      home.y=this.terrain(home.x,home.z);
+      const off=openGround(home.x+Math.cos(heading)*2.8,home.z+Math.sin(heading)*2.8,.8);
+      off.y=this.terrain(off.x,off.z);
+      midway[id]=craft(id,home,off,heading);
+    }
     this.craft = {
+      ...midway,
       boat: craft('boat', west.home, west.stop, -Math.PI / 2),
       plane: craft('plane', east.home, east.stop, Math.PI / 2),
       balloon: craft('balloon', meadow, meadow, 0.3),
@@ -214,28 +255,36 @@ export class IslandTravel {
   station(p: Vec3): Ride | null {
     for (const id of rideIds) {
       const c = this.craft[id];
-      const stops = id === 'tram' ? [c.stop, this.summit] : [c.stop, this.moored[id] ?? c.stop];
+      const stops = id === 'tram' ? [c.stop, this.summit] : isMidway(id) ? [c.position, this.moored[id] ?? c.position] : [c.stop, this.moored[id] ?? c.stop];
       if (stops.some((s) => distance(p, s) < 4.6 && Math.abs(p.y - s.y) < 4)) return id;
     }
     return null;
   }
-  board(id: Ride, from?: Vec3): void {
+  board(id: Ride, from?: Vec3, goatSize=1): void {
     this.trials.clear();
     const c = this.craft[id];
+    const parked=this.moored[id];
+    const reboard=!!(from && parked && (distance(from,parked)<=4.6 || (isMidway(id)&&distance(from,c.position)<=4.6)));
     if (id === 'tram') {
       this.cableT = from && distance(from, this.summit) < distance(from, c.stop) ? 1 : 0;
       this.cableGoal = 1 - this.cableT;
       Object.assign(c.position, this.cablePoint(this.cableT));
-    } else if (!from || !this.moored[id] || distance(from, this.moored[id]!) > 4.6)
+    } else if (!reboard)
       Object.assign(c.position, c.home);
+    if(!reboard)c.heading=c.homeHeading;
+    if(isMidway(id)){this.midway.reset();c.scale=Math.max(1,goatSize/1.15);}
     delete this.moored[id];
     this.active = id;
-    c.heading = c.homeHeading;
     c.speed = c.vertical = c.pitch = c.bank = 0;
     this.note = '';
   }
   seat(): Vec3 {
     const c = this.craft[this.active!];
+    if(isMidway(c.kind)){
+      const scale=c.scale??1;
+      const seat=add(c.position,rotate(rideRotation(c),V(0,MIDWAY[c.kind].seat*scale,0)));
+      seat.y+=this.midway.lift*scale;return seat;
+    }
     return { ...c.position, y: c.position.y + seatHeight[c.kind] };
   }
   instruments(): string {
@@ -256,6 +305,13 @@ export class IslandTravel {
       );
     }
     const speed = Math.round(Math.abs(c.speed) * 3.6) + ' km/h';
+    if(isMidway(c.kind)){
+      const d=this.midway;
+      const status=c.kind==='frog'?'Spring '+Math.round(d.charge*100)+'%':c.kind==='pizza'?'Drift '+Math.round(d.charge*100)+'%':
+        c.kind==='duck'?(d.submerged?'Afloat':'On land'):c.kind==='roller'?['Coral','Marigold','Mint','Sky','Orchid'][d.color]:
+        c.kind==='tub'||c.kind==='bumper'?(d.cooldown>0?'Ready in '+d.cooldown.toFixed(1)+' s':'Ready'):'';
+      return [speed,status].filter(Boolean).join(' · ');
+    }
     const altitude = Math.round(c.position.y - this.island.seaLevel) + ' m';
     const target =
       c.kind === 'boat'
@@ -279,6 +335,7 @@ export class IslandTravel {
   }
   controls(pad: boolean, time: number, ride = this.active): string {
     if (ride === this.active && this.note && time < this.noteUntil) return this.note;
+    if(isMidway(ride))return (pad?'Stick drive · A ':'WASD drive · Space ')+MIDWAY[ride].action+(pad?' · RB brake':' · Shift brake');
     switch (ride) {
       case 'boat':
         return pad ? 'Stick to throttle and steer' : 'W/S throttle · A/D steer';
@@ -304,6 +361,14 @@ export class IslandTravel {
     if (!this.active) return 0;
     const c = this.craft[this.active],
       p = c.position;
+    if(isMidway(c.kind)){
+      this.midway.tick(c.kind,c,dt,input,sea,time,this.island.size*.71,this.terrain,this.obstacle,this.sound);
+      if(c.kind!=='duck' && c.position.y<=sea+.04 && this.terrain(c.position.x,c.position.z)<sea-.18){
+        Object.assign(c.position,c.home);c.heading=c.homeHeading;c.speed=c.bank=c.pitch=c.vertical=0;
+        this.midway.reset();this.say('Splashdown! Back at '+MIDWAY[c.kind].port,time);
+      }
+      return 0;
+    }
     if (c.kind === 'tram') {
       const span = distance(c.home, this.summit);
       this.cableT = approach(this.cableT, this.cableGoal, (dt * 10) / Math.max(1, span));
@@ -389,16 +454,17 @@ export class IslandTravel {
     }
     if (Math.abs(c.speed) > 8 || p.y > Math.max(gridSample(this.island, p.x, p.z), sea) + 2.4)
       return 'Slow down and land to get out · Pause for station return';
-    if (distance(p, c.home) < 11 && Math.abs(p.y - c.home.y) < 3) return c.stop;
+    if (!isMidway(c.kind) && distance(p, c.home) < 11 && Math.abs(p.y - c.home.y) < 3) return c.stop;
     for (const r of [2.8, 4.5, 7, 10]) {
       for (let i = 0; i < 16; i++) {
         const a = c.heading + (i * Math.PI) / 8;
-        const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+        const reach=r*(isMidway(c.kind)?c.scale??1:1);
+        const x = p.x + Math.cos(a) * reach, z = p.z + Math.sin(a) * reach;
         const y = gridSample(this.island, x, z);
         if (y > sea + .22 && Math.abs(y - p.y) < 2.8 && this.top(x, z, .7) < y + .25) return {x,y,z};
       }
     }
-    return 'Bring the craft closer to a dry shore';
+    return isMidway(c.kind)?'Find clear ground to step off · Pause for station return':'Bring the craft closer to a dry shore';
   }
 
   canDisembark(sea: number): boolean {
@@ -416,6 +482,7 @@ export class IslandTravel {
     this.trials.clear();
     this.active = null;
     this.note = '';
+    if(returnHome){delete this.moored[c.kind];c.scale=1;}
     if (c.kind !== 'tram' && !returnHome && exit !== c.stop) this.moored[c.kind] = { ...exit };
     else if (c.kind !== 'tram' || returnHome) {
       Object.assign(c.position, c.home);

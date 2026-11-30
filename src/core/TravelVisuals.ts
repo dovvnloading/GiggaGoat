@@ -2,6 +2,9 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gridSample } from '../world/terrain';
 import type { IslandData, Vec3 } from '../world/types';
+import { midwayModel, type RideModel } from './MidwayModels';
+import { isMidway, type MidwayId } from './MidwayRides';
+import { RollerPaint } from './RollerPaint';
 import { IslandTravel, rideIds, type Ride } from './IslandTravel';
 
 const cream = 0xffe6b4,
@@ -202,6 +205,9 @@ function tram(a: Assembly) {
 
 export class TravelVisuals {
   readonly root = new T.Group();
+  private readonly midwayModels = new Map<MidwayId,RideModel>();
+  private readonly paintTrail:RollerPaint;
+  private readonly cheese:T.MeshStandardMaterial;
   private readonly rigs = {} as Record<Ride, T.Group>;
   private readonly paint = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -216,6 +222,8 @@ export class TravelVisuals {
     depthWrite: false,
     side: T.DoubleSide,
   });
+  readonly pinball:T.Mesh;
+  private readonly pinballMaterial=new T.MeshStandardMaterial({vertexColors:true,metalness:.32,roughness:.21});
   private readonly propeller: T.Mesh;
   private readonly flame: T.Mesh;
   private readonly wake: T.Mesh;
@@ -225,7 +233,21 @@ export class TravelVisuals {
     island: IslandData,
   ) {
     this.root.name = 'Billy Isle travel';
+    const ball=new Assembly();
+    ball.oval(0xc7d7d8,0,0,0,.58,.58,.58);
+    for(const y of [-.11,.11])ball.add(new T.TorusGeometry(.569,.018,8,36),blue,0,y,0,[1,1,1],new T.Quaternion().setFromAxisAngle(v(1,0,0),Math.PI/2));
+    ball.oval(red,0,.57,0,.107,.035,.107);
+    this.pinball=ball.finish(this.pinballMaterial);this.pinball.name='Midway pinball';this.root.add(this.pinball);
+    const cheeseMap=new T.TextureLoader().load(import.meta.env.BASE_URL+'assets/generated/deep-dish-deck.webp');
+    cheeseMap.colorSpace=T.SRGBColorSpace;cheeseMap.anisotropy=4;
+    this.cheese=new T.MeshStandardMaterial({map:cheeseMap,roughness:.72});
+    this.paintTrail=new RollerPaint();
+    this.root.add(this.paintTrail.mesh);
     for (const id of rideIds) {
+      if(isMidway(id)){
+        const model=midwayModel(id,this.paint,this.cheese);
+        this.midwayModels.set(id,model);this.rigs[id]=model.rig;this.root.add(model.rig);continue;
+      }
       const a = new Assembly();
       ({ boat, plane, balloon, tram })[id](a);
       const rig = new T.Group();
@@ -295,7 +317,7 @@ export class TravelVisuals {
       }
     }
     this.root.add(cable.finish(this.paint));
-    for (const id of rideIds)
+    for (const id of rideIds) if(!isMidway(id))
       this.sign(
         travel.craft[id].stop,
         { boat: 'MARINA', plane: 'SEAPLANES', balloon: 'BALLOON FIELD', tram: 'SUMMIT LINE' }[id],
@@ -338,20 +360,29 @@ export class TravelVisuals {
       const c = this.travel.craft[id],
         rig = this.rigs[id];
       rig.position.copy(c.position);
-      rig.visible = rig.position.distanceToSquared(camera) < 240 ** 2 || this.travel.active === id;
+      rig.visible = rig.position.distanceToSquared(camera) < (isMidway(id)?80:240) ** 2 || this.travel.active === id;
+      if(isMidway(id)){
+        const active=this.travel.active===id;
+        rig.scale.setScalar(c.scale??1);
+        if(active)rig.position.y+=this.travel.midway.lift*(c.scale??1);
+        if(rig.visible)this.midwayModels.get(id)!.move(this.travel.midway,c,time,active);
+      }
       const rocking = id === 'boat' ? Math.sin(time * 1.7) * 0.025 : 0;
       rig.rotation.set(c.pitch, -c.heading, -c.bank + rocking, 'YXZ');
       if (id === 'boat') rig.position.y += Math.sin(time * 1.7) * 0.06;
     }
+    this.paintTrail.update(this.travel.midway,time,camera);
     this.propeller.rotation.z =
       time * (this.travel.active === 'plane' ? 25 + this.travel.craft.plane.speed * 2 : 0);
     this.flame.visible = this.travel.active === 'balloon' && this.travel.craft.balloon.vertical > 0.15;
     this.flame.scale.y = 0.82 + 0.13 * Math.sin(time * 34);
-    this.wake.visible = this.travel.active === 'boat' && this.travel.craft.boat.speed > 2;
-    const boat = this.travel.craft.boat;
+    const duck=this.travel.active==='duck'&&this.travel.midway.submerged;
+    const boat = duck ? this.travel.craft.duck : this.travel.craft.boat;
+    this.wake.visible = (this.travel.active==='boat'||duck) && boat.speed>2;
+    this.wake.scale.x=duck?.63:1;
     this.wake.position.set(boat.position.x, boat.position.y + 0.16, boat.position.z);
     this.wake.rotation.y = -boat.heading;
-    this.wake.scale.z = 0.55 + boat.speed * 0.035 + 0.04 * Math.sin(time * 7);
+    this.wake.scale.z = (duck?.65:1)*(0.55 + boat.speed * 0.035 + 0.04 * Math.sin(time * 7));
   }
   dispose() {
     this.root.traverse((o) => {
@@ -361,6 +392,9 @@ export class TravelVisuals {
       s.map?.dispose();
       s.dispose();
     }
+    this.cheese.map?.dispose();this.cheese.dispose();
+    this.paintTrail.dispose();
+    this.pinballMaterial.dispose();
     this.paint.dispose();
     this.glow.dispose();
     this.foam.dispose();

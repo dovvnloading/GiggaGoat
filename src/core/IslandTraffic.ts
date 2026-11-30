@@ -320,6 +320,17 @@ export class IslandTraffic {
     return true;
   }
 
+  roofAt(x:number,z:number,r:number,ceiling:number):number {
+    let top=-Infinity;
+    for(const car of this.vehicles){
+      const p=car.pose,dx=x-p.x,dz=z-p.z;
+      if(!car.available||p.y>=ceiling||Math.abs(dx)+Math.abs(dz)>car.length+car.width+2*r)continue;
+      const cos=Math.cos(p.yaw),sin=Math.sin(p.yaw);
+      if(Math.abs(dx*cos-dz*sin)<car.width/2+r && Math.abs(dx*sin+dz*cos)<car.length/2+r)
+        top=Math.max(top,p.y+car.height);
+    }
+    return top;
+  }
   sounds(listener: Vec3): { emitters: TrafficEmitter[]; radio?: RecordPlayback } {
     const emitters: TrafficEmitter[] = [];
     let radio: RecordPlayback | undefined;
