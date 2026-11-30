@@ -229,15 +229,15 @@ const CSS = `
  .gg-shell .gg-pause-panel footer{margin-top:8px}
 }
 @media(max-height:460px) and (min-width:511px){
- .gg-shell .gg-pause-panel{padding:3px 12px;border-width:16px;border-image-width:16px}
- .gg-shell .gg-pause-panel h2{font-size:25px;margin:1px 0 3px}
- .gg-shell .gg-pause-panel footer{margin-top:4px}
- .gg-shell .gg-pause-panel p{margin:2px 0 5px}
- .gg-shell .gg-pause-panel .gg-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .gg-shell .gg-pause-panel{padding:2px 10px;border-width:12px;border-image-width:12px}
+ .gg-shell .gg-pause-panel h2{font-size:22px;line-height:1.08;margin:0}
+ .gg-shell .gg-pause-panel footer{font-size:10px;line-height:1.1;margin-top:3px}
+ .gg-shell .gg-pause-panel p{margin:2px 0 3px}
+ .gg-shell .gg-pause-panel .gg-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 7px}
  .gg-shell .gg-pause-panel .gg-primary{grid-column:1/-1}
  .gg-shell .gg-pause-panel .gg-options:has(> :last-child:nth-child(even)) .gg-primary{grid-column:auto}
- .gg-shell .gg-pause-panel .gg-art-button{min-height:48px;padding:2px 9px;
-   border-width:12px;border-image-width:12px}
+ .gg-shell .gg-pause-panel .gg-art-button{min-height:44px;padding:1px 7px;
+   border-width:10px;border-image-width:10px}
  .gg-shell .gg-party-grid{gap:7px 10px;margin:7px 0 9px}
  .gg-shell .gg-party-brief{padding:5px 7px}
  .gg-shell .gg-party-actions{grid-template-columns:1fr 1fr}

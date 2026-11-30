@@ -194,8 +194,8 @@ export async function createDistrictLod<Model extends string>(
     group.add(mesh);
     // The first camera orbit can expose the whole town. Prepare its distant shell
     // before publishing the cell, so a loading frame never draws the full city twice.
-    const skyline = cell.keepSilhouette ? skylineGeometry(high,.25,.10) : low;
-    const horizon = cell.keepSilhouette ? skylineGeometry(skyline, .5, .14, skyline !== high) : skyline;
+    const skyline = cell.keepSilhouette ? skylineGeometry(high, .20, .10) : low;
+    const horizon = cell.keepSilhouette ? skylineGeometry(skyline, .45, .14, skyline !== high) : skyline;
     const shadow = cell.keepSilhouette && MeshoptSimplifier.supported ? architecturalShadow(skyline) : undefined;
     entries.push({ mesh, high, low, skyline, horizon, shadow, sphere: high.boundingSphere!.clone(),
       small: cell.small, cullBuildings,
@@ -218,7 +218,7 @@ export async function createDistrictLod<Model extends string>(
         // Measure to the closest point of the painted buildings' actual bounds.
         const nearest = entry.high.boundingBox!.distanceToPoint(position);
         const skyline = sightseeing && nearest > 25 * detailScale * nearBoost;
-        const horizon = sightseeing && nearest > 200 * detailScale && entry.high.userData.preserveSilhouette;
+        const horizon = sightseeing && nearest > 145 * detailScale && entry.high.userData.preserveSilhouette;
         entry.mesh.userData.shadowSilhouette = sightseeing ? (entry.shadow ?? entry.skyline) : undefined;
         const distant = horizon ? entry.horizon : entry.skyline;
         const geometry = skyline && distant ? distant : far ? entry.low : entry.high;

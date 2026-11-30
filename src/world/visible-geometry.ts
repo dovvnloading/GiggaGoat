@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 
+// A welded LOD has its own vertex numbering. Keep the uncropped index tied
+// to its exact geometry: Three copies userData when it builds derived meshes.
+export const fullSurfaceIndices = new WeakMap<THREE.BufferGeometry, THREE.BufferAttribute>();
+
 /** Keep one GPU draw while hiding whole placements. Each placement owns a
  * contiguous vertex range and emits all of its faces before the next one. */
 export function visibleGeometryParts<T>(geometry: THREE.BufferGeometry,
@@ -10,8 +14,7 @@ export function visibleGeometryParts<T>(geometry: THREE.BufferGeometry,
   if (!geometry.index) for (let i = 0; i < vertices; i++) faces[i] = i;
   const index = new THREE.BufferAttribute(faces.slice(), 1).setUsage(THREE.DynamicDrawUsage);
   geometry.setIndex(index);
-  geometry.userData.fullSurfaceIndex = new THREE.BufferAttribute(faces, 1);
-  geometry.userData.viewDependentIndex = true;
+  fullSurfaceIndices.set(geometry, new THREE.BufferAttribute(faces, 1));
   let end = 0;
   const ranges = placements.map(({ endVertex, bounds }) => {
     const start = end;

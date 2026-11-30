@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { skylineGeometry } from './district-lod';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { kitShape } from './kit-preview';
 import { capeSurface } from './lighthouse-access';
@@ -100,10 +102,20 @@ export function districtSetVisuals(sets: DistrictSet[], gameplaySelectsCasters =
     const bounds = geometry.boundingBox!.clone().translate(anchor);
     const centre = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
     const range = streetYards ? Math.max(65, 18 * Math.max(...set.pieces.map(p => p.length))) : 210;
-    return { mesh, casts, range, centre, size, top: bounds.max.y };
+    return { mesh, geometry, distant: geometry, bounds, casts, range, centre, size, top: bounds.max.y };
   });
   for (const source of sources.values()) source.dispose();
   let disposed = false;
+  const scale = (island?.size ?? 600) / 600;
+  if (MeshoptSimplifier.supported) void MeshoptSimplifier.ready.then(() => {
+    if (disposed) return;
+    for (const entry of entries) {
+      if (entry.geometry.getAttribute('position').count < 900) continue;
+      // Small market wares and yard furniture retain their paint, footprint
+      // and silhouette. Collapse details below a few centimetres across the street.
+      entry.distant = skylineGeometry(entry.geometry, .20, .055 * scale);
+    }
+  });
 
   return {
     group,
@@ -119,13 +131,23 @@ export function districtSetVisuals(sets: DistrictSet[], gameplaySelectsCasters =
         const aerial = streetYards ? Math.max(0, camera.y - entry.top - 32 * (island?.size ?? 600) / 600) : 0;
         entry.mesh.visible = distance < (entry.range + 1.45 * aerial) ** 2 &&
           !frustum?.occludes(entry.centre.x, entry.centre.z, entry.size.x / 2, entry.size.z / 2, entry.top);
+        if (entry.mesh.visible) {
+          const far = entry.bounds.distanceToPoint(camera) > (entry.mesh.geometry === entry.geometry ? 37 : 32) * scale;
+          const geometry = far ? entry.distant : entry.geometry;
+          if (entry.mesh.geometry !== geometry && entry.mesh.castShadow) shadowChanged = true;
+          entry.mesh.geometry = geometry;
+          entry.mesh.userData.kitDetail = geometry === entry.geometry ? 'full' : 'distant';
+        }
         if (previouslyCasting !== (entry.mesh.visible && entry.mesh.castShadow)) shadowChanged = true;
       }
       return shadowChanged;
     },
     dispose() {
       disposed = true;
-      for (const { mesh } of entries) mesh.geometry.dispose();
+      for (const { geometry, distant } of entries) {
+        geometry.dispose();
+        if (distant !== geometry) distant.dispose();
+      }
       group.removeFromParent();
       material.dispose();
     },

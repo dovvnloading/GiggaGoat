@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { fullSurfaceIndices } from '../world/visible-geometry';
 
 export type GeometryDetail = 'full' | 'near' | 'far';
 export interface SoftwareGeometry {
@@ -57,10 +58,10 @@ export function softwareGeometry(geometry: THREE.BufferGeometry, detail: Geometr
   // Painted district cells maintain a GPU index of the current camera's
   // buildings. Cache the complete triangle list for the software rasterizer,
   // which performs its own projection and clipping on every frame.
-  const viewDependent = geometry.userData.viewDependentIndex === true;
-  const index = viewDependent ? geometry.userData.fullSurfaceIndex as THREE.BufferAttribute | undefined : geometry.index;
+  const uncropped = fullSurfaceIndices.get(geometry);
+  const index = uncropped ?? geometry.index;
   const count = index?.count ?? position.count;
-  const range = viewDependent ? { start: 0, count } : geometry.drawRange;
+  const range = uncropped ? { start: 0, count } : geometry.drawRange;
   const groups = geometry.groups.length ? geometry.groups : [{ start: 0, count, materialIndex: 0 }];
   const sources: number[] = [], corners: number[] = [], normals: number[] = [];
   const colours: number[] = [], materials: number[] = [];
@@ -68,7 +69,7 @@ export function softwareGeometry(geometry: THREE.BufferGeometry, detail: Geometr
   const uv = geometry.getAttribute('uv');
   // Baked scenery commonly repeats all three positions for each flat-shaded
   // face. Transform coincident corners once while retaining every face's paint.
-  const weld = !index && !geometry.getAttribute('skinIndex') &&
+  const weld = (!index || uncropped) && !geometry.getAttribute('skinIndex') &&
     !geometry.morphAttributes.position ? new Map<string, number>() : undefined;
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (const group of groups) {

@@ -250,6 +250,13 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   island.colliders.push(...districtSetColliders(island.streets!.flatMap(street => street.courts)));
   finishBeaches(island, beach);
   finishPavedBeds(island);
+  // The summit junction cuts into the original pedestal's plot. Seat the
+  // dish and its shared collider on the finished pad with its authored lift.
+  const dish = island.props.find(prop => prop.kind === 'satellite-dish' && prop.poiId === 'mt-gigga');
+  if (dish) {
+    const foot = dish.transform.position;
+    foot.y = gridSample(island, foot.x, foot.z) + dish.size.y / 2 + 1;
+  }
   // Ground scenery after placement of seeded gameplay objects. Scenery colliders
   // share their prop transform and follow the final seated position.
   groundMountainRocks(island);

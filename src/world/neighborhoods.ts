@@ -26,6 +26,26 @@ function distance(p: Parcel, q: Vec2): number {
     Math.max(0, Math.abs(dx * s + dz * c) - p.halfZ));
 }
 
+/** A plant tests many possible sites against the same lots and roads. Index
+ * their padded bounds once and do the exact oriented check in the local cell. */
+function plantClearance(parcels: Parcel[], padding: number, cell: number) {
+  const rows = new Map<number, Map<number, Parcel[]>>();
+  for (const p of parcels) {
+    const c = Math.abs(Math.cos(p.yaw)), s = Math.abs(Math.sin(p.yaw));
+    const dx = c * p.halfX + s * p.halfZ + padding, dz = s * p.halfX + c * p.halfZ + padding;
+    for (let z = Math.floor((p.z - dz) / cell); z <= Math.floor((p.z + dz) / cell); z++) {
+      let row = rows.get(z);
+      if (!row) { row = new Map(); rows.set(z, row); }
+      for (let x = Math.floor((p.x - dx) / cell); x <= Math.floor((p.x + dx) / cell); x++) {
+        const list = row.get(x);
+        if (list) list.push(p); else row.set(x, [p]);
+      }
+    }
+  }
+  return (q: Vec2, radius: number): boolean =>
+    rows.get(Math.floor(q.z / cell))?.get(Math.floor(q.x / cell))?.some(p => distance(p, q) < radius) ?? false;
+}
+
 function intersects(a: Parcel, b: Parcel): boolean {
   if (Math.abs(a.x - b.x) + Math.abs(a.z - b.z) > 2 * (a.halfX + a.halfZ + b.halfX + b.halfZ)) return false;
   const c = Math.abs(Math.cos(a.yaw - b.yaw)), s = Math.abs(Math.sin(a.yaw - b.yaw));
@@ -307,13 +327,14 @@ export function expandNeighborhoods(island: IslandData): void {
 
   // Transplant generic vegetation out of the new lots. Retain its descriptor and collider ID.
   const occupied = [...lanes, ...parcels, ...island.props.filter(p => p.shopStyle || p.homeStyle).map(block)];
+  const padding = meadow.reduce((r, p) => Math.max(r, Math.hypot(p.size.x, p.size.z) / 2), 0) + .4 * scale;
+  const onLot = plantClearance(occupied, padding, 16 * scale);
+  const blocked = plantClearance([...occupied, ...fixed, ...roads], padding, 16 * scale);
   const crane = island.pois.find(p => p.id === 'crane-yard')!.center;
   const cityPaving = downtownPublicSpaces(island);
   for (const plant of meadow) {
     const pos = plant.transform.position, radius = Math.hypot(plant.size.x, plant.size.z) / 2;
-    if (!occupied.some(p => distance(p, pos) < radius + .2 * scale)) continue;
-    const nearby = [...occupied, ...fixed, ...roads].filter(p =>
-      Math.hypot(p.x - pos.x, p.z - pos.z) < p.halfX + p.halfZ + radius + 122 * scale);
+    if (!onLot(pos, radius + .2 * scale)) continue;
     let moved = false;
     for (let ring = 1; ring <= 30 && !moved; ring++) for (let i = 0; i < 24; i++) {
       const angle = i * Math.PI / 12 + ring * .31;
@@ -323,9 +344,9 @@ export function expandNeighborhoods(island: IslandData): void {
         (Math.abs(q.x - crane.x) <= 41 * scale + radius && Math.abs(q.z - crane.z) <= 37 * scale + radius) ||
         downtownPublicSpaceAt(cityPaving, q.x, q.z, radius) ||
         island.pois.some(p => Math.hypot(q.x - p.center.x, q.z - p.center.z) < p.radius * 1.25 + radius) ||
-        nearby.some(p => distance(p, q) < radius + .4 * scale) ||
-        meadow.some(other => other !== plant && Math.hypot(q.x - other.transform.position.x,
-          q.z - other.transform.position.z) < radius + other.size.x / 2)) continue;
+        blocked(q, radius + .4 * scale) ||
+        meadow.some(other => other !== plant && (q.x - other.transform.position.x) ** 2 +
+          (q.z - other.transform.position.z) ** 2 < (radius + other.size.x / 2) ** 2)) continue;
       Object.assign(pos, q, { y: h + plant.size.y / 2 });
       moved = true;
       break;

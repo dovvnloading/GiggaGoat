@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { softwareGeometry } from './software-geometry';
+import { visibleGeometryParts } from '../world/visible-geometry';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { islandWeather } from '../world/island-weather';
 import { SoftwareAtmosphere } from './SoftwareAtmosphere';
 import { softwareSea } from './software-sea';
@@ -108,6 +110,24 @@ describe('software 3D rendering', () => {
       renderer.dispose();
       geometry.dispose();
       material.dispose();
+    }
+  });
+
+  it('uses each welded LOD’s own indices after culling part of the source mesh', async () => {
+    await MeshoptSimplifier.ready;
+    const source = new THREE.SphereGeometry(2, 24, 16).toNonIndexed();
+    const count = source.getAttribute('position').count;
+    const select = visibleGeometryParts(source, [{ endVertex: count / 2, bounds: 0 }, { endVertex: count, bounds: 1 }]);
+    const welded = mergeVertices(source);
+    try {
+      select(part => part === 1);
+      expect(softwareGeometry(source, 'full').corners.length).toBe(count);
+      const far = softwareGeometry(welded, 'far');
+      expect(far.corners.length).toBeGreaterThan(0);
+      expect(Math.max(...far.sources)).toBeLessThan(welded.getAttribute('position').count);
+    } finally {
+      source.dispose();
+      welded.dispose();
     }
   });
 

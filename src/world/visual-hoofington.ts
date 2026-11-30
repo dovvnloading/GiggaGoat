@@ -499,7 +499,7 @@ export function instanceStreetFacades<Model extends string>(
     mesh.name = 'street-facade-' + first.model;
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
-    const silhouette = skylineGeometry(geometry, .14, .13 * scale);
+    const silhouette = skylineGeometry(geometry, .09, .14 * scale);
     const far = silhouette === geometry ? undefined : new THREE.InstancedMesh(silhouette, material, family.length);
     if (far) {
       far.name = mesh.name + '-distant';
