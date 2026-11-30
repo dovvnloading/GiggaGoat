@@ -9,6 +9,9 @@ import { createWorldScene, generateIsland, heightAt } from '../world';
 import { boardwalkFarEnd, boardwalkPierDecks, SPLASH_DIVE_BOARD_ID } from '../world/boardwalk';
 import { DAM_DECK_HEIGHT, getDamPlacement } from '../world/the-dam';
 import { DAM_PINES_ROAD } from '../world/roads';
+import { reuseIslandLayouts } from '../../scripts/tests/island-fixture';
+
+reuseIslandLayouts();
 
 const create = (): Promise<Game> => Game.create({ seed: 'first-playable-test', resolution: 97 });
 const ticks = (game: Game, count: number, input: Parameters<Game['step']>[0] = {}): void => {
