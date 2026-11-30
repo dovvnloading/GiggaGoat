@@ -56,6 +56,8 @@ export class GameInput {
   private unlockedMouse: { x: number; y: number } | null = null;
   private readonly unlockedEdge = { x: 0, y: 0 };
   private readonly unlockedRecenter = { x: 0, y: 0 };
+  private retryCaptureOnPress = false;
+  private capturePending = false;
   pointerLockUnavailable = false;
   private buildToggleQueued = false;
   private buildPlaceQueued = false;
@@ -90,6 +92,7 @@ export class GameInput {
 
   constructor(private readonly canvas: HTMLCanvasElement, initialYaw: number) {
     this.yaw = initialYaw;
+    canvas.tabIndex = -1;
     const listen = <K extends keyof (WindowEventMap & DocumentEventMap & HTMLElementEventMap)>(
       target: EventTarget, type: K,
       fn: (event: (WindowEventMap & DocumentEventMap & HTMLElementEventMap)[K]) => void,
@@ -122,13 +125,17 @@ export class GameInput {
     });
     listen(window, 'keyup', event => { this.keys.delete(event.code); });
     listen(window, 'blur', () => { this.reset(); });
+    listen(window, 'focus', () => { this.retryCaptureOnPress = this.active; });
     listen(document, 'visibilitychange', () => {
       if (document.hidden) this.reset();
     });
     const clearMouseAnchor = () => this.clearMouseAnchor();
     listen(canvas, 'mouseleave', clearMouseAnchor);
     listen(document, 'pointerlockchange', () => {
-      if (document.pointerLockElement === canvas) this.pointerLockUnavailable = false;
+      if (document.pointerLockElement === canvas) {
+        this.pointerLockUnavailable = false;
+        this.retryCaptureOnPress = false;
+      }
       clearMouseAnchor();
     });
     listen(document, 'pointerlockerror', () => this.reportLockUnavailable());
@@ -137,6 +144,11 @@ export class GameInput {
       if (event.button === 0 || event.button === 2) this.recordDevice('keyboard-mouse');
       if (document.pointerLockElement !== canvas) {
         this.unlockedMouse = { x: event.clientX, y: event.clientY };
+        if (event.button === 0 && this.retryCaptureOnPress) {
+          canvas.focus({ preventScroll: true });
+          this.retryCaptureOnPress = false;
+          void this.requestPointerLock();
+        }
       }
       if (event.button === 0) {
         this.mousePrimary = true;
@@ -217,7 +229,8 @@ export class GameInput {
   }
 
   async requestPointerLock(): Promise<void> {
-    if (!this.active || document.pointerLockElement === this.canvas) return;
+    if (!this.active || this.capturePending || document.pointerLockElement === this.canvas) return;
+    this.capturePending = true;
     try {
       if (this.canvas.requestPointerLock) {
         await this.canvas.requestPointerLock();
@@ -225,11 +238,14 @@ export class GameInput {
       }
     } catch {
       // Keep the same edge-look path in browsers that deny pointer lock.
+    } finally {
+      this.capturePending = false;
     }
     this.reportLockUnavailable();
   }
 
   private reportLockUnavailable(): void {
+    if (!this.active || document.pointerLockElement === this.canvas) return;
     // Teach the browser's edge controls the first time capture is denied.
     if (!this.pointerLockUnavailable) this.lookTravel['keyboard-mouse'] = 0;
     this.pointerLockUnavailable = true;
@@ -238,6 +254,9 @@ export class GameInput {
 
   setActive(active: boolean): void {
     this.active = active;
+    this.retryCaptureOnPress = active;
+    this.canvas.style.cursor = active ? 'none' : '';
+    if (active) this.canvas.focus({ preventScroll: true });
     this.reset();
   }
 
@@ -388,6 +407,7 @@ export class GameInput {
 
   dispose(): void {
     for (const fn of this.unsubscribers.splice(0)) fn();
+    this.setActive(false);
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
   }
 }
