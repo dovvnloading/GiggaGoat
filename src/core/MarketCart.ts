@@ -15,10 +15,11 @@ import {
 } from '../physics';
 import { inverseRotate, multiplyRotation, yawQuaternion } from '../physics/math';
 import { heightAt, type IslandData } from '../world';
+import { MARKET_CART_COURSE } from '../world/downtown-public-space';
 import type { PlayerIntent } from './Game';
 
 export const CART_YAW = -Math.PI / 2;
-export const RAMP = { halfWidth: 1.65, halfLength: 2.1, height: 1.38 };
+export const RAMP = { halfWidth: MARKET_CART_COURSE.rampHalfWidth, halfLength: 2.1, height: 1.38 };
 const groceries = [
   { name: 'bowling ball', radius: 0.3, mass: 10, x: 1.6, z: -0.5 },
   { name: 'melon', radius: 0.34, mass: 3, x: 1.5, z: 0.55 },
@@ -70,8 +71,8 @@ export class MarketCart {
       z = center.z + z * scale;
       return V(x, heightAt(island, x, z), z);
     };
-    this.home = floor(21, 55);
-    this.ramp = floor(6.2, 55);
+    this.home = floor(MARKET_CART_COURSE.homeX, MARKET_CART_COURSE.z);
+    this.ramp = floor(MARKET_CART_COURSE.rampX, MARKET_CART_COURSE.z);
     const world = physics.raw;
     this.body = world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
