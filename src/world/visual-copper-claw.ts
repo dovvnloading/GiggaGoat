@@ -1,6 +1,8 @@
 import { startGalley } from './visual-galley';
 import { loadClawStaff } from './claw-staff';
 import * as THREE from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { skylineGeometry } from './district-lod';
 import { workshop, paintedFinish, signTexture } from './copper-claw-art';
 import { copperClaw, DINING_TABLES, SUPPER_TABLES, type Dinner } from './copper-claw';
 import { terrainSurfaceHeight } from './terrain';
@@ -537,6 +539,11 @@ export function buildCopperClaw(
     cone(-5.9, 1.69, 4.1 + j * 0.23, 0.045, 0.052, 0.14, wood);
   }
   const house = shop.finish('copper-claw-house-and-pier', paint);
+  const closeHouse = house.geometry;
+  let farHouse = closeHouse, disposed = false;
+  if (MeshoptSimplifier.supported) void MeshoptSimplifier.ready.then(() => {
+    if (!disposed) farHouse = skylineGeometry(closeHouse, .14, .10, false, true);
+  });
   group.add(house);
   const lettering = signs(start, walkY(start + 1.1));
   if (lettering) group.add(lettering);
@@ -650,9 +657,18 @@ export function buildCopperClaw(
   return {
     group,
     covers,
+    setDistance(distance: number) {
+      const detailed = distance < 63 * scale;
+      covers.visible = detailed;
+      chef.group.visible = detailed;
+      house.geometry = detailed ? closeHouse : farHouse;
+    },
     serve: galley.serve,
     update: galley.update,
     dispose() {
+      disposed = true;
+      house.geometry = closeHouse;
+      if (farHouse !== closeHouse) farHouse.dispose();
       for (const mesh of covers.children) (mesh as THREE.InstancedMesh).dispose();
       chef.dispose();
       galley.dispose();

@@ -26,7 +26,8 @@ export interface BakedPlacement<Model extends string> {
 
 // Limit the deviation in world metres. From the travel camera the allowed error
 // projects to roughly one pixel; vertex paint and the original normals survive.
-export function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMetres: number, welded = false): THREE.BufferGeometry {
+export function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMetres: number,
+  welded = false, pruneSmallParts = false): THREE.BufferGeometry {
   if (!MeshoptSimplifier.supported || source.getAttribute('position').count < 12) return source;
   // The horizon is an index-only reduction of the already welded skyline.
   // Sharing the attribute buffers also avoids uploading another copy on the first distant frame.
@@ -40,7 +41,8 @@ export function skylineGeometry(source: THREE.BufferGeometry, fraction: number, 
   const indices = Uint32Array.from(mesh.index!.array);
   const target = Math.floor(indices.length * fraction / 3) * 3;
   const [reduced] = paint ? MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, paint, 3,
-    [.35, .35, .35], null, target, errorMetres, ['ErrorAbsolute', 'Permissive']) :
+    [.35, .35, .35], null, target, errorMetres,
+    pruneSmallParts ? ['ErrorAbsolute', 'Permissive', 'Prune'] : ['ErrorAbsolute', 'Permissive']) :
     MeshoptSimplifier.simplify(indices, positions, 3, target, errorMetres, ['ErrorAbsolute']);
   if (reduced.length >= indices.length) {
     mesh.dispose();
@@ -61,7 +63,7 @@ function architecturalShadow(skyline: THREE.BufferGeometry): THREE.BufferGeometr
   const welded = mergeVertices(surface, 1e-4);
   const indices = Uint32Array.from(welded.index!.array);
   const [reduced] = MeshoptSimplifier.simplify(indices, welded.getAttribute('position').array as Float32Array,
-    3, Math.floor(indices.length / 9) * 3, .16, ['ErrorAbsolute']);
+    3, Math.floor(indices.length / 12) * 3, .16, ['ErrorAbsolute', 'Permissive', 'Prune']);
   welded.setIndex(new THREE.BufferAttribute(reduced, 1));
   welded.computeBoundingSphere();
   return welded;
@@ -195,7 +197,7 @@ export async function createDistrictLod<Model extends string>(
     // The first camera orbit can expose the whole town. Prepare its distant shell
     // before publishing the cell, so a loading frame never draws the full city twice.
     const skyline = cell.keepSilhouette ? skylineGeometry(high, .20, .10) : low;
-    const horizon = cell.keepSilhouette ? skylineGeometry(skyline, .45, .14, skyline !== high) : skyline;
+    const horizon = cell.keepSilhouette ? skylineGeometry(skyline, .32, .22, skyline !== high, true) : skyline;
     const shadow = cell.keepSilhouette && MeshoptSimplifier.supported ? architecturalShadow(skyline) : undefined;
     entries.push({ mesh, high, low, skyline, horizon, shadow, sphere: high.boundingSphere!.clone(),
       small: cell.small, cullBuildings,

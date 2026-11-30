@@ -456,7 +456,7 @@ export function instanceStreetFacades<Model extends string>(
 ): StreetFacades<Model> {
   const families = new Map<string, HoofPlacement<Model>[]>();
   const drawn = new Set<HoofPlacement<Model>>();
-  const batches: Array<{ mesh: THREE.InstancedMesh; far?: THREE.InstancedMesh;
+  const batches: Array<{ mesh: THREE.InstancedMesh; far?: THREE.InstancedMesh; horizon?: THREE.InstancedMesh;
     instances: Array<{ matrix: THREE.Matrix4; bounds: THREE.Sphere; level: number }> }> = [];
   for (const p of plan) {
     if (!p.source?.homeStyle && !p.source?.shopStyle) continue;
@@ -499,8 +499,9 @@ export function instanceStreetFacades<Model extends string>(
     mesh.name = 'street-facade-' + first.model;
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
-    const silhouette = skylineGeometry(geometry, .09, .14 * scale);
+    const silhouette = skylineGeometry(geometry, .09, .14 * scale, false, true);
     const far = silhouette === geometry ? undefined : new THREE.InstancedMesh(silhouette, material, family.length);
+    let horizon: THREE.InstancedMesh | undefined;
     if (far) {
       far.name = mesh.name + '-distant';
       far.receiveShadow = true;
@@ -508,6 +509,15 @@ export function instanceStreetFacades<Model extends string>(
       far.count = 0;
       far.visible = false;
       group.add(far);
+      const outline = skylineGeometry(silhouette, .18, .34 * scale, true, true);
+      if (outline !== silhouette) {
+        horizon = new THREE.InstancedMesh(outline, material, family.length);
+        horizon.name = mesh.name + '-horizon';
+        horizon.receiveShadow = true;
+        horizon.frustumCulled = horizon.visible = false;
+        horizon.count = 0;
+        group.add(horizon);
+      }
     }
     const instances = family.map((p, i) => {
       const matrix = new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.position.x, p.position.y, p.position.z);
@@ -516,26 +526,29 @@ export function instanceStreetFacades<Model extends string>(
       return { matrix, bounds: geometry.boundingSphere!.clone().applyMatrix4(matrix), level: 1 };
     });
     group.add(mesh);
-    batches.push({ mesh, far, instances });
+    batches.push({ mesh, far, horizon, instances });
   }
   return { drawn, updateCulling(position, frustum, detailScale = 1, nearBoost = 1) {
     let shadowChanged = false;
-    for (const { mesh, far, instances } of batches) {
+    for (const { mesh, far, horizon, instances } of batches) {
       let changed = false;
       for (const item of instances) {
         const nearRange = 40 * scale * detailScale * nearBoost + item.bounds.radius;
+        const horizonRange = 96 * scale * detailScale + item.bounds.radius;
+        const d2 = position.distanceToSquared(item.bounds.center);
         const level = !frustum.intersectsSphere(item.bounds) ? 0 :
-          far && position.distanceToSquared(item.bounds.center) > nearRange * nearRange ? 2 : 1;
+          horizon && d2 > horizonRange * horizonRange ? 3 : far && d2 > nearRange * nearRange ? 2 : 1;
         if (level === item.level) continue;
         if (level === 1 || item.level === 1) shadowChanged = true;
         item.level = level;
         changed = true;
       }
       if (!changed) continue;
-      let count = 0, farCount = 0;
+      let count = 0, farCount = 0, horizonCount = 0;
       for (const item of instances) {
         if (item.level === 1) mesh.setMatrixAt(count++, item.matrix);
         else if (item.level === 2) far!.setMatrixAt(farCount++, item.matrix);
+        else if (item.level === 3) horizon!.setMatrixAt(horizonCount++, item.matrix);
       }
       mesh.count = count;
       mesh.visible = count > 0;
@@ -544,6 +557,11 @@ export function instanceStreetFacades<Model extends string>(
         far.count = farCount;
         far.visible = farCount > 0;
         far.instanceMatrix.needsUpdate = true;
+      }
+      if (horizon) {
+        horizon.count = horizonCount;
+        horizon.visible = horizonCount > 0;
+        horizon.instanceMatrix.needsUpdate = true;
       }
     }
     return shadowChanged;

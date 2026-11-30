@@ -865,7 +865,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
         frustum.intersectsSphere(railBounds);
     }
     restaurant.group.visible = frustum.intersectsBox(pierBounds);
-    restaurant.covers.visible = pierBounds.distanceToPoint(pos) < island.size * .105;
+    restaurant.setDistance(pierBounds.distanceToPoint(pos));
     delivery?.updateCulling(pos);
     if (guests.updateCulling(pos, frustum)) shadowCastersChanged = true;
     roadLighting.updateCulling(pos, frustum);

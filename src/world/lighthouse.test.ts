@@ -221,7 +221,7 @@ describe('Old Lighthouse painting rebuild', () => {
 
   it('contains a scene-complete fallback, faceted grey rocks and no flat cave cap', () => {
     const island = generateIsland({ seed: 'billy-isle', resolution: 97 });
-    const view = createWorldScene(island);
+    const view = createWorldScene(island, { cullingDistance: 340 });
     const hero = view.group.getObjectByName('old-lighthouse-hero') as THREE.Group;
     expect(hero).toBeInstanceOf(THREE.Group);
     for (const name of [
@@ -266,6 +266,15 @@ describe('Old Lighthouse painting rebuild', () => {
     expect(meshes).toContain(grey);
     expect(shadows).toBeLessThan(20);
     expect(meshes.length + shadows).toBeLessThan(180);
+    camera.position.set(40, 89, 218);
+    camera.lookAt(tower.x, tower.y, tower.z);
+    view.updateCulling(camera);
+    const towers: THREE.InstancedMesh[] = [];
+    view.group.traverseVisible(o => {
+      if (o instanceof THREE.InstancedMesh && /^(props|render-near|render-far)-lighthouse$/.test(o.name) && o.count)
+        towers.push(o);
+    });
+    expect(towers.length, 'the striped tower remains inside its stairs when seen from town').toBeGreaterThan(0);
     view.dispose();
   });
 
