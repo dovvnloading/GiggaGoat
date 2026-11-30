@@ -58,6 +58,8 @@ export interface WorldSceneOptions {
   propChunkSize?: number;
   /** The active game selects nearby shadow casters within its quality budget. */
   gameplaySelectsCasters?: boolean;
+  /** Decode and orient streamed ground images before their first WebGL upload. */
+  bitmapGroundTextures?: boolean;
   /** Playable views may render these props through their physics-bound roots. */
   externallyRenderedPropKinds?: ReadonlySet<PropKind>;
   /** Destruction also removes source-linked art from the district lamp batches. */
@@ -576,7 +578,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   let powder: THREE.Texture | undefined, requestedPowder = false, sceneDisposed = false;
   const chunks = buildTerrain(island, segments, capeLighting, sky.atmosphere, grain, powderReady);
   for (const chunk of chunks) group.add(chunk.mesh);
-  const finish = buildDistrictGround(island);
+  const finish = buildDistrictGround(island, options.bitmapGroundTextures);
   group.add(finish.group);
   const roads = buildRoads(island, chunks, sky.atmosphere, finish.applyMap,
     { uKitGround: grain, uPowderReady: powderReady, uTerrainScale: { value: island.size / 600 } });
@@ -623,6 +625,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   if (boardwalkRails) group.add(boardwalkRails.mesh);
   const replacedProps = new Set(waterVisuals.replacedCascadeIds);
   const catwalk = rooftopCatwalk(island);
+  const catwalkBounds = catwalk && new THREE.Box3().setFromObject(catwalk.mesh);
   if (catwalk) {
     group.add(catwalk.mesh);
     for (const id of catwalk.ids) replacedProps.add(id);
@@ -777,6 +780,11 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     for(const {mark,bounds} of surfaceMarks)
       mark.visible=bounds.distanceToPoint(pos)<105*island.size/600*detailScale;
     let shadowCastersChanged = false;
+    if (catwalk && catwalkBounds && !options.gameplaySelectsCasters) {
+      const casts = catwalkBounds.distanceToPoint(pos) < 12 * island.size / 600;
+      shadowCastersChanged = catwalk.mesh.castShadow !== casts;
+      catwalk.mesh.castShadow = casts;
+    }
     for (const chunk of chunks) {
       const dist = chunk.sphere.center.distanceTo(pos);
       chunk.mesh.visible = frustum.intersectsSphere(chunk.sphere);

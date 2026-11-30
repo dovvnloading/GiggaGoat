@@ -3,6 +3,8 @@ import { RoadsideBreaks } from './RoadsideBreaks';
 import { IslandPost } from './IslandPost';
 import { Keepsakes, placeArtifacts } from './Keepsakes';
 import type { HappeningId } from './IslandHappenings';
+import { islandDrivingSurface } from '../world/ambient-navigation';
+import { isMidway, rideRotation } from './MidwayRides';
 import { IslandTravel, type Ride } from './IslandTravel';
 import type { TrialId } from './TravelTrials';
 import { PrizeArcade } from './PrizeArcade';
@@ -155,6 +157,8 @@ export class Game {
   readonly physics: PhysicsWorld;
   readonly island: IslandData;
   readonly travel: IslandTravel;
+  readonly midwayBall:RigidBody;
+  private readonly ballRack:Vec3;
   private aboardPose: Array<{ body: RigidBody; offset: Vec3; rotation: ReturnType<RigidBody['rotation']> }> = [];
   private embarkHeading = 0;
   readonly colliders: ColliderBuild;
@@ -243,9 +247,11 @@ export class Game {
     this.roadsideBreaks = new RoadsideBreaks(island);
     this.physics = physics;
     this.island = island;
+    this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps,
+      (type,position)=>this.sendMaterialAudio({type,position:{...position}}),islandDrivingSurface(island),
+      (x,z,r,y)=>this.traffic.roofAt(x,z,r,y));
     this.landShark = new LandShark(island);
     this.snowGoats = new SnowGoats(island, options.progress?.snowGoats);
-    this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps);
     this.colliders = colliders;
     this.craneCenter = island.pois.find(poi => poi.id === 'crane-yard')!.center;
     const noClimbGuardPrefixes = [DAM_FRONT_GUARD.prefix, DAM_BACK_GUARD.prefix,
@@ -414,6 +420,13 @@ export class Game {
       return { x, y: y - prop.size.y / 2, z };
     });
     this.life = new IslandLifeDirector(island, this.gigs.boards.map(board => board.position), this.happenings.bakery?.site);
+    const bandit=this.travel.craft.bumper;
+    this.ballRack=add(bandit.home,mul(forward(bandit.heading),3.7));
+    this.ballRack.y=this.travel.terrain(this.ballRack.x,this.ballRack.z)+.59;
+    this.midwayBall=physics.raw.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(this.ballRack.x,this.ballRack.y,this.ballRack.z).setLinearDamping(.38).setAngularDamping(.46).setCcdEnabled(true));
+    physics.raw.createCollider(RAPIER.ColliderDesc.ball(.58).setMass(4).setRestitution(.68).setFriction(.72),this.midwayBall);
+    physics.registerBody(this.midwayBall,{kind:'midway-pinball'});
     this.crew = new IslandCrew(island, this.happenings, this.travel, this.life.plan.navigation.surfaceAt, physics,
       [colliders.terrain, ...colliders.paths]);
     this.postmaster = new Postmaster(island, this.life.plan.navigation.surfaceAt, physics);
@@ -934,7 +947,31 @@ export class Game {
       this.rules.update(dt);
       const reward = this.travel.tick(dt, intent, this.water.seaLevel, this.physics.time);
       if (reward) this.rules.wallet.credit(reward, 'travel-trial');
-      this.movePassenger(this.travel.seat(),this.travel.craft[this.travel.active].heading);
+      const craft=this.travel.craft[this.travel.active];
+      if(craft.kind==='bumper'){
+        const ball=this.midwayBall.translation(),dx=ball.x-craft.position.x,dz=ball.z-craft.position.z,d=Math.hypot(dx,dz);
+        if(d>.01 && d<1.5*(craft.scale??1)+.58 && Math.abs(ball.y-craft.position.y)<1.8){
+          const v=this.midwayBall.linvel(),push=Math.max(0,Math.abs(craft.speed)*.95-(v.x*dx+v.z*dz)/d);
+          if(push)this.midwayBall.applyImpulse(mul(V(dx/d,.06,dz/d),this.midwayBall.mass()*push),true);
+        }
+      }
+      if(craft.kind==='bumper' && this.travel.midway.takeKick()){
+        const nose=add(craft.position,mul(forward(craft.heading),1.4*(craft.scale??1)));
+        nose.y+=.7;
+        const hit=new Set<number>();
+        this.physics.raw.intersectionsWithShape(nose,yawQuaternion(-craft.heading),new RAPIER.Ball(2*(craft.scale??1)),collider=>{
+          const body=collider.parent();if(body)hit.add(body.handle);
+          return true;
+        });
+        // Rapier borrows its body set during the shape query. Apply impulses only after it returns.
+        for(const handle of hit){
+          const body=this.physics.raw.getRigidBody(handle);
+          if(!body?.isDynamic()||!body.isEnabled()||this.goat.ownsBody(body))continue;
+          const pos=body.translation(),dx=pos.x-craft.position.x,dz=pos.z-craft.position.z,len=Math.hypot(dx,dz)||1;
+          body.applyImpulse(mul(V(dx/len*8,5,dz/len*8),Math.min(60,body.mass())),true);
+        }
+      }
+      this.movePassenger(this.travel.seat(),craft.heading,isMidway(craft.kind)?rideRotation(craft):undefined);
       return;
     }
     if (this.pendingSize !== null && this.goat.size !== this.pendingSize) {
@@ -1544,7 +1581,10 @@ export class Game {
     const feet = this.happeningPosition();
     if (atStation && this.travel.station(feet) !== id) return false;
     if (this.cart?.ridden) this.leaveCart(false);
-    this.travel.board(id, atStation ? feet : undefined);
+    this.travel.board(id, atStation ? feet : undefined, this.goat.size);
+    if(id==='bumper' && (!atStation || Math.hypot(feet.x-this.ballRack.x,feet.z-this.ballRack.z)<8)){
+      this.midwayBall.setTranslation(this.ballRack,true);this.midwayBall.setLinvel(V(),true);this.midwayBall.setAngvel(V(),true);
+    }
     this.mountPassenger(this.travel.seat(),this.travel.craft[id].heading);
     return true;
   }

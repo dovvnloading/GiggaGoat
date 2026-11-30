@@ -27,6 +27,7 @@ import { BuildPlacementGhost } from './BuildPlacementGhost';
 import { CAMERA_TARGET_HEIGHT, PLAY_CAMERA_PITCH, SPAWN_CAMERA_PITCH, SPAWN_CAMERA_YAW_OFFSET,
   goatCameraLookAhead, goatCameraOffset, goatCameraVerticalOffset, goatOrbitOffset,
   goatViewDirection } from './GoatCamera';
+import { isMidway } from './MidwayRides';
 import type { Ride } from './IslandTravel';
 import { MarketCartVisuals } from './MarketCartVisuals';
 import { TravelVisuals } from './TravelVisuals';
@@ -172,6 +173,7 @@ export class GameView {
   private frameMs = 16.67;
   private renderMs = 0;
   private disposed = false;
+  private travelShadersPrepared = false;
 
   constructor(private readonly host: HTMLElement, readonly game: Game,
     readonly renderer: GameRenderer, private readonly audio?: GameAudio) {
@@ -188,6 +190,7 @@ export class GameView {
     this.scene.fog = new THREE.FogExp2(SKY_HORIZON_COLOR, .0016);
     this.world = createWorldScene(game.island, {
       gameplaySelectsCasters: true,
+      bitmapGroundTextures: !('isSoftwareRenderer' in renderer),
       chunkSegments: 24,
       cullingDistance: 340,
       externallyRenderedPropKinds: WORLD_LIBRARY_KINDS,
@@ -275,7 +278,17 @@ export class GameView {
     this.renderer.setAnimationLoop(time => { this.frame(time); });
   }
 
+  /** First-time departures can expose several districts at once. Link their programs in the travel menu. */
+  prepareTravel(): void {
+    const renderer = this.renderer;
+    if (this.travelShadersPrepared || !('compileAsync' in renderer) ||
+        !renderer.extensions.has('KHR_parallel_shader_compile')) return;
+    this.travelShadersPrepared = true;
+    void renderer.compileAsync(this.scene, this.camera).catch(() => { this.travelShadersPrepared = false; });
+  }
+
   alignCameraForPlay(): void {
+    this.resetFrameClock();
     this.clearBoom.set(0, 0, 0);
     this.obstructionFraming = 0;
     const { x, y, z } = this.game.goat.torso.translation();
@@ -902,20 +915,21 @@ export class GameView {
     const ride = this.game.cart?.ridden ? 'cart' : this.game.travel?.active;
     if (ride) {
       const craft = ride === 'cart' ? this.game.cart : this.game.travel.craft[ride];
+      const midway = isMidway(ride);
       const p = ride === 'cart' ? this.game.physics.getInterpolatedTransform(this.game.cart.body,alpha).translation : craft.position;
       if (this.cameraRide !== ride) {
         this.cameraRide = ride;
-        this.input.yaw = craft.heading + (ride === 'cart' ? .72 : ride === 'tram' ? .72 : .28);
-        this.input.pitch = ride === 'cart' ? .09 : PLAY_CAMERA_PITCH;
+        this.input.yaw = craft.heading + (midway || ride === 'cart' || ride === 'tram' ? .72 : .28);
+        this.input.pitch = ride === 'cart' || midway ? .11 : PLAY_CAMERA_PITCH;
       } else {
         this.input.yaw += craft.heading - this.lastCraftHeading;
       }
       this.lastCraftHeading = craft.heading;
       const yaw = this.input.yaw;
-      const radius = { boat: 8, plane: 12.5, balloon: 16, tram: 9, cart: 4.8+this.game.goat.size*1.06 }[ride];
+      const radius = midway ? 6.3*Math.max(1,this.game.goat.size/1.15) : { boat: 8, plane: 12.5, balloon: 16, tram: 9, cart: 4.8+this.game.goat.size*1.06 }[ride];
       const pitch = Math.max(-.17, Math.min(1.36, this.input.pitch + .2));
       const reach = radius * Math.cos(pitch);
-      const aim = ride === 'balloon' ? 4.1 : ride === 'cart' ? .65+this.game.goat.size*.61 : 1.15;
+      const aim = ride === 'balloon' ? 4.1 : midway ? (.82+.64*this.game.goat.size) : ride === 'cart' ? .65+this.game.goat.size*.61 : 1.15;
       this.cameraOffset.set(p.x - Math.sin(yaw) * reach, p.y + aim + radius * Math.sin(pitch),
         p.z + Math.cos(yaw) * reach);
       this.cameraOffset.y = Math.max(this.cameraOffset.y, this.game.water.seaLevel + .55,
@@ -923,7 +937,7 @@ export class GameView {
       if (this.camera.position.distanceToSquared(this.cameraOffset) > 38 ** 2) this.camera.position.copy(this.cameraOffset);
       else this.camera.position.lerp(this.cameraOffset, lerpAlpha(7, dt));
       this.cameraTarget.set(p.x, p.y + aim, p.z);
-      if (ride === 'cart') {
+      if (ride === 'cart'||midway) {
         this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
         const distance = this.cameraDirection.length();
         this.cameraDirection.normalize();
@@ -1120,6 +1134,9 @@ export class GameView {
     this.world.sun.position.setLength(145).add(this.cameraTarget);
     this.world.sun.target.position.copy(this.cameraTarget);
     this.world.sun.target.updateMatrixWorld();
+    const ball=this.game.physics.getInterpolatedTransform(this.game.midwayBall,alpha);
+    this.vehicles.pinball.position.copy(ball.translation);this.vehicles.pinball.quaternion.copy(ball.rotation);
+    this.vehicles.pinball.visible=this.vehicles.pinball.position.distanceToSquared(this.camera.position)<80**2;
     this.vehicles.update(this.game.physics.time,this.camera.position);
     this.cartVisuals.update(this.game.physics,this.game.physics.alpha,this.camera.position);
     this.updateCameraFraming(sceneDt);

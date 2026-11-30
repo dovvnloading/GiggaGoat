@@ -25,9 +25,15 @@ export interface BakedPlacement<Model extends string> {
 
 // Limit the deviation in world metres. From the travel camera the allowed error
 // projects to roughly one pixel; vertex paint and the original normals survive.
-function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMetres: number): THREE.BufferGeometry {
+function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMetres: number, welded = false): THREE.BufferGeometry {
   if (!MeshoptSimplifier.supported) return source;
-  const mesh = mergeVertices(source, 1e-4);
+  // The horizon is an index-only reduction of the already welded skyline.
+  // Sharing the attribute buffers also avoids uploading another copy on the first distant frame.
+  const mesh = welded ? new THREE.BufferGeometry() : mergeVertices(source, 1e-4);
+  if (welded) {
+    for (const [name, attribute] of Object.entries(source.attributes)) mesh.setAttribute(name, attribute);
+    mesh.setIndex(source.index);
+  }
   const positions = mesh.getAttribute('position').array as Float32Array;
   const paint = mesh.getAttribute('color').array as Float32Array;
   const indices = Uint32Array.from(mesh.index!.array);
@@ -122,7 +128,7 @@ export async function createDistrictLod<Model extends string>(
     sphere: THREE.Sphere;
     small: boolean;
     skyline: THREE.BufferGeometry;
-    horizon?: THREE.BufferGeometry;
+    horizon: THREE.BufferGeometry;
     shadow?: THREE.BufferGeometry;
   }> = [];
   // Largest (usually architectural) cell keeps the historical QA mesh name.
@@ -168,8 +174,9 @@ export async function createDistrictLod<Model extends string>(
     // The first camera orbit can expose the whole town. Prepare its distant shell
     // before publishing the cell, so a loading frame never draws the full city twice.
     const skyline = cell.keepSilhouette ? skylineGeometry(high,.25,.10) : low;
+    const horizon = cell.keepSilhouette ? skylineGeometry(skyline, .5, .14, skyline !== high) : skyline;
     const shadow = cell.keepSilhouette && MeshoptSimplifier.supported ? architecturalShadow(skyline) : undefined;
-    entries.push({ mesh, high, low, skyline, shadow, sphere: high.boundingSphere!.clone(),
+    entries.push({ mesh, high, low, skyline, horizon, shadow, sphere: high.boundingSphere!.clone(),
       small: cell.small });
   }
   baked.dispose();
@@ -178,7 +185,6 @@ export async function createDistrictLod<Model extends string>(
     updateCulling(position, frustum, sightseeing = false, detailScale = 1, nearBoost = 1): boolean {
       if (disposed) return false;
       let changed = false;
-      let preparedCell = false;
       for (const entry of entries) {
         const dist = position.distanceTo(entry.sphere.center);
         const visible = frustum.intersectsSphere(entry.sphere) &&
@@ -191,15 +197,8 @@ export async function createDistrictLod<Model extends string>(
         const nearest = entry.high.boundingBox!.distanceToPoint(position);
         const skyline = sightseeing && nearest > 25 * detailScale * nearBoost;
         const horizon = sightseeing && nearest > 200 * detailScale && entry.high.userData.preserveSilhouette;
-        // Prepare at most one visible architectural cell per district each frame.
-        if (visible && horizon && !entry.horizon && !preparedCell && MeshoptSimplifier.supported) {
-          // At the reference lens this tier starts at 200 m. Wider views
-          // reach the same projected detail sooner. Keep the painted seams.
-          entry.horizon = skylineGeometry(entry.skyline, .5, .14);
-          preparedCell = true;
-        }
         entry.mesh.userData.shadowSilhouette = sightseeing ? (entry.shadow ?? entry.skyline) : undefined;
-        const distant = horizon ? entry.horizon ?? entry.skyline : entry.skyline;
+        const distant = horizon ? entry.horizon : entry.skyline;
         const geometry = skyline && distant ? distant : far ? entry.low : entry.high;
         if (entry.mesh.castShadow && (entry.mesh.visible !== visible ||
             entry.mesh.geometry !== geometry)) changed = true;
@@ -212,7 +211,7 @@ export async function createDistrictLod<Model extends string>(
       if (disposed) return;
       disposed = true;
       for (const entry of entries) {
-        if (entry.horizon && entry.horizon !== entry.skyline) entry.horizon.dispose();
+        if (entry.horizon !== entry.skyline) entry.horizon.dispose();
         entry.shadow?.dispose();
         if (entry.skyline && entry.skyline !== entry.high && entry.skyline !== entry.low) entry.skyline.dispose();
         entry.high.dispose();
