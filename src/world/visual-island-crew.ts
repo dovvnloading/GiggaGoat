@@ -3,6 +3,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CREW, type CrewMember, type IslandCrew } from '../core/IslandCrew';
 import { publicAssetUrl } from './public-assets';
 
+// Only these islanders have illustrated portrait art. The named human residents
+// speak through their animated character in the scene and a text caption.
+const illustratedPortraits = new Set<CrewMember['id']>(['pip', 'vesper', 'marlo', 'lux', 'tavi']);
+
 function release(scene: THREE.Object3D): void {
   const materials = new Set<THREE.Material>(),
     skeletons = new Set<THREE.Skeleton>();
@@ -244,7 +248,7 @@ export class IslandCrewVisual {
     this.name = document.createElement('strong');
     this.name.style.display = 'block';
     this.words = document.createElement('span');
-    this.bubble.append(this.portrait, this.name, this.words);
+    this.bubble.append(this.name, this.words);
     host.append(this.bubble);
   }
   update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean, nearBoost = 1): void {
@@ -278,7 +282,15 @@ export class IslandCrewVisual {
     }
     if (this.bubble.dataset.speaker !== a.id) {
       this.bubble.dataset.speaker = a.id;
-      this.portrait.src = publicAssetUrl('assets/islanders/' + a.id + '.webp');
+      if (illustratedPortraits.has(a.id)) {
+        this.portrait.src = publicAssetUrl('assets/islanders/' + a.id + '.webp');
+        this.bubble.prepend(this.portrait);
+        this.bubble.style.paddingLeft = '46px';
+      } else {
+        this.portrait.remove();
+        this.portrait.removeAttribute('src');
+        this.bubble.style.paddingLeft = '10px';
+      }
       this.name.textContent = info.name;
     }
     const line = a.work ? info.working : info.hello;
