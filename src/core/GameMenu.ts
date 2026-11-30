@@ -15,6 +15,7 @@ import titleArt from '../../docs/art/hifi/07_key_art.png?url';
 import { TOYS } from './Toybox';
 import toyIcons from './assets/toybox.webp?url';
 
+import { isMidway, midwayIds } from './MidwayRides';
 import { RIDES, rideIds, type Ride } from './IslandTravel';
 import { TRAVEL_TRIALS, trialIds, trialTime } from './TravelTrials';
 
@@ -61,6 +62,10 @@ const CSS = `
 .gg-shell p{margin:7px 0 15px;font-size:14px;line-height:1.44;color:#fff0e6}
 .gg-shell .gg-travel-options>div{display:grid;justify-items:stretch;text-align:center;gap:2px}.gg-shell .gg-travel-options small{font-size:.78em}
 .gg-shell .gg-options{display:grid;gap:7px}
+.gg-ride-list{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));margin:8px 0 15px}
+.gg-ride-entry{display:grid;gap:4px;text-align:left;padding:9px 12px;border:1px solid #956b94;border-radius:8px;background:#362645;color:#fff0cd;cursor:pointer;font:inherit}
+.gg-ride-entry strong{font-size:1rem;color:#ffdd8b}.gg-ride-entry small{font-size:.8rem}.gg-ride-entry:focus-visible,.gg-ride-entry:hover{outline:2px solid #ffcb69;background:#503259}
+@media(max-width:425px){.gg-ride-list{grid-template-columns:1fr}}
 .gg-toy-catalog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .gg-toy-card{display:grid;grid-template-columns:46px 1fr;align-items:center;gap:8px;padding:7px;text-align:left;color:#fff1d6;font:inherit;cursor:pointer;border:1px solid #8862a2;border-radius:9px;background:#33204c}
 @media(max-height:420px) and (min-width:420px){
@@ -551,6 +556,7 @@ export class GameMenu {
     if (key === 'travel' && this.game.travelAvailable) {
       this.travelReturn=this.screen==='title'?'title':'pause';
       this.setScreen('travel');
+      this.view.prepareTravel?.();
       return;
     }
     if (this.screen === 'travel' && key === 'post') {
@@ -619,6 +625,7 @@ export class GameMenu {
     else if (key === 'pause') this.pause();
     else if (key === 'title') {
       if(this.game.travel?.active)this.game.leaveRide(true);
+      if(this.game.cart?.ridden)this.game.interactCart();
       this.game.party.returnToFreeRoam();
       this.game.gigs.abandon();
       this.save();
@@ -873,6 +880,7 @@ export class GameMenu {
   private interact(): boolean {
     if (this.screen !== 'playing') return false;
     if(this.game.travel?.active){this.game.leaveRide();return true;}
+    if(this.game.interactCart?.())return true;
     const prize=this.game.prizes?.booth;
     if(prize && this.game.prizes.trial!==prize){this.game.prizes.start(prize);return true;}
     if (this.game.tryLandShark?.()) return true;
@@ -1314,7 +1322,9 @@ export class GameMenu {
             <small>${controls}${best ? ' · Best ' + trialTime(best) : ''}</small></div>`;
         }).join('')}${menuButton('back','← BACK')}</div>` :
       this.screen === 'travel' ? `<h2>ISLAND TRAVEL</h2><p>Choose a departure to board in Free Roam.</p>
-        <div class="gg-options gg-travel-options">${rideIds.map(id=>`<div>${menuButton('ride-'+id,RIDES[id].name+' · '+RIDES[id].port)}<small>${RIDES[id].hint}</small></div>`).join('')}
+        <h3>Midway rides</h3><div class="gg-ride-list">${midwayIds.map(id=>`<button type="button" class="gg-ride-entry" data-action="ride-${id}">
+          <strong>${RIDES[id].name}</strong><small>${RIDES[id].port}</small><small>${RIDES[id].hint}</small></button>`).join('')}</div>
+        <h3>Island transport</h3><div class="gg-options gg-travel-options">${rideIds.filter(id=>!isMidway(id)).map(id=>`<div>${menuButton('ride-'+id,RIDES[id].name+' · '+RIDES[id].port)}<small>${RIDES[id].hint}</small></div>`).join('')}
         ${this.game.post?.routes.length ? menuButton('post','ISLAND POST · DISPATCHES') : ''}
         ${menuButton('trials','TRAVEL TRIALS')}
         ${menuButton('back','← BACK')}</div>` :

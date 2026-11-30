@@ -11,6 +11,7 @@ import { PINES_LOG_ENTRY_LENGTH, pinesLogEntries } from './pines-log-access';
 import { CRANE_RAMP_GUARD_PREFIX, CRANE_SWITCHBACK_PREFIX } from './crane-yard';
 import { planVerges } from './visual-verges';
 import { harborPassages } from './visual-harbor-life';
+import { ROOFTOP_DECK_PREFIX, ROOFTOP_SPAN_PREFIX } from './rooftop-course';
 import { LANTERN_HEIGHT } from './lantern';
 
 describe('World visuals pass 2: geometry, streets and draw budget', () => {
@@ -50,6 +51,7 @@ describe('World visuals pass 2: geometry, streets and draw budget', () => {
     expect(view.group.getObjectByName('lighthouse-lookout-cliff-braces-and-landing'))
       .toBeInstanceOf(THREE.Group);
     expect(view.group.getObjectByName('baaardwalk-painted-rails')).toBeInstanceOf(THREE.Mesh);
+    expect(view.group.getObjectByName('downtown-rooftop-catwalk')).toBeInstanceOf(THREE.Mesh);
     const grouped = new Map<string, PropDescriptor[]>();
     for (const prop of island.props) {
       // The Dam Bomb's data-only platform is replaced visually by the GLB.
@@ -103,6 +105,7 @@ describe('World visuals pass 2: geometry, streets and draw budget', () => {
             prop.transform.position.z - lookout.transform.position.z) < .001 * island.size / 600;
         if ((prop.poiId === 'old-lighthouse' && replacedLighthouseKinds.has(kind)) ||
             prop.id.startsWith(MOUNTAIN_SPIRAL_BRIDGE_PREFIX) || prop.id.startsWith(DAM_PINES_BRIDGE_PREFIX) ||
+            prop.id.startsWith(ROOFTOP_DECK_PREFIX) || prop.id.startsWith(ROOFTOP_SPAN_PREFIX) ||
             replacedLookoutDeck || (replacedFalls && width === 0)) {
           // A zero-scale matrix is intentional; decompose() cannot recover its
           // scale and rotation. The collider descriptor still has real size.

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PropFactory, BUILD_PIECE_SIZES, DEFAULT_CRATE_SIZE } from '../props';
 import { HEIST_BALE_SIZE, type WorldLibraryPropKind } from '../props/PropFactory';
 import { buildRapierColliders, createWorldScene, generateIsland } from '../world';
+import { rooftopCatwalk } from '../world/visual-rooftop-course';
 import * as hoofingtonArt from '../world/visual-hoofington';
 import { PROP_LIBRARY_MODELS } from '../world/library-props';
 import { fitLibraryModel, isAuthoredLibraryAsset } from '../world/library-fit';
@@ -311,7 +312,8 @@ describe('world props use World Lab art rather than gig/build toys', () => {
         'roadside-yard-layby-runup-ramp',
       ]));
       const models = ramps.map(prop => {
-        const root = createWorldLibraryProp(f, prop)!;
+        const root = createWorldLibraryProp(f, prop);
+        if (!root) return rooftopCatwalk({ ...island, props: [prop] })!.mesh;
         const { position, rotationY } = prop.transform;
         root.position.set(position.x, position.y, position.z);
         root.rotation.y = rotationY;
@@ -321,11 +323,12 @@ describe('world props use World Lab art rather than gig/build toys', () => {
       const checkTreads = (status: 'loading' | 'ready') => ramps.forEach((prop, index) => {
         const collider = props.get(prop.id)!;
         const root = models[index]!;
-        expect(root.userData.assetStatus, prop.id).toBe(status);
+        if (root.name !== 'downtown-rooftop-catwalk') expect(root.userData.assetStatus, prop.id).toBe(status);
         root.updateMatrixWorld(true);
         const treads = [.005, .02, .05, .25, .75, .95, .98, .995].map(fraction => {
           const origin = new THREE.Vector3(0, prop.size.y, (fraction - .5) * prop.size.z)
-            .applyMatrix4(root.matrixWorld);
+            .applyAxisAngle(new THREE.Vector3(0, 1, 0), prop.transform.rotationY)
+            .add(prop.transform.position);
           const ray = new THREE.Raycaster(origin, down);
           const tread = ray.intersectObject(root, true)[0];
           const support = collider.castRay(new RAPIER.Ray(origin, down), prop.size.y * 2, false);

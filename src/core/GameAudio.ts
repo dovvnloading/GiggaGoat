@@ -3,6 +3,8 @@ import type {
   AudioCue, AudioEngine, CameraAudioPose, ChaosEvent, GameplayAudioEvent, ResultAudioKind,
   SoundId, Surface, WalkingGoat,
 } from '../audio';
+import { isMidway } from './MidwayRides';
+import type { TrafficEmitter } from '../audio/TrafficAudio';
 import { dot } from '../physics/math';
 import { biomeAt, zoneAt, type IslandWeather } from '../world';
 import type { GoatRagdoll, PhysicsEvent, Vec3 } from '../physics';
@@ -354,6 +356,13 @@ export class GameAudio {
     const vehicle=ride ? this.game.travel.craft[ride] : null;
     const records = this.game.happenings?.records;
     const road = !this.menuOpen && !this.hidden ? this.game.traffic?.sounds(player.position) : undefined;
+    const moving=vehicle && Math.abs(vehicle.speed)>.25;
+    const roadMotor=vehicle && (vehicle.kind==='roller'||vehicle.kind==='sofa'?'diesel':
+      vehicle.kind==='pizza'||vehicle.kind==='bumper'||vehicle.kind==='duck'?'motor':undefined);
+    const driver:TrafficEmitter|undefined=roadMotor && vehicle && moving && !this.menuOpen && !this.hidden ? {
+      id:'occupied-'+vehicle.kind,engine:roadMotor,position:vehicle.position,
+      rate:.73+Math.min(1.1,Math.abs(vehicle.speed)/18),gain:roadMotor==='diesel'?.16:.11,
+    }:undefined;
     const age = records?.age(this.game.physics.time);
     const accent = this.locationFoley.sample(this.game.physics.time, poi, player.position,
       !match && !this.hidden && !this.menuOpen && this.game.ambientLifeEnabled, night, weather?.rain ?? 0,
@@ -364,8 +373,8 @@ export class GameAudio {
       : undefined;
     this.audio.updateFrame({
       record:record && record.gain>.005 ? record : road?.radio,
-      traffic:road?.emitters,
-      vehicle: vehicle ? {kind:vehicle.kind,speed:vehicle.speed,lift:vehicle.vertical} : undefined,
+      traffic:driver?[driver,...(road?.emitters??[]).slice(0,1)]:road?.emitters,
+      vehicle: vehicle && !isMidway(vehicle.kind) ? {kind:vehicle.kind,speed:vehicle.speed,lift:vehicle.vertical} : undefined,
       dt, camera,
       environment: weather && {
         rain: weather.rain, wet: weather.wet, snow: weather.snow, sheltered,

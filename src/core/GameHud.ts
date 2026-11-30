@@ -1,3 +1,4 @@
+import { isMidway } from './MidwayRides';
 import { RIDES } from './IslandTravel';
 import type { HappeningMessage } from './IslandHappenings';
 import type { Game } from './Game';
@@ -510,6 +511,18 @@ export interface FramePerformance {
 
 import toyIcons from './assets/toybox.webp?url';
 
+const CART_HUD_CSS = `
+.gg-cart-dash{display:none}
+.gg-driving-cart .gg-meter,.gg-driving-cart .gg-combo,.gg-driving-cart .gg-gig-card,.gg-driving-cart .gg-stamina,.gg-driving-cart .gg-hotbar{display:none}
+.gg-driving-cart .gg-map-panel{width:clamp(92px,12vw,151px)}
+.gg-driving-cart .gg-cart-dash{position:absolute;left:max(13px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;max-width:calc(100% - 26px);box-sizing:border-box;padding:10px 15px;color:#fff0cd;background:rgba(14,43,43,.94);border:1px solid #aaad88;border-left:5px solid #f4ab52;border-radius:6px 13px 6px 6px;text-shadow:none;box-shadow:0 3px 8px #14202245;font:600 13px/1.25 system-ui,sans-serif}
+.gg-cart-speed{display:flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums}
+.gg-cart-speed b{font-size:clamp(24px,3vw,37px);font-weight:800;line-height:1;color:#ffe7a5}
+.gg-cart-speed small{font-size:11px;font-weight:650}
+.gg-cart-load{font-size:clamp(12px,1.25vw,18px);line-height:1.16}
+.gg-cart-keys{grid-column:1/-1;color:#c1dcd1;font-size:clamp(10px,1vw,13px);letter-spacing:.015em;font-weight:500}
+`;
+
 export class GameHud {
   private readonly root = document.createElement('div');
   private readonly styles = document.createElement('style');
@@ -564,6 +577,9 @@ export class GameHud {
   private inputDevice: InputDevice = 'keyboard-mouse';
   private readonly debug: HTMLElement;
   private readonly wallet: HTMLElement;
+  private readonly cartSpeed:HTMLElement;
+  private readonly cartLoad:HTMLElement;
+  private readonly cartKeys:HTMLElement;
   private readonly gigHeader: HTMLElement;
   private readonly gigCard: HTMLElement;
   private readonly gigCheckbox: HTMLElement;
@@ -576,7 +592,7 @@ export class GameHud {
   private readonly hotbar: HTMLElement;
 
   constructor(host: HTMLElement) {
-    this.styles.textContent = CSS + '\n.gg-ui{' + hudSpriteVariables() + '}';
+    this.styles.textContent = CSS + CART_HUD_CSS + '\n.gg-ui{' + hudSpriteVariables() + '}';
     document.head.appendChild(this.styles);
     this.root.className = 'gg-ui';
     this.root.setAttribute('role', 'group');
@@ -625,6 +641,8 @@ export class GameHud {
       '<div class="gg-map-north" aria-label="North">' +
       hudSpriteImage(HUD_SPRITES.compassN, 'gg-compass') + '</div>' +
       '<div class="gg-map-location"><strong data-place>HOOFINGTON</strong></div></section>' +
+      '<section class="gg-cart-dash" aria-label="Driving instruments"><span class="gg-cart-speed"><b data-cart-speed></b><small>km/h</small></span>' +
+      '<strong class="gg-cart-load" data-cart-load></strong><span class="gg-cart-keys" data-cart-keys></span></section>' +
       '<section class="gg-gig-card" data-sprite="' + HUD_SPRITES.gigCard +
       '" data-gig-card aria-label="Current gig">' +
       '<div class="gg-gig-header" data-gig-header>CURRENT GIG</div>' +
@@ -702,6 +720,7 @@ export class GameHud {
     this.hint = get('hint'); this.hintKey = get('hint-key'); this.hintCopy = get('hint-copy');
     this.debug = get('debug'); this.wallet = get('wallet');
     this.gigHeader = get('gig-header');
+    this.cartSpeed=get('cart-speed');this.cartLoad=get('cart-load');this.cartKeys=get('cart-keys');
     this.gigCard = get('gig-card'); this.gigCheckbox = get('gig-checkbox');
     this.gigTitle = get('gig-title'); this.gigTask = get('gig-task');
     this.gigDetail = get('gig-detail'); this.board = get('board-hint'); this.boardKey = get('board-key');
@@ -859,14 +878,34 @@ export class GameHud {
     const instruments = ride ? game.travel.instruments() : '';
     const route = ride ? game.travel.trials?.message(instruments) ?? { title: RIDES[ride].name,
       task: game.travel.controls(device === 'gamepad', game.physics.time), detail: instruments } : undefined;
+    const cart=game.cart?.ridden ? game.cart : undefined;
+    const midway=ride && isMidway(ride) ? ride : undefined;
+    this.root.classList.toggle('gg-driving-cart',!!cart || !!midway);
+    if (midway) {
+      const [reading,status]=instruments.split(' · ');
+      const speed=reading?.split(' ')[0]??'0';
+      const load=[RIDES[midway].name,status].filter(Boolean).join(' · ');
+      const keys=game.travel.controls(device==='gamepad',game.physics.time)+' · '+(device==='gamepad'?'X':'E')+' exit';
+      if(this.cartSpeed.textContent!==speed)this.cartSpeed.textContent=speed;
+      if(this.cartLoad.textContent!==load)this.cartLoad.textContent=load;
+      if(this.cartKeys.textContent!==keys)this.cartKeys.textContent=keys;
+    } else if (cart) {
+      const speed=String(Math.round(cart.speed*3.6));
+      const load=cart.result || cart.cargoLabel;
+      const keys=device==='gamepad' ? 'Stick drive   ·   LB load   ·   L3 toss   ·   A bail   ·   B retry   ·   X exit' :
+        'WASD drive   ·   R load   ·   F toss   ·   Space bail   ·   Q retry   ·   E exit';
+      if(this.cartSpeed.textContent!==speed)this.cartSpeed.textContent=speed;
+      if(this.cartLoad.textContent!==load)this.cartLoad.textContent=load;
+      if(this.cartKeys.textContent!==keys)this.cartKeys.textContent=keys;
+    }
     const happening: HappeningMessage | undefined = route ?? game.happeningMessage;
     const receipt=!game.party.match && game.keepsakes?.notice(game.physics.time);
     const announcement=receipt ? receipt.title+' · '+receipt.detail : '';
     this.receipt.hidden=!receipt;
     if(this.receipt.textContent!==announcement)this.receipt.textContent=announcement;
     const postal = happening?.source === 'island-post';
-    this.gigHeader.textContent = ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : 'CURRENT GIG';
-    this.gigCard.setAttribute('aria-label', ride ? 'Travel instruments' : postal ? 'Island Post dispatch' : happening?.source === 'keepsakes' ? 'Keepsakes' : 'Current gig');
+    this.gigHeader.textContent = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : 'CURRENT GIG';
+    this.gigCard.setAttribute('aria-label', cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' : happening?.source === 'keepsakes' ? 'Keepsakes' : 'Current gig');
     const state = deriveHudState({
       tier: rules.style.tier, meter: rules.style.meter, score: rules.style.score,
       combo: rules.style.combo, stamina: carryStamina ?? rules.abilities.stamina,
@@ -947,13 +986,13 @@ export class GameHud {
       game.traffic?.driverNear(game.goat.torso.translation(),7*game.traffic.scale);
     const prize=this.gamePrizePrompt(game);
     const sharkStand=game.atSharkStand && !game.landShark.trial;
-    this.board.hidden = !(prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver);
+    this.board.hidden = !!cart || !!midway || !(prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver);
     const prompt=this.board.querySelector('.gg-prompt-copy');
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
     const label=ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
       driver?'BLEAT AT DRIVER':'GOAT GIGS';
     if(prompt && prompt.textContent!==label)prompt.textContent=label;
-    this.setPointerLockHint(pointerLocked, boardInRange, device, pointerLockUnavailable, runningGig, lookHintNeeded && !ride && !game.prizes?.active);
+    this.setPointerLockHint(pointerLocked, boardInRange, device, pointerLockUnavailable, runningGig, lookHintNeeded && !cart && !ride && !game.prizes?.active);
     this.debug.hidden = !debugVisible;
     if (debugVisible) this.debug.textContent = 'F3 · PERFORMANCE\n' +
       'FPS: ' + (perf?.fps ?? fps).toFixed(0) + '\n' +
@@ -969,6 +1008,7 @@ export class GameHud {
   }
 
   private gamePrizePrompt(game:Game):string|undefined {
+    if (game.cartPrompt) return game.cartPrompt;
     const site=game.prizes?.booth;
     if(site && game.prizes.trial!==site)return 'TRY '+({'ufo-claw':'UFO CLAW','ghost-sheet':'GHOST SHEET','wreck-a-rex':'WRECK-A-REX','slime-sling':'SLIME SLING'} as const)[site.id];
   }
