@@ -1,4 +1,5 @@
 import type { IslandData, Vec3 } from '../world/types';
+import { TUNING } from '../gameplay/config';
 import { gridSample } from '../world/terrain';
 import { boardwalkPierDecks } from '../world/boardwalk';
 import { LANTERN_HEIGHT } from '../world/lantern';
@@ -51,6 +52,10 @@ export interface Craft {
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 const approach = (n: number, goal: number, step: number) => n + clamp(goal - n, -step, step);
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
+const rideScale = (goatSize: number) => Math.max(1, goatSize / 1.15);
+const largestRideScale = rideScale(TUNING.size.GIGGA.scale);
+// Include every query footprint in the broad phase, including the four-metre balloon meadow.
+const obstacleMargin = Math.max(4, ...midwayIds.map(id => MIDWAY[id].radius * largestRideScale));
 const seatHeight = { boat: 0.71, plane: 1.38, balloon: 0.34, tram: 0.29 };
 
 function cableProfile(t: number): number {
@@ -100,13 +105,13 @@ export class IslandTravel {
         breakableId: p.breakable ? p.id : undefined,
       };
       for (
-        let i = Math.floor((box.x - hx - 3) / this.cell);
-        i <= Math.floor((box.x + hx + 3) / this.cell);
+        let i = Math.floor((box.x - hx - obstacleMargin) / this.cell);
+        i <= Math.floor((box.x + hx + obstacleMargin) / this.cell);
         i++
       )
         for (
-          let j = Math.floor((box.z - hz - 3) / this.cell);
-          j <= Math.floor((box.z + hz + 3) / this.cell);
+          let j = Math.floor((box.z - hz - obstacleMargin) / this.cell);
+          j <= Math.floor((box.z + hz + obstacleMargin) / this.cell);
           j++
         ) {
           const key = i + ',' + j;
@@ -116,9 +121,10 @@ export class IslandTravel {
         }
     }
     const poi = (id: string) => island.pois.find((p) => p.id === id)!.center;
-    const openGround = (x: number, z: number, radius: number) => {
+    const openGround = (x: number, z: number, radius: number, canDepart?: (x: number, z: number) => boolean) => {
       let best = { x, y: gridSample(island, x, z), z },
         score = Infinity;
+      let fallback = best, fallbackCost = Infinity;
       for (let r = 0; r <= 32; r += 2)
         for (let a = 0; a < (r ? 16 : 1); a++) {
           const px = x + r * Math.cos((a * Math.PI) / 8),
@@ -134,12 +140,13 @@ export class IslandTravel {
             ].map(([dx, dz]) => Math.abs(gridSample(island, px + dx!, pz + dz!) - y)),
           );
           const cost = r + slope * 12;
-          if (cost < score) {
+          if (cost < fallbackCost) { fallback = { x: px, y, z: pz }; fallbackCost = cost; }
+          if (cost < score && (!canDepart || canDepart(px, pz))) {
             best = { x: px, y, z: pz };
             score = cost;
           }
         }
-      return best;
+      return Number.isFinite(score) ? best : fallback;
     };
     const k = island.size / 600,
       farm = poi('hoofington'),
@@ -192,19 +199,29 @@ export class IslandTravel {
         departureYaw=Math.atan2(b.x-a.x,a.z-b.z);
         near.x=a.x+Math.cos(departureYaw)*(road.width/2+1.45);near.z=a.z+Math.sin(departureYaw)*(road.width/2+1.45);
       }
-      const home=openGround(near.x,near.z,2.7);
-      // Point each parked ride toward a clear run-up on this particular island seed.
-      let heading=0,longest=-Infinity;
-      for(let i=0;i<16;i++){
-        const yaw=i*Math.PI/8;let clear=0;
-        for(let d=2;d<=22;d+=2){
-          const x=home.x+Math.sin(yaw)*d,z=home.z-Math.cos(yaw)*d,y=this.terrain(x,z);
-          if(this.top(x,z,spec.radius,y+1.5)>y+.35 || (id!=='duck'&&y<island.seaLevel)) break;
-          clear+=2-Math.min(1,Math.abs(y-home.y)*.04);
-          if(id==='duck'&&y<island.seaLevel)clear+=1;
+      const departureRadius = spec.radius * largestRideScale;
+      // Hunt for a parking spot with a usable approach even when the largest goat boards.
+      const runway = (x: number, z: number, yaw: number, length: number) => {
+        let score = 0;
+        for (let d = 1; d <= length; d++) {
+          const px = x + Math.sin(yaw) * d, pz = z - Math.cos(yaw) * d;
+          const y = this.terrain(px, pz);
+          if (this.top(px, pz, departureRadius, y + 1.5 * largestRideScale) > y + .35 ||
+              (id !== 'duck' && y < island.seaLevel)) return { distance: d - 1, score };
+          score += id === 'duck' && y < island.seaLevel ? 1.5 : 1;
         }
-        if(departureYaw!==undefined)clear+=4*Math.cos(yaw-departureYaw);
-        if(clear>longest){longest=clear;heading=yaw;}
+        return { distance: length, score };
+      };
+      const headings = Array.from({ length: 16 }, (_, i) => i * Math.PI / 8);
+      const runUp = 12;
+      const home = openGround(near.x, near.z, Math.max(2.7, departureRadius),
+        (x, z) => headings.some(yaw => runway(x, z, yaw, runUp).distance === runUp));
+      let heading = 0, bestScore = -Infinity;
+      for (const yaw of headings) {
+        const path = runway(home.x, home.z, yaw, 22);
+        const alignment = departureYaw === undefined ? 0 : 4 * Math.cos(yaw - departureYaw);
+        const score = path.score + alignment + (path.distance >= runUp ? runUp : 0);
+        if (score > bestScore) { bestScore = score; heading = yaw; }
       }
       home.y=this.terrain(home.x,home.z);
       const off=openGround(home.x+Math.cos(heading)*2.8,home.z+Math.sin(heading)*2.8,.8);
@@ -282,7 +299,7 @@ export class IslandTravel {
     } else if (!reboard)
       Object.assign(c.position, c.home);
     if (!reboard) { c.heading = c.homeHeading; c.lift = 0; }
-    if(isMidway(id)){this.midway.reset();c.scale=Math.max(1,goatSize/1.15);}
+    if(isMidway(id)){this.midway.reset();c.scale=rideScale(goatSize);}
     delete this.moored[id];
     this.active = id;
     c.speed = c.vertical = c.pitch = c.bank = 0;

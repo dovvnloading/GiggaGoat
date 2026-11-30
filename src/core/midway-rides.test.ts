@@ -29,6 +29,27 @@ describe('Free Roam midway rides', () => {
     expect(game.leaveRide(true)).toBe(true);
     expect(c.position).toEqual(c.home);
   });
+  it('lets a full-size GIGGA goat board, pull away and park every ride', async () => {
+    const progress = game.exportProgress();
+    Object.assign(progress.gameplay.style, { tier: 'GIGGA', scale: 3, meter: 100 });
+    const grown = await Game.create({ progress });
+    try {
+      expect(grown.goat.size).toBe(3);
+      for (const id of midwayIds) {
+        const c = grown.travel.craft[id];
+        grown.teleport(c.stop);
+        expect(grown.boardRide(id, true), id).toBe(true);
+        expect(c.scale, id).toBeCloseTo(3 / 1.15);
+        for (let i = 0; i < 105; i++) grown.travel.tick(1/60, { moveZ: 1 }, grown.water.seaLevel, i/60);
+        expect(Math.hypot(c.position.x - c.home.x, c.position.z - c.home.z), id).toBeGreaterThan(6);
+        for (let i = 105; i < 165; i++) grown.travel.tick(1/60, { sprint: true }, grown.water.seaLevel, i/60);
+        expect(grown.leaveRide(), id).toBe(true);
+        expect(grown.boardRide(id, true), id).toBe(true);
+        expect(grown.leaveRide(true), id).toBe(true);
+      }
+    } finally { grown.dispose(); }
+  });
+
   it('launches the physical midway pinball with the plunger and restores it for a new departure', () => {
     game.boardRide('bumper');
     const ball = game.midwayBall,
