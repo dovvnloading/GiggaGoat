@@ -11,6 +11,28 @@ import { gridCoordinate, gridIndex, gridSample, segmentProjection } from './terr
 import { findBookmark } from './viewer/bookmarks';
 
 describe('island sea, shoreline and horizon', () => {
+  it('culls sea tiles outside the camera and restores every shoreline and horizon face on return', () => {
+    const island = generateIsland({ resolution: 65 });
+    const water = buildWaterVisuals(island), geometry = water.sea.geometry;
+    const original = geometry.index!.array.slice();
+    const camera = new THREE.PerspectiveCamera(65, 1.7, .1, 1700);
+    camera.position.set(140, 13, 151);
+    camera.lookAt(0, 7, 0);
+    camera.updateMatrixWorld();
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    water.updateCulling(frustum);
+    expect(geometry.drawRange.count).toBeGreaterThan(0);
+    expect(geometry.drawRange.count).toBeLessThan(original.length * .7);
+    water.update(10, 70);
+    const all = new THREE.Frustum();
+    for (const plane of all.planes) plane.setComponents(0, 1, 0, 10000);
+    water.updateCulling(all);
+    expect(geometry.drawRange.count).toBe(original.length);
+    expect(geometry.index!.array).toEqual(original);
+    geometry.dispose();
+  });
+
   it.each([400, 600, 900])('uses a round eight-island-width sea with 96x96 core grid at size %i', size => {
     const island = generateIsland({ seed: 'sea-horizon-qa', resolution: 65, size });
     const { sea, inland, update } = buildWaterVisuals(island);

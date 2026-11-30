@@ -7,6 +7,7 @@ import { DAM_FOREST_RIVER_START, DAM_UPSTREAM_RIVER_END, damHeadwaterSurface, ge
 import { findBookmark } from './viewer/bookmarks';
 
 import { circularSeaGeometry } from './sea-geometry';
+import { visibleIndexParts } from './visible-geometry';
 
 /**
  * Extend the terrain's square border down to a deep, circular seabed.
@@ -61,6 +62,7 @@ export interface WaterVisuals {
   mountain: THREE.Group;
   light: THREE.Vector3;
   replacedCascadeIds: ReadonlySet<string>;
+  updateCulling(frustum: THREE.Frustum): void;
   update(time: number, tide: number): void;
   setLighting(daylight: number, golden: number): void;
 }
@@ -1035,10 +1037,10 @@ export function buildWaterVisuals(island: IslandData,
   const nightLight = new THREE.Vector3(0.16, 0.20, 0.34);
   const dayLight = new THREE.Vector3(1, 1, 1);
   const seaMat = seaMaterial(island, uLight, atmosphere);
-  const sea = new THREE.Mesh(
-    circularSeaGeometry(island.size),
-    seaMat.material,
-  );
+  const tiles: { end: number; bounds: THREE.Box3 }[] = [];
+  const surface = circularSeaGeometry(island.size, 96, island.size * 2.15 / 2, tiles);
+  const sea = new THREE.Mesh(surface, seaMat.material);
+  const selectTiles = visibleIndexParts(surface, Uint16Array.from(surface.index!.array), tiles);
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = island.seaLevel;
   sea.name = 'rising-sea';
@@ -1133,6 +1135,14 @@ export function buildWaterVisuals(island: IslandData,
   // Keep the mountain and river cascades, but do not draw duplicate dam falls.
   return {
     sea, inland, mountain, light: uLight.value, replacedCascadeIds,
+    updateCulling(frustum) {
+      const level = sea.position.y, wave = .45 * scale;
+      selectTiles(box => {
+        box.min.y = level - wave;
+        box.max.y = level + wave;
+        return frustum.intersectsBox(box);
+      });
+    },
     setLighting(daylight: number, golden: number): void {
       const warmth = THREE.MathUtils.clamp(golden, 0, 1);
       dayLight.set(1, 1 - 0.14 * warmth, 1 - 0.26 * warmth);

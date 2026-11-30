@@ -10,7 +10,7 @@ const ink = 0x284645,
 type Point = [number, number, number];
 
 /** Build one indexed prototype per silhouette. Glass and painted metal share a draw. */
-export function fixtureGeometry(style: LampStyle | 'rail', ornament: boolean): THREE.BufferGeometry {
+export function fixtureGeometry(style: LampStyle | 'rail', ornament: boolean, distant = false): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const up = new THREE.Vector3(0, 1, 0);
   const put = (
@@ -70,7 +70,47 @@ export function fixtureGeometry(style: LampStyle | 'rail', ornament: boolean): T
     put(new THREE.TubeGeometry(curve, 12, r, 6, false), col, 0, 0, 0);
   };
   const { lensX: x, lensY: y } = FIXTURES[style === 'rail' ? 'trail' : style];
-  if (style === 'trail' || style === 'rail') {
+  if (distant) {
+    // At street-to-street distances keep the lit lens, arm and accessory silhouettes.
+    // The bolts, book spines and individual petals are smaller than a pixel.
+    if (style === 'trail' || style === 'rail') {
+      if (style === 'trail') box(0, .56, 0, .26, 1.23, .26, cedar);
+      cone(0, y, 0, .165, .17, .25, cream, 6, true);
+      cone(0, 1.53, 0, .09, .26, .16, ink, 6);
+    } else {
+      const pole = style === 'harbor' ? cedar : style === 'village' ? 0x476153 :
+        style === 'market' ? 0x28494a : 0x59676b;
+      cone(0, .15, 0, .21, .34, .35, pole, 5);
+      cone(0, (y + .62) / 2, 0, .085, .14, y + .05, pole, 5);
+      rod([0, y - .25, 0], [x * .6, y + .4, 0], .067, pole);
+      rod([x * .6, y + .4, 0], [x, y + .27, 0], .059, pole);
+      rod([x, y + .27, 0], [x, y + .13, 0], .04, pole);
+      const wide = style === 'market' || style === 'works';
+      cone(x, y + (wide ? .12 : .248), 0, .09, wide ? .46 : .31, wide ? .2 : .13,
+        style === 'works' ? 0xc38747 : style === 'market' ? 0x42756e : pole, 6);
+      cone(x, y - (wide ? .065 : 0), 0, wide ? .27 : .22, .15, wide ? .17 : .4, cream, 6, true);
+      if (ornament && style === 'village') {
+        box(.2, 1.55, 0, .41, .65, .7, plank);
+        for (const side of [-1, 1]) box(.22, 1.93, side * .206, .54, .063, .49, 0xa75042, side * .33);
+      } else if (ornament && style === 'market') {
+        rod([0, 2.7, 0], [.62, 2.82, 0], .037, brass);
+        rod([.62, 2.82, 0], [.62, 2.28, 0], .022, ink);
+        cone(.62, 2.17, 0, .33, .2, .22, 0xa65f43, 6);
+        cone(.62, 2.32, 0, .27, .35, .16, 0x4e7550, 7);
+        for (const [i, tint] of [0xf8b5c8, 0xe97d88, 0xffc485].entries())
+          cone(.62 + .16 * Math.cos(i * 2.1), 2.4, .16 * Math.sin(i * 2.1), .09, .12, .09, tint, 5);
+      } else if (ornament && style === 'harbor') {
+        box(.08, 1.77, 0, .2, .08, .64, brass);
+        for (const side of [-1, 1]) {
+          rod([.12, 1.77, side * .245], [.12, 1.29, side * .245], .023, plank);
+          cone(.12, 1.2 + .065 * side, side * .245, .1, .115, .35, side > 0 ? 0x477e82 : 0xcf6347, 5);
+        }
+      } else if (ornament && style === 'works') {
+        box(.11, 1.62, 0, .17, .78, .53, pole);
+        box(.21, 1.62, 0, .05, .69, .46, cream);
+      }
+    }
+  } else if (style === 'trail' || style === 'rail') {
     // A timber trail bollard with an opal band, a rain cap and reflective blazes.
     if (style === 'trail') {
       box(0, 0.56, 0, 0.26, 1.23, 0.26, cedar);

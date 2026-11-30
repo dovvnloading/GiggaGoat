@@ -844,6 +844,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     for(const {mark,bounds} of surfaceMarks)
       mark.visible=bounds.distanceToPoint(pos)<105*island.size/600*detailScale;
     frustum.setEye(pos, camera instanceof THREE.PerspectiveCamera);
+    waterVisuals.updateCulling(frustum);
     streets.updateCulling(frustum);
     let shadowCastersChanged = false;
     if (catwalk && catwalkBounds && !options.gameplaySelectsCasters) {

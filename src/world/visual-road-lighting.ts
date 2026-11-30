@@ -180,7 +180,8 @@ export function buildRoadLighting(island: IslandData, playable: boolean) {
   };
   const batches: Array<{
     mesh: THREE.InstancedMesh;
-    instances: { matrix: THREE.Matrix4; bounds: THREE.Sphere; visible: boolean }[];
+    distant: THREE.InstancedMesh;
+    instances: { matrix: THREE.Matrix4; bounds: THREE.Sphere; tier: number }[];
   }> = [];
   const dummy = new THREE.Object3D();
   for (const style of Object.keys(FIXTURES) as LampStyle[])
@@ -190,6 +191,12 @@ export function buildRoadLighting(island: IslandData, playable: boolean) {
       if (!sites.length) continue;
       const mesh = new THREE.InstancedMesh(fixtureGeometry(style, ornament), material, sites.length);
       mesh.name = 'verge-lantern-' + style + (ornament ? '-furnished' : '');
+      const distant = new THREE.InstancedMesh(fixtureGeometry(style, ornament, true), material, sites.length);
+      distant.name = mesh.name + '-distant';
+      distant.count = 0;
+      distant.visible = false;
+      distant.frustumCulled = false;
+      distant.receiveShadow = true;
       mesh.geometry.computeBoundingSphere();
       const instances = sites.map((l, i) => {
         dummy.position.set(l.foot.x, l.foot.y, l.foot.z);
@@ -210,14 +217,14 @@ export function buildRoadLighting(island: IslandData, playable: boolean) {
         return {
           matrix: dummy.matrix.clone(),
           bounds: mesh.geometry.boundingSphere!.clone().applyMatrix4(dummy.matrix),
-          visible: true,
+          tier: 1,
         };
       });
-      batches.push({ mesh, instances });
+      batches.push({ mesh, distant, instances });
       mesh.frustumCulled = false;
       mesh.computeBoundingSphere();
       mesh.receiveShadow = true;
-      group.add(mesh);
+      group.add(mesh, distant);
     }
   const bridgePosts = island.props.filter((p) => p.kind === 'rope-rail' && p.poiId === 'old-lighthouse');
   const mounts = bridgePosts.filter((_, i) => i < 2 || i >= bridgePosts.length - 2 || i % 6 === 2);
@@ -398,23 +405,28 @@ export function buildRoadLighting(island: IslandData, playable: boolean) {
       lightNearby(eye);
       if (caps?.boundingSphere) caps.visible = caps.boundingSphere.distanceToPoint(eye) < WORLD_LOD.smallPropDistance * scale &&
         frustum.intersectsSphere(caps.boundingSphere);
-      for (const { mesh, instances } of batches) {
+      const fullRange = (32 * scale) ** 2;
+      const maxRange = (WORLD_LOD.smallPropDistance * scale) ** 2;
+      for (const { mesh, distant, instances } of batches) {
         let changed = false;
         for (const item of instances) {
-          const visible =
-            item.bounds.center.distanceToSquared(eye) < (WORLD_LOD.smallPropDistance * scale) ** 2 &&
-            frustum.intersectsSphere(item.bounds);
-          if (visible !== item.visible) {
-            item.visible = visible;
+          const d2 = item.bounds.center.distanceToSquared(eye);
+          const tier = d2 >= maxRange || !frustum.intersectsSphere(item.bounds) ? 0 : d2 <= fullRange ? 1 : 2;
+          if (tier !== item.tier) {
+            item.tier = tier;
             changed = true;
           }
         }
         if (changed) {
-          let count = 0;
-          for (const item of instances) if (item.visible) mesh.setMatrixAt(count++, item.matrix);
-          mesh.count = count;
-          mesh.visible = count > 0;
+          mesh.count = distant.count = 0;
+          for (const item of instances) {
+            if (item.tier === 1) mesh.setMatrixAt(mesh.count++, item.matrix);
+            if (item.tier === 2) distant.setMatrixAt(distant.count++, item.matrix);
+          }
+          mesh.visible = mesh.count > 0;
+          distant.visible = distant.count > 0;
           mesh.instanceMatrix.needsUpdate = true;
+          distant.instanceMatrix.needsUpdate = true;
         }
       }
     },

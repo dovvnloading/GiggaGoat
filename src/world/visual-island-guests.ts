@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { workshop } from './copper-claw-art';
 import { islandGuests, type IslandGuest } from './island-guests';
 import { disposeLoadedModel } from './library-props';
@@ -44,11 +45,52 @@ function equipDinnerFork(scene: THREE.Object3D) {
   wrist.add(item);
 }
 
+interface GuestSurface {
+  mesh: THREE.SkinnedMesh;
+  close: THREE.BufferGeometry;
+  distant: THREE.BufferGeometry;
+}
+
+function guestSurface(mesh: THREE.SkinnedMesh): GuestSurface | undefined {
+  const close = mesh.geometry;
+  if (!MeshoptSimplifier.supported || !close.index) return;
+  const position = close.getAttribute('position'), uv = close.getAttribute('uv');
+  const joints = close.getAttribute('skinIndex'), weights = close.getAttribute('skinWeight');
+  const jointCount = mesh.skeleton.bones.length, stride = 2 + jointCount;
+  if (!uv || !joints || !weights || stride > 32) return;
+  const positions = new Float32Array(position.count * 3);
+  const attributes = new Float32Array(position.count * stride);
+  for (let i = 0; i < position.count; i++) {
+    positions[i*3] = position.getX(i);
+    positions[i*3+1] = position.getY(i);
+    positions[i*3+2] = position.getZ(i);
+    const base = i*stride;
+    attributes[base] = uv.getX(i);
+    attributes[base+1] = uv.getY(i);
+    // Compare weights on the same joints even when vertices store their slots in different orders.
+    for (let j = 0; j < 4; j++) {
+      attributes[base+2+joints.getComponent(i, j)]! += weights.getComponent(i, j);
+    }
+  }
+  const importance = [.17, .17, ...new Array<number>(jointCount).fill(.2)];
+  const target = Math.max(420, Math.round(close.index.count / 3 * .18)) * 3;
+  const [reduced] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(close.index.array),
+    positions, 3, attributes, stride, importance, null, target, .035, ['Permissive']);
+  if (reduced.length >= close.index.count) return;
+  const distant = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(close.attributes)) distant.setAttribute(name, attribute);
+  distant.setIndex(new THREE.BufferAttribute(reduced, 1));
+  distant.boundingBox = close.boundingBox;
+  distant.boundingSphere = close.boundingSphere;
+  return { mesh, close, distant };
+}
+
 interface Performance {
   mixer: THREE.AnimationMixer;
   rest: THREE.AnimationAction;
   walk?: THREE.AnimationAction;
   stride: number;
+  surfaces: GuestSurface[];
 }
 interface Actor {
   guest: IslandGuest;
@@ -170,14 +212,20 @@ export function buildIslandGuests(island: IslandData, pavedHeight: (x: number, z
     pending++;
     try {
       const gltf = await loader.loadAsync(publicAssetUrl('assets/characters/guests/' + a.guest.id + '.glb'));
+      if (MeshoptSimplifier.supported) await MeshoptSimplifier.ready;
       if (disposed) { release(gltf.scene); return; }
       const mixer = new THREE.AnimationMixer(gltf.scene);
       const rest = gltf.animations.find(clip => clip.name !== 'Walk')!;
       const walk = THREE.AnimationClip.findByName(gltf.animations, 'Walk');
       const stride: number = gltf.parser.json.asset.extras.stride ?? 1;
-      a.performance = { mixer, rest: mixer.clipAction(rest).play(), walk: walk ? mixer.clipAction(walk).play() : undefined, stride };
+      const surfaces: GuestSurface[] = [];
+      a.performance = { mixer, rest: mixer.clipAction(rest).play(), walk: walk ? mixer.clipAction(walk).play() : undefined, stride, surfaces };
       gltf.scene.traverse(object => {
         if (!(object instanceof THREE.Mesh)) return;
+        if (object instanceof THREE.SkinnedMesh) {
+          const surface = guestSurface(object);
+          if (surface) surfaces.push(surface);
+        }
         object.castShadow = object.receiveShadow = true;
         // The actor sphere includes hats, the seated pose, and both extremes of the walk.
         object.frustumCulled = false;
@@ -228,6 +276,13 @@ export function buildIslandGuests(island: IslandData, pavedHeight: (x: number, z
           if (visible) pose(a);
         }
         a.root.visible = visible;
+        if (visible && a.performance) for (const surface of a.performance.surfaces) {
+          const geometry = d2 > (a.guest.height * 15) ** 2 ? surface.distant : surface.close;
+          if (surface.mesh.geometry !== geometry) {
+            surface.mesh.geometry = geometry;
+            changed = true;
+          }
+        }
         if (visible && a.performance && !a.guest.seated) placeShadow(a);
         if (visible && !a.performance && !a.loading && typeof document !== 'undefined' &&
           performance.now() >= a.retryAt) candidates.push(a);
@@ -243,7 +298,13 @@ export function buildIslandGuests(island: IslandData, pavedHeight: (x: number, z
     },
     dispose() {
       disposed = true;
-      for (const a of actors) a.performance?.mixer.stopAllAction();
+      for (const a of actors) if (a.performance) {
+        a.performance.mixer.stopAllAction();
+        for (const surface of a.performance.surfaces) {
+          surface.mesh.geometry = surface.close;
+          surface.distant.dispose();
+        }
+      }
       shadows.dispose();
       release(root);
       root.removeFromParent();
