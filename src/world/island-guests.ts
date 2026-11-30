@@ -13,17 +13,19 @@ export interface IslandGuest {
   position: Vec3;
   yaw: number;
   seated?: boolean;
+  seatedHeight?: number;
   walkTo?: Vec2;
 }
 
 // Each bench has two place settings. Leave the centre aisle and kitchen pass clear.
 const dinnerParties = [
-  ['dinner-reservation', 'Dinner guest', 1.59, SUPPER_TABLES.window, -1],
-  ['supper-club-penguin', 'Supper club regular', 1.49, SUPPER_TABLES.window, 1],
-  ['harbor-pilot', 'Visiting harbor pilot', 1.48, SUPPER_TABLES.veranda, -1],
-  ['striped-deckhand', 'Deckhand on shore leave', 1.74, SUPPER_TABLES.veranda, 1],
-  ['bandana-tabby', 'Orchard hand at supper', 1.67, SUPPER_TABLES.parasol, -1],
-  ['ferry-passenger', 'Ferry passenger', 1.40, SUPPER_TABLES.parasol, 1],
+  // Final column is the crown height above the seat across the animated dining clip, in model units.
+  ['dinner-reservation', 'Dinner guest', 1.59, SUPPER_TABLES.window, -1, .866],
+  ['supper-club-penguin', 'Supper club regular', 1.49, SUPPER_TABLES.window, 1, .825],
+  ['harbor-pilot', 'Visiting harbor pilot', 1.48, SUPPER_TABLES.veranda, -1, .876],
+  ['striped-deckhand', 'Deckhand on shore leave', 1.74, SUPPER_TABLES.veranda, 1, .761],
+  ['bandana-tabby', 'Orchard hand at supper', 1.67, SUPPER_TABLES.parasol, -1, .638],
+  ['ferry-passenger', 'Ferry passenger', 1.40, SUPPER_TABLES.parasol, 1, .763],
 ] as const;
 
 const townspeople: ReadonlyArray<readonly [
@@ -46,13 +48,14 @@ const townspeople: ReadonlyArray<readonly [
 export function islandGuests(island: IslandData, pavedHeight = (_x: number, _z: number) => -Infinity): IslandGuest[] {
   const { origin, scale } = copperClaw(island);
   const result: IslandGuest[] = [];
-  function onDeck(id: string, role: string, height: number, x: number, y: number, z: number, yaw: number, seated = false) {
-    result.push({ id, role, height: height * scale, location: 'The Copper Claw', yaw, seated,
+  function onDeck(id: string, role: string, height: number, x: number, y: number, z: number, yaw: number, seatFraction?: number) {
+    result.push({ id, role, height: height * scale, location: 'The Copper Claw', yaw,
+      seated: seatFraction !== undefined, seatedHeight: seatFraction === undefined ? undefined : seatFraction * height * scale,
       position: { x: origin.x + x * scale, y: origin.y + y * scale, z: origin.z + z * scale } });
   }
-  for (const [id, role, height, table, side] of dinnerParties) {
+  for (const [id, role, height, table, side, seatFraction] of dinnerParties) {
     const [x, z] = DINING_TABLES[table];
-    onDeck(id, role, height, x + side * .38, .56, z + side * .975, (side > 0 ? Math.PI : 0) + .12, true);
+    onDeck(id, role, height, x + side * .38, .56, z + side * .975, (side > 0 ? Math.PI : 0) + .12, seatFraction);
   }
   onDeck('pier-painter', 'Harbor watercolorist', 1.47, -6.72, 0, 15.52, -1.12);
   onDeck('sailor-gull', 'Tide watcher', 1.42, 8.5, 0, 17.30, .23);

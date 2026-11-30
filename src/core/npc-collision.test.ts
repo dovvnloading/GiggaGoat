@@ -34,7 +34,11 @@ it('keeps solid capsules on the cast and blocks a walking goat at the pier', asy
       const p = diners.getObjectByName(id)!.position;
       return active().find(c => Math.hypot(c.translation().x - p.x, c.translation().z - p.z) < .001);
     };
-    for (const g of cast) expect(atRoot(g.id), g.id).toBeDefined();
+    for (const g of cast) {
+      const collider = atRoot(g.id);
+      expect(collider, g.id).toBeDefined();
+      expect(2 * (collider!.halfHeight() + collider!.radius())).toBeCloseTo(g.seatedHeight ?? g.height, 4);
+    }
     const walker = atRoot('seafront-jogger')!;
     const start = walker.translation();
     scene.updatePeople(2.5, sea, 2.5);
