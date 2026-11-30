@@ -619,6 +619,7 @@ export class GameMenu {
     else if (key === 'pause') this.pause();
     else if (key === 'title') {
       if(this.game.travel?.active)this.game.leaveRide(true);
+      if(this.game.cart?.ridden)this.game.interactCart();
       this.game.party.returnToFreeRoam();
       this.game.gigs.abandon();
       this.save();
@@ -873,6 +874,7 @@ export class GameMenu {
   private interact(): boolean {
     if (this.screen !== 'playing') return false;
     if(this.game.travel?.active){this.game.leaveRide();return true;}
+    if(this.game.interactCart?.())return true;
     const prize=this.game.prizes?.booth;
     if(prize && this.game.prizes.trial!==prize){this.game.prizes.start(prize);return true;}
     if (this.game.tryLandShark?.()) return true;

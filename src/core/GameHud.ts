@@ -859,14 +859,18 @@ export class GameHud {
     const instruments = ride ? game.travel.instruments() : '';
     const route = ride ? game.travel.trials?.message(instruments) ?? { title: RIDES[ride].name,
       task: game.travel.controls(device === 'gamepad', game.physics.time), detail: instruments } : undefined;
-    const happening: HappeningMessage | undefined = route ?? game.happeningMessage;
+    const cart=game.cart?.ridden ? game.cart : undefined;
+    const cartInfo=cart ? { title:cart.result || 'Runaway shopping cart',
+      task: device==='gamepad' ? 'Stick drive · LB load · L3 toss · A bail · B retry' : 'WASD drive · R load · F toss · Space bail · Q retry',
+      detail:Math.round(cart.speed*3.6)+' km/h · '+cart.cargoLabel } : undefined;
+    const happening: HappeningMessage | undefined = cartInfo ?? route ?? game.happeningMessage;
     const receipt=!game.party.match && game.keepsakes?.notice(game.physics.time);
     const announcement=receipt ? receipt.title+' · '+receipt.detail : '';
     this.receipt.hidden=!receipt;
     if(this.receipt.textContent!==announcement)this.receipt.textContent=announcement;
     const postal = happening?.source === 'island-post';
-    this.gigHeader.textContent = ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : 'CURRENT GIG';
-    this.gigCard.setAttribute('aria-label', ride ? 'Travel instruments' : postal ? 'Island Post dispatch' : happening?.source === 'keepsakes' ? 'Keepsakes' : 'Current gig');
+    this.gigHeader.textContent = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : 'CURRENT GIG';
+    this.gigCard.setAttribute('aria-label', cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' : happening?.source === 'keepsakes' ? 'Keepsakes' : 'Current gig');
     const state = deriveHudState({
       tier: rules.style.tier, meter: rules.style.meter, score: rules.style.score,
       combo: rules.style.combo, stamina: carryStamina ?? rules.abilities.stamina,
@@ -969,6 +973,7 @@ export class GameHud {
   }
 
   private gamePrizePrompt(game:Game):string|undefined {
+    if (game.cartPrompt) return game.cartPrompt;
     const site=game.prizes?.booth;
     if(site && game.prizes.trial!==site)return 'TRY '+({'ufo-claw':'UFO CLAW','ghost-sheet':'GHOST SHEET','wreck-a-rex':'WRECK-A-REX','slime-sling':'SLIME SLING'} as const)[site.id];
   }

@@ -97,7 +97,7 @@ export class GameCharacters {
     const goat = this.game.goat;
     const ground = goat.locomotion.groundHit;
     this.contacts.count = 0;
-    if (this.game.landShark.diving || !ground || ground.normal.y < .65 || !goat.locomotion.grounded ||
+    if (!goat.torso.isEnabled() || this.game.landShark.diving || !ground || ground.normal.y < .65 || !goat.locomotion.grounded ||
         goat.pose !== 'stand' || goat.isRagdoll) return;
     const { size } = goat;
     const { point, normal } = ground;

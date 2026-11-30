@@ -28,6 +28,7 @@ import { CAMERA_TARGET_HEIGHT, PLAY_CAMERA_PITCH, SPAWN_CAMERA_PITCH, SPAWN_CAME
   goatCameraLookAhead, goatCameraOffset, goatCameraVerticalOffset, goatOrbitOffset,
   goatViewDirection } from './GoatCamera';
 import type { Ride } from './IslandTravel';
+import { MarketCartVisuals } from './MarketCartVisuals';
 import { TravelVisuals } from './TravelVisuals';
 import { TrafficVisuals } from '../world/visual-traffic';
 import { IslandCrewVisual } from '../world/visual-island-crew';
@@ -73,9 +74,10 @@ export class GameView {
   private clearFogDensity = .0016;
   private readonly toyEffects: ToyEffects;
   private skylineBudgetOrigin: THREE.Vector3 | null = null;
-  private cameraRide: Ride | null = null;
+  private cameraRide: Ride | 'cart' | null = null;
   private lastCraftHeading = 0;
   private readonly vehicles: TravelVisuals;
+  private readonly cartVisuals: MarketCartVisuals;
   private readonly traffic: TrafficVisuals;
   private readonly postmaster: PostmasterVisual;
   private readonly crew: IslandCrewVisual;
@@ -213,7 +215,8 @@ export class GameView {
     this.input.pitch = SPAWN_CAMERA_PITCH;
     this.hud = new GameHud(host);
     this.vehicles = new TravelVisuals(game.travel,game.island);
-    this.scene.add(this.vehicles.root);
+    this.cartVisuals = new MarketCartVisuals(game.cart);
+    this.scene.add(this.vehicles.root,this.cartVisuals.root);
     const prepareModel = 'compileAsync' in renderer && renderer.extensions.has('KHR_parallel_shader_compile')
       ? async (model: THREE.Object3D) => {
         try { await renderer.compileAsync(model, this.camera, this.scene); }
@@ -893,20 +896,20 @@ export class GameView {
   }
 
   private updateCamera(alpha: number, dt: number): void {
-    const ride = this.game.travel?.active;
+    const ride = this.game.cart?.ridden ? 'cart' : this.game.travel?.active;
     if (ride) {
-      const craft = this.game.travel.craft[ride];
+      const craft = ride === 'cart' ? this.game.cart : this.game.travel.craft[ride];
       const p = craft.position;
       if (this.cameraRide !== ride) {
         this.cameraRide = ride;
-        this.input.yaw = craft.heading + (ride === 'tram' ? .72 : .28);
+        this.input.yaw = craft.heading + (ride === 'cart' ? .82 : ride === 'tram' ? .72 : .28);
         this.input.pitch = PLAY_CAMERA_PITCH;
       } else {
         this.input.yaw += craft.heading - this.lastCraftHeading;
       }
       this.lastCraftHeading = craft.heading;
       const yaw = this.input.yaw;
-      const radius = { boat: 8, plane: 12.5, balloon: 16, tram: 9 }[ride];
+      const radius = { boat: 8, plane: 12.5, balloon: 16, tram: 9, cart: 6.7 }[ride];
       const pitch = Math.max(-.17, Math.min(1.36, this.input.pitch + .2));
       const reach = radius * Math.cos(pitch);
       const aim = ride === 'balloon' ? 4.1 : 1.15;
@@ -1103,6 +1106,7 @@ export class GameView {
     this.world.sun.target.position.copy(this.cameraTarget);
     this.world.sun.target.updateMatrixWorld();
     this.vehicles.update(this.game.physics.time,this.camera.position);
+    this.cartVisuals.update(this.game.physics,this.game.physics.alpha,this.camera.position);
     this.updateCameraFraming(sceneDt);
     this.keepsakeVisuals.update(this.camera.position, !match && !this.titleCamera && this.game.ambientLifeEnabled,
       this.game.stuntGear,this.game.physics.time,this.game.prizes.trial?.id || (this.game.landShark.loan && 'land-shark'));
@@ -1192,6 +1196,7 @@ export class GameView {
     this.atmosphere.dispose();
     this.toyEffects.dispose();
     this.vehicles.dispose();
+    this.cartVisuals.dispose();
     this.traffic.dispose();
     this.crew.dispose();
     this.postmaster.dispose();

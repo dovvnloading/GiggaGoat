@@ -423,7 +423,8 @@ export class GoatCharacter {
     if (goat?.locomotion.climbSurface && !goat.isRagdoll) rig.ragdoll?.reset();
     else rig.ragdoll?.blend(goat, frameDt);
     rig.mixer.update(frameDt);
-    if (goat) {
+    // Seated passengers follow the moving footplate. Their last terrain contact belongs to the embarkation point.
+    if (goat?.torso.isEnabled()) {
       if (selected === 'stand') this.settleIdleRig(rig, goat, 1 - (rig.ragdoll?.weight ?? 0));
       if (goat.isRagdoll || rig.ragdoll?.weight) rig.legs?.reset();
       else if (rig.legs) {
@@ -433,7 +434,7 @@ export class GoatCharacter {
         rig.legs.applyLocomotion(rig.model, goat, frameDt, this.arcVelocity, goat.locomotion.isGliding);
       }
       rig.ragdoll?.apply(rig.model, goat, interpolation);
-    } else if (selected === 'wall-climb') {
+    } else if (!goat && selected === 'wall-climb') {
       const size = rig.model.scale.x;
       this.torsoCentre.set(0, size, 0);
       rig.legs?.applyClimb(rig.model, this.torsoCentre, { point: { x: 0, y: 0, z: 0 },
