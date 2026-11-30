@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import * as THREE from 'three';
+import { midwayModel } from './MidwayModels';
 import { Game } from './Game';
 import { midwayIds, MIDWAY, MidwayDrive } from './MidwayRides';
 import type { Craft } from './IslandTravel';
@@ -163,6 +165,17 @@ describe('Free Roam midway rides', () => {
     game.leaveRide(true);
     expect(c.lift).toBe(0);
   });
+
+  it.each([['tub', .25], ['bumper', .11], ['duck', .15], ['pizza', .39]] as const)(
+    'gives the %s chassis a solid outward-facing underside', (id, bottom) => {
+      const material = new THREE.MeshBasicMaterial();
+      const { rig } = midwayModel(id, material, material);
+      const body = rig.children.at(-1)!;
+      const probe = new THREE.Raycaster(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 1, 0));
+      expect(probe.intersectObject(body)[0]?.point.y).toBeCloseTo(bottom);
+      rig.traverse(child => { if (child instanceof THREE.Mesh) child.geometry.dispose(); });
+      material.dispose();
+    });
 
   it('charges a leap on release and floats farther while the manta wings are spread', () => {
     const frog = drive('frog');

@@ -56,9 +56,21 @@ function hull(a: ToyPaint, rings: [number, number, number, number][], colors: nu
     }
     for (let i = 0; i < 40; i++) {
       const k = (i + 1) % 40;
-      idx.push(i, i + 40, k, k, i + 40, k + 40);
+      idx.push(i, k, i + 40, k, k + 40, i + 40);
     }
     panel(a, colors[j - 1]!, pts, idx);
+  }
+  // Close the belly and cockpit well so looking up at a jumping ride reveals its underside.
+  for (const underside of [true, false]) {
+    const [y, rx, rz, z] = underside ? rings[0]! : rings[rings.length - 1]!;
+    const pts: P[] = [[0, y, z]], idx: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      const angle = tau * i / 40;
+      pts.push([rx * Math.sin(angle), y, z + rz * Math.cos(angle)]);
+      const here = i + 1, next = 1 + (i + 1) % 40;
+      idx.push(0, underside ? next : here, underside ? here : next);
+    }
+    panel(a, underside ? colors[0]! : colors[colors.length - 1]!, pts, idx);
   }
 }
 function axle(a: ToyPaint, col: number, p: P, r: number, length: number) {
@@ -111,7 +123,14 @@ function makeModel(material: T.Material, deckMaterial: T.Material) {
       const w = i === 0 ? template : template.clone();
       w.position.set(...p);
       rig.add(w);
-      motions.push((d, _c, _t, on) => {
+      motions.push((d, c, _t, on) => {
+        // The amphibious chassis draws its road wheels inside the hull as it takes on draft.
+        if (c.kind === 'duck') {
+          const retracted = Math.min(1, -(c.lift ?? 0) / .3);
+          w.position.y = p[1] + retracted * .24;
+          w.position.x = p[0] * (1 - retracted * .42);
+          w.visible = retracted < 1;
+        }
         if (on) w.rotation.x = -d.wheel / r;
       });
     }
@@ -257,7 +276,7 @@ function pizza(b: Build) {
     [1.15, 0.59, 1.26],
     [0, 0.59, -1.8],
   ];
-  panel(a, 0xd78446, corners, [0, 1, 2, 3, 5, 4, 0, 3, 4, 0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 3, 2, 3, 0]);
+  panel(a, 0xd78446, corners, [0, 2, 1, 3, 4, 5, 0, 4, 3, 0, 1, 4, 1, 5, 4, 1, 2, 5, 2, 3, 5, 2, 0, 3]);
   const top = new T.BufferGeometry();
   top.setAttribute(
     'position',
@@ -272,8 +291,8 @@ function pizza(b: Build) {
   // Two brass grip rails leave the cheese visible between the goat's hooves.
   for (const s of [-1, 1]) {
     a.box(brass, [s * 0.27, 0.634, 0.05], [0.1, 0.032, 1.22]);
-    a.rod(chrome, [0, 0.32, -1.26], [0, 0.49, -0.87], 0.09);
   }
+  a.rod(chrome, [0, 0.32, -1.26], [0, 0.49, -0.87], 0.09);
   for (const x of [-0.8, -0.38, 0.18, 0.65]) a.ball(0xc78342, [x, 0.834, 1.23], [0.1, 0.03, 0.064]);
   for (const [x, z] of [
     [-0.68, 0.72],
@@ -393,7 +412,7 @@ function manta(b: Build) {
         wing,
         [0x345e90, 0x437a99, 0x73b2af, 0x56839c, 0x465d91, 0x465483, 0x365182][i]!,
         [shape[i]!, shape[(i + 1) % 7]!, shape[7]!],
-        [0, 1, 2],
+        s > 0 ? [0, 2, 1] : [0, 1, 2],
       );
     line(wing, 0xb1dcd0, shape.slice(0, 4), 0.044);
     for (const j of [1, 3, 5]) wing.rod(0x93b5be, shape[7]!, shape[j]!, 0.022);
@@ -426,8 +445,8 @@ function duck(b: Build) {
   a.ball(0xfcc94d, [0, 1.1, -1.12], [0.6, 0.67, 0.55]);
   a.ball(orange, [0, 0.98, -1.63], [0.47, 0.13, 0.4]);
   a.ball(0xb85336, [0, 0.907, -1.61], [0.39, 0.072, 0.35]);
-  a.ball(navy, [0, 1.71, -1.09], [0.47, 0.16, 0.43], [0.02, 0, -0.11]);
-  a.ball(ivory, [0, 1.78, -1.06], [0.44, 0.15, 0.39]);
+  a.tube(navy, [0, 1.72, -1.09], 0.43, 0.105, 0.415);
+  a.ball(ivory, [0, 1.77, -1.09], [0.407, 0.16, 0.407]);
   for (const s of [-1, 1]) {
     a.ball(rubber, [s * 0.41, 1.22, -1.45], [0.1, 0.13, 0.1]);
     a.ball(ivory, [s * 0.46, 1.28, -1.49], [0.031, 0.039, 0.028]);
