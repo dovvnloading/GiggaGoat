@@ -1656,8 +1656,7 @@ export class Game {
   }
 
   private leaveCart(bail: boolean): void {
-    this.cart.ridden=false;
-    this.cart.abandonJump();
+    this.cart.dismount(bail);
     const seat=this.cart.seat(), heading=this.cart.heading;
     const side=rotate(yawQuaternion(-heading),V(1.65,bail ? .8 : .15,0));
     this.releasePassenger(add(seat,side),heading);

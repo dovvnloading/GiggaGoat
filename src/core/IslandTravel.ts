@@ -3,7 +3,7 @@ import { TUNING } from '../gameplay/config';
 import { gridSample } from '../world/terrain';
 import { boardwalkPierDecks } from '../world/boardwalk';
 import { LANTERN_HEIGHT } from '../world/lantern';
-import { MIDWAY, midwayIds, isMidway, MidwayDrive, rideRotation, type MidwayId } from './MidwayRides';
+import { MIDWAY, midwayIds, isMidway, MidwayDrive, midwayFooting, rideRotation, type MidwayId } from './MidwayRides';
 import { add, rotate, V } from '../physics/math';
 import type { StuntSound } from './StuntGear';
 import type { PlayerIntent } from './Game';
@@ -172,6 +172,7 @@ export class IslandTravel {
     const meadow = openGround(farm.x - 15 * k, farm.z + 40 * k, 4);
     const lower = openGround(mountain.x - 45 * k, mountain.z + 65 * k, 3);
     this.summit = openGround(mountain.x + 6 * k, mountain.z + 4 * k, 2.2);
+    for (const station of [meadow, lower, this.summit]) station.y = this.terrain(station.x, station.z);
     const craft = (kind: Ride, home: Vec3, stop: Vec3, heading: number): Craft => ({
       kind,
       home,
@@ -227,6 +228,8 @@ export class IslandTravel {
       const off=openGround(home.x+Math.cos(heading)*2.8,home.z+Math.sin(heading)*2.8,.8);
       off.y=this.terrain(off.x,off.z);
       midway[id]=craft(id,home,off,heading);
+      this.parkWheels(midway[id]);
+      home.y = midway[id].position.y;
     }
     this.craft = {
       ...midway,
@@ -240,7 +243,7 @@ export class IslandTravel {
       const t = i / 64,
         x = lower.x + (upper.x - lower.x) * t,
         z = lower.z + (upper.z - lower.z) * t;
-      const floor = Math.max(gridSample(island, x, z), this.top(x, z, 1.2));
+      const floor = Math.max(this.terrain(x, z), this.top(x, z, 1.2));
       // Level access at both platforms, with clearance under the middle of the span.
       lift = Math.max(
         lift,
@@ -303,6 +306,7 @@ export class IslandTravel {
     delete this.moored[id];
     this.active = id;
     c.speed = c.vertical = c.pitch = c.bank = 0;
+    this.parkWheels(c);
     this.note = '';
   }
   seat(): Vec3 {
@@ -392,6 +396,7 @@ export class IslandTravel {
       this.midway.tick(c.kind,c,dt,input,sea,time,this.island.size*.71,this.terrain,this.obstacle,this.sound);
       if(c.kind!=='duck' && c.position.y<=sea+.04 && this.terrain(c.position.x,c.position.z)<sea-.18){
         Object.assign(c.position,c.home);c.heading=c.homeHeading;c.lift=c.speed=c.bank=c.pitch=c.vertical=0;
+        this.parkWheels(c);
         this.midway.reset();this.say('Splashdown! Back at '+MIDWAY[c.kind].port,time);
       }
       return 0;
@@ -472,6 +477,20 @@ export class IslandTravel {
     return this.trials.tick(c, dt, groundBelow, sea);
   }
 
+  private parkWheels(c: Craft) {
+    if ((c.lift ?? 0) < 0) return;
+    const floor = c.position.y;
+    const fit = midwayFooting(c, (x,z) => {
+      const surface = this.terrain(x,z), roof = this.top(x,z,0,floor + .38);
+      return Math.max(surface, roof <= floor + .38 ? roof : -Infinity);
+    });
+    if (fit && Math.abs(fit.y - floor) < .38) {
+      c.position.y = fit.y;
+      c.pitch = fit.pitch;
+      c.bank = -fit.roll;
+    }
+  }
+
   private landing(c: Craft, sea: number): Vec3 | string {
     const p = c.position;
     if (c.kind === 'tram') {
@@ -526,6 +545,7 @@ export class IslandTravel {
       if (c.kind === 'tram') this.cableT = 0;
     }
     c.speed = c.vertical = c.bank = c.pitch = 0;
+    this.parkWheels(c);
     return { ...exit };
   }
 }

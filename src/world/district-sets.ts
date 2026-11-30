@@ -6,13 +6,22 @@ import { downtownPublicSpaceAt, downtownPublicSpaces } from './downtown-public-s
 import { HOOFINGTON_FIELD_ENTRANCES, HOOFINGTON_YARD_ENTRANCES } from './hoofington-entrances';
 import { LIGHTHOUSE_FOOTPATH } from './lighthouse-access';
 import { makeLocalStreets } from './roads';
-import { gridSample, riverAt, segmentProjection, zoneAt } from './terrain';
+import { gridSample, riverAt, segmentProjection, terrainFaceHeight, zoneAt } from './terrain';
+import { axleFooting } from './vehicle-footing';
+import { downtownFrontageData } from './downtown-verge';
+import { pavementAt } from './road-ribbons';
 import { isInsideDowntownInfillFootprint } from './visual-downtown';
 import type { IslandData, PoiId, PropColliderDescriptor, Vec2, Vec3 } from './types';
 
 export type DistrictModel = keyof typeof models;
 export { models as districtModels };
-export interface SetPiece { model: DistrictModel; bottom: Vec3; yaw: number; length: number }
+export interface SetPiece { model: DistrictModel; bottom: Vec3; yaw: number; length: number; pitch?: number; roll?: number }
+// Contact widths and axle/keel stations in the normalized district meshes.
+const parkedSupports: Partial<Record<DistrictModel, readonly [number, number, number]>> = {
+  tractor: [.22, -.26, .29], loader: [.22, -.22, .16], truck: [.18, -.25, .28],
+  delivery: [.14, -.18, .31], harvestCart: [.29, -.3, .13], farmWagon: [.28, -.3, .09],
+  canoe: [.05, -.28, .28], skiff: [.14, -.25, .16],
+};
 export interface DistrictApproach { from: Vec2; to: Vec2; landmark: string }
 export interface DistrictSet { name: string; district: PoiId; pieces: SetPiece[]; approach: DistrictApproach }
 type Item = [model: DistrictModel, x: number, z: number, length: number, degrees?: number];
@@ -234,6 +243,8 @@ function withinCorridor(point: Vec2, start: Vec2, end: Vec2, gap: number): boole
 export function districtSets(island: IslandData): DistrictSet[] {
   const scale = island.size / 600;
   const roads = [...island.roads, ...makeLocalStreets(island)];
+  const cityStreet = roads.find(r => r.id === 'downtown-bleatsville-main-street');
+  const shopSlabs = cityStreet && downtownFrontageData(island, cityStreet);
   const corridors = roads.flatMap(road => road.points.slice(1).map((end, i) =>
     ({ road: road.id, start: road.points[i]!, end, buffer: road.width * .5 + (road.type === 'road' ? 2.65 : 1.0) * scale })));
   const damLanes = (island.damCarriageways ?? []).flatMap(road => road.points.slice(1).flatMap((end, i) => {
@@ -351,7 +362,7 @@ export function districtSets(island: IslandData): DistrictSet[] {
       for (const [model, dx, dz, span, yaw = 0] of site.items) {
         const px = x + (dx * c + dz * s) * scale, pz = z + (dz * c - dx * s) * scale;
         const y = gridSample(island, px, pz), bottom = { x: px, y, z: pz };
-        const p = { model, bottom, length: span * scale, yaw: angle + yaw * Math.PI / 180 };
+        const p: SetPiece = { model, bottom, length: span * scale, yaw: angle + yaw * Math.PI / 180 };
         const f = footprint(p), radius = Math.hypot(f.halfX, f.halfZ);
         // Reserve the south mowing lawn, western hay-towing lane, stack pad
         // and demolition tower, including room to turn with a crate attached.
@@ -382,6 +393,24 @@ export function districtSets(island: IslandData): DistrictSet[] {
         }
         if (max - min > Math.min(.46 * scale, .13 * radius + .12 * scale)) return;
         bottom.y = (min + max) / 2 - Math.min(.045 * scale, (max - min) / 3);
+        const supports = parkedSupports[model];
+        if (supports) {
+          const [track, rear, front] = supports;
+          const support = (x: number, z: number) => {
+            const terrain = terrainFaceHeight(island,x,z);
+            if (site.district === 'crane-yard' && Math.abs(x - centre.x) <= 40 * scale && Math.abs(z - centre.z) <= 36 * scale)
+              return terrain + .075 * scale;
+            const tiled = ['downtown-bleatsville','baa-ardwalk','the-dam'].includes(site.district);
+            const tile = terrain + (tiled ? .037 * scale : 0);
+            return site.district === 'downtown-bleatsville' && shopSlabs
+              ? Math.max(tile, pavementAt(shopSlabs.positions, shopSlabs.indices, x,z)) : tile;
+          };
+          const fit = axleFooting(support, px,pz,p.yaw,
+            track * p.length, rear * p.length, front * p.length);
+          bottom.y = fit.y;
+          p.pitch = fit.pitch;
+          p.roll = fit.roll;
+        }
         // Keep the working side of the scenery well back from scarps. Check
         // beyond the footprint too, where the goat and chase camera can stand.
         for (const [vx, vz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
@@ -442,7 +471,7 @@ export function districtSetColliders(sets: DistrictSet[]): PropColliderDescripto
     const model = collision[p.model], length = p.length;
     return {
       id: 'kit-' + set.district + '-' + set.name + '-' + i, shape: 'trimesh' as const, surface: surfaces[p.model],
-      transform: { position: p.bottom, rotationY: p.yaw }, body: { type: 'static' as const },
+      transform: { position: p.bottom, rotationY: p.yaw, rotationX: p.pitch, rotationZ: p.roll }, body: { type: 'static' as const },
       size: { x: model.span[0]! * length, y: model.span[1]! * length, z: model.span[2]! * length },
       vertices: Float32Array.from(model.vertices, n => n * length / 4096), indices: Uint32Array.from(model.indices)
     };

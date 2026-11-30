@@ -6,6 +6,7 @@ export interface Transform {
   rotationY: number;
   /** Local pitch before yaw for sloping static scenery. */
   rotationX?: number;
+  rotationZ?: number;
 }
 export type Seed = string | number;
 

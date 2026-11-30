@@ -50,12 +50,14 @@ export function islandDrivingSurface(island: IslandData): (x: number, z: number)
       surfaces.push({ geometry: object.geometry, x: object.position.x, z: object.position.z });
     }
   });
-  const ribbons = roadRibbonData(island, 'road');
-  const roads = new BufferGeometry();
-  roads.setAttribute('position', new Float32BufferAttribute(ribbons.positions, 3));
-  roads.setIndex(ribbons.supportIndices);
-  surfaces.push({ geometry: roads, x: 0, z: 0 });
-  geometries.push(roads);
+  for (const type of ['road', 'trail'] as const) {
+    const ribbons = roadRibbonData(island, type);
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(ribbons.positions, 3));
+    geometry.setIndex(ribbons.supportIndices);
+    surfaces.push({ geometry, x: 0, z: 0 });
+    geometries.push(geometry);
+  }
   const pavedHeight = meshSurfaceHeight(surfaces, island.size / 600);
   const dispose = (group: Group): void => {
     const materials = new Set<Material>();

@@ -338,7 +338,9 @@ for (const model of models) {
           [1, 0.15],
           null,
           Math.max(3, Math.floor((original.length * 0.2) / 3) * 3),
-          0.065,
+          // Six centimetres of error turns a small tyre into a lopsided
+          // pentagon. Preserve the contact radius and the circular wheel arch.
+          node.name.startsWith('wheel-') ? 0.009 : 0.029,
           ['Permissive', 'ErrorAbsolute']
         );
         for (const id of indices) {
