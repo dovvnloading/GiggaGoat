@@ -3,6 +3,8 @@ import { districtSets } from './district-sets';
 import type { IslandData, PoiId, Vec2, Vec3 } from './types';
 import { terrainSurfaceHeight } from './terrain';
 
+export type SyncNpcCapsule = (id: string, foot: Vec3, height: number, radius: number, active: boolean) => void;
+
 export interface IslandGuest {
   id: string;
   role: string;

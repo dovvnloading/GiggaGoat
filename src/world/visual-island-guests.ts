@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { workshop } from './copper-claw-art';
-import { islandGuests, type IslandGuest } from './island-guests';
+import { islandGuests, type IslandGuest, type SyncNpcCapsule } from './island-guests';
 import { disposeLoadedModel } from './library-props';
 import { publicAssetUrl } from './public-assets';
 import { terrainSurfaceHeight } from './terrain';
@@ -251,11 +251,14 @@ export function buildIslandGuests(island: IslandData, pavedHeight: (x: number, z
 
   return {
     group: root,
-    update(time: number, tide: number) {
+    update(time: number, tide: number, sync?: SyncNpcCapsule) {
       elapsed = time;
       water = tide;
       for (const a of actors) {
         move(a);
+        const { id, height, seated } = a.guest;
+        sync?.(id, a.root.position, height * (seated ? .68 : 1), height * .21,
+          water < a.root.position.y + .12 * height);
         if (a.root.visible) pose(a);
       }
     },

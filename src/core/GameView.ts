@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NpcCapsules } from './NpcCapsules';
 import { PrizeVisuals } from './PrizeVisuals';
 import { LandSharkVisuals } from './LandSharkVisuals';
 import { KeepsakeVisuals } from './KeepsakeVisuals';
@@ -94,6 +95,8 @@ export class GameView {
   readonly camera = new THREE.PerspectiveCamera(DEFAULT_SETTINGS.fov, 1, .07, 2200);
   readonly scene = new THREE.Scene();
   readonly world: WorldScene;
+  private readonly sceneCapsules: NpcCapsules;
+  private readonly stopPeople: () => void;
   readonly input: GameInput;
   readonly hud: GameHud;
   readonly characters: GameCharacters;
@@ -192,7 +195,9 @@ export class GameView {
     this.camera.position.set(0, 5, 8);
     this.scene.background = new THREE.Color(0x87c5f0);
     this.scene.fog = new THREE.FogExp2(SKY_HORIZON_COLOR, .0016);
+    this.sceneCapsules = new NpcCapsules(game.physics);
     this.world = createWorldScene(game.island, {
+      syncNpcCapsule: this.sceneCapsules.sync.bind(this.sceneCapsules),
       gameplaySelectsCasters: true,
       bitmapGroundTextures: !('isSoftwareRenderer' in renderer),
       chunkSegments: 24,
@@ -200,6 +205,8 @@ export class GameView {
       externallyRenderedPropKinds: WORLD_LIBRARY_KINDS,
       destroyedProps: game.destroyedProps,
     });
+    this.stopPeople = game.physics.onBeforeStep(dt =>
+      this.world.updatePeople(game.physics.time + dt, game.water.seaLevel, game.delivery.renderTime));
     this.winter = new WinterVisuals(game.island, game.snowGoats);
     this.scene.add(this.winter.root);
     this.atmosphere = new IslandAtmosphere(game);
@@ -1228,6 +1235,8 @@ export class GameView {
     if (this.disposed) return;
     this.disposed = true;
     this.renderer.setAnimationLoop(null);
+    this.stopPeople();
+    this.sceneCapsules.dispose();
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('visibilitychange', this.resetFrameClock);
     this.input.dispose();

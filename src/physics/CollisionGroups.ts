@@ -6,6 +6,7 @@ export const CollisionLayer = {
   tongue: 1 << 3,
   'water-sensor': 1 << 4,
   'build-piece': 1 << 5,
+  npc: 1 << 6,
 } as const;
 export type CollisionGroupName = keyof typeof CollisionLayer;
 export type GroupSelection = CollisionGroupName | readonly CollisionGroupName[];

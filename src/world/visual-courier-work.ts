@@ -171,6 +171,7 @@ export function buildCourierWork(
   }
   return {
     world,
+    cat: cat.group,
     update,
     dispose: cat.dispose,
     cull(eye: THREE.Vector3) {

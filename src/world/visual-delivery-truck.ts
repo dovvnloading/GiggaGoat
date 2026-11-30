@@ -286,6 +286,7 @@ export function buildDeliveryTruck(
   return {
     root,
     service: work.world,
+    courier: work.cat,
     period: run.period,
     dispose: work.dispose,
     update,
