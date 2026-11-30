@@ -13,7 +13,7 @@ import {
   sub,
   type Vec3,
 } from '../physics';
-import { inverseRotate, yawQuaternion } from '../physics/math';
+import { inverseRotate, multiplyRotation, yawQuaternion } from '../physics/math';
 import { heightAt, type IslandData } from '../world';
 import type { PlayerIntent } from './Game';
 
@@ -38,6 +38,11 @@ export class MarketCart {
   available = true;
   readonly goods: Array<{ name: string; body: RigidBody; home: Vec3 }> = [];
   heading = CART_YAW;
+  wheelAngle = 0;
+  private pitch = 0;
+  private bank = 0;
+  private riderSize = 0.6;
+  private readonly footplate: Collider;
   ridden = false;
   private lickHeld = false;
   private throwHeld = false;
@@ -97,7 +102,13 @@ export class MarketCart {
         );
     }
     for (const z of [-0.99, 0.75]) part(RAPIER.ColliderDesc.cuboid(0.69, 0.27, 0.035), 0, 0.67, z, 0.3);
-    part(RAPIER.ColliderDesc.cuboid(0.65, 0.06, 0.5), 0, 0.1, 1.18, 1);
+    this.footplate = part(
+      RAPIER.ColliderDesc.cuboid(0.63, 0.09, this.deckLength / 2),
+      0,
+      0.166,
+      0.7 + this.deckLength / 2,
+      1,
+    );
     physics.registerBody(this.body, { kind: 'market-cart' });
 
     const { halfLength: l, halfWidth: w, height: h } = RAMP;
@@ -119,13 +130,37 @@ export class MarketCart {
           .setAngularDamping(0.65)
           .setLinearDamping(0.24),
       );
-      world.createCollider(
-        RAPIER.ColliderDesc.ball(item.radius)
-          .setMass(item.mass)
-          .setFriction(0.63)
-          .setRestitution(item.name === 'rubber duck' ? 0.65 : 0.15),
-        body,
-      );
+      if (item.name === 'rubber duck') {
+        // A broad soft belly and a light head give the thrown duck a real resting orientation.
+        const hull: number[] = [];
+        for (const [y, r] of [
+          [-0.3, 0.15],
+          [-0.24, 0.25],
+          [-0.085, 0.282],
+          [0.04, 0.25],
+          [0.105, 0.16],
+        ] as const) {
+          for (let i = 0; i < 12; i++) {
+            const a = (i * Math.PI) / 6;
+            hull.push(r * Math.cos(a), y, 0.023 + 1.14 * r * Math.sin(a));
+          }
+        }
+        world.createCollider(
+          RAPIER.ColliderDesc.convexHull(new Float32Array(hull))!
+            .setMass(0.53)
+            .setFriction(0.67)
+            .setRestitution(0.48),
+          body,
+        );
+        world.createCollider(
+          RAPIER.ColliderDesc.ball(0.195).setTranslation(0, 0.2, -0.122).setMass(0.02).setRestitution(0.42),
+          body,
+        );
+      } else
+        world.createCollider(
+          RAPIER.ColliderDesc.ball(item.radius).setMass(item.mass).setFriction(0.63).setRestitution(0.15),
+          body,
+        );
       physics.registerBody(body, { kind: 'prop', owner: 'market-cart-' + item.name });
       this.goods.push({ name: item.name, body, home });
     }
@@ -146,8 +181,14 @@ export class MarketCart {
     const v = this.body.linvel();
     return Math.hypot(v.x, v.z);
   }
+  get deckLength(): number {
+    return 0.34 + 1.73 * this.riderSize;
+  }
+  get deckWidth(): number {
+    return Math.max(1, this.riderSize * 0.59);
+  }
   seat(): Vec3 {
-    return add(this.position, rotate(this.body.rotation(), V(0, 0.17, 1.21)));
+    return add(this.position, rotate(this.body.rotation(), V(0, 0.261, 0.8 + 1.03 * this.riderSize)));
   }
   nearby(p: Vec3): boolean {
     return distance(p, this.position) < 3.5;
@@ -167,6 +208,9 @@ export class MarketCart {
 
   recall(): void {
     this.heading = CART_YAW;
+    this.pitch = 0;
+    this.bank = 0;
+    this.wheelAngle = 0;
     const reset = (body: RigidBody, at: Vec3) => {
       body.setTranslation(at, true);
       body.setLinvel(V(), true);
@@ -175,7 +219,10 @@ export class MarketCart {
     };
     this.body.setRotation(yawQuaternion(-this.heading), true);
     reset(this.body, add(this.home, V(0, 0.32, 0)));
-    for (const item of this.goods) reset(item.body, item.home);
+    for (const item of this.goods) {
+      item.body.setRotation(yawQuaternion(0), true);
+      reset(item.body, item.home);
+    }
     this.lastLoad = undefined;
     this.manifest.clear();
     this.extras = [];
@@ -188,7 +235,10 @@ export class MarketCart {
     this.result = '';
   }
 
-  mount(input: PlayerIntent): void {
+  mount(input: PlayerIntent, size = 0.6): void {
+    this.riderSize = size;
+    this.footplate.setHalfExtents(V(0.63 * this.deckWidth, 0.09, this.deckLength / 2));
+    this.footplate.setTranslationWrtParent(V(0, 0.166, 0.7 + this.deckLength / 2));
     this.retryHeld = !!input.flop;
     this.manifest = new Map(this.load.map((g) => [g.body, g.name]));
     this.body.wakeUp();
@@ -331,7 +381,17 @@ export class MarketCart {
       Math.min(1, Math.abs(signed) / 2 + 0.12) *
       Math.sign(signed || 1) *
       (under ? 1 : 0.83);
-    this.body.setRotation(yawQuaternion(-this.heading), true);
+    const ease = 1 - Math.exp(-12 * dt);
+    const face = forward(this.heading);
+    const slope = under
+      ? Math.atan2(-dot(under.normal, face), under.normal.y)
+      : Math.atan2(v.y, Math.max(6, Math.abs(signed))) * 0.48;
+    this.pitch += (clamp(slope, -0.26, 0.33) - this.pitch) * ease;
+    this.bank += (clamp(steer * signed * 0.01, -0.12, 0.12) - this.bank) * ease;
+    this.wheelAngle += (steer * 0.44 - this.wheelAngle) * ease;
+    const axle = { x: Math.sin(this.pitch / 2), y: 0, z: 0, w: Math.cos(this.pitch / 2) };
+    const roll = { x: 0, y: 0, z: Math.sin(this.bank / 2), w: Math.cos(this.bank / 2) };
+    this.body.setRotation(multiplyRotation(yawQuaternion(-this.heading), multiplyRotation(axle, roll)), true);
     const f = forward(this.heading),
       along = dot(v, f),
       sideways = sub(V(v.x, 0, v.z), mul(f, along));

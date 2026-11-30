@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rooftopCatwalk } from './visual-rooftop-course';
 import powderUrl from './assets/wind-packed-snow.webp?url';
 import { winterSurface, type TrailPowder } from './winter-surfaces';
 import { buildDowntownLifeVisuals } from './visual-downtown-life';
@@ -621,6 +622,11 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   const boardwalkRails = buildBoardwalkRailVisuals(scenery);
   if (boardwalkRails) group.add(boardwalkRails.mesh);
   const replacedProps = new Set(waterVisuals.replacedCascadeIds);
+  const catwalk = rooftopCatwalk(island);
+  if (catwalk) {
+    group.add(catwalk.mesh);
+    for (const id of catwalk.ids) replacedProps.add(id);
+  }
   // The lookout model (and its packed fallback) already contains a deck.
   // Keep the co-located platform descriptor for physics, but do not draw it.
   const lookouts = scenery.props.filter(p => p.poiId === 'whispering-pines' && p.kind === 'lookout');

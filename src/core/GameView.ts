@@ -150,6 +150,9 @@ export class GameView {
   private readonly cameraCollisionFilter = {
     predicate: (collider: RAPIER.Collider) => !this.game.goat.ownsBody(collider.parent()),
   };
+  private readonly cartCameraFilter = {
+    predicate: (collider: RAPIER.Collider) => collider.parent()?.isFixed() ?? true,
+  };
   private readonly audioForward = new THREE.Vector3();
   private readonly audioPose = {
     position: this.camera.position, forward: this.audioForward, up: { x: 0, y: 1, z: 0 },
@@ -863,9 +866,9 @@ export class GameView {
     }
   }
 
-  private cameraTravel(direction: THREE.Vector3, distance: number): number {
+  private cameraTravel(direction: THREE.Vector3, distance: number, filter = this.cameraCollisionFilter): number {
     const hit = this.game.physics.shapeCast(this.cameraTarget, this.cameraCollisionRotation,
-      direction, this.cameraCollisionShape, distance, this.cameraCollisionFilter);
+      direction, this.cameraCollisionShape, distance, filter);
     return hit ? Math.max(0, hit.distance - CAMERA_COLLISION_SKIN) : distance;
   }
 
@@ -899,20 +902,20 @@ export class GameView {
     const ride = this.game.cart?.ridden ? 'cart' : this.game.travel?.active;
     if (ride) {
       const craft = ride === 'cart' ? this.game.cart : this.game.travel.craft[ride];
-      const p = craft.position;
+      const p = ride === 'cart' ? this.game.physics.getInterpolatedTransform(this.game.cart.body,alpha).translation : craft.position;
       if (this.cameraRide !== ride) {
         this.cameraRide = ride;
-        this.input.yaw = craft.heading + (ride === 'cart' ? .82 : ride === 'tram' ? .72 : .28);
-        this.input.pitch = PLAY_CAMERA_PITCH;
+        this.input.yaw = craft.heading + (ride === 'cart' ? .72 : ride === 'tram' ? .72 : .28);
+        this.input.pitch = ride === 'cart' ? .09 : PLAY_CAMERA_PITCH;
       } else {
         this.input.yaw += craft.heading - this.lastCraftHeading;
       }
       this.lastCraftHeading = craft.heading;
       const yaw = this.input.yaw;
-      const radius = { boat: 8, plane: 12.5, balloon: 16, tram: 9, cart: 6.7 }[ride];
+      const radius = { boat: 8, plane: 12.5, balloon: 16, tram: 9, cart: 4.8+this.game.goat.size*1.06 }[ride];
       const pitch = Math.max(-.17, Math.min(1.36, this.input.pitch + .2));
       const reach = radius * Math.cos(pitch);
-      const aim = ride === 'balloon' ? 4.1 : 1.15;
+      const aim = ride === 'balloon' ? 4.1 : ride === 'cart' ? .65+this.game.goat.size*.61 : 1.15;
       this.cameraOffset.set(p.x - Math.sin(yaw) * reach, p.y + aim + radius * Math.sin(pitch),
         p.z + Math.cos(yaw) * reach);
       this.cameraOffset.y = Math.max(this.cameraOffset.y, this.game.water.seaLevel + .55,
@@ -920,6 +923,18 @@ export class GameView {
       if (this.camera.position.distanceToSquared(this.cameraOffset) > 38 ** 2) this.camera.position.copy(this.cameraOffset);
       else this.camera.position.lerp(this.cameraOffset, lerpAlpha(7, dt));
       this.cameraTarget.set(p.x, p.y + aim, p.z);
+      if (ride === 'cart') {
+        this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
+        const distance = this.cameraDirection.length();
+        this.cameraDirection.normalize();
+        let clear = this.cameraTravel(this.cameraDirection, distance, this.cartCameraFilter);
+        if (clear < distance && clear < radius * .68) {
+          this.probeBoom.set(-Math.sin(yaw) * .6, .8, Math.cos(yaw) * .6);
+          const raised = this.cameraTravel(this.probeBoom, distance, this.cartCameraFilter);
+          if (raised > clear) { this.cameraDirection.copy(this.probeBoom); clear = raised; }
+        }
+        this.camera.position.copy(this.cameraTarget).addScaledVector(this.cameraDirection, clear);
+      }
       this.camera.lookAt(p.x + Math.sin(yaw), p.y + aim, p.z - Math.cos(yaw));
       this.updateFieldOfView(this.currentSettings.fov, dt);
       return;

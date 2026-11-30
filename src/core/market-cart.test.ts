@@ -15,6 +15,22 @@ describe('Downtown market cart in Free Roam', () => {
     expect(game.interactCart()).toBe(true);
     game.step();
   }
+  it('extends its rear deck to fit each goat and rights the duck on retry', () => {
+    const cart = game.cart;
+    for (const size of [0.6, 1, 1.6, 3]) {
+      cart.mount({}, size);
+      const deck = cart.body.collider(cart.body.numColliders() - 1);
+      expect(deck.halfExtents()!.z * 2).toBeCloseTo(cart.deckLength);
+      const feetZ = 0.8 + 1.03 * size;
+      expect(feetZ - 0.3 * size).toBeGreaterThan(0.7);
+      expect(feetZ + 0.53 * size).toBeLessThan(0.7 + cart.deckLength);
+    }
+    const duck = cart.goods.find((g) => g.name === 'rubber duck')!.body;
+    duck.setRotation({ x: 1, y: 0, z: 0, w: 0 }, true);
+    cart.ridden = false;
+    cart.recall();
+    expect(duck.rotation().w).toBeCloseTo(1);
+  });
   it('loads three loose bodies, launches from the delivery ramp and measures a landing', () => {
     board();
     for (let i = 0; i < 3; i++) {

@@ -12,7 +12,7 @@ import { Toybox } from './Toybox';
 import type { RigidBody, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
 import {
   PhysicsWorld, GoatRagdoll, RAPIER, V, forward, add, sub, mul, rotate, collisionGroups,
-  type Vec3, type GoatSize, type MovementInput, type PhysicsEvent, type RayHit,
+  type Vec3, type Quat, type GoatSize, type MovementInput, type PhysicsEvent, type RayHit,
 } from '../physics';
 import {
   generateIsland, buildRapierColliders, heightAt, zoneAt,
@@ -924,7 +924,7 @@ export class Game {
     if (this.cart.ridden) {
       this.rules.update(dt);
       if (this.cart.drive(dt,intent)) this.leaveCart(true);
-      else this.movePassenger(this.cart.seat(),this.cart.heading);
+      else this.movePassenger(this.cart.seat(),this.cart.heading,this.cart.body.rotation());
       return;
     }
     if (this.travel.active) {
@@ -1575,7 +1575,7 @@ export class Game {
     if (this.cart.ridden) this.leaveCart(false);
     else if (this.cart.canRecall(this.goat.torso.translation())) this.cart.recall();
     else {
-      this.cart.mount(this.intent);
+      this.cart.mount(this.intent,this.goat.size);
       this.mountPassenger(this.cart.seat(),this.cart.heading);
     }
     return true;
@@ -1612,9 +1612,10 @@ export class Game {
     return true;
   }
 
-  private movePassenger(seat: Vec3, heading: number): void {
-    const rotation = yawQuaternion(this.embarkHeading-heading);
-    seat.y += .92*this.goat.size;
+  private movePassenger(seat: Vec3, heading: number, vehicleRotation?: Quat): void {
+    const rotation = vehicleRotation ? multiplyRotation(vehicleRotation,yawQuaternion(this.embarkHeading)) : yawQuaternion(this.embarkHeading-heading);
+    const riderHeight=V(0,.92*this.goat.size,0);
+    seat=add(seat,vehicleRotation ? rotate(vehicleRotation,riderHeight) : riderHeight);
     for(const pose of this.aboardPose){
       pose.body.setTranslation(add(seat,rotate(rotation,pose.offset)),false);
       pose.body.setRotation(multiplyRotation(rotation,pose.rotation),false);

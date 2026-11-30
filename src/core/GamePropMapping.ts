@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ROOFTOP_SPAN_PREFIX } from '../world/rooftop-course';
 import type { GigPropSpawn } from '../gigs';
 import type { PropDescriptor } from '../world';
 import { isSodaBarrel } from '../world/types';
@@ -21,7 +22,7 @@ function fitRoot(root: THREE.Group, size: Size3, nominal: Size3): THREE.Group {
 
 export function createWorldLibraryProp(factory: PropFactory,
   prop: Pick<PropDescriptor, 'kind' | 'size' | 'color'> & { id?: string }): THREE.Group | null {
-  if (!WORLD_LIBRARY_KINDS.has(prop.kind)) return null;
+  if (!WORLD_LIBRARY_KINDS.has(prop.kind) || prop.id?.startsWith(ROOFTOP_SPAN_PREFIX)) return null;
   const root = factory.createWorldProp(prop.kind as WorldLibraryPropKind, prop.size, prop.color);
   if (isSodaBarrel(prop)) factory.addSodaLabel(root, prop.size);
   return root;
