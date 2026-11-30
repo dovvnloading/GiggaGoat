@@ -623,6 +623,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   if (boardwalkRails) group.add(boardwalkRails.mesh);
   const replacedProps = new Set(waterVisuals.replacedCascadeIds);
   const catwalk = rooftopCatwalk(island);
+  const catwalkBounds = catwalk && new THREE.Box3().setFromObject(catwalk.mesh);
   if (catwalk) {
     group.add(catwalk.mesh);
     for (const id of catwalk.ids) replacedProps.add(id);
@@ -777,6 +778,11 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     for(const {mark,bounds} of surfaceMarks)
       mark.visible=bounds.distanceToPoint(pos)<105*island.size/600*detailScale;
     let shadowCastersChanged = false;
+    if (catwalk && catwalkBounds && !options.gameplaySelectsCasters) {
+      const casts = catwalkBounds.distanceToPoint(pos) < 12 * island.size / 600;
+      shadowCastersChanged = catwalk.mesh.castShadow !== casts;
+      catwalk.mesh.castShadow = casts;
+    }
     for (const chunk of chunks) {
       const dist = chunk.sphere.center.distanceTo(pos);
       chunk.mesh.visible = frustum.intersectsSphere(chunk.sphere);

@@ -41,6 +41,8 @@ export interface Craft {
   heading: number;
   homeHeading: number;
   scale?: number;
+  /** Hull draft or wheelie offset in model space, retained while parked. */
+  lift?: number;
   speed: number;
   vertical: number;
   bank: number;
@@ -253,12 +255,20 @@ export class IslandTravel {
   }
 
   station(p: Vec3): Ride | null {
+    let nearest: Ride | null = null;
+    let nearDistance = 4.6;
     for (const id of rideIds) {
       const c = this.craft[id];
       const stops = id === 'tram' ? [c.stop, this.summit] : isMidway(id) ? [c.position, this.moored[id] ?? c.position] : [c.stop, this.moored[id] ?? c.stop];
-      if (stops.some((s) => distance(p, s) < 4.6 && Math.abs(p.y - s.y) < 4)) return id;
+      for (const stop of stops) {
+        const d = distance(p, stop);
+        if (d < nearDistance && Math.abs(p.y - stop.y) < 4) {
+          nearest = id;
+          nearDistance = d;
+        }
+      }
     }
-    return null;
+    return nearest;
   }
   board(id: Ride, from?: Vec3, goatSize=1): void {
     this.trials.clear();
@@ -271,7 +281,7 @@ export class IslandTravel {
       Object.assign(c.position, this.cablePoint(this.cableT));
     } else if (!reboard)
       Object.assign(c.position, c.home);
-    if(!reboard)c.heading=c.homeHeading;
+    if (!reboard) { c.heading = c.homeHeading; c.lift = 0; }
     if(isMidway(id)){this.midway.reset();c.scale=Math.max(1,goatSize/1.15);}
     delete this.moored[id];
     this.active = id;
@@ -283,7 +293,7 @@ export class IslandTravel {
     if(isMidway(c.kind)){
       const scale=c.scale??1;
       const seat=add(c.position,rotate(rideRotation(c),V(0,MIDWAY[c.kind].seat*scale,0)));
-      seat.y+=this.midway.lift*scale;return seat;
+      seat.y+=(c.lift ?? 0)*scale;return seat;
     }
     return { ...c.position, y: c.position.y + seatHeight[c.kind] };
   }
@@ -364,7 +374,7 @@ export class IslandTravel {
     if(isMidway(c.kind)){
       this.midway.tick(c.kind,c,dt,input,sea,time,this.island.size*.71,this.terrain,this.obstacle,this.sound);
       if(c.kind!=='duck' && c.position.y<=sea+.04 && this.terrain(c.position.x,c.position.z)<sea-.18){
-        Object.assign(c.position,c.home);c.heading=c.homeHeading;c.speed=c.bank=c.pitch=c.vertical=0;
+        Object.assign(c.position,c.home);c.heading=c.homeHeading;c.lift=c.speed=c.bank=c.pitch=c.vertical=0;
         this.midway.reset();this.say('Splashdown! Back at '+MIDWAY[c.kind].port,time);
       }
       return 0;
@@ -452,7 +462,14 @@ export class IslandTravel {
       if (this.cableT === 1) return this.summit;
       return 'Step out when the cabin reaches a platform';
     }
-    if (Math.abs(c.speed) > 8 || p.y > Math.max(gridSample(this.island, p.x, p.z), sea) + 2.4)
+    const midway = isMidway(c.kind);
+    const landingSurface = (x: number, z: number) => {
+      if (!midway) return gridSample(this.island, x, z);
+      const roof = this.top(x, z, .7, p.y + 1.5);
+      return Math.max(this.terrain(x, z), roof <= p.y + .38 ? roof : -Infinity);
+    };
+    const floor = landingSurface(p.x, p.z);
+    if (Math.abs(c.speed) > 8 || (midway && Math.abs(c.vertical) > 0.6) || p.y > Math.max(floor, sea) + 2.4)
       return 'Slow down and land to get out · Pause for station return';
     if (!isMidway(c.kind) && distance(p, c.home) < 11 && Math.abs(p.y - c.home.y) < 3) return c.stop;
     for (const r of [2.8, 4.5, 7, 10]) {
@@ -460,7 +477,7 @@ export class IslandTravel {
         const a = c.heading + (i * Math.PI) / 8;
         const reach=r*(isMidway(c.kind)?c.scale??1:1);
         const x = p.x + Math.cos(a) * reach, z = p.z + Math.sin(a) * reach;
-        const y = gridSample(this.island, x, z);
+        const y = landingSurface(x, z);
         if (y > sea + .22 && Math.abs(y - p.y) < 2.8 && this.top(x, z, .7) < y + .25) return {x,y,z};
       }
     }
@@ -482,6 +499,7 @@ export class IslandTravel {
     this.trials.clear();
     this.active = null;
     this.note = '';
+    if (returnHome || c.kind !== 'duck') c.lift = 0;
     if(returnHome){delete this.moored[c.kind];c.scale=1;}
     if (c.kind !== 'tram' && !returnHome && exit !== c.stop) this.moored[c.kind] = { ...exit };
     else if (c.kind !== 'tram' || returnHome) {

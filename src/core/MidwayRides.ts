@@ -132,7 +132,6 @@ export function rideRotation(c: Craft) {
 
 /** Fixed-step state of the occupied ride. Paint persists briefly when its driver gets off. */
 export class MidwayDrive {
-  lift = 0;
   charge = 0;
   pulse = 0;
   wheel = 0;
@@ -147,7 +146,7 @@ export class MidwayDrive {
   private kick = false;
 
   reset() {
-    this.lift = this.charge = this.pulse = this.wheel = this.cooldown = this.sliding = this.boost = 0;
+    this.charge = this.pulse = this.wheel = this.cooldown = this.sliding = this.boost = 0;
     this.held = this.kick = this.submerged = false;
     this.startStroke = true;
   }
@@ -181,8 +180,16 @@ export class MidwayDrive {
       tap = action && !this.held,
       release = !action && this.held;
     const floorHere = ground(p.x, p.z);
-    const afloat = id === 'duck' && floorHere < sea;
-    const grounded = p.y <= Math.max(floorHere, afloat ? sea : -Infinity) + 0.085 && c.vertical <= 0;
+    const radius = spec.radius * scale;
+    const roadAt = (x: number, z: number) => top(x, z, radius, p.y + 1.5 * scale);
+    const stepHeight = Math.max(floorHere, p.y) + 0.38;
+    const supportAt = (x: number, z: number, terrain: number, r: number) => {
+      const roof = top(x, z, r, p.y + 1.5 * scale);
+      return Math.max(terrain, roof <= stepHeight ? roof : -Infinity);
+    };
+    const supportHere = supportAt(p.x, p.z, floorHere, radius);
+    const afloat = id === 'duck' && supportHere < sea;
+    const grounded = p.y <= Math.max(supportHere, sea) + 0.085 && c.vertical <= 0;
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.boost = Math.max(0, this.boost - dt);
     this.pulse = Math.max(0, this.pulse - dt * 1.65);
@@ -264,7 +271,6 @@ export class MidwayDrive {
         pitch = clamp(c.vertical * 0.021, -0.17, 0.23);
         break;
       case 'duck':
-        this.submerged = afloat;
         if (action && throttle > 0 && afloat) {
           target = 19;
           this.pulse = 1;
@@ -300,13 +306,12 @@ export class MidwayDrive {
     const nx = clamp(p.x + dx, -limit, limit),
       nz = clamp(p.z + dz, -limit, limit),
       nextGround = ground(nx, nz);
-    const radius = spec.radius * scale;
-    const roadAt = (x: number, z: number) => top(x, z, radius, p.y + 1.5 * scale);
-    const stepHeight = Math.max(floorHere + 0.38, p.y + 0.38);
+    const nextRoof = roadAt(nx, nz);
+    const nextSupport = Math.max(nextGround, nextRoof <= stepHeight ? nextRoof : -Infinity);
     const blocked =
-      roadAt(nx, nz) > stepHeight ||
+      nextRoof > stepHeight ||
       nextGround > stepHeight ||
-      (nextGround < sea - 0.14 && id !== 'duck' && p.y < sea + 0.9);
+      (nextSupport < sea - 0.14 && id !== 'duck' && p.y < sea + 0.9);
     if (blocked) {
       if (id === 'bumper' && Math.abs(c.speed) > 3) {
         const hitX = roadAt(nx, p.z) > stepHeight || ground(nx, p.z) > stepHeight;
@@ -321,12 +326,13 @@ export class MidwayDrive {
       p.x = nx;
       p.z = nz;
     }
-    const terrain = blocked ? floorHere : nextGround,
-      floor = Math.max(terrain, sea, roadAt(p.x, p.z) <= stepHeight ? roadAt(p.x, p.z) : -Infinity);
+    const support = blocked ? supportHere : nextSupport;
+    const floor = Math.max(support, sea);
+    this.submerged = id === 'duck' && support < sea;
     c.vertical -= gravity * dt;
     p.y = Math.max(floor, p.y + c.vertical * dt);
     if (p.y <= floor + 0.001) c.vertical = 0;
-    if (p.y <= floor + 0.12 && !afloat) {
+    if (p.y <= floor + 0.12 && !this.submerged) {
       const span = 1.1 * scale,
         fx = Math.sin(c.heading) * span,
         fz = -Math.cos(c.heading) * span;
@@ -339,14 +345,14 @@ export class MidwayDrive {
     if (id === 'pizza') lean -= steer * Math.min(1, Math.abs(c.speed) / 12) * 0.075;
     c.bank = approach(c.bank, lean, dt * 1.4);
     c.pitch = approach(c.pitch, pitch, dt * 1.8);
-    this.lift =
-      id === 'duck'
-        ? -clamp((sea - terrain) / scale, 0, 0.35)
+    c.lift =
+      this.submerged
+        ? -clamp((sea - support) / scale, 0, 0.35)
         : id === 'sofa'
           ? Math.max(0, Math.sin(Math.min(0.47, c.pitch)) * 0.89)
           : 0;
     this.wheel += (c.speed * dt) / scale;
-    if (id === 'roller' && Math.abs(c.speed) > 0.35 && grounded) {
+    if (id === 'roller' && Math.abs(c.speed) > 0.35 && p.y <= support + 0.085) {
       const x = p.x + Math.sin(c.heading) * 1.28 * scale,
         z = p.z - Math.cos(c.heading) * 1.28 * scale;
       const last = this.trails.at(-1);
@@ -355,8 +361,8 @@ export class MidwayDrive {
           wz = Math.sin(c.heading) * 0.92 * scale;
         this.trails.push({
           x,
-          leftY: ground(x - wx, z - wz) + 0.024,
-          rightY: ground(x + wx, z + wz) + 0.024,
+          leftY: supportAt(x - wx, z - wz, ground(x - wx, z - wz), 0) + 0.024,
+          rightY: supportAt(x + wx, z + wz, ground(x + wx, z + wz), 0) + 0.024,
           z,
           yaw: c.heading,
           at: time,

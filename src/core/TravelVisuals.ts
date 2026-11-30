@@ -364,7 +364,7 @@ export class TravelVisuals {
       if(isMidway(id)){
         const active=this.travel.active===id;
         rig.scale.setScalar(c.scale??1);
-        if(active)rig.position.y+=this.travel.midway.lift*(c.scale??1);
+        rig.position.y += (c.lift ?? 0) * (c.scale ?? 1);
         if(rig.visible)this.midwayModels.get(id)!.move(this.travel.midway,c,time,active);
       }
       const rocking = id === 'boat' ? Math.sin(time * 1.7) * 0.025 : 0;

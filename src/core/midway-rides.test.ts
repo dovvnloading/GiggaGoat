@@ -70,6 +70,79 @@ describe('Free Roam midway rides', () => {
     };
     return { d, c, advance };
   }
+  it('keeps the rider seated during the first frames of a small jump, then permits a grounded exit', () => {
+    expect(game.boardRide('frog')).toBe(true);
+    game.step({ jump: true });
+    game.step();
+    const c = game.travel.craft.frog;
+    expect(c.speed).toBeLessThan(8);
+    expect(c.vertical).toBeGreaterThan(3);
+    expect(game.leaveRide()).toBe(false);
+    for (let i = 0; i < 100; i++) game.step({ sprint: true });
+    expect(game.leaveRide()).toBe(true);
+    game.boardRide('frog');
+    game.leaveRide(true);
+  });
+
+  it('boards the closest parked vehicle when two are within reach', () => {
+    const { frog, tub } = game.travel.craft;
+    const saved = { ...tub.position };
+    try {
+      Object.assign(tub.position, frog.position, { x: frog.position.x + 2 });
+      expect(game.travel.station(frog.position)).toBe('frog');
+      expect(game.travel.station(tub.position)).toBe('tub');
+    } finally { Object.assign(tub.position, saved); }
+  });
+
+  it('winds the frog and paints with the roller on a deck over water', () => {
+    const deck = 3;
+    const frog = drive('frog', () => -2, () => deck);
+    frog.c.position.y = deck;
+    frog.advance(60, { jump: true });
+    expect(frog.d.charge).toBe(1);
+    frog.advance(4, {});
+    expect(frog.c.position.y).toBeGreaterThan(deck + .6);
+    const roller = drive('roller', () => -2, () => deck);
+    roller.c.position.y = deck;
+    roller.advance(90, { moveZ: 1 });
+    expect(roller.c.position.z).toBeLessThan(-5);
+    expect(roller.d.trails.length).toBeGreaterThan(4);
+    for (const stroke of roller.d.trails) {
+      expect(stroke.leftY).toBeCloseTo(deck + .024);
+      expect(stroke.rightY).toBeCloseTo(deck + .024);
+    }
+    const duck = drive('duck', () => -2, () => deck);
+    duck.c.position.y = deck;
+    duck.advance(30, { moveZ: 1, jump: true });
+    expect(duck.d.submerged).toBe(false);
+    expect(duck.c.lift).toBe(0);
+  });
+
+  it('preserves the draft of a beached paddle duck through dismount and reboarding', () => {
+    game.boardRide('duck');
+    const c = game.travel.craft.duck;
+    const sea = game.water.seaLevel;
+    let found = false;
+    for (let r = 2; r <= 100 && !found; r += 2) {
+      for (let i = 0; i < 32 && !found; i++) {
+        const yaw = 2 * Math.PI * i / 32;
+        Object.assign(c.position, { x: c.home.x + Math.sin(yaw) * r, y: sea, z: c.home.z + Math.cos(yaw) * r });
+        if (game.travel.terrain(c.position.x, c.position.z) > sea - .35) continue;
+        game.travel.tick(1/60, {}, sea, 0);
+        found = (c.lift ?? 0) < -.3 && game.travel.canDisembark(sea);
+      }
+    }
+    expect(found).toBe(true);
+    const lift = c.lift;
+    const landing = game.travel.exit(sea, 0)!;
+    expect(c.lift).toBe(lift);
+    game.travel.board('duck', landing);
+    expect(c.lift).toBe(lift);
+    expect(game.travel.seat().y).toBeCloseTo(c.position.y + MIDWAY.duck.seat + lift!);
+    game.leaveRide(true);
+    expect(c.lift).toBe(0);
+  });
+
   it('charges a leap on release and floats farther while the manta wings are spread', () => {
     const frog = drive('frog');
     frog.advance(65, { jump: true });
@@ -101,7 +174,7 @@ describe('Free Roam midway rides', () => {
     const couch = drive('sofa');
     couch.advance(130, { moveZ: 1, jump: true });
     expect(couch.c.pitch).toBeGreaterThan(0.42);
-    expect(couch.d.lift).toBeGreaterThan(0.34);
+    expect(couch.c.lift).toBeGreaterThan(0.34);
   });
   it('kicks once per plunger stroke and ricochets off solid objects', () => {
     const bumper = drive(
