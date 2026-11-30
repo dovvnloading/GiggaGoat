@@ -6,6 +6,8 @@ function setup() {
   const requestPointerLock = vi.fn<() => Promise<void> | void>().mockResolvedValue(undefined);
   const canvas = Object.assign(new EventTarget(), {
     requestPointerLock,
+    focus: vi.fn(),
+    style: { cursor: '' },
     getBoundingClientRect: () => ({ left: 0, right: 800, top: 0, bottom: 500 }),
   });
   const doc = Object.assign(new EventTarget(), {
@@ -43,6 +45,27 @@ function setup() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('game camera input', () => {
+  it('focuses gameplay, hides the cursor after capture denial, and restores menu control', async () => {
+    const { input, canvas, requestPointerLock, press, release, win } = setup();
+    requestPointerLock.mockRejectedValue(new DOMException('Capture denied by host', 'UnknownError'));
+    input.setActive(true);
+    await input.requestPointerLock();
+    expect(canvas.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(canvas.style.cursor).toBe('none');
+    press();
+    await Promise.resolve();
+    release();
+    press();
+    expect(requestPointerLock).toHaveBeenCalledTimes(2);
+    win.dispatchEvent(new Event('focus'));
+    press();
+    expect(requestPointerLock).toHaveBeenCalledTimes(3);
+    input.setActive(false);
+    press();
+    expect(requestPointerLock).toHaveBeenCalledTimes(3);
+    expect(canvas.style.cursor).toBe('');
+    input.dispose();
+  });
   it('dismisses each device look hint after steering and teaches edge look after a denial', async () => {
     const { requestPointerLock, input, move, key, getGamepads } = setup();
     key('keydown', 'KeyL');
