@@ -24,8 +24,8 @@ def sample_view(page, settle=12):
     }""", settle)
 
 
-def check_rides(page, url, evidence):
-    errors, profile = [], {}
+def check_rides(page, url, evidence, section):
+    errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
     page.goto(url, wait_until="commit")
@@ -39,6 +39,20 @@ def check_rides(page, url, evidence):
     def click(action):
         page.locator(f'[data-action="{action}"]').click(timeout=45000)
 
+    profile = drive_rides(page, click, evidence) if section != "downtown" else {}
+    streets, comparisons = {}, {}
+    if section != "rides":
+        click("resume" if profile else "play")
+        streets, comparisons = check_downtown(page, click, evidence)
+    (evidence / "ride-budgets.json").write_text(json.dumps({"rides":profile,"downtown":streets,
+        "sameCamera":comparisons,"errors":errors},indent=2), encoding="utf-8")
+    assert not errors, errors
+    for view, stats in {**profile, **streets}.items():
+        assert 1000 < stats["peak"] <= stats["budget"], (view, stats)
+
+
+def drive_rides(page, click, evidence):
+    profile = {}
     for ride, district, keys in [
         ("boat", "baa-ardwalk", ["w"]), ("plane", "baa-ardwalk", ["w", "Space"]),
         ("balloon", "hoofington", ["Space"]), ("tram", "mt-gigga", []),
@@ -69,10 +83,13 @@ def check_rides(page, url, evidence):
         page.keyboard.press("Escape")
         click("return-station")
         page.keyboard.press("Escape")
+    return profile
+
+
+def check_downtown(page, click, evidence):
     # From this Downtown crossing, the camera can see the Hoofington skyline
     # beyond the arcade. The northwest turn exceeded budget on shadow refreshes.
     page.set_viewport_size({"width":1152,"height":680})
-    click("resume")
     start = page.evaluate("""() => {
       g.teleport({x:145,y:5.92,z:155},0);
       v.alignCameraForPlay(); v.input.yaw=0; v.input.pitch=.12;
@@ -133,13 +150,9 @@ def check_rides(page, url, evidence):
         name = f"northwest-ultrawide-{lens}"
         streets[name] = sample_view(page,settle=24)
         print("Downtown",name,"peak",streets[name]["peak"],flush=True)
-    (evidence / "ride-budgets.json").write_text(json.dumps({"rides":profile,"downtown":streets,
-        "sameCamera":comparisons,"errors":errors},indent=2), encoding="utf-8")
     assert any(p["high"]["triangles"] > p["previous"]["triangles"] for p in comparisons.values()), comparisons
     assert all(p["high"]["triangles"] <= streets[k]["budget"] for k,p in comparisons.items()), comparisons
-    assert not errors, errors
-    for view, stats in {**profile, **streets}.items():
-        assert 1000 < stats["peak"] <= stats["budget"], (view, stats)
+    return streets, comparisons
 
 
 if __name__ == "__main__":
@@ -148,6 +161,7 @@ if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--enable-unsafe-swiftshader","--ignore-gpu-blocklist"])
         try:
-            check_rides(browser.new_page(viewport={"width":896,"height":504}), sys.argv[1], output)
+            section = "rides" if "--render-rides" in sys.argv else "downtown" if "--render-downtown" in sys.argv else "all"
+            check_rides(browser.new_page(viewport={"width":896,"height":504}), sys.argv[1], output, section)
         finally:
             browser.close()

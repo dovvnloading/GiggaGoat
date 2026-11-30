@@ -3,6 +3,9 @@ import { Game, FIXED_DT } from './Game';
 import { heightAt } from '../world';
 import { GROUND_QUERY_GROUPS, V } from '../physics';
 import { DEFAULT_SETTINGS, loadSave, saveGame, SAVE_KEY, type GameSave } from './Persistence';
+import { reuseIslandLayouts } from '../../scripts/tests/island-fixture';
+
+reuseIslandLayouts();
 
 const create = (): Promise<Game> => Game.create({ seed: 'full-loop-core-test', resolution: 97 });
 function ticks(game: Game, n: number, input: Parameters<Game['step']>[0] = {}): void {

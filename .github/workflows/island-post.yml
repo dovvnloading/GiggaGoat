@@ -6,12 +6,16 @@ on:
       - 'src/core/**'
       - 'src/audio/**'
       - 'src/world/**'
+      - '!src/**/*.test.ts'
       - 'scripts/tests/island-post.*'
       - 'scripts/tests/travel-budget.py'
       - 'scripts/tests/winter.py'
       - 'scripts/tests/road-traffic.py'
       - 'scripts/tests/island_crew.py'
       - '.github/workflows/island-post.yml'
+concurrency:
+  group: island-playtests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -19,12 +23,11 @@ jobs:
     if: github.event_name == 'pull_request'
     name: ${{ matrix.activity }} playtest
     runs-on: ubuntu-latest
-    # SwiftShader renders seven high-quality views, including the Downtown skyline.
-    timeout-minutes: ${{ (matrix.activity == 'render' || matrix.activity == 'traffic') && 24 || 12 }}
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        activity: [post, travel, render, traffic, winter]
+        activity: [post, travel, render-rides, render-downtown, traffic, winter]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,7 +47,7 @@ jobs:
           cp .island-post-test/scripts/tests/island-post.html .island-post-test/island-post.html
           python -m http.server 4191 --bind 127.0.0.1 --directory .island-post-test > "$RUNNER_TEMP/post-server.log" 2>&1 &
           script=island-post
-          if [[ "$ACTIVITY" == render ]]; then script=travel-budget; fi
+          if [[ "$ACTIVITY" == render-* ]]; then script=travel-budget; fi
           if [[ "$ACTIVITY" == traffic ]]; then script=road-traffic; fi
           if [[ "$ACTIVITY" == winter ]]; then script=winter; fi
           python "scripts/tests/$script.py" http://127.0.0.1:4191/island-post.html "$RUNNER_TEMP/postcards" "--$ACTIVITY"
