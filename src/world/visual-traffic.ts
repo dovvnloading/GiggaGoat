@@ -213,6 +213,21 @@ export class TrafficVisuals {
       if (m) return m;
       m = original.clone();
       materials.set(original, m);
+      // The kit uses a thin shell and a palette atlas painted for its outside.
+      // Light the reverse faces with inward normals and a separate cabin finish.
+      if (!/^(driver-|registration$|front-|rear-)/.test(m.name)) {
+        const glass = m.name === 'windscreen';
+        m.side = THREE.DoubleSide;
+        m.forceSinglePass = true;
+        m.customProgramCacheKey = () => glass ? 'traffic-window' : 'traffic-lining';
+        m.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+            #include <color_fragment>
+            if (!gl_FrontFacing) {
+              ${glass ? '' : 'diffuseColor.rgb = vec3(0.085, 0.094, 0.099);'}
+            }`);
+        };
+      }
       if (m.name === 'registration') {
         const fleet = { post: 'POST', bakery: 'EAP', records: 'AMP', express: 'CAPE' };
         const prefix = car.service.livery ? fleet[car.service.livery] : 'BI';
@@ -467,8 +482,13 @@ export class TrafficVisuals {
         Math.max(0, Math.abs(dx * sn + dz * cs) - car.length * 0.5),
         Math.max(0, Math.abs(camera.y - y - car.height * 0.5) - car.height * 0.5)
       );
+      // Restore normal depth writes inside the cabin. Fading the entire rig
+      // from a passenger's viewpoint also erases the driver and dashboard.
+      const inside = Math.min(car.width / 2 - Math.abs(dx * cs - dz * sn),
+        car.length / 2 - Math.abs(dx * sn + dz * cs), camera.y - y, y + car.height - camera.y);
       const opacity =
-        THREE.MathUtils.smoothstep(clearance, 0.08 * unit, 1.1 * unit) *
+        Math.max(THREE.MathUtils.smoothstep(inside, 0, .12 * unit),
+          THREE.MathUtils.smoothstep(clearance, 0.08 * unit, 1.1 * unit)) *
         THREE.MathUtils.smoothstep(cutoff - distance, 0, 13 * unit);
       for (const m of rig.finishes) {
         const value = opacity * (m.userData.trafficOpacity ?? 1);
