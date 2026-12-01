@@ -15,9 +15,9 @@ export function buildRooftopCourse(center: Vec3, scale: number,
   const shops = props.filter(prop => prop.poiId === 'downtown-bleatsville' &&
     prop.kind === 'shop' && prop.transform.position.x < center.x)
     .sort((a, b) => a.transform.position.z - b.transform.position.z);
-  // Keep the continuous walkway on the street side of all rooftop tank feet and AC units.
-  const laneX = center.x - 15.65 * scale;
   const width = 3.8 * scale;
+  // Keep the full towing width and leave half a metre of roof outside the walkway.
+  const laneX = center.x - 14.3 * scale - .5 * scale - width / 2;
   const thickness = .86 * scale;
   const prop = (id: string, kind: 'deck' | 'ramp', y: number, z: number, size: Vec3,
     rotationY = 0): PropDescriptor => ({

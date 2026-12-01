@@ -40,7 +40,7 @@ it('seats the real Hoofington, Downtown and Pines tree soles against their terra
     else expect(clearance).toBeCloseTo(-.10, 4);
     const gaps = foot.filter(p => p.y <= bottom + .03).map(p => p.y - terrain(p.x, p.z));
     expect(gaps.length).toBeGreaterThan(0);
-    expect(Math.max(...gaps)).toBeLessThan(.02);
+    expect(Math.max(...gaps), 'root contact at ' + x + ', ' + z).toBeLessThan(.02);
   };
   // The blue-house grove and the trees by the Pines track in the low sweep.
   const treeIds = ['detail-island-tree-oak-432','detail-island-tree-oak-815','detail-island-tree-oak-723',

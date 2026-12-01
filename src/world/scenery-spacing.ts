@@ -5,6 +5,7 @@ import { gridSample, riverAt, terrainFaceHeight } from './terrain';
 import type { IslandData, PropDescriptor, PropKind, Vec2 } from './types';
 import { makeHoofingtonPlacements } from './visual-hoofington';
 import { makeDowntownPlacements } from './visual-downtown';
+import { mountainTierSites } from './visual-mountain';
 import { downtownPublicSpaces } from './downtown-public-space';
 import {
   HOOFINGTON_FIELD_ENTRANCES,
@@ -138,6 +139,18 @@ export function spaceLooseScenery(island: IslandData) {
         box.bottom = -Infinity;
         box.top = Infinity;
       }
+      if (p.kind === 'cave-mouth') {
+        const reach = box.sz / 2 + 1.5 * scale;
+        reserve({
+          ...box,
+          x: box.x + Math.sin(box.yaw) * reach,
+          z: box.z + Math.cos(box.yaw) * reach,
+          sx: box.sx + 2 * scale,
+          sz: 5 * scale,
+          bottom: box.bottom - 3 * scale,
+          top: box.top,
+        });
+      }
       reserve(box);
     }
   for (const set of [...(island.districtSets ?? []), ...(island.streets?.flatMap((s) => s.courts) ?? [])]) {
@@ -258,6 +271,17 @@ export function spaceLooseScenery(island: IslandData) {
   for (const site of placeIslandHappenings(island, boards))
     reserve({ ...site.position, sx: 4.8 * scale, sz: 4.8 * scale, yaw: 0, bottom: -Infinity, top: Infinity });
   const onCourt = frontagePlantClearance(island);
+  for (const { foot } of mountainTierSites(island)) {
+    const width = 2 * (foot.radius + 1.6 * scale);
+    reserve({
+      ...foot,
+      yaw: 0,
+      sx: width,
+      sz: width,
+      bottom: ground(foot) - 0.25 * scale,
+      top: ground(foot) + 5 * scale,
+    });
+  }
   const summit = island.pois.find((p) => p.id === 'mt-gigga')!.center;
   const anchors = island.props
     .filter((p) => p.poiId === 'mt-gigga' && !plants.has(p.kind))
@@ -334,7 +358,9 @@ export function spaceLooseScenery(island: IslandData) {
       for (const p of terraces) {
         const dist = (p.x - original.x) ** 2 + (p.z - original.z) ** 2;
         if (dist >= best) continue;
-        const y = Math.min(terrainFaceHeight(island, p.x, p.z), gridSample(island, p.x, p.z) + .18 * scale);
+        const y = terrainFaceHeight(island, p.x, p.z);
+        // A sharp change across the cell leaves too little level ground for the roots.
+        if (Math.abs(y - gridSample(island, p.x, p.z)) > 0.22 * scale) continue;
         const score = dist + 4 * (y - originGround) ** 2;
         if (score >= best) continue;
         const test = { ...box, ...p, bottom: y, top: y + prop.size.y };

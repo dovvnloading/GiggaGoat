@@ -307,6 +307,13 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   };
   const rearLavenderRoofs = buildings.filter(building => building.kind === 'house' &&
     downtownBuildingModel(building, cityCenter, scale) === 'kayHouse');
+  const infills = island.props.filter(p => p.poiId === city && p.kind === 'house' &&
+    Math.abs(p.transform.position.x - cityCenter.x) < 30 * scale);
+  const annex = (model: 'kayShop' | 'bakery', west: boolean) => infills.find(p =>
+    (p.transform.position.x < cityCenter.x) === west && downtownBuildingModel(p, cityCenter, scale) === model);
+  // Keep the entire courier deck free. The cinema condenser fits its adjoining
+  // lower roof, and the district tank fits the second bakery roof across the street.
+  const cinemaAnnex = annex('kayShop', true), bakeryAnnex = annex('bakery', false);
   for (let i = 0; i < buildings.length; i++) {
     const building = buildings[i]!;
     const x = building.transform.position.x;
@@ -325,16 +332,21 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     const roofModel = downtownBuildingModel(building, cityCenter, scale);
     if (roofModel === 'highrise') continue;
     const roofMounts = DOWNTOWN_ROOF_MOUNTS[roofModel];
-    placeRoofEquipment(building, 'ac-unit', roofMounts.ac);
+    if (roofModel === 'cinema' && cinemaAnnex)
+      placeRoofEquipment(cinemaAnnex, 'ac-unit', DOWNTOWN_ROOF_MOUNTS.kayShop.ac);
+    else placeRoofEquipment(building, 'ac-unit', roofMounts.ac);
     if (i % 4 === 0) {
       // The tall pink house's stepped roof cannot support all four tank feet.
       // Its nearest rear neighbour on the same side has a flat timber-tank site.
-      const tankRoof = roofModel === 'brickHouse'
-        ? rearLavenderRoofs.find(roof =>
-          (roof.transform.position.x < cityCenter.x) === (x < cityCenter.x))!
-        : building;
-      const tankMount = roofModel === 'brickHouse' ? DOWNTOWN_ROOF_MOUNTS.kayHouse.tank! : roofMounts.tank!;
-      placeRoofEquipment(tankRoof, 'water-tower', tankMount);
+      let tankRoof = building, tankMount = roofMounts.tank;
+      if (roofModel === 'brickHouse') {
+        tankRoof = rearLavenderRoofs.find(roof =>
+          (roof.transform.position.x < cityCenter.x) === (x < cityCenter.x))!;
+        tankMount = DOWNTOWN_ROOF_MOUNTS.kayHouse.tank;
+      } else if (roofModel === 'bakery' && bakeryAnnex) {
+        tankRoof = bakeryAnnex;
+      }
+      placeRoofEquipment(tankRoof, 'water-tower', tankMount!);
     }
   }
   // The original fountain now anchors a corner court beside the north approach.

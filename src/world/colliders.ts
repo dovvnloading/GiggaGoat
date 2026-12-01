@@ -150,7 +150,7 @@ export function sceneryCollider(prop: PropDescriptor): PropColliderDescriptor {
 
 /** Plain geometry for the Rapier adapter and for debugging/integration. */
 export function makeColliderDescriptors(island: IslandData): ColliderDescriptor[] {
-  return [makeHeightfieldCollider(island), ...makePropColliderDescriptors(island), ...mountainShelfRoots(island), ...vergeLampColliders(island), ...copperClawColliders(island)];
+  return [makeHeightfieldCollider(island), ...makePropColliderDescriptors(island), ...mountainShelfRoots(island), ...vergeLampColliders(island), ...copperClawColliders(island), ...fieldStackColliders(island)];
 }
 
 export function makeHeightfieldCollider(island: IslandData): HeightfieldColliderDescriptor {
@@ -167,12 +167,16 @@ export function makeHeightfieldCollider(island: IslandData): HeightfieldCollider
   };
 }
 
-export function makePropColliderDescriptors(island: IslandData): PropColliderDescriptor[] {
-  const colliders: PropColliderDescriptor[] = hoofingtonFieldStacks(island).map(({position, size, yaw}, i) => ({
+export function fieldStackColliders(island: IslandData): PropColliderDescriptor[] {
+  return hoofingtonFieldStacks(island).map(({position, size, yaw}, i) => ({
     id: 'hoofington-field-stack-' + i, shape: 'cylinder', surface: 'soft',
     transform: {position, rotationY: yaw}, body: {type: 'static'},
     size: {x: size.x * .96, y: size.y * .98, z: size.z * .96},
   }));
+}
+
+export function makePropColliderDescriptors(island: IslandData): PropColliderDescriptor[] {
+  const colliders: PropColliderDescriptor[] = [];
   const bridgeDecks = makeGradedBridgeColliders(island);
   for (const deck of roadRibbonData(island, 'road').pavedBridgeDecks) bridgeDecks.set(deck.id, deck);
   for (const prop of island.props) {

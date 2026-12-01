@@ -24,7 +24,7 @@ import { clearMountainLedges } from './mountain-ledges';
 import { finishPavedBeds } from './route-terrain';
 import { mountainShelfRoots } from './mountain-bedrock';
 import { clearMountainRocks, groundMountainRocks } from './mountain-rocks';
-import { makeHeightfieldCollider, makePropColliderDescriptors, sceneryCollider } from './colliders';
+import { fieldStackColliders, makeHeightfieldCollider, makePropColliderDescriptors, sceneryCollider } from './colliders';
 import { sculptDamHeadwater, sculptDamOutflow } from './dam-landscape';
 
 interface SiteDefinition {
@@ -271,6 +271,7 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   island.colliders.push(...townColliders(island));
   island.colliders.push(...vergeLampColliders(island), ...copperClawColliders(island));
   spaceLooseScenery(island);
+  island.colliders.push(...fieldStackColliders(island));
   island.colliders.unshift(makeHeightfieldCollider(island));
   // The last round leaves only the mountain's highest scramble.
   const summit = island.pois.find(p => p.id === 'mt-gigga')!.center.y;
