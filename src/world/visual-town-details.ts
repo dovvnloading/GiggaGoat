@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { honey, iron, ivory, siteGround, teal, timber, townFixtures, type TownSite } from './town-details';
+import { winterSurface } from './winter-surfaces';
+import { BUILDING_RAMP } from './visual-props';
 import type { IslandData } from './types';
 
 type Point = [number,number,number];
@@ -172,6 +174,38 @@ function streetScene(island:IslandData,site:TownSite) {
       for(const dx of [-.11,.11])box(.24+dx,.446,1.003,.037,.19,.012,ivory);
     }
   }
+  // Give the working edge a planted boundary and leave the pavement side open.
+  // The rear of a domestic plot is a hedge; salty and woodland sites grow in tufts.
+  if (site.kind==='wash'||site.kind==='books'||site.kind==='seedlings'){
+    const start=site.variant%2 ? -1.95 : -.65;
+    for(let i=0;i<5;i++){
+      const x=start+i*.49,z=-1.09+.09*Math.sin(i*2+site.variant),y=ground(x,z);
+      const h=.48+.17*Math.cos(i*1.7+site.variant);
+      paint(new T.IcosahedronGeometry(1,0).scale(.47,h,.35),i%2?0x668949:0x769752,x,y+h*.53,z,0,i*.83);
+      paint(new T.IcosahedronGeometry(1,0).scale(.29,h*.64,.27),0x87a258,x+.1,y+h*.83,z+.055,0,-i*.5);
+      if(site.kind==='seedlings'||site.variant%3===0){
+        for(let j=0;j<3;j++){
+          const bx=x+(j-1)*.16,by=y+h*(.60+.22*(j%2));
+          paint(new T.IcosahedronGeometry(.052,0),j%2?ivory:accent,bx,by,z+.25+j*.015);
+        }
+      }
+    }
+  } else if(site.kind==='boards'||site.kind==='nets'||site.kind==='wood'){
+    for(let i=0;i<4;i++){
+      const x=(i%2?1:-1)*(1.80+.23*Math.cos(i+site.variant)),z=-.64-(i>>1)*.40,y=ground(x,z)-.026;
+      for(let j=0;j<7;j++){
+        const a=j*2.4+i,h=.26+.18*Math.sin(j*.9+i)**2;
+        const blade=new T.BufferGeometry(),w=.042;
+        blade.setAttribute('position',new T.Float32BufferAttribute([-w,0,0,w,0,0,.072,h*.58,.06,
+          -w,0,0,.072,h*.58,.06,.01,h*.56,.04,.01,h*.56,.04,.072,h*.58,.06,.19,h,.14],3));
+        paint(blade,j%2?0x91a36a:0x6b895b,x+.12*Math.cos(a),y,z+.12*Math.sin(a),0,a);
+      }
+      if(site.kind!=='wood'){
+        paint(new T.IcosahedronGeometry(1,0).scale(.14,.072,.10),i%2?0xa49b8c:0xc3b9a7,
+          x+.19,ground(x+.19,z)+.025,z,0,i);
+      }
+    }
+  }
   const geometry=mergeGeometries(parts)!;for(const g of parts)g.dispose();
   geometry.computeBoundingSphere();return geometry;
 }
@@ -197,9 +231,9 @@ function wornGround(island:IslandData,s:TownSite) {
   g.setAttribute('color',new T.Float32BufferAttribute(paint,4));g.setIndex(index);g.computeVertexNormals();return g;
 }
 
-export function buildTownDetails(island:IslandData) {
+export function buildTownDetails(island:IslandData,winter:{value:number}) {
   const group=new T.Group();group.name='everyday-town-scenes';
-  const k=island.size/600,material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  const k=island.size/600,material=new T.MeshToonMaterial({vertexColors:true,side:T.DoubleSide,gradientMap:BUILDING_RAMP});
   const breeze={value:0};
   material.onBeforeCompile=shader=>{
     shader.uniforms['townBreeze']=breeze;
@@ -209,6 +243,7 @@ export function buildTownDetails(island:IslandData) {
       transformed.z += townCloth*(.072*sin(phase)+.025*sin(2.3*phase+position.y));
       transformed.y += townCloth*.012*cos(phase);`);
   };
+  winterSurface(material,winter,'scenery');
   const soil=new T.MeshLambertMaterial({vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide});
   soil.forceSinglePass=true;
   for(const s of island.townSites??[]){

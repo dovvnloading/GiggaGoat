@@ -665,7 +665,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   const meadow = buildMeadowScatter(island, sky.atmosphere, finish.pavedAt, wind);
   group.add(meadow);
   const verges = buildVergeVisuals(island, finish.pavedAt);
-  const townDetails = buildTownDetails(island);
+  const townDetails = buildTownDetails(island,sky.atmosphere.uWinter);
   group.add(townDetails.group);
   group.add(verges.group);
   const groundStory = buildGroundStory(island, finish.pavedAt);
