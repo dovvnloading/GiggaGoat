@@ -22,6 +22,7 @@ export interface GameProgress {
   gigBodies: GigBodySave[];
   acknowledgedGigAttempt?: number;
   post?: import('./IslandPost').PostSave;
+  townActivities?: import('../world/town-activities').TownActivitySave;
   keepsakes?: import('./Keepsakes').KeepsakeSave;
   snowGoats?: import('./SnowGoats').SnowSculpture[];
   trialBests?: import('./TravelTrials').TrialBests;

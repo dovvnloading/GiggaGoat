@@ -34,6 +34,7 @@ import { buildHabitatBeds } from './habitat-beds';
 import { buildMeadowScatter } from './visual-meadow';
 import { buildVergeVisuals } from './visual-verges';
 import { buildTownDetails } from './visual-town-details';
+import type { TownActivities } from './town-activities';
 import { buildHarborLife } from './visual-harbor-life';
 import { buildDeliveryTruck } from './visual-delivery-truck';
 import { buildIslandGuests } from './visual-island-guests';
@@ -61,6 +62,7 @@ import { createWindUniforms } from './visual-wind';
 export { isDowntownRoadOverlay, isHoofingtonTrailOverlay } from './road-ribbons';
 
 export interface WorldSceneOptions {
+  townActivities?: TownActivities;
   syncNpcCapsule?: SyncNpcCapsule;
   /** Segments per terrain chunk, default 32. */
   chunkSegments?: number;
@@ -665,7 +667,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   const meadow = buildMeadowScatter(island, sky.atmosphere, finish.pavedAt, wind);
   group.add(meadow);
   const verges = buildVergeVisuals(island, finish.pavedAt);
-  const townDetails = buildTownDetails(island,sky.atmosphere.uWinter);
+  const townDetails = buildTownDetails(island,sky.atmosphere.uWinter,options.townActivities);
   group.add(townDetails.group);
   group.add(verges.group);
   const groundStory = buildGroundStory(island, finish.pavedAt);
@@ -866,7 +868,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(matrix);
     const pos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
-    townDetails.update(pos,elapsed);
+    townDetails.update(pos,elapsed,daylight);
     for(const {mark,bounds} of surfaceMarks)
       mark.visible=bounds.distanceToPoint(pos)<105*island.size/600*detailScale;
     frustum.setEye(pos, camera instanceof THREE.PerspectiveCamera);

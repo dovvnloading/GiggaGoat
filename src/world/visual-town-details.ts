@@ -4,6 +4,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skylineGeometry } from './district-lod';
 import { honey, iron, ivory, siteGround, teal, timber, townFixtures, type TownSite } from './town-details';
 import { winterSurface } from './winter-surfaces';
+import { TownActivities } from './town-activities';
+import { buildTownActivity } from './visual-town-activities';
 import { BUILDING_RAMP } from './visual-props';
 import type { IslandData } from './types';
 
@@ -15,7 +17,9 @@ function streetScene(island:IslandData,site:TownSite) {
   const parts:T.BufferGeometry[]=[];
   const accent=inks[site.variant%inks.length]!, second=inks[(site.variant+2)%inks.length]!;
   const ground=(x:number,z:number)=>siteGround(island,site,x,z);
-  let hangingFrom=0;
+  const bookLamp=site.kind==='books', lit=bookLamp||site.kind==='nets';
+  const lampX=bookLamp?.12:-1.70, lampY=bookLamp?1.70:1.87, lampZ=bookLamp?.30:.13;
+  let hangingFrom=0, lanternGlass=false;
   function paint(shape:T.BufferGeometry,color:number,x:number,y:number,z:number,rx=0,ry=0,rz=0) {
     const g=shape.index?shape.toNonIndexed():shape;
     if(g!==shape)shape.dispose();
@@ -26,7 +30,14 @@ function streetScene(island:IslandData,site:TownSite) {
     for(let i=0;i<rgb.length;i+=3)tint.toArray(rgb,i);
     g.setAttribute('color',new T.BufferAttribute(rgb,3));
     const position=g.getAttribute('position'),free=new Float32Array(position.count);
+    if(lanternGlass)free.fill(-1);
     if(hangingFrom)for(let i=0;i<free.length;i++)free[i]=Math.min(1,Math.max(0,hangingFrom-position.getY(i)));
+    const warmth=new Float32Array(position.count);
+    if(lit) for(let i=0;i<warmth.length;i++){
+      const dx=position.getX(i)-lampX,dy=position.getY(i)-lampY,dz=position.getZ(i)-lampZ;
+      warmth[i]=Math.max(0,1-(dx*dx+dy*dy+dz*dz)/5)**2;
+    }
+    g.setAttribute('lamplight',new T.BufferAttribute(warmth,1));
     g.setAttribute('townCloth',new T.BufferAttribute(free,1));parts.push(g);
   }
   const box=(x:number,y:number,z:number,w:number,h:number,d:number,c:number,rx=0,ry=0,rz=0)=>
@@ -55,10 +66,13 @@ function streetScene(island:IslandData,site:TownSite) {
       for(let j=0;j<5;j++){const a=j*Math.PI*2/5;oval(x+r*.32*Math.cos(a),y+r*(2.99+.32*Math.sin(a)),z,r*.23,r*.24,r*.12,ivory)}
       oval(x,y+r*2.99,z+.02,r*.18,r*.18,r*.13,gold);}
   }
-  function can(x:number,y:number,z:number,r:number) {
-    pot(x,y+r*.85,z,r*.89,r,r*1.7,teal);ring(x-r*.88,y+r*1.2,z,r*.58,r*.11,iron);
-    rod([x+r*.71,y+r*.6,z],[x+r*1.9,y+r*1.65,z],r*.16,teal);
-    oval(x+r*1.97,y+r*1.72,z,r*.31,r*.15,r*.24,iron,-.5);pot(x,y+r*1.72,z,r*.42,r*.52,r*.1,dark);
+  if (site.kind==='books'||site.kind==='nets') {
+    const x=lampX,y=lampY+.265,z=lampZ;
+    rod([bookLamp?-.24:x,y+.02,-.24],[x,y+.02,z],.029,iron);
+    ring(x,y-.04,z,.058,.014,iron);pot(x,y-.13,z,.065,.139,.086,iron);
+    lanternGlass=true;pot(x,y-.272,z,.105,.089,.21,0xffdc87);lanternGlass=false;
+    pot(x,y-.392,z,.118,.088,.049,iron);
+    for(const side of [-1,1])rod([x+side*.106,y-.17,z],[x+side*.089,y-.37,z],.012,iron);
   }
   for(const p of townFixtures(island,site))box(p.x,p.y,p.z,p.w,p.h,p.d,p.color);
   switch (site.kind) {
@@ -90,7 +104,6 @@ function streetScene(island:IslandData,site:TownSite) {
         seedPot(-1.02+i*.49,.924,-.33+row*.43,.13+(i%2)*.025,(row+i)%3===0);
       box(0,1.73,-.45,1.42,.32,.065,ivory);
       for(let i=-1;i<=1;i++){oval(i*.35-.06,1.73,-.405,.051,.105,.025,leaf,.67);oval(i*.35+.06,1.73,-.405,.051,.105,.025,sage,-.67);}
-      can(1.68,ground(1.68,.3),.3,.238);
       break;
     }
     case 'books': {
@@ -100,8 +113,7 @@ function streetScene(island:IslandData,site:TownSite) {
           box(edge+w/2,level+.026+h/2,-.002,w,h,.139,inks[(i+site.variant)%4]!);
           box(edge+w/2,level+.09,.071,w*.65,.021,.009,ivory);edge+=w+.014;}}
       for(const side of [-1,1])box(x+side*.35,2.15,-.28,.78,.10,.69,clay,0,0,-side*.31);
-      box(1.11,.547,.17,.38,.068,.26,accent,0,.18);
-      box(1.10,.587,.16,.35,.032,.24,ivory,0,.18);seedPot(-1.60,ground(-1.6,.1),.1,.21,true);
+      seedPot(-1.60,ground(-1.6,.1),.1,.21,true);
       break;
     }
     case 'cycles': {
@@ -233,17 +245,23 @@ function wornGround(island:IslandData,s:TownSite) {
   g.setAttribute('color',new T.Float32BufferAttribute(paint,4));g.setIndex(index);g.computeVertexNormals();return g;
 }
 
-export function buildTownDetails(island:IslandData,winter:{value:number}) {
+export function buildTownDetails(island:IslandData,winter:{value:number},state=new TownActivities(island)) {
   const group=new T.Group();group.name='everyday-town-scenes';
   const k=island.size/600,material=new T.MeshToonMaterial({vertexColors:true,side:T.DoubleSide,gradientMap:BUILDING_RAMP});
-  const breeze={value:0};
+  const breeze={value:0}, night={value:0};
+  const activityMaterial=new T.MeshLambertMaterial({vertexColors:true});
+  const bookMaterial=new T.MeshLambertMaterial({vertexColors:true});
   material.onBeforeCompile=shader=>{
     shader.uniforms['townBreeze']=breeze;
-    shader.vertexShader='attribute float townCloth; uniform float townBreeze;\n'+shader.vertexShader.replace(
+    shader.uniforms['lampNight']=night;
+    shader.vertexShader='attribute float townCloth,lamplight; uniform float townBreeze; varying float lampGlass, warmPool;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`#include <begin_vertex>
       float phase=townBreeze*1.65 + position.x*1.8 + modelMatrix[3].x*.19;
-      transformed.z += townCloth*(.072*sin(phase)+.025*sin(2.3*phase+position.y));
-      transformed.y += townCloth*.012*cos(phase);`);
+      lampGlass=max(-townCloth,0.);warmPool=lamplight;
+      transformed.z += max(townCloth,0.)*(.072*sin(phase)+.025*sin(2.3*phase+position.y));
+      transformed.y += max(townCloth,0.)*.012*cos(phase);`);
+    shader.fragmentShader='uniform float lampNight; varying float lampGlass,warmPool;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>','outgoingLight+=lampNight*(lampGlass*vec3(1.55,.82,.22)+warmPool*diffuseColor.rgb*vec3(1.25,.76,.35));\n#include <opaque_fragment>');
   };
   winterSurface(material,winter,'scenery');
   const soil=new T.MeshLambertMaterial({vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide});
@@ -252,7 +270,9 @@ export function buildTownDetails(island:IslandData,winter:{value:number}) {
     const m=new T.Mesh(streetScene(island,s),material);m.name=s.id+'-'+s.kind;
     m.position.set(s.x,s.y,s.z);m.rotation.y=s.yaw;m.scale.setScalar(k);m.receiveShadow=true;group.add(m);
     const wear=new T.Mesh(wornGround(island,s),soil);wear.name='worn-footing';wear.receiveShadow=true;m.add(wear);
-    return {mesh:m,wear,near:m.geometry,far:m.geometry};
+    const activity=buildTownActivity(island,s,state,s.kind==='books'?bookMaterial:activityMaterial);
+    if(activity){activity.group.name='street-activity';m.add(activity.group);activity.update(0);}
+    return {mesh:m,wear,near:m.geometry,far:m.geometry,activity};
   });
   let summer=true,disposed=false;
   if(MeshoptSimplifier.supported)void MeshoptSimplifier.ready.then(()=>{
@@ -260,18 +280,24 @@ export function buildTownDetails(island:IslandData,winter:{value:number}) {
     for(const entry of entries)entry.far=skylineGeometry(entry.near,.18,.046,false,true);
   });
   return {group,setSummer(value:boolean){summer=value;},
-    update(eye:T.Vector3,time:number){
-      breeze.value=time;
-      for(const {mesh,wear,near,far} of entries){
+    update(eye:T.Vector3,time:number,daylight=1){
+      breeze.value=time;night.value=1-T.MathUtils.smoothstep(daylight,.07,.52);
+      bookMaterial.emissive.setRGB(.070*night.value,.037*night.value,.012*night.value);
+      for(const {mesh,wear,near,far,activity} of entries){
         const distance=eye.distanceToSquared(mesh.position)/(k*k);
         mesh.visible=distance<(mesh.visible?55:50)**2;
         mesh.geometry=distance<(mesh.geometry===near?21:18)**2?near:far;
         wear.visible=summer && distance<28**2;
+        if(activity){activity.group.visible=distance<24**2;if(activity.group.visible)activity.update(time);}
       }
     },
     dispose(){
       disposed=true;group.removeFromParent();
       for(const {wear,near,far} of entries){near.dispose();if(far!==near)far.dispose();wear.geometry.dispose();}
-      material.dispose();soil.dispose();
+      for(const {activity} of entries) activity?.group.traverse(node=>{
+        if(node instanceof T.Mesh)node.geometry.dispose();
+        if(node instanceof T.InstancedMesh)node.dispose();
+      });
+      material.dispose();activityMaterial.dispose();bookMaterial.dispose();soil.dispose();
     }};
 }
