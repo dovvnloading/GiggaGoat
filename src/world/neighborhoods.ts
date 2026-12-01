@@ -1,6 +1,8 @@
 import { COURTS, STREET_PLANS, type Lot, type StreetPlan } from './neighborhood-plans';
 import type { DistrictSet } from './district-sets';
-import { catmullRom } from './roads';
+import { catmullRom, makeLocalStreets } from './roads';
+import { TOWN_SCENES, type TownSite } from './town-details';
+import { terrainFaceHeight } from './terrain';
 import { ROADSIDE_GRAVEL, roadsideStops } from './roadside-stops';
 import { gridCoordinate, gridSample, riverAt, segmentProjection } from './terrain';
 import { DOWNTOWN_BUILDING_SIZES } from './visual-downtown';
@@ -67,6 +69,54 @@ function strips(points: Vec2[], halfWidth: number): Parcel[] {
     return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: Math.atan2(dx, dz),
       halfX: halfWidth, halfZ: Math.hypot(dx, dz) / 2 };
   });
+}
+
+/** Fit small public and household uses into the finished verges. Run after the
+ * terrain, addresses and lamps have settled, so every seed keeps its access. */
+export function placeTownSites(island: IslandData): TownSite[] {
+  const scale = island.size / 600, streets = island.streets ?? [];
+  const reserved = island.props.map(block);
+  const square = (p: Vec2, r: number) => reserved.push({ ...p, halfX:r*scale, halfZ:r*scale, yaw:0 });
+  for (const r of [...island.roads, ...makeLocalStreets(island), ...streets]) {
+    reserved.push(...strips(r.points, r.width/2 + ('sidewalk' in r ? r.sidewalk : 1.5*scale)));
+  }
+  for (const s of streets) for (const w of s.walks) reserved.push(...strips([w.from,w.to],w.width/2+.4*scale));
+  for (const s of [...island.districtSets ?? [], ...streets.flatMap(s=>s.courts)]) {
+    reserved.push(...strips([s.approach.from,s.approach.to],1.4*scale));
+    for (const p of s.pieces) square(p.bottom,p.length/scale*.56);
+  }
+  for (const p of [...island.spawns,...island.relics]) square(p.position,3.5);
+  for (const lamp of island.vergeLamps ?? []) square(lamp.foot,.85);
+  const farm = island.pois.find(p=>p.id==='hoofington')!.center;
+  reserved.push({x:farm.x,z:farm.z+54*scale,halfX:43*scale,halfZ:21*scale,yaw:0});
+  const result: TownSite[] = [];
+  for (const street of streets) {
+    const themes = TOWN_SCENES[street.id];
+    if (!themes) continue;
+    const obstacles = reserved.filter(p=>street.points.some(q=>
+      Math.abs(p.x-q.x)<p.halfX+p.halfZ+18*scale && Math.abs(p.z-q.z)<p.halfX+p.halfZ+18*scale));
+    for (const [index,kind] of themes.entries()) {
+      const count = street.points.length, target = (index+.53)/themes.length;
+      const stations = street.points.map((_,i)=>i).slice(2,-2).sort((a,b)=>Math.abs(a/count-target)-Math.abs(b/count-target));
+      findSite: for (const i of stations) {
+        const a=street.points[i-1]!, b=street.points[i]!, dx=b.x-a.x, dz=b.z-a.z, len=Math.hypot(dx,dz);
+        if (len<.001) continue;
+        for (const extra of [0,1.8,3.6]) for (const side of (index%2 ? [-1,1] : [1,-1])) {
+          const nx=side*dz/len,nz=-side*dx/len;
+          const inset=street.width/2+street.sidewalk+(2.8+extra)*scale;
+          const parcel={x:b.x+nx*inset,z:b.z+nz*inset,yaw:Math.atan2(-nx,-nz),halfX:2.8*scale,halfZ:1.8*scale};
+          if (obstacles.some(p=>intersects(parcel,p)) || result.some(p=>Math.hypot(p.x-parcel.x,p.z-parcel.z)<12*scale)) continue;
+          const y=terrainFaceHeight(island,parcel.x,parcel.z), river=riverAt(parcel,island.river);
+          if (y<island.seaLevel+.8*scale || (river.distance<river.width/2+3*scale && y<river.level+scale)) continue;
+          const corners=[-1,1].flatMap(u=>[-1,1].map(v=>local(parcel,u*parcel.halfX,v*parcel.halfZ)));
+          if (corners.some(q=>Math.abs(terrainFaceHeight(island,q.x,q.z)-y)>.23*scale)) continue;
+          result.push({id:'town-'+street.id+'-'+index,street:street.id,kind,x:parcel.x,y,z:parcel.z,yaw:parcel.yaw,variant:result.length});
+          break findSite;
+        }
+      }
+    }
+  }
+  return result;
 }
 
 // Fit a gently bending lane through the authored corridor. Adjacent stations

@@ -12,7 +12,8 @@ import { districtSets, districtSetColliders } from './district-sets';
 import { clearDamTrafficApproach, fitPinesBridgeApproach, makeRoads, makeBridgeDecks, MOUNTAIN_SPIRAL_TRAIL, separateLighthouseFork } from './roads';
 import { makeRoadsideProps } from './roadside-stops';
 import { planVergeLamps, vergeLampColliders } from './verge-lamps';
-import { expandNeighborhoods } from './neighborhoods';
+import { expandNeighborhoods, placeTownSites } from './neighborhoods';
+import { townColliders } from './town-details';
 import { clearPavedRoadScenery } from './road-scenery';
 import { uncoverPavedLanes } from './road-ribbons';
 import { fitDowntownServiceRamps, populateProps, seatDowntownStock } from './layouts';
@@ -265,6 +266,8 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   island.props.push(...makeMountainCascades(island));
   island.colliders.push(...mountainShelfRoots(island));
   island.vergeLamps = planVergeLamps(island);
+  island.townSites = placeTownSites(island);
+  island.colliders.push(...townColliders(island));
   island.colliders.push(...vergeLampColliders(island), ...copperClawColliders(island));
   island.colliders.unshift(makeHeightfieldCollider(island));
   // The last round leaves only the mountain's highest scramble.

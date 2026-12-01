@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { removeCoincidentDistrictFaces } from './district-faces';
+import { skylineGeometry } from './district-lod';
 import { buildNoniShop } from './nonis-shop';
 import { DOWNTOWN_BUILDING_SIZES, DOWNTOWN_MODELS, SHOP_FRONTS, type DowntownModel } from './visual-downtown';
 import { HOOFINGTON_MODELS, bakeLibraryGeometry } from './visual-hoofington';
@@ -143,6 +144,27 @@ it.each([...buildings])('has a single visible paint layer on %s', async (path, v
     const geometry = bakeLibraryGeometry([placement], new Map([['asset',scene]]), undefined, { asset: path })!;
     try {
       expect(competingPaint(geometry, doubleSided), storefront ?? path).toBe(0);
+      if (path === DOWNTOWN_MODELS.townhouse) {
+        await MeshoptSimplifier.ready;
+        const near=geometry.clone().scale(8,8,8);
+        const street=skylineGeometry(near,.09,.14,false,true);
+        const horizon=skylineGeometry(street,.18,.34,true,true);
+        try {
+          for(const lod of [street,horizon]){
+            const index=lod.getIndex()!,position=lod.getAttribute('position'),normal=lod.getAttribute('normal');
+            const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),n=new THREE.Vector3();
+            let worst=1;
+            for(let i=0;i<index.count;i+=3){
+              a.fromBufferAttribute(position,index.getX(i));b.fromBufferAttribute(position,index.getX(i+1));c.fromBufferAttribute(position,index.getX(i+2));
+              b.sub(a).cross(c.sub(a));
+              if(b.lengthSq()<1e-10)continue;
+              b.normalize();
+              for(let j=0;j<3;j++)worst=Math.min(worst,b.dot(n.fromBufferAttribute(normal,index.getX(i+j))));
+            }
+            expect(worst).toBeGreaterThan(.99);
+          }
+        } finally {near.dispose();street.dispose();horizon.dispose();}
+      }
     } finally { geometry.dispose(); }
   }
   scene.traverse(node => {
