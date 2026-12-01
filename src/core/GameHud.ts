@@ -906,7 +906,7 @@ export class GameHud {
     const activeGig = game.gigs.active;
     const run = activeGig?.status === 'running' ? activeGig : game.pendingGigResult;
     // Enter a little inside the interaction radius to avoid blinking at its edge.
-    const bleatAtCounter = game.atPostalStop || game.atRecordCounter;
+    const bleatAtCounter = game.atPostalStop || game.atRecordCounter || game.atPlayground;
     const ride = game.travel?.active;
     this.hotbar.hidden = !!ride;
     const mailbox = !bleatAtCounter && game.atMailbox;
@@ -1018,9 +1018,9 @@ export class GameHud {
       else delete this.gigCard.dataset.guideFace;
     }
     const header = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' :
-      happening?.source === 'keepsakes' ? 'KEEPSAKES' : face ? 'FIELD GUIDE' : 'CURRENT GIG';
+      happening?.source === 'playground' ? 'FREE-ROAM PLAYGROUND' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : face ? 'FIELD GUIDE' : 'CURRENT GIG';
     const cardLabel = cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' :
-      happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
+      happening?.source === 'playground' ? 'Free-roam playground' : happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
     if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
     if (cardLabel !== this.gigCard.getAttribute('aria-label')) this.gigCard.setAttribute('aria-label', cardLabel);
     this.gigTitle.textContent = notice?.heading ?? (destination ?

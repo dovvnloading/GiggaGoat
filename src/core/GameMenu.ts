@@ -976,7 +976,7 @@ export class GameMenu {
       this.setScreen('shop', '[data-action="browse-' + this.selectedKeepsake + '"]');
       return true;
     }
-    if (this.game.atPostalStop || this.game.atRecordCounter) return false;
+    if (this.game.atPostalStop || this.game.atRecordCounter || this.game.atPlayground) return false;
     if (this.game.atMailbox) {
       this.postReturn = 'playing';
       this.audio?.playMenuCue('ui-confirm');
