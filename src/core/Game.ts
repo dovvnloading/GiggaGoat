@@ -1,3 +1,4 @@
+import { shopSite } from './SnotShop';
 import { SnowGoats } from './SnowGoats';
 import { RoadsideBreaks } from './RoadsideBreaks';
 import { IslandPost } from './IslandPost';
@@ -186,6 +187,7 @@ export class Game {
   readonly snowGoats: SnowGoats;
   readonly roadsideBreaks: RoadsideBreaks;
   readonly happenings: IslandHappenings;
+  readonly prankCounter: ReturnType<typeof shopSite>;
   readonly keepsakes: Keepsakes;
   private rewardMilestones = -1;
   readonly life: IslandLifeDirector;
@@ -423,6 +425,11 @@ export class Game {
         RAPIER.ColliderDesc.cuboid(w*s/2,h*s/2,d*s/2).setTranslation(sign.x+x*s,sign.y+y*s,sign.z));
       timber(0,1.48,1.92,1.03,.18);
       for (const side of [-1,1]) timber(side*.76,.91,.15,1.8,.18);
+    }
+    this.prankCounter = shopSite(island);
+    if (this.prankCounter) {
+      const {x,y,z,scale} = this.prankCounter;
+      this.physics.createGround(V(.44*scale,.53*scale,1.58*scale), V(x,y+.53*scale,z));
     }
     this.keepsakes = new Keepsakes(placeArtifacts(island, this.happenings.sites), options.progress?.keepsakes, this.rewardEvidence());
     this.mailboxes = island.props.filter(prop => prop.kind === 'mailbox').map(prop => {
@@ -1585,6 +1592,14 @@ export class Game {
 
   /** Incremented on every player warp so presentation can reset its own history. */
   get teleportVersion(): number { return this.teleports; }
+
+  get atPrankCounter(): boolean {
+    const site = this.prankCounter;
+    if (!site || !this.exploring || this.buildMode || this.travel?.active) return false;
+    const p = this.goat.torso.translation();
+    return p.x >= site.x - .4*site.scale && Math.abs(p.y-site.y) < 3*this.goat.size &&
+      Math.hypot(p.x-site.x,p.z-site.z) < 3.8*site.scale;
+  }
 
   get atDinnerCounter(): boolean {
     return this.exploring && dinnerInReach(this.island, this.goat.torso.translation());

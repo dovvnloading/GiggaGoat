@@ -9,6 +9,9 @@ import { WEARABLES, type ItemId, type Keepsakes, type Slot, type WearableId } fr
 
 // Offsets from the neutral rig's accessory mounts. The sockets rotate with their bones.
 const pose: Record<WearableId,[number,number,number]> = {
+  'sneeze-tank':[0,.011,.065], 'burp-helmet':[0,.115,.032],
+  'plunger-crown':[0,.115,.032], 'egg-beret':[0,.115,.032], 'pickle-crown':[0,.115,.032],
+  'pants-medal':[0,-.085,-.11], 'whoopee-pack':[0,.011,.065], 'laundry-monster':[0,.011,.065],
   'ufo-claw':[0,.02,.05],'ghost-sheet':[0,.01,.04],'wreck-a-rex':[0,.01,.04],'slime-sling':[0,.01,.04],
   'land-shark':[0,.011,.065], 'chalk-saddle':[0,.011,.065],
   'crane-winch':[0,.011,.065],
@@ -23,6 +26,9 @@ const pose: Record<WearableId,[number,number,number]> = {
 
 // Bone origins in the skinned model differ from the procedural fallback sockets.
 const fitted: Record<WearableId,[number,number,number,number]> = {
+  'sneeze-tank':[0,-.34,.07,.92], 'burp-helmet':[0,-.14,.53,.89],
+  'plunger-crown':[0,-.14,.53,.89], 'egg-beret':[0,-.14,.53,.89], 'pickle-crown':[0,-.14,.53,.89],
+  'pants-medal':[.14,-.23,.15,.85], 'whoopee-pack':[0,-.34,.07,.92], 'laundry-monster':[0,-.34,.07,.92],
   'ufo-claw':[0,-.34,.07,.92],'ghost-sheet':[0,-.34,.07,.92],'wreck-a-rex':[0,-.34,.07,.92],'slime-sling':[0,-.34,.07,.92],
   'land-shark':[0,-.34,.07,.92], 'chalk-saddle':[0,-.34,.07,.92],
   'crane-winch':[0,-.34,.07,.92],

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
+import { KEEPSAKES } from './Keepsakes';
 import { launchChromeDevTools } from '../test-utils/chrome';
 
 const webglError = /GL_INVALID_|CONTEXT_LOST_WEBGL|WebGL.*(?:error|invalid|failed)|WebGLRenderer.*error/i;
@@ -687,7 +688,9 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         await page.send('Emulation.clearDeviceMetricsOverride');
       }
       await page.click('[data-action="keepsakes"]');
-      await page.waitFor('document.querySelectorAll(".gg-keepsake-list button").length === 28', 'all twenty-eight rewards');
+      const wardrobeActions = KEEPSAKES.map(item => 'browse-' + item.id).sort();
+      await page.waitFor(`JSON.stringify(Array.from(document.querySelectorAll(".gg-keepsake-list button"), button => button.dataset.action).sort()) === ${JSON.stringify(JSON.stringify(wardrobeActions))}`,
+        'every artifact and wearable in the wardrobe');
       await page.evaluate(`document.querySelector('[data-action="browse-saltwind-goggles"]').scrollIntoView({block:'nearest'})`);
       await page.click('[data-action="browse-saltwind-goggles"]');
       await page.waitFor('document.querySelector(".gg-keepsake-exhibit h3")?.textContent === "Saltwind Goggles"', 'wearable preview');

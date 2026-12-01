@@ -142,6 +142,81 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
     for(const g of parts.slice(start))g.scale(size,size,size);
   };
   switch(id){
+    case 'sneeze-tank':
+      saddle(.26,-.12,.25,navy);
+      for (const side of [-1,1]) {
+        const x=side*.143;
+        lathe([x,.038,.072],[[.001,0],[.091,0],[.105,.045],[.103,.262],[.078,.305],[.001,.305]],0x8dcf56);
+        for (const y of [.09,.274]) ring([x,y,.072],.104,.014,teal,[half,0,0]);
+        ball([x,.357,.072],[.072,.043,.072],0xc1e654);
+        disc([x,.407,.072],.047,.044,cream);
+      }
+      vein([[-.14,.424,.072],[-.18,.47,.12],[0,.48,.26],[.17,.47,.18],[.14,.424,.072]],.018,iron);
+      break;
+    case 'burp-helmet':
+      lathe([0,0,0],[[.001,.012],[.205,.012],[.21,.065],[.18,.14],[.11,.193],[.001,.207]],0xf58f46);
+      ring([0,.035,0],.205,.015,cream,[half,0,0]);
+      for(const side of [-1,1]) {
+        const x=side*.206;
+        disc([x,.113,.015],.055,.174,side<0?teal:red);
+        for(const y of [.025,.201]) disc([x,y,.015],.058,.013,cream);
+        vein([[x,.207,.015],[x,.271,.015],[side*.154,.273,-.037],[side*.13,.149,-.182],[side*.088,.095,-.214]],.009,cream);
+      }
+      break;
+    case 'plunger-crown':
+      lathe([0,0,0],[[.001,.01],[.184,.008],[.213,.018],[.209,.048],[.151,.061],[.125,.143],[.075,.172],[.043,.17]],0xd74747);
+      ring([0,.028,0],.21,.011,0x9c333b,[half,0,0]);
+      rod([0,.13,0],[0,.47,0],.031,0xd19552,.026);
+      ring([0,.177,0],.045,.014,gold,[half,0,0]);
+      ball([0,.48,0],[.04,.035,.04],gold);break;
+    case 'egg-beret':
+      ball([0,.045,0],[.225,.052,.191],0xe6a351);
+      for(let i=0;i<7;i++){
+        const a=i*2*Math.PI/7;
+        ball([.134*Math.cos(a),.071,.108*Math.sin(a)],[.124,.036,.099],0xffedc5,[0,-a,0]);
+      }
+      ball([-.028,.098,-.014],[.108,.072,.103],0xffad1d);
+      ball([-.06,.15,-.051],[.027,.008,.011],0xffdd69);break;
+    case 'pants-medal': {
+      for(const side of [-1,1]) rod([side*.097,.09,-.09],[0,-.047,-.16],.018,teal);
+      disc([0,-.102,-.16],.133,.025,gold,[half,0,0]);
+      const briefs=new T.Shape();briefs.moveTo(-.12,.057);briefs.lineTo(.12,.057);
+      briefs.lineTo(.111,-.006);briefs.quadraticCurveTo(.052,-.018,.041,-.079);
+      briefs.lineTo(-.041,-.079);briefs.quadraticCurveTo(-.052,-.018,-.111,-.006);briefs.closePath();
+      plaque(briefs,.018,cream,[0,-.106,-.186],[0,Math.PI,0],.003);
+      box([0,-.061,-.201],[.241,.027,.016],red);
+      for(const side of [-1,1]) rod([side*.057,-.091,-.205],[side*.032,-.158,-.205],.006,blue);
+      break;
+    }
+    case 'whoopee-pack':
+      saddle(.26,-.12,.25,navy);
+      ball([0,.173,.04],[.29,.124,.327],0xff7199);
+      ring([0,.166,.04],.283,.01,0xb94767,[half,0,0],[1,1.13,1]);
+      rod([0,.17,.304],[0,.234,.463],.036,0xfe82a2,.052);
+      ring([0,.235,.462],.049,.011,0xb94767,[-.39,0,0]);
+      star([0,.296,.055],.09,cream,[-half,0,0]);break;
+    case 'pickle-crown':
+      lathe([0,0,0],[[.162,.008],[.21,.012],[.203,.083],[.163,.089],[.162,.008]],gold);
+      for(let i=0;i<5;i++){
+        const a=i*2*Math.PI/5,x=Math.cos(a),z=Math.sin(a);
+        ball([.154*x,.153,.154*z],[.059,.134,.057],i%2?0x7fba3c:0x619c38,[.16*z,0,-.16*x]);
+        for(const h of [.123,.193]) ball([.205*x,h,.205*z],[.015,.018,.016],0xbede63);
+      }
+      break;
+    case 'laundry-monster':
+      saddle(.26,-.12,.25,teal);
+      box([0,.225,.076],[.415,.33,.39],0x8874a8);
+      for(const y of [.13,.19,.25])for(const x of [-.13,-.043,.043,.13])
+        box([x,y,.275],[.057,.024,.011],0x45394f);
+      box([0,.391,.076],[.46,.045,.43],0xb2d4ad);
+      for(const side of [-1,1]){
+        ball([side*.109,.439,.227],[.064,.071,.06],cream);
+        ball([side*.109,.444,.28],[.027,.034,.017],dark);
+      }
+      box([.091,.359,.296],[.099,.132,.038],red,[.18,0,.12]);
+      box([.068,.311,.307],[.134,.051,.045],red);
+      box([.091,.401,.302],[.102,.021,.042],cream);
+      ball([-.082,.423,.033],[.106,.067,.111],0xf6bb60);break;
     case 'ufo-claw': {
       const hull=0x42748b,rim=0xffbe54,light=0x92ffe5,shadow=0x293e61;
       lathe([0,0,0],[[.69,.20],[.69,-.33],[.53,-.64],[.001,-.70],[.001,-.79],[.44,-.78],[.69,-.66],[.80,-.41],[1.03,-.25],[1.22,-.12],[1.23,-.012],[1.12,.046],[.88,.17],[.76,.224],[.69,.20]],hull);
