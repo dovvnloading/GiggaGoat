@@ -997,7 +997,11 @@ export class GameMenu {
       this.setScreen('dinner');
       return true;
     }
-    if (!poi) return false;
+    if (!poi) {
+      if (!this.game.interactWithTown?.()) return false;
+      this.save();
+      return true;
+    }
     this.boardPoi = poi;
     this.audio?.playMenuCue('ui-confirm');
     this.setScreen('board');

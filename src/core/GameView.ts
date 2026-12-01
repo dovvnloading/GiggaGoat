@@ -206,6 +206,7 @@ export class GameView {
       cullingDistance: 340,
       externallyRenderedPropKinds: WORLD_LIBRARY_KINDS,
       destroyedProps: game.destroyedProps,
+      townActivities: game.townActivities,
     });
     this.stopPeople = game.physics.onBeforeStep(dt =>
       this.world.updatePeople(game.physics.time + dt, game.water.seaLevel, game.delivery.renderTime));

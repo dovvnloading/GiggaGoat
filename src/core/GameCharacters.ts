@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createGoatCharacter, type GoatCharacter } from '../character';
 import type { Game, GoatVisualCue } from './Game';
+import { borrowedBook, releaseBook } from '../world/visual-town-activities';
 
 const FEET = ['frontLeft', 'frontRight', 'backLeft', 'backRight'] as const;
 const PLANE_FRONT = new THREE.Vector3(0, 0, 1);
@@ -37,6 +38,9 @@ export class GameCharacters {
   private readonly groundNormal = new THREE.Vector3();
   private readonly contacts = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hoofContactMaterial(), FEET.length);
   private readonly offCue: () => void;
+  private readonly bookMaterial = new THREE.MeshLambertMaterial({ vertexColors:true });
+  private book?: THREE.Group;
+  private bookId?: string;
 
   constructor(private readonly scene: THREE.Scene, private readonly game: Game) {
     this.player = createGoatCharacter(game.goat);
@@ -72,6 +76,17 @@ export class GameCharacters {
     }
     this.pendingCues.length = 0;
     this.player.update(dt, alpha);
+    const id = this.game.townActivities?.carrying;
+    if (id !== this.bookId) {
+      if (this.book) releaseBook(this.book);
+      this.bookId = id;
+      this.book = id ? borrowedBook(this.game.townActivities.volumes.get(id)![1], this.bookMaterial) : undefined;
+      if (this.book) this.player.mounts.back.add(this.book);
+    }
+    if (this.book) {
+      this.book.visible = this.player.isReady && this.game.ambientLifeEnabled && !this.game.keepsakes.equipped.back;
+      if (this.book.visible) this.player.fitWearables(this.book, undefined);
+    }
     this.updateContacts(alpha);
     for (const character of this.bots.values()) {
       let visible = true;
@@ -121,6 +136,8 @@ export class GameCharacters {
 
   /** Release art/event subscriptions before Game tears down its Rapier world. */
   dispose(): void {
+    if (this.book) releaseBook(this.book);
+    this.bookMaterial.dispose();
     this.offCue();
     this.pendingCues.length = 0;
     this.contacts.removeFromParent();

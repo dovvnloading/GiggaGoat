@@ -58,6 +58,7 @@ import { MarketCart, type CartCargo } from './MarketCart';
 import { MarketScene, MARKET_CRATE_ID, MARKET_FRUIT_BODY_TAG } from './MarketScene';
 import { PartySession } from './PartySession';
 import type { GameProgress } from './Persistence';
+import { TownActivities } from '../world/town-activities';
 import { findStockBaleSeat, isLegacyStockBale } from './HoofingtonStock';
 
 export const FIXED_DT = 1 / 60;
@@ -161,6 +162,7 @@ function sceneryAudioMaterial(prop: PropDescriptor | undefined): SceneryAudioMat
 export class Game {
   readonly physics: PhysicsWorld;
   readonly island: IslandData;
+  readonly townActivities: TownActivities;
   readonly travel: IslandTravel;
   readonly midwayBall:RigidBody;
   private readonly ballRack:Vec3;
@@ -257,6 +259,7 @@ export class Game {
     this.physics = physics;
     this.residentCapsules = new NpcCapsules(physics);
     this.island = island;
+    this.townActivities = new TownActivities(island, options.progress?.townActivities);
     this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps,
       (type,position)=>this.sendMaterialAudio({type,position:{...position}}),islandDrivingSurface(island),
       (x,z,r,y)=>this.traffic.roofAt(x,z,r,y));
@@ -1658,6 +1661,21 @@ export class Game {
     if (this.cart.canRecall(feet)) return 'RETURN SHOPPING CART';
   }
 
+  private get townSite() {
+    if (!this.travelAvailable || this.travel.active || this.cart.ridden || this.prizes.trial) return;
+    return this.townActivities.nearby(this.happeningPosition());
+  }
+
+  get townPrompt(): string | undefined {
+    const site = this.townSite;
+    if (site) return this.townActivities.prompt(site, this.physics.time);
+  }
+
+  interactWithTown(): boolean {
+    const site = this.townSite;
+    return !!site && this.townActivities.use(site, this.physics.time);
+  }
+
   interactCart(): boolean {
     const action=this.cartPrompt;
     if (!action) return false;
@@ -1896,6 +1914,8 @@ export class Game {
   get happeningMessage() {
     if (this.party.match || this.gigs.active?.status === 'running' || this.pendingGigResult || this.buildMode) return;
     const feet = this.happeningPosition(), time = this.physics.time;
+    const streetNotice = this.townActivities.notice(time);
+    if (streetNotice) return streetNotice;
     const prize=this.ambientLifeEnabled && this.prizes.message;
     if(prize && this.prizes.trial)return prize;
     const shark = this.ambientLifeEnabled && this.landShark.message(feet,time,this.keepsakes.earned.has('land-shark'));
@@ -1915,6 +1935,7 @@ export class Game {
     const progress: GameProgress = { gameplay: this.rules.toJSON(), gigs: this.gigs.director.toJSON(),
       gigBodies: this.gigs.saveBodies(), acknowledgedGigAttempt: this.acknowledgedGigAttempt,
       exploration: this.exploration.toJSON(),
+      townActivities: this.townActivities.snapshot(),
       keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
     if (this.snowGoats.sculptures.length) progress.snowGoats = this.snowGoats.sculptures.map(s => ({...s}));
     const run = this.gigs.active;

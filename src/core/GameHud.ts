@@ -1048,10 +1048,11 @@ export class GameHud {
       game.traffic?.driverNear(game.goat.torso.translation(),7*game.traffic.scale);
     const prize=this.gamePrizePrompt(game);
     const sharkStand=game.atSharkStand && !game.landShark.trial;
-    this.board.hidden = !!cart || !!midway || !(game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver);
+    const town = !boardInRange && !bleatAtCounter && game.townPrompt;
+    this.board.hidden = !!cart || !!midway || !(game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
     const label=ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
-      game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':driver?'BLEAT AT DRIVER':'GOAT GIGS';
+      game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
     if (this.boardCopy.textContent !== label) this.boardCopy.textContent = label;
     this.setPointerLockHint(pointerLocked, boardInRange || dinner, device, pointerLockUnavailable, runningGig, lookHintNeeded && !cart && !ride && !game.prizes?.active);
     this.debug.hidden = !debugVisible;
