@@ -26,9 +26,9 @@ const pose: Record<WearableId,[number,number,number]> = {
 
 // Bone origins in the skinned model differ from the procedural fallback sockets.
 const fitted: Record<WearableId,[number,number,number,number]> = {
-  'sneeze-tank':[0,-.34,.07,.92], 'burp-helmet':[0,-.14,.53,.89],
-  'plunger-crown':[0,-.14,.53,.89], 'egg-beret':[0,-.14,.53,.89], 'pickle-crown':[0,-.14,.53,.89],
-  'pants-medal':[.14,-.23,.15,.85], 'whoopee-pack':[0,-.34,.07,.92], 'laundry-monster':[0,-.34,.07,.92],
+  'sneeze-tank':[0,-.34,.07,.92], 'burp-helmet':[0,-.10,.475,.93],
+  'plunger-crown':[0,-.075,.49,.95], 'egg-beret':[0,-.081,.48,.99], 'pickle-crown':[0,-.078,.50,.94],
+  'pants-medal':[.14,-.23,.15,1.02], 'whoopee-pack':[0,-.34,.07,.92], 'laundry-monster':[0,-.34,.07,.92],
   'ufo-claw':[0,-.34,.07,.92],'ghost-sheet':[0,-.34,.07,.92],'wreck-a-rex':[0,-.34,.07,.92],'slime-sling':[0,-.34,.07,.92],
   'land-shark':[0,-.34,.07,.92], 'chalk-saddle':[0,-.34,.07,.92],
   'crane-winch':[0,-.34,.07,.92],
@@ -115,6 +115,10 @@ export class KeepsakeVisuals {
           if(this.rigged){
             const [x,y,z,s]=fitted[item.id];mesh.position.set(x,y,z);mesh.scale.setScalar(s);
             if(item.slot==='back')mesh.scale.set(1.04,.86,s);
+            // Follow the brow up toward the horn roots. The beret sits cocked on one side.
+            if (item.id==='egg-beret') mesh.rotation.set(-.18,0,-.14);
+            if (item.id==='burp-helmet' || item.id==='pickle-crown') mesh.rotation.x=-.16;
+            if (item.id==='plunger-crown') mesh.rotation.set(-.13,0,.08);
           }else{
             mesh.position.set(...pose[item.id]);mesh.scale.setScalar(1);mesh.rotation.set(0,0,0);
           }
