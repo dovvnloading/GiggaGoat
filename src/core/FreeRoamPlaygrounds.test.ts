@@ -39,4 +39,37 @@ describe('free-roam playgrounds',()=>{
       expect(game.playgrounds.activeId).toBeUndefined();
     } finally {game.dispose();}
   });
+
+  it('scores the first touchdown after crossing three gates and rejects a walk-in after an overshoot', async()=>{
+    const game = await Game.create();
+    try {
+      const site = game.playgrounds.sites.find(s => s.id === 'stunt')!;
+      const yaw = Math.atan2(site.direction.x, -site.direction.z);
+      const tick = (input: Parameters<Game['step']>[0] = {}) => game.step({ cameraYaw: yaw, ...input });
+      const walk = (ticks: number, direction: number) => {
+        for (let i = 0; i < ticks; i++) tick({ moveZ: direction });
+      };
+      const message = () => game.playgrounds.message(game.goat.torso.translation())?.task;
+      const fly = (thrustTicks: number) => {
+        game.teleport(site.position, -yaw);
+        for (let i = 0; i < 60; i++) tick();
+        tick({ bleat: true });
+        tick();
+        for (let i = 0; i < 10 && game.toys.selected.id !== 'brew'; i++) tick({ cycleToy: 1 });
+        expect(game.toys.selected.id).toBe('brew');
+        for (let i = 0; i < thrustTicks; i++) tick({ useToy: i === 0, moveZ: 1, jump: true });
+        for (let i = 0; i < 250; i++) tick();
+        expect(game.playgrounds.gateIndex).toBe(3);
+      };
+      fly(45);
+      expect(message()).toContain('Missed landing');
+      walk(100, -1);
+      expect(message()).toContain('Missed landing');
+      expect(game.playgrounds.best.brew).toBeUndefined();
+      for (let i = 0; i < 960; i++) tick();
+      fly(27);
+      expect(message()).toContain('New best');
+      expect(game.playgrounds.best.brew).toBeGreaterThan(0);
+    } finally { game.dispose(); }
+  }, 30_000);
 });
