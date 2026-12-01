@@ -47,7 +47,7 @@ const layouts: Layout[] = [
   {
     district: 'baa-ardwalk', name: 'Lemonade terrace', x: -15.471, z: 7.76, degrees: 35, items: [
       ['drinks', 0, 0, 5.1], ['iceTable', 3.6, 1.5, 1.7], ['cafeChair', 2.65, 2.5, 1.15, 140],
-      ['cafeChair', 4.65, 1.5, 1.15, -80], ['picnicBench', -3.2, 1.2, 2.3, -35]]
+      ['cafeChair', 5.16, 1.5, 1.15, -80], ['picnicBench', -3.2, 1.2, 2.3, -35]]
   },
   {
     district: 'baa-ardwalk', name: 'Beach snack counter', x: 18.719, z: 2.851, degrees: -45, items: [
@@ -69,7 +69,7 @@ const layouts: Layout[] = [
   {
     district: 'downtown-bleatsville', name: 'Cafe delivery', x: 16.657, z: -50.114, degrees: -85, items: [
       ['delivery', 0, 0, 5.25], ['iceTable', 3.7, -.7, 1.6], ['cafeChair', 4.8, -.55, 1.15, -95],
-      ['cafeChair', 2.7, -1.25, 1.15, 55], ['bottles', .9, 3.3, 1.15, 7]]
+      ['cafeChair', 2.32, -1.72, 1.15, 55], ['bottles', .9, 3.3, 1.15, 7]]
   },
   {
     district: 'mt-gigga', name: 'Expedition bivouac', x: -10.974, z: 0.72, degrees: 35, items: [
@@ -82,7 +82,7 @@ const layouts: Layout[] = [
   },
   {
     district: 'whispering-pines', name: 'Creekside rest stop', x: 0.5, z: -18, degrees: 55, items: [
-      ['picnicBench', 0, 0, 3.3], ['fieldBox', 1.95, .5, 1.1, 12], ['logs', -2.6, .5, 2.1, 32],
+      ['picnicBench', 0, 0, 3.3], ['fieldBox', 2.48, .62, 1.1, 12], ['logs', -2.6, .5, 2.1, 32],
       ['bucket', -2.35, -1.3, .71]]
   },
   {
@@ -115,7 +115,7 @@ const layouts: Layout[] = [
   },
   {
     district: 'crane-yard', name: 'Aggregate loading line', x: 12.3292, z: -3.9085, degrees: 90, items: [
-      ['conveyor', 0, 0, 4.8], ['oreBin', 3.9, .35, 2.65], ['pallet', -2.4, 2, 1.5, 10]]
+      ['conveyor', 0, 0, 4.8], ['oreBin', 3.9, .35, 2.65], ['pallet', -2.95, 2.45, 1.5, 10]]
   },
   {
     district: 'downtown-bleatsville', name: 'Delivery alley', x: -23, z: -49, degrees: -90, items: [
@@ -157,11 +157,11 @@ const layouts: Layout[] = [
   },
   {
     district: 'whispering-pines', name: 'Timber landing', x: -5.892, z: 33.4977, degrees: 53, items: [
-      ['splitStump', 0, 0, 2.3], ['logs', 3.7, .4, 3.8, -8], ['logs', 4.1, 2.3, 2.7, 7]]
+      ['splitStump', 0, 0, 2.3], ['logs', 3.7, .4, 3.8, -8], ['logs', 4.1, 4.45, 2.7, 7]]
   },
   {
     district: 'the-dam', name: 'Penstock stores', x: 14.2712, z: -22.6047, degrees: 180, items: [
-      ['pipeStock', 0, 0, 3.4], ['pipeStock', 2.15, 0, 3.4], ['valve', 4.4, .4, 1.9, 30]]
+      ['pipeStock', 0, 0, 3.4], ['pipeStock', 3.67, 0, 3.4], ['valve', 6.8, .4, 1.9, 30]]
   },
   {
     district: 'old-lighthouse', name: 'Buoy servicing rack', x: -6.1898, z: 7.8458, degrees: 40, items: [
@@ -170,12 +170,12 @@ const layouts: Layout[] = [
   {
     district: 'hoofington', name: 'Orchard packing yard', x: 34, z: 8, degrees: 72, items: [
       ['farmWagon', 0, 0, 3.1, -10], ['pottingBench', 2.9, .4, 2.2],
-      ['orchardCrate', 3.8, 1.45, .96], ['orchardCrate', 2.7, 1.6, 1.12],
+      ['orchardCrate', 4, 2.2, .96], ['orchardCrate', 2.65, 2.3, 1.12],
       ['pumpkin', -1.4, 1.8, .66], ['seedSack', -2.1, 1.1, .8]]
   },
   {
     district: 'baa-ardwalk', name: 'Paddle club', x: 25, z: 2, degrees: 28, items: [
-      ['sandShelter', 0, 0, 3.8], ['canoe', 3.15, -.25, 4.25, 80],
+      ['sandShelter', 0, 0, 3.8], ['canoe', 3.9, -.25, 4.25, 80],
       ['oar', 2.65, 2.2, 1.7, -65], ['netFloat', -2.25, .8, 1.3],
       ['fishBasket', -2.3, -.65, .9]]
   },
@@ -187,7 +187,7 @@ const layouts: Layout[] = [
   {
     district: 'crane-yard', name: 'Depot inspection lane', x: -24, z: -16, degrees: -5, items: [
       ['siteFence', 0, 0, 3.25], ['trafficStand', 2.15, .5, 1.5, -18],
-      ['fieldRepair', -2.7, .55, 2.3, 5], ['fieldBox', -2.15, 2.2, 1.4],
+      ['fieldRepair', -2.7, .55, 2.3, 5], ['fieldBox', -2.15, 2.9, 1.4],
       ['cableDrum', 2.3, 2.55, 1.2]]
   },
   {
@@ -201,7 +201,7 @@ const layouts: Layout[] = [
   },
   {
     district: 'mt-gigga', name: 'Trail crew shelter', x: 10, z: -7, degrees: 155, items: [
-      ['openTent', 0, 0, 2.45], ['openChest', 1.52, .35, .9], ['bedroll', -1.46, -.3, .85]]
+      ['openTent', 0, 0, 2.45], ['openChest', 1.52, .35, .9], ['bedroll', -1.92, -.3, .85]]
   },
   {
     district: 'whispering-pines', name: 'Ranger bivouac', x: 24, z: -10, degrees: -42, items: [

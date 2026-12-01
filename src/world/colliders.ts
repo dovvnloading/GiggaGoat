@@ -7,6 +7,7 @@ import type {
 } from './types';
 import { makeDamColliderDescriptors } from './the-dam';
 import { makeGradedBridgeColliders, makeLocalStreets } from './roads';
+import { neighborhoodPaving } from './visual-neighborhoods';
 import { surfaceTrailBanks } from './route-terrain';
 import { roadRibbonData } from './road-ribbons';
 import { downtownVergeData, downtownFrontageData } from './downtown-verge';
@@ -319,6 +320,8 @@ export function buildRapierColliders(world: RAPIER.World, island: IslandData): C
   addPath(walk.positions, walk.supportIndices);
   addPath(kerb.positions, kerb.supportIndices);
   addPath(frontages.positions, frontages.indices);
+  const { ramps } = neighborhoodPaving(island);
+  if (ramps.supportIndices.length) addPath(ramps.positions,ramps.supportIndices);
   const props = new Map<string, RAPIER.Collider>();
   const bodies = new Map<string, RAPIER.RigidBody>();
   for (const collider of island.colliders) {

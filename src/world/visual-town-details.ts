@@ -295,7 +295,8 @@ export function buildTownDetails(island:IslandData,winter:{value:number},state=n
   }
   const entries=(island.townSites??[]).map(s=>{
     const m=new T.Mesh(streetScene(island,s),material);m.name=s.id+'-'+s.kind;
-    m.position.set(s.x,s.y,s.z);m.rotation.y=s.yaw;m.scale.setScalar(k);m.receiveShadow=true;group.add(m);
+    m.position.set(s.x,s.y,s.z);m.rotation.y=s.yaw;m.scale.setScalar(k);m.receiveShadow=true;
+    m.castShadow=isTrade(s.kind);group.add(m);
     const court=isTrade(s.kind)?frontagePaving(island,s):undefined;
     const wear=new T.Mesh(court??wornGround(island,s),court?paving:soil);
     wear.name=court?'paved-frontage':'worn-footing';wear.receiveShadow=true;m.add(wear);
@@ -306,7 +307,10 @@ export function buildTownDetails(island:IslandData,winter:{value:number},state=n
   let summer=true;
   if(MeshoptSimplifier.supported)void MeshoptSimplifier.ready.then(()=>{
     if(disposed)return;
-    for(const entry of entries)entry.far=skylineGeometry(entry.near,.18,.046,false,true);
+    for(const entry of entries){
+      entry.far=skylineGeometry(entry.near,.18,.046,false,true);
+      entry.mesh.userData.shadowSilhouette=entry.far;
+    }
   });
   return {group,setSummer(value:boolean){summer=value;},
     update(eye:T.Vector3,time:number,daylight=1){

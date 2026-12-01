@@ -20,16 +20,16 @@ const SEARCH_ARC = 42;
 const MOUNTAIN_DRESSING = 'detail-mt-gigga-';
 
 function trailFaces(island: IslandData): TrailFace[] {
-  const { positions, indices } = roadRibbonData(island, 'trail');
+  const { positions, indices, skirtVertices, trailCuts } = roadRibbonData(island, 'trail');
+  const banks = new Set([...skirtVertices, ...(trailCuts?.banks.map(([index]) => index) ?? [])]);
   const vertex = (index: number) => new Vector3(
     positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!,
   );
   const faces: TrailFace[] = [];
   for (let i = 0; i < indices.length; i += 3) {
     const [a, b, c] = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
-    // The first two vertices per ribbon section are the top. This includes
-    // the bridge surfaces, which have a separate physics deck.
-    if (a % 6 > 1 || b % 6 > 1 || c % 6 > 1) continue;
+    // Includes timber decks as well as the irregular summit and junction faces.
+    if (banks.has(a) || banks.has(b) || banks.has(c)) continue;
     const triangle = new Triangle(vertex(a), vertex(b), vertex(c));
     faces.push({ triangle, bounds: new Box3().setFromPoints([triangle.a, triangle.b, triangle.c]) });
   }
@@ -136,7 +136,9 @@ export function clearMountainLedges(island: IslandData): Record<string, Vec3> {
   const solids = island.props.filter(prop => prop.collidable &&
     Math.hypot(prop.transform.position.x - summit.x, prop.transform.position.z - summit.z) < 115 * scale + 20);
   const blocked = solids.filter(ledge => ledge.poiId === 'mt-gigga' && ledge.kind === 'ledge' &&
-    crossesTrail(faces, ledge.transform.position, ledge.transform.rotationY, ledge.size, LEDGE_MARGIN));
+    (crossesTrail(faces, ledge.transform.position, ledge.transform.rotationY, ledge.size, LEDGE_MARGIN) ||
+      (ledge.id.startsWith(MOUNTAIN_DRESSING) && solids.some(other => other.kind === 'ledge' &&
+        !other.id.startsWith(MOUNTAIN_DRESSING) && overlapsProp(other, ledge.transform.position, ledge.transform.rotationY, ledge.size, .20)))));
   const planted = solids.filter(prop => prop.id.startsWith(MOUNTAIN_DRESSING + 'tree-pine-') ||
     prop.id.startsWith(MOUNTAIN_DRESSING + 'bush-'));
   const fitsOtherProps = (ledge: PropDescriptor, site: LedgeSite) => planted.every(({ transform: { position } }) =>

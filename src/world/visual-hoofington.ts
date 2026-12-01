@@ -183,7 +183,7 @@ export function makeHoofingtonPlacements(island: IslandData): HoofPlacement[] {
   }
   for (const [dx, dz, yaw] of [
     [-41, -16, 0.2], [-39, -14, 1.1], [-42, -13, -0.3],
-    [-39, -10, 0.5], [-37, -14, 1.3],
+    [-39, -10, 0.5], [-35.5, -12.2, 1.3],
   ] as const) scatter('hay', dx, dz, 2.15, 1.45, 2.2, yaw);
   return plan;
 }

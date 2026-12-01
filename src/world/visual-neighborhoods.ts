@@ -5,6 +5,8 @@ import { visitTerrainFaces } from './route-terrain';
 import { groundGrain } from './ground-kit-grain';
 import type { IslandData, Vec2 } from './types';
 import type { NeighborhoodStreet } from './neighborhoods';
+import { routeBoundary } from './route-boundary';
+import { roadRibbonData } from './road-ribbons';
 import { STREET_PLANS } from './neighborhood-plans';
 import { visibleGeometryParts } from './visible-geometry';
 import type { TerrainFrustum } from './terrain-frustum';
@@ -26,30 +28,44 @@ function finish(street: NeighborhoodStreet): Finish {
   }
 }
 
-/** Submit the visible streets in one draw. Cross sections follow the same
- * walkable heightfield as the goat, including on the software renderer. */
-export function neighborhoodSurfaces(island: IslandData) {
-  const group = new THREE.Group();
-  group.name = 'neighborhood-streets';
-  const surfaces: THREE.BufferGeometry[] = [];
-  const parts: { endVertex: number; bounds: THREE.Box3 }[] = [];
+type Paving = { positions: number[]; indices: number[]; colors: number[] };
+type Floor = { positions: number[]; supportIndices: number[] };
+const cached = new WeakMap<IslandData, { sections: Paving[]; ramps: Floor }>();
+
+function streetEdges(points: readonly Vec2[]) {
+  return points.map((p, i) => {
+      const a = points[Math.max(0, i - 1)]!, b = points[Math.min(i + 1, points.length - 1)]!;
+      const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+      return (offset: number): Vec2 => ({ x: p.x + dz / length * offset, z: p.z - dx / length * offset });
+  });
+}
+
+/** Use the same fitted approach surfaces for the artwork and the goat's footing. */
+export function neighborhoodPaving(island: IslandData) {
+  const previous = cached.get(island);
+  if (previous) return previous;
   const scale = island.size / 600;
-  const grain = new Uint8Array(64 * 64 * 4);
-  for (let i = 0; i < 64 * 64; i++) {
-    const x = i % 64, z = Math.floor(i / 64);
-    const grey = Math.round(232 + 16 * groundGrain(x, z, 1) + 7 * groundGrain(3 * z, -3 * x, 2));
-    grain.set([grey, grey, grey, 255], i * 4);
+  const streets = island.streets ?? [];
+  const sections: Paving[] = [], ramps: Floor = { positions: [], supportIndices: [] };
+  const regional = routeBoundary(['road', 'trail'].map(type =>
+    roadRibbonData(island, type as 'road' | 'trail')), scale);
+  // A carriageway owns its junction with a sidewalk. Where two lanes meet,
+  // the through street comes first in the street plan.
+  function outline(street: NeighborhoodStreet, half: number): Floor {
+    const positions: number[] = [], supportIndices: number[] = [];
+    for (const [i, edge] of streetEdges(street.points).entries()) {
+      for (const offset of [-half,half]) {
+        const p = edge(offset);
+        positions.push(p.x,terrainSurfaceHeight(island,p.x,p.z)+.07*scale,p.z);
+      }
+      if (i) { const v=i*2; supportIndices.push(v-2,v,v-1,v-1,v,v+1); }
+    }
+    return { positions, supportIndices };
   }
-  const texture = new THREE.DataTexture(grain, 64, 64, THREE.RGBAFormat);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  const material = new THREE.MeshLambertMaterial({ map: texture, vertexColors: true, side: THREE.DoubleSide });
-  material.addEventListener('dispose', () => texture.dispose());
+  const lanes=streets.map(s=>outline(s,s.width/2));
+  const aprons=streets.map(s=>outline(s,s.width/2+s.sidewalk));
   const tint = new THREE.Color();
-  for (const street of island.streets ?? []) {
+  for (const [idx, street] of streets.entries()) {
     const { points, sidewalk, width } = street;
     const half = width / 2, outer = half + sidewalk, curb = .19 * scale;
     const junctions = STREET_PLANS.flatMap(plan => plan.joins.flatMap((host, end) => {
@@ -57,24 +73,41 @@ export function neighborhoodSurfaces(island: IslandData) {
       return host === street.id && branch ? [end ? branch.points.at(-1)! : branch.points[0]!] : [];
     }));
     const paint = finish(street), positions: number[] = [], colors: number[] = [], indices: number[] = [];
+    const throughLanes=routeBoundary(lanes.slice(0,idx),scale);
+    const otherPavement=routeBoundary([...aprons.slice(0,idx),...lanes.slice(idx+1)],scale);
+    let border=false, paintOnly=false;
     const face = (a: Vec2, b: Vec2, c: Vec2, d: Vec2, color: number, lift: number | ((p: Vec2) => number), shade = 1) => {
       tint.setHex(color).multiplyScalar(shade);
       // A corner-draped quad cuts across the terrain diagonals. Clip wide
       // paving and narrow joints alike so the grass cannot crest through them.
       visitTerrainFaces(island, [a, b, d, c], polygon => {
-        const start = positions.length / 3;
-        for (const p of polygon) {
-          positions.push(p.x, terrainSurfaceHeight(island, p.x, p.z) + (typeof lift === 'number' ? lift : lift(p)) * scale, p.z);
-          colors.push(tint.r, tint.g, tint.b);
+        const source = polygon.map(p => ({...p, y: terrainSurfaceHeight(island,p.x,p.z) +
+          (typeof lift === 'number' ? lift : lift(p))*scale, depth:0, across:0, index:-1 }));
+        const local=border ? otherPavement : throughLanes;
+        for (const piece of regional.cut(source).flatMap(poly=>local.cut(poly))) {
+          const start = positions.length / 3;
+          let needsRamp=false;
+          for (const p of piece) {
+            const grade=regional.grade(p,0);
+            positions.push(p.x,grade,p.z);
+            colors.push(tint.r,tint.g,tint.b);
+            if (grade-p.y>.018*scale) needsRamp=true;
+          }
+          for (let k=2;k<piece.length;k++) indices.push(start,start+k-1,start+k);
+          if (!paintOnly && needsRamp) {
+            const base=ramps.positions.length/3;
+            ramps.positions.push(...positions.slice(start*3));
+            for (let k=2;k<piece.length;k++) {
+              // Guarantee upward winding on either frontage.
+              const a=piece[0]!,b=piece[k-1]!,c=piece[k]!;
+              if ((b.x-a.x)*(c.z-a.z)>(b.z-a.z)*(c.x-a.x)) ramps.supportIndices.push(base,base+k,base+k-1);
+              else ramps.supportIndices.push(base,base+k-1,base+k);
+            }
+          }
         }
-        for (let k = 2; k < polygon.length; k++) indices.push(start, start + k - 1, start + k);
       });
     };
-    const edges = points.map((p, i) => {
-      const a = points[Math.max(0, i - 1)]!, b = points[Math.min(i + 1, points.length - 1)]!;
-      const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
-      return (offset: number): Vec2 => ({ x: p.x + dz / length * offset, z: p.z - dx / length * offset });
-    });
+    const edges = streetEdges(points);
     const stations = [0];
     for (let i = 1; i < points.length; i++) {
       stations.push(stations[i - 1]! + Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.z - points[i - 1]!.z));
@@ -116,6 +149,7 @@ export function neighborhoodSurfaces(island: IslandData) {
         return THREE.MathUtils.lerp(lifts[i - 1]!, lifts[i]!, t);
       };
       const gutter = (paint === trail || paint === shore ? .24 : .19) * scale;
+      border=false; paintOnly=false;
       band(-half + gutter, half - gutter, paint.lane, surface);
       for (const side of [-1, 1]) {
         const edge = half * side, inner = (half - gutter) * side;
@@ -125,6 +159,7 @@ export function neighborhoodSurfaces(island: IslandData) {
           return THREE.MathUtils.lerp(surface(p), .072, Math.max(0, 1 - gap / gutter));
         }, through || mouth ? 1 : .87);
       }
+      paintOnly=true;
       // Recessed grates sit in the gutter of the two urban collectors.
       if (paint === city && !through && !mouth && i % 11 === 3) {
         const side = i % 2 ? 1 : -1;
@@ -141,6 +176,7 @@ export function neighborhoodSurfaces(island: IslandData) {
           strip(t, t + .022, 0x303a40, surface(to) + .009);
         }
       }
+      paintOnly=false; border=true;
       for (const side of [-1, 1]) {
         const x = side * half, y = side * (half + curb), z = side * outer;
         // Use consistent upward winding on both pavements.
@@ -151,6 +187,7 @@ export function neighborhoodSurfaces(island: IslandData) {
         face(u, { x: u.x + (e.x-u.x)*.025, z: u.z + (e.z-u.z)*.025 },
           v, { x: v.x + (f.x-v.x)*.025, z: v.z + (f.z-v.z)*.025 }, paint.joint, .08);
       }
+      paintOnly=true; border=false;
       const start = stations[i - 1]!, end = stations[i]!;
       function marking(from: number, to: number, left: number, right: number, color: number): void {
         const t0 = (Math.max(start, from) - start) / (end - start);
@@ -175,6 +212,7 @@ export function neighborhoodSurfaces(island: IslandData) {
         }
       }
     }
+    paintOnly=false; border=true;
     for (const walk of street.walks) {
       const dx = walk.to.x - walk.from.x, dz = walk.to.z - walk.from.z;
       const length = Math.hypot(dx,dz);
@@ -211,6 +249,36 @@ export function neighborhoodSurfaces(island: IslandData) {
       for (const q of corners) { positions.push(q.x,sill,q.z); colors.push(tint.r,tint.g,tint.b); }
       indices.push(cap,cap+1,cap+2,cap,cap+2,cap+3);
     }
+    sections.push({positions,colors,indices});
+  }
+  const result = {sections,ramps};
+  cached.set(island,result);
+  return result;
+}
+
+/** Submit the visible streets in one draw. Cross sections follow the same
+ * walkable heightfield as the goat, including on the software renderer. */
+export function neighborhoodSurfaces(island: IslandData) {
+  const group = new THREE.Group();
+  group.name = 'neighborhood-streets';
+  const surfaces: THREE.BufferGeometry[] = [];
+  const parts: { endVertex: number; bounds: THREE.Box3 }[] = [];
+  const scale = island.size / 600;
+  const grain = new Uint8Array(64 * 64 * 4);
+  for (let i = 0; i < 64 * 64; i++) {
+    const x = i % 64, z = Math.floor(i / 64);
+    const grey = Math.round(232 + 16 * groundGrain(x, z, 1) + 7 * groundGrain(3 * z, -3 * x, 2));
+    grain.set([grey, grey, grey, 255], i * 4);
+  }
+  const texture = new THREE.DataTexture(grain, 64, 64, THREE.RGBAFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  const material = new THREE.MeshLambertMaterial({ map: texture, vertexColors: true, side: THREE.DoubleSide });
+  material.addEventListener('dispose', () => texture.dispose());
+  for (const {positions,colors,indices} of neighborhoodPaving(island).sections) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));

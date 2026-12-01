@@ -3,6 +3,7 @@ import type { IslandData, PropColliderDescriptor, RoadDescriptor, RoadPoint } fr
 import { DAM_EAST_ROAD, DAM_MOUNTAIN_TRAIL, DAM_PINES_BRIDGE_PREFIX, DAM_PINES_ROAD,
   damMountainTrailDirt, makeLocalStreets, MOUNTAIN_SPIRAL_TRAIL } from './roads';
 import { addSummitJunction } from './summit-junction';
+import { fitTrailJunctions, type TrailCuts } from './trail-junctions';
 import { exposeRoadBed, gridSample, terrainFaceHeight } from './terrain';
 
 const SURFACE_LIFT = { road: .2, trail: .19 } as const;
@@ -196,7 +197,7 @@ function downtownNorthApproach(road: RoadDescriptor, points: readonly RoadPoint[
   const inside = points[rest - 1]!, outside = points[rest]!;
   if (inside.bridge || outside.bridge) return null;
 
-  const z = edge.z + .04 * scale;
+  const z = edge.z;
   const factor = (z - outside.z) / (inside.z - outside.z);
   const x = THREE.MathUtils.lerp(outside.x, inside.x, factor);
   const pavementHalfWidth = street.width / 2;
@@ -205,7 +206,7 @@ function downtownNorthApproach(road: RoadDescriptor, points: readonly RoadPoint[
   if (right - left < road.width * .35) return null;
 
   const streetY = THREE.MathUtils.lerp(edge.y, inner.y, (z - edge.z) / (inner.z - edge.z));
-  const y = streetY + SURFACE_LIFT.road - SURFACE_LIFT[road.type] - .02 * scale;
+  const y = streetY + SURFACE_LIFT.road - SURFACE_LIFT[road.type];
   return { point: { x: (left + right) / 2, y, z, bridge: false }, width: right - left, rest };
 }
 
@@ -361,7 +362,7 @@ function pavedBridgeDeck(id: string, p: RoadPoint, q: RoadPoint, width: number,
 export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
   summitGround?: (x: number, z: number) => number, omitTimber = false): {
   positions: number[]; indices: number[]; supportIndices: number[]; segments: RibbonSegment[];
-  crossSections: number[]; pavedBridgeDecks: PropColliderDescriptor[]; skirtVertices: number[];
+  crossSections: number[]; pavedBridgeDecks: PropColliderDescriptor[]; skirtVertices: number[]; trailCuts?:TrailCuts;
 } {
   const runs = roadRibbonRuns(island, type);
   // A pair of flat caps at an angled district boundary leaves an unpaved wedge in the outside lane.
@@ -586,5 +587,10 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
     addSummitJunction(positions, indices, supportIndices, skirtVertices, junctionFaces, junctionCuts, junctionAnchors,
       junctionHeight, summitGround, scale);
   }
-  return { positions, indices, supportIndices, segments, crossSections, pavedBridgeDecks, skirtVertices };
+  const result={positions,indices,supportIndices,segments,crossSections,pavedBridgeDecks,skirtVertices};
+  if(type==='trail'){
+    const cuts=fitTrailJunctions(result,pavement??roadRibbonData(island,'road'),skirtVertices,scale);
+    return {...result,trailCuts:cuts};
+  }
+  return result;
 }
