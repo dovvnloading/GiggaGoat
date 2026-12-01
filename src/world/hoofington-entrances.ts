@@ -1,3 +1,20 @@
+import { gridSample } from './terrain';
+import type { IslandData } from './types';
+
+/** Bound field bales are permanent stacks. The movable haul stock seats around them. */
+export function hoofingtonFieldStacks(island: IslandData) {
+  const farm = island.pois.find(p => p.id === 'hoofington')!.center;
+  const scale = island.size / 600;
+  return ([
+    [-41, -16, .2], [-39, -14, 1.1], [-42, -13, -.3],
+    [-39, -10, .5], [-35.5, -12.2, 1.3],
+  ] as const).map(([dx, dz, yaw]) => {
+    const x = farm.x + dx * scale, z = farm.z + dz * scale;
+    const size = { x: 2.15 * scale, y: 1.45 * scale, z: 2.2 * scale };
+    return { position: { x, y: gridSample(island, x, z) + size.y / 2, z }, size, yaw };
+  });
+}
+
 /** Fence rails and their walking or towing entrances in village-local metres. */
 export const HOOFINGTON_FIELD_RAILS = [-1, 1].map(side =>
   [5.7, 6.2, 4.7, 5.8, 4.6, 6.2, 9, 9].map((length, index) => ({

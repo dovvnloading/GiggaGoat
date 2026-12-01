@@ -12,6 +12,7 @@ import { surfaceTrailBanks } from './route-terrain';
 import { roadRibbonData } from './road-ribbons';
 import { downtownVergeData, downtownFrontageData } from './downtown-verge';
 import { hoofingtonVergeData } from './hoofington-verge';
+import { hoofingtonFieldStacks } from './hoofington-entrances';
 import { accessSlabs } from './access-path';
 import { BOARDWALK_SHORE_GUARD_ID, BOARDWALK_SHORE_ID, boardwalkShoreEntry,
   boardwalkWheelSupports } from './boardwalk';
@@ -167,7 +168,11 @@ export function makeHeightfieldCollider(island: IslandData): HeightfieldCollider
 }
 
 export function makePropColliderDescriptors(island: IslandData): PropColliderDescriptor[] {
-  const colliders: PropColliderDescriptor[] = [];
+  const colliders: PropColliderDescriptor[] = hoofingtonFieldStacks(island).map(({position, size, yaw}, i) => ({
+    id: 'hoofington-field-stack-' + i, shape: 'cylinder', surface: 'soft',
+    transform: {position, rotationY: yaw}, body: {type: 'static'},
+    size: {x: size.x * .96, y: size.y * .98, z: size.z * .96},
+  }));
   const bridgeDecks = makeGradedBridgeColliders(island);
   for (const deck of roadRibbonData(island, 'road').pavedBridgeDecks) bridgeDecks.set(deck.id, deck);
   for (const prop of island.props) {

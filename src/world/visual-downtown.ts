@@ -108,7 +108,7 @@ export const DOWNTOWN_ROOF_MOUNTS: Record<Exclude<DowntownBuildingModel, 'highri
   cornerShop: { ac: { x: 0, y: 4.382, z: -2.35 } },
   kayShop: { ac: { x: 0, y: 2.818, z: -1.81 } },
   cinema: { ac: { x: 1.08, y: 4.382, z: .35 } },
-  cafe: { ac: { x: 1, y: 2.818, z: -2.5 }, tank: { x: 2.25, y: 2.818, z: 0 } },
+  cafe: { ac: { x: 1, y: 2.818, z: -2.5 }, tank: { x: 3.75, y: 2.818, z: -1.75 } },
   market: { ac: { x: 0, y: 5.950, z: -1.81 } },
   bakery: { ac: { x: -.75, y: 4.382, z: -2.25 }, tank: { x: 1.25, y: 4.382, z: -.5 } },
   boutique: { ac: { x: -1.75, y: 5.950, z: 0 }, tank: { x: .25, y: 5.950, z: -1.75 } },

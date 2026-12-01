@@ -17,6 +17,9 @@ it.each(['billy-isle', 'hoofington-geometry', 'full-loop-core-test'])(
       const field = bales.map(bale => game.colliders.props.get(bale.id)!);
       const solidProps = game.island.props.filter(prop => prop.poiId === 'hoofington' &&
         prop.collidable && !isLegacyStockBale(prop));
+      const stacks = [...game.colliders.props].filter(([id]) => id.startsWith('hoofington-field-stack-'))
+        .map(([, collider]) => collider);
+      expect(stacks).toHaveLength(5);
       const starts = bales.map(({ transform, id }, index) => {
         const { x, z } = bodies[index]!.translation();
         return { id, distance: Math.hypot(x - transform.position.x, z - transform.position.z) };
@@ -28,7 +31,7 @@ it.each(['billy-isle', 'hoofington-geometry', 'full-loop-core-test'])(
         const { x, z } = collider.translation();
         expect(game.colliders.terrain.contactCollider(collider, .02)?.distance ?? 0)
           .toBeGreaterThan(-.006);
-        for (const other of [...field.slice(i + 1), ...solidProps.flatMap(prop => {
+        for (const other of [...stacks, ...field.slice(i + 1), ...solidProps.flatMap(prop => {
           const p = prop.transform.position, fixed = game.colliders.props.get(prop.id);
           return fixed && Math.hypot(p.x - x, p.z - z) < 12 ? [fixed] : [];
         })]) {

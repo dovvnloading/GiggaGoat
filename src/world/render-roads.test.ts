@@ -622,25 +622,23 @@ describe('IS-6 joined road/trail visual ribbons', () => {
     }
   });
 
-  it('merges kept runs per type with shared mitred joints and a closed bridge underside', () => {
-    for (const [seed, size] of [
-      ['billy-isle', 600], ['ribbon-curves', 400], ['ribbon-alt', 900],
-    ] as const) {
-      const island = generateIsland({ seed, size, resolution: 65 });
-      const scene = createWorldScene(island, { chunkSegments: 16 });
-      try {
-        const group = scene.group.getObjectByName('graded-ring-road-and-trails');
-        expect(group).toBeInstanceOf(THREE.Group);
-        const roads = group as THREE.Group;
-        inspectRibbon(island, roads, 'road');
-        inspectRibbon(island, roads, 'trail');
-        // Two ribbons and a single batch for lane paint.
-        expect(roads.children.map(child => child.name).sort()).toEqual([
-          'paths-road', 'paths-trail', 'road-markings',
-        ].sort());
-      } finally {
-        scene.dispose();
-      }
+  it.each([
+    ['billy-isle', 600], ['ribbon-curves', 400], ['ribbon-alt', 900],
+  ] as const)('merges kept runs with mitred joints and a closed bridge underside on %s at %i m', (seed, size) => {
+    const island = generateIsland({ seed, size, resolution: 65 });
+    const scene = createWorldScene(island, { chunkSegments: 16 });
+    try {
+      const group = scene.group.getObjectByName('graded-ring-road-and-trails');
+      expect(group).toBeInstanceOf(THREE.Group);
+      const roads = group as THREE.Group;
+      inspectRibbon(island, roads, 'road');
+      inspectRibbon(island, roads, 'trail');
+      // Two ribbons and a single batch for lane paint.
+      expect(roads.children.map(child => child.name).sort()).toEqual([
+        'paths-road', 'paths-trail', 'road-markings',
+      ].sort());
+    } finally {
+      scene.dispose();
     }
   });
 

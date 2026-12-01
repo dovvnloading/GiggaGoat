@@ -92,9 +92,22 @@ export function spaceLooseScenery(island: IslandData) {
       (plants.has(p.kind) ||
         p.kind === 'gnome' ||
         (p.kind === 'planter' && p.poiId === 'hoofington') ||
+        p.kind === 'stepping-stone' ||
         (p.kind === 'rock' && p.id.startsWith('detail-old-lighthouse-')))
   );
   const moving = new Set(loose);
+  for (const solid of island.colliders) {
+    if (solid.shape === 'heightfield' || !solid.id.startsWith('the-dam-wall')) continue;
+    const { position, rotationY } = solid.transform;
+    reserve({
+      ...position,
+      yaw: rotationY,
+      sx: solid.size.x,
+      sz: solid.size.z,
+      bottom: position.y - solid.size.y / 2,
+      top: position.y + solid.size.y / 2,
+    });
+  }
   for (const piece of [...makeHoofingtonPlacements(island), ...makeDowntownPlacements(island)]) {
     if (piece.source) continue;
     const { position, size, yaw } = piece;
@@ -249,7 +262,21 @@ export function spaceLooseScenery(island: IslandData) {
   const anchors = island.props
     .filter((p) => p.poiId === 'mt-gigga' && !plants.has(p.kind))
     .map((p) => p.transform.position);
-  const roads = island.roads.flatMap((r) => r.points);
+  const forbidden = new Map<string, Vec2[]>();
+  const range = 5 * scale,
+    upperWater = island.river.slice(0, 5);
+  for (const p of [...anchors, ...island.roads.flatMap((r) => r.points)]) {
+    if (Math.hypot(p.x - summit.x, p.z - summit.z) > 108 * scale) continue;
+    for (let i = Math.floor((p.x - range) / range); i <= Math.floor((p.x + range) / range); i++)
+      for (let j = Math.floor((p.z - range) / range); j <= Math.floor((p.z + range) / range); j++) {
+        const key = i + ',' + j,
+          list = forbidden.get(key);
+        if (list) list.push(p);
+        else forbidden.set(key, [p]);
+      }
+  }
+  let terraces: Vec2[] | undefined;
+
   const tierPlant = (p: PropDescriptor) =>
     p.id.startsWith('detail-mt-gigga-') && (p.kind === 'tree-pine' || p.kind === 'bush');
   function tierSite(x: number, z: number) {
@@ -268,11 +295,12 @@ export function spaceLooseScenery(island: IslandData) {
     const dz = gridSample(island, x, z + step) - gridSample(island, x, z - step);
     if (
       Math.hypot(dx, dz) >= step ||
-      roads.some((p) => Math.hypot(x - p.x, z - p.z) < 5 * scale) ||
-      anchors.some((p) => Math.hypot(x - p.x, z - p.z) < 5 * scale)
+      (forbidden.get(Math.floor(x / range) + ',' + Math.floor(z / range)) ?? []).some(
+        (p) => (x - p.x) ** 2 + (z - p.z) ** 2 < range * range
+      )
     )
       return false;
-    const water = riverAt({ x, z }, island.river.slice(0, 5));
+    const water = riverAt({ x, z }, upperWater);
     return water.distance > water.width / 2 + 1.7 * scale;
   }
   // Settle mature crowns and larger stock first, then fit understory and small objects.
@@ -291,6 +319,35 @@ export function spaceLooseScenery(island: IslandData) {
     const onTier = tierPlant(prop);
     const maxGrade = tree(prop) ? 0.54 : 0.42,
       step = Math.max(0.42 * scale, Math.min(1.5 * scale, radius * 0.56));
+    if (onTier) {
+      if (!terraces) {
+        terraces = [];
+        for (let u = -100; u <= 100; u += 1.35)
+          for (let v = -100; v <= 100; v += 1.35) {
+            const x = summit.x + u * scale,
+              z = summit.z + v * scale;
+            if (tierSite(x, z)) terraces.push({ x, z });
+          }
+      }
+      let best = Infinity,
+        seat: { x: number; y: number; z: number } | undefined;
+      for (const p of terraces) {
+        const dist = (p.x - original.x) ** 2 + (p.z - original.z) ** 2;
+        if (dist >= best) continue;
+        const y = Math.min(terrainFaceHeight(island, p.x, p.z), gridSample(island, p.x, p.z) + .18 * scale);
+        const score = dist + 4 * (y - originGround) ** 2;
+        if (score >= best) continue;
+        const test = { ...box, ...p, bottom: y, top: y + prop.size.y };
+        if (occupied(test) || onCourt(p.x, p.z, radius)) continue;
+        best = score;
+        seat = { ...p, y: y + prop.size.y / 2 };
+      }
+      if (seat) {
+        Object.assign(prop.transform.position, seat);
+        reserve(bounds(prop));
+        continue;
+      }
+    }
     let found = false;
     for (let ring = 1; ring * step <= 38 * scale && !found; ring++) {
       const samples = Math.min(64, Math.max(12, ring * 6));
