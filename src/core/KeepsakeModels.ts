@@ -151,13 +151,23 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
     shape(g,color,position,rotation);
   };
   const packHarness=(front:number,rear:number)=>{
-    saddle(.275,front,rear,0x965f3c);
+    // The hero's fleece stays broad across the withers. Keep the panel flat
+    // there, then turn its edge down outside the coat rather than through it.
+    const pad=new T.Shape();
+    pad.moveTo(-.309,-.094);
+    pad.bezierCurveTo(-.308,.040,-.172,.061,0,.061);
+    pad.bezierCurveTo(.172,.061,.308,.040,.309,-.094);
+    pad.lineTo(.287,-.104);
+    pad.bezierCurveTo(.285,.006,.165,.029,0,.029);
+    pad.bezierCurveTo(-.165,.029,-.285,.006,-.287,-.104);
+    pad.closePath();
+    plaque(pad,rear-front,0x965f3c,[0,0,front]);
     for(const z of [front+.047,rear-.047]){
-      vein([[-.277,-.117,z],[-.235,-.021,z],[-.137,.034,z],[0,.049,z],
-        [.137,.034,z],[.235,-.021,z],[.277,-.117,z]],.018,leather);
+      vein([[-.307,-.092,z],[-.285,-.012,z],[-.172,.048,z],[0,.066,z],
+        [.172,.048,z],[.285,-.012,z],[.307,-.092,z]],.015,leather);
       for(const side of [-1,1]){
-        box([side*.26,-.044,z],[.032,.066,.068],brass,[0,0,side*.44]);
-        box([side*.274,-.042,z],[.014,.035,.039],leather,[0,0,side*.44]);
+        box([side*.301,-.039,z],[.032,.066,.068],brass,[0,0,side*.35]);
+        box([side*.314,-.038,z],[.014,.035,.039],leather,[0,0,side*.35]);
       }
     }
   };
@@ -274,9 +284,9 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
       disc([0,.18,.441],.046,.007,0x732d4b,[1.24,0,0]);
       star([-.04,.245,-.018],.078,cream,[-half,0,-.23]);
       // A single cinch follows the inflated shoulder all the way across the bag.
-      vein([[-.252,-.051,-.085],[-.298,.083,-.085],[-.296,.153,-.085],[-.234,.201,-.085],
+      vein([[-.306,-.053,-.085],[-.298,.083,-.085],[-.296,.153,-.085],[-.234,.201,-.085],
         [-.133,.237,-.085],[0,.248,-.085],[.133,.237,-.085],[.234,.201,-.085],
-        [.296,.153,-.085],[.298,.083,-.085],[.252,-.051,-.085]],.014,leather);
+        [.296,.153,-.085],[.298,.083,-.085],[.306,-.053,-.085]],.014,leather);
       break;
     }
     case 'pickle-crown': {
