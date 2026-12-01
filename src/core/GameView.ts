@@ -455,7 +455,10 @@ export class GameView {
     for (const site of this.game.playgrounds.sites) {
       const sign = new THREE.Group();
       sign.position.copy(vec(site.position));
-      sign.add(this.textSprite(site.id === 'chain' ? 'E · CHAIN REACTION' : 'E · TOYBOX STUNTS', 3.2, .8, 2.4));
+      sign.name = site.id;
+      const label = this.textSprite(site.id === 'chain' ? 'CHAIN REACTION' : 'TOYBOX STUNTS', 3.2, .8, 2.4);
+      label.name = 'station-label';
+      sign.add(label);
       const mat = new THREE.MeshBasicMaterial({color:0x43d8e8,transparent:true,opacity:.65,depthWrite:false});
       const pad = new THREE.Mesh(new THREE.RingGeometry(1.1*site.scale,1.3*site.scale,32),mat);
       pad.rotation.x = -Math.PI/2;pad.position.y=.05;
@@ -482,6 +485,10 @@ export class GameView {
     const activities=this.game.playgrounds;
     if (!activities) return;
     this.playgroundSigns.visible=this.game.ambientLifeEnabled;
+    for (const sign of this.playgroundSigns.children) {
+      const label = sign.getObjectByName('station-label');
+      if (label) label.visible = sign.name !== activities.activeId;
+    }
     this.playgroundCourse.visible=this.game.ambientLifeEnabled && activities.activeId==='stunt';
     for (const [index,ring] of this.playgroundRings.entries()) {
       ring.material.color.setHex(index<activities.gateIndex?0x61e997:index===activities.gateIndex?0xffd833:0x74d8ff);

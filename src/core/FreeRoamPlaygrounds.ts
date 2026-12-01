@@ -264,8 +264,11 @@ export class FreeRoamPlaygrounds {
       }
     }
     const last=run.site.gates[run.site.gates.length-1];
-    if (!gate && last && g.goat.locomotion.grounded && !g.goat.isRagdoll &&
-      groundDistance(feet,last)<=3.5*run.site.scale && run.toy) {
+    if (!gate && last && g.goat.locomotion.grounded && run.toy) {
+      if (g.goat.isRagdoll || groundDistance(feet,last)>3.5*run.site.scale) {
+        run.result='Missed landing · retry';
+        return;
+      }
       const time=Math.max(.01,Math.round(elapsed*100)/100);
       const improved=this.best[run.toy]===undefined || time<this.best[run.toy]!;
       if (improved) this.best[run.toy]=time;
