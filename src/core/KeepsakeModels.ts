@@ -141,82 +141,193 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
     vein([[-.10,.406,0],[-.114,.477,0],[-.074,.542,0],[0,.561,0],[.074,.542,0],[.114,.477,0],[.10,.406,0]],.010,brass);
     for(const g of parts.slice(start))g.scale(size,size,size);
   };
-  switch(id){
-    case 'sneeze-tank':
-      saddle(.26,-.12,.25,navy);
-      for (const side of [-1,1]) {
-        const x=side*.143;
-        lathe([x,.038,.072],[[.001,0],[.091,0],[.105,.045],[.103,.262],[.078,.305],[.001,.305]],0x8dcf56);
-        for (const y of [.09,.274]) ring([x,y,.072],.104,.014,teal,[half,0,0]);
-        ball([x,.357,.072],[.072,.043,.072],0xc1e654);
-        disc([x,.407,.072],.047,.044,cream);
+  // Fold or pull a closed turned surface while keeping its atlas unwrap intact.
+  const mould=(profile:[number,number][], deform:(x:number,y:number,z:number)=>Point,
+    color:number, position:Point=[0,0,0], rotation:Point=[0,0,0])=>{
+    const g=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),40);
+    const vertices=g.getAttribute('position');
+    for(let i=0;i<vertices.count;i++) vertices.setXYZ(i,...deform(vertices.getX(i),vertices.getY(i),vertices.getZ(i)));
+    g.computeVertexNormals();
+    shape(g,color,position,rotation);
+  };
+  const packHarness=(front:number,rear:number)=>{
+    saddle(.275,front,rear,0x965f3c);
+    for(const z of [front+.047,rear-.047]){
+      vein([[-.277,-.117,z],[-.235,-.021,z],[-.137,.034,z],[0,.049,z],
+        [.137,.034,z],[.235,-.021,z],[.277,-.117,z]],.018,leather);
+      for(const side of [-1,1]){
+        box([side*.26,-.044,z],[.032,.066,.068],brass,[0,0,side*.44]);
+        box([side*.274,-.042,z],[.014,.035,.039],leather,[0,0,side*.44]);
       }
-      vein([[-.14,.424,.072],[-.18,.47,.12],[0,.48,.26],[.17,.47,.18],[.14,.424,.072]],.018,iron);
+    }
+  };
+  switch(id){
+    case 'sneeze-tank': {
+      packHarness(-.17,.32);
+      // Twin pressure vessels with a recessed sight glass, numbered ticks and a brass manifold.
+      for(const side of [-1,1]){
+        const x=side*.149;
+        lathe([x,.032,.066],[[.002,0],[.093,.008],[.121,.046],[.122,.288],
+          [.114,.339],[.091,.37],[.045,.386],[.002,.386]],0x42677a);
+        for(const h of [.091,.323]) ring([x,h,.066],.121,.013,gold,[half,0,0]);
+        for(const face of [-1,1]){
+          const z=.066+face*.117;
+          box([x,.207,z],[.119,.204,.023],iron);
+          box([x,.204,z+face*.012],[.091,.17,.016],0x9ee65c);
+          for(let k=0;k<3;k++)box([x+.025,.153+k*.044,z+face*.024],[.03,.008,.005],teal);
+        }
+        disc([x,.441,.066],.047,.054,brass);
+        rod([x,.458,.066],[x,.498,.066],.019,iron);
+        ring([x,.503,.066],.059,.012,red,[half,0,0]);
+        rod([x-.053,.503,.066],[x+.053,.503,.066],.009,red);
+      }
+      vein([[-.149,.388,.098],[-.192,.445,.175],[-.128,.481,.229],
+        [.057,.468,.236],[.148,.399,.151]],.023,leather);
+      disc([0,.295,.195],.086,.038,brass,[half,0,0]);
+      disc([0,.295,.222],.067,.017,cream,[half,0,0]);
+      rod([-.018,.274,.238],[.037,.333,.238],.008,red);
       break;
+    }
     case 'burp-helmet':
-      lathe([0,0,0],[[.001,.012],[.205,.012],[.21,.065],[.18,.14],[.11,.193],[.001,.207]],0xf58f46);
-      ring([0,.035,0],.205,.015,cream,[half,0,0]);
-      for(const side of [-1,1]) {
-        const x=side*.206;
-        disc([x,.113,.015],.055,.174,side<0?teal:red);
-        for(const y of [.025,.201]) disc([x,y,.015],.058,.013,cream);
-        vein([[x,.207,.015],[x,.271,.015],[side*.154,.273,-.037],[side*.13,.149,-.182],[side*.088,.095,-.214]],.009,cream);
+      mould([[.002,0],[.21,.005],[.235,.033],[.223,.084],[.196,.149],[.142,.207],[.081,.229],[.002,.238]],
+        (x,y,z)=>[x,y,z*1.07],0xef8339);
+      // The peak projects over the eyes. The can holsters sit forward of the horn roots.
+      ball([0,.038,-.193],[.207,.025,.135],0xfab34e,[-.115,0,0]);
+      vein([[0,.059,-.224],[0,.158,-.161],[0,.239,-.023],[0,.201,.117],[0,.095,.206]],.016,cream);
+      for(const side of [-1,1]){
+        const x=side*.228,z=-.108;
+        box([side*.19,.105,z],[.069,.135,.098],leather);
+        lathe([x,.041,z],[[.002,0],[.053,0],[.065,.022],[.065,.174],[.053,.192],[.002,.192]],side<0?0x3faaa5:0xd94764);
+        for(const y of [.049,.223])ring([x,y,z],.055,.007,cream,[half,0,0]);
+        ring([x,.138,z],.066,.012,navy,[half,0,0]);
+        star([x,.176,z-.066],.029,cream,[0,Math.PI,0]);
+        vein([[x,.232,z],[x+side*.018,.303,z],[side*.168,.328,-.159],[side*.127,.244,-.214],
+          [side*.116,.079,-.28]],.011,cream);
+        for(const h of [.246,.268,.291])disc([x+side*(h-.232)*.22,h,z],.013,.008,red);
       }
       break;
     case 'plunger-crown':
-      lathe([0,0,0],[[.001,.01],[.184,.008],[.213,.018],[.209,.048],[.151,.061],[.125,.143],[.075,.172],[.043,.17]],0xd74747);
-      ring([0,.028,0],.21,.011,0x9c333b,[half,0,0]);
-      rod([0,.13,0],[0,.47,0],.031,0xd19552,.026);
-      ring([0,.177,0],.045,.014,gold,[half,0,0]);
-      ball([0,.48,0],[.04,.035,.04],gold);break;
-    case 'egg-beret':
-      ball([0,.045,0],[.225,.052,.191],0xe6a351);
-      for(let i=0;i<7;i++){
-        const a=i*2*Math.PI/7;
-        ball([.134*Math.cos(a),.071,.108*Math.sin(a)],[.124,.036,.099],0xffedc5,[0,-a,0]);
+      lathe([0,0,0],[[.002,.02],[.152,.017],[.222,.002],[.249,.013],[.254,.034],[.243,.048],
+        [.193,.063],[.176,.102],[.142,.138],[.088,.162],[.074,.199],[.044,.208]],0xb6374b);
+      ring([0,.038,0],.243,.009,0xe76d6c,[half,0,0]);
+      ring([0,.159,0],.089,.013,0x872d46,[half,0,0]);
+      lathe([0,.185,0],[[.034,0],[.051,.014],[.043,.072],[.028,.108],[.029,.26],[.046,.32],
+        [.055,.344],[.045,.371],[.002,.382]],0xc58749);
+      for(const h of [.215,.473,.5])ring([0,h,0],h<.3?.046:.042,.008,brass,[half,0,0]);
+      for(let k=0;k<5;k++){
+        const a=k*2*Math.PI/5;
+        ball([.201*Math.sin(a),.072,.201*Math.cos(a)],[.017,.015,.017],gold);
       }
-      ball([-.028,.098,-.014],[.108,.072,.103],0xffad1d);
-      ball([-.06,.15,-.051],[.027,.008,.011],0xffdd69);break;
-    case 'pants-medal': {
-      for(const side of [-1,1]) rod([side*.097,.09,-.09],[0,-.047,-.16],.018,teal);
-      disc([0,-.102,-.16],.133,.025,gold,[half,0,0]);
-      const briefs=new T.Shape();briefs.moveTo(-.12,.057);briefs.lineTo(.12,.057);
-      briefs.lineTo(.111,-.006);briefs.quadraticCurveTo(.052,-.018,.041,-.079);
-      briefs.lineTo(-.041,-.079);briefs.quadraticCurveTo(-.052,-.018,-.111,-.006);briefs.closePath();
-      plaque(briefs,.018,cream,[0,-.106,-.186],[0,Math.PI,0],.003);
-      box([0,-.061,-.201],[.241,.027,.016],red);
-      for(const side of [-1,1]) rod([side*.057,-.091,-.205],[side*.032,-.158,-.205],.006,blue);
+      break;
+    case 'egg-beret': {
+      // One wavy perimeter, shared by the browned underside and soft cooked white.
+      const edge=(x:number,y:number,z:number):Point=>{
+        const a=Math.atan2(z,x), r=Math.hypot(x,z)/.28;
+        const ripple=1+r*(.10*Math.sin(3*a+.3)+.055*Math.cos(5*a));
+        return [x*ripple-.043*r,y+.022*Math.sin(2*a)*r*r-.028*r*r,z*ripple*.9];
+      };
+      lathe([0,0,0],[[.002,-.009],[.149,-.009],[.164,.006],[.167,.035],[.148,.05],[.002,.052]],0xb97337);
+      mould([[.001,.059],[.19,.057],[.266,.065],[.28,.077],[.268,.083]],edge,0xe6a44e);
+      mould([[.268,.083],[.258,.099],[.178,.114],[.002,.117]],edge,0xffedc6);
+      ball([-.049,.113,-.021],[.124,.088,.121],0xffad19,[0,0,.085]);
+      ball([-.098,.176,-.067],[.028,.008,.014],0xffda72,[0,0,.38]);
+      for(const [x,z] of [[.14,-.052],[.09,.12],[-.165,.083],[-.18,-.062]] as const)
+        rod([x,.107,z],[x+.022,.108,z+.014],.006,0x657c3a);
       break;
     }
-    case 'whoopee-pack':
-      saddle(.26,-.12,.25,navy);
-      ball([0,.173,.04],[.29,.124,.327],0xff7199);
-      ring([0,.166,.04],.283,.01,0xb94767,[half,0,0],[1,1.13,1]);
-      rod([0,.17,.304],[0,.234,.463],.036,0xfe82a2,.052);
-      ring([0,.235,.462],.049,.011,0xb94767,[-.39,0,0]);
-      star([0,.296,.055],.09,cream,[-half,0,0]);break;
-    case 'pickle-crown':
-      lathe([0,0,0],[[.162,.008],[.21,.012],[.203,.083],[.163,.089],[.162,.008]],gold);
-      for(let i=0;i<5;i++){
-        const a=i*2*Math.PI/5,x=Math.cos(a),z=Math.sin(a);
-        ball([.154*x,.153,.154*z],[.059,.134,.057],i%2?0x7fba3c:0x619c38,[.16*z,0,-.16*x]);
-        for(const h of [.123,.193]) ball([.205*x,h,.205*z],[.015,.018,.016],0xbede63);
+    case 'pants-medal': {
+      // A pleated prize ribbon, split swallowtails and a freestanding enamel pair of briefs.
+      for(const side of [-1,1]){
+        const tail=new T.Shape();tail.moveTo(-.041,0);tail.lineTo(.041,0);tail.lineTo(.042,-.156);
+        tail.lineTo(0,-.123);tail.lineTo(-.041,-.166);tail.closePath();
+        plaque(tail,.013,side<0?teal:navy,[side*.047,-.119,-.162],[0,0,side*.25]);
+      }
+      const rosette=new T.Shape();
+      for(let k=0;k<32;k++){
+        const a=k*Math.PI/16,r=k%2?.128:.15;
+        if(k)rosette.lineTo(r*Math.cos(a),r*Math.sin(a));else rosette.moveTo(r,0);
+      }
+      rosette.closePath();plaque(rosette,.026,teal,[0,-.084,-.15],[0,Math.PI,0]);
+      ring([0,-.084,-.184],.109,.013,gold);
+      const briefs=new T.Shape();briefs.moveTo(-.143,.073);briefs.quadraticCurveTo(0,.058,.143,.073);
+      briefs.lineTo(.132,.007);briefs.quadraticCurveTo(.063,.004,.044,-.092);
+      briefs.quadraticCurveTo(0,-.104,-.044,-.092);briefs.quadraticCurveTo(-.06,.002,-.132,.007);briefs.closePath();
+      plaque(briefs,.024,cream,[0,-.082,-.201],[0,Math.PI,0],.006);
+      vein([[-.143,-.016,-.236],[0,-.027,-.236],[.143,-.016,-.236]],.014,red);
+      for(const side of [-1,1])vein([[side*.127,-.071,-.235],[side*.083,-.088,-.235],
+        [side*.051,-.129,-.235],[side*.035,-.16,-.235]],.007,blue);
+      break;
+    }
+    case 'whoopee-pack': {
+      packHarness(-.19,.34);
+      const bladder=(x:number,y:number,z:number):Point=>{
+        const a=Math.atan2(z,x),fold=1+.035*Math.sin(7*a)*Math.hypot(x,z)/.3;
+        return [x*(1-.75*z)*fold,y,.04+1.13*z*fold];
+      };
+      mould([[.002,.039],[.177,.042],[.259,.066],[.293,.112],[.304,.135],[.287,.161],
+        [.238,.2],[.153,.238],[.002,.248]],bladder,0xf57090);
+      const seam:Point[]=[];
+      for(let i=0;i<=48;i++){const a=i*Math.PI/24;seam.push(bladder(.302*Math.cos(a),.135,.302*Math.sin(a)));}
+      vein(seam,.009,0xb03e65,48);
+      lathe([0,.138,.32],[[.046,0],[.052,.043],[.044,.097],[.064,.129],[.064,.147],[.045,.147],[.039,.115]],
+        0xe76083,[1.24,0,0]);
+      disc([0,.18,.441],.046,.007,0x732d4b,[1.24,0,0]);
+      star([-.04,.245,-.018],.078,cream,[-half,0,-.23]);
+      // A single cinch follows the inflated shoulder all the way across the bag.
+      vein([[-.252,-.051,-.085],[-.298,.083,-.085],[-.296,.153,-.085],[-.234,.201,-.085],
+        [-.133,.237,-.085],[0,.248,-.085],[.133,.237,-.085],[.234,.201,-.085],
+        [.296,.153,-.085],[.298,.083,-.085],[.252,-.051,-.085]],.014,leather);
+      break;
+    }
+    case 'pickle-crown': {
+      lathe([0,0,0],[[.168,.011],[.218,.012],[.225,.032],[.21,.089],[.176,.094],[.168,.011]],0xbc8239);
+      for(const y of [.028,.081])ring([0,y,0],y<.04?.221:.21,.009,gold,[half,0,0]);
+      for(let k=0;k<5;k++){
+        const a=k*2*Math.PI/5,tall=k%2?.82:1;
+        const tint=k%2?0x719f3a:0x4e873f;
+        const point:Point=[.165*Math.sin(a),.063,.165*Math.cos(a)];
+        mould([[.002,0],[.041,.01],[.058,.054],[.064,.127],[.059,.208],[.047,.265],[.022,.292],[.002,.295]],
+          (x,y,z)=>[x*(1+.06*Math.cos(5*Math.atan2(x,z))),y*tall,z+.039*Math.sin(y*11)-.063*y],
+          tint,point,[0,a,0]);
+        for(let j=0;j<4;j++){
+          const h=.08+j*.044, sideways=(j%2?1:-1)*.034;
+          const radius=.165+.049+.039*Math.sin(h*11)-.063*h;
+          ball([radius*Math.sin(a)+sideways*Math.cos(a),.063+h*tall,radius*Math.cos(a)-sideways*Math.sin(a)],
+            [.012,.016,.012],0xa2be56);
+        }
+        ball([.221*Math.sin(a),.055,.221*Math.cos(a)],[.014,.016,.014],cream);
       }
       break;
-    case 'laundry-monster':
-      saddle(.26,-.12,.25,teal);
-      box([0,.225,.076],[.415,.33,.39],0x8874a8);
-      for(const y of [.13,.19,.25])for(const x of [-.13,-.043,.043,.13])
-        box([x,y,.275],[.057,.024,.011],0x45394f);
-      box([0,.391,.076],[.46,.045,.43],0xb2d4ad);
-      for(const side of [-1,1]){
-        ball([side*.109,.439,.227],[.064,.071,.06],cream);
-        ball([side*.109,.444,.28],[.027,.034,.017],dark);
+    }
+    case 'laundry-monster': {
+      packHarness(-.17,.31);
+      const basket=(x:number,y:number,z:number):Point=>[x*1.17,y,z+.057];
+      mould([[.002,.035],[.152,.035],[.179,.078],[.213,.338],[.217,.367],
+        [.192,.369],[.181,.329],[.15,.079],[.002,.064]],basket,0x926998);
+      for(let k=0;k<12;k++){
+        const a=k*Math.PI/6;
+        vein([[.177*1.17*Math.cos(a),.08,.057+.177*Math.sin(a)],
+          [.198*1.17*Math.cos(a+.045),.223,.057+.198*Math.sin(a+.045)],
+          [.214*1.17*Math.cos(a),.35,.057+.214*Math.sin(a)]],.009,0xc295a5);
       }
-      box([.091,.359,.296],[.099,.132,.038],red,[.18,0,.12]);
-      box([.068,.311,.307],[.134,.051,.045],red);
-      box([.091,.401,.302],[.102,.021,.042],cream);
-      ball([-.082,.423,.033],[.106,.067,.111],0xf6bb60);break;
+      for(const h of [.12,.195,.27])ring([0,h,.057],.18+(h-.08)*.129,.009,0xb083a4,[half,0,0],[1.17,1,1]);
+      // The hinged lid lifts towards the tail to form a gaping mouth around the stray sock.
+      ball([0,.411,.045],[.259,.042,.223],0x8ac2b0,[-.227,0,0]);
+      for(const side of [-1,1]){
+        ball([side*.107,.474,.158],[.068,.083,.072],cream);
+        ball([side*.105,.483,.218],[.035,.045,.021],dark);
+        ball([side*.101-.008,.499,.236],[.009,.009,.004],0xffffff);
+        rod([side*.165,.432,.214],[side*.16,.401,.212],.026,cream,.004);
+      }
+      // A bent stocking hangs from the mouth, with a doubled cuff and contrasting heel and toe.
+      box([.072,.361,.251],[.092,.073,.049],cream,[-.27,0,-.14]);
+      for(const y of [.343,.368])box([.072,y,.275],[.093,.01,.009],red,[0,0,-.14]);
+      vein([[.069,.347,.261],[.071,.321,.282],[.07,.266,.277],
+        [.087,.245,.275],[.148,.248,.28]],.038,red);
+      ball([.062,.25,.277],[.039,.034,.038],cream);
+      ball([.15,.249,.28],[.045,.038,.038],cream);
+      break;
+    }
     case 'ufo-claw': {
       const hull=0x42748b,rim=0xffbe54,light=0x92ffe5,shadow=0x293e61;
       lathe([0,0,0],[[.69,.20],[.69,-.33],[.53,-.64],[.001,-.70],[.001,-.79],[.44,-.78],[.69,-.66],[.80,-.41],[1.03,-.25],[1.22,-.12],[1.23,-.012],[1.12,.046],[.88,.17],[.76,.224],[.69,.20]],hull);
