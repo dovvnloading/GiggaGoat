@@ -924,6 +924,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     sceneDisposed = true;
     summerGrain.dispose(); powder?.dispose();
     restaurant.dispose();
+    townDetails.dispose();
     delivery?.dispose();
     guests.dispose();
     roadLighting.dispose();

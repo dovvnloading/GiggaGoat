@@ -1,5 +1,7 @@
 import * as T from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { skylineGeometry } from './district-lod';
 import { honey, iron, ivory, siteGround, teal, timber, townFixtures, type TownSite } from './town-details';
 import { winterSurface } from './winter-surfaces';
 import { BUILDING_RAMP } from './visual-props';
@@ -246,12 +248,30 @@ export function buildTownDetails(island:IslandData,winter:{value:number}) {
   winterSurface(material,winter,'scenery');
   const soil=new T.MeshLambertMaterial({vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide});
   soil.forceSinglePass=true;
-  for(const s of island.townSites??[]){
+  const entries=(island.townSites??[]).map(s=>{
     const m=new T.Mesh(streetScene(island,s),material);m.name=s.id+'-'+s.kind;
     m.position.set(s.x,s.y,s.z);m.rotation.y=s.yaw;m.scale.setScalar(k);m.receiveShadow=true;group.add(m);
     const wear=new T.Mesh(wornGround(island,s),soil);wear.name='worn-footing';wear.receiveShadow=true;m.add(wear);
-  }
-  return {group,setSummer(summer:boolean){for(const mesh of group.children)mesh.children[0]!.visible=summer;},
-    update(eye:T.Vector3,time:number){breeze.value=time;for(const mesh of group.children)
-      mesh.visible=eye.distanceToSquared(mesh.position)<(k*(mesh.visible?55:50))**2;}};
+    return {mesh:m,wear,near:m.geometry,far:m.geometry};
+  });
+  let summer=true,disposed=false;
+  if(MeshoptSimplifier.supported)void MeshoptSimplifier.ready.then(()=>{
+    if(disposed)return;
+    for(const entry of entries)entry.far=skylineGeometry(entry.near,.18,.046,false,true);
+  });
+  return {group,setSummer(value:boolean){summer=value;},
+    update(eye:T.Vector3,time:number){
+      breeze.value=time;
+      for(const {mesh,wear,near,far} of entries){
+        const distance=eye.distanceToSquared(mesh.position)/(k*k);
+        mesh.visible=distance<(mesh.visible?55:50)**2;
+        mesh.geometry=distance<(mesh.geometry===near?21:18)**2?near:far;
+        wear.visible=summer && distance<28**2;
+      }
+    },
+    dispose(){
+      disposed=true;group.removeFromParent();
+      for(const {wear,near,far} of entries){near.dispose();if(far!==near)far.dispose();wear.geometry.dispose();}
+      material.dispose();soil.dispose();
+    }};
 }
