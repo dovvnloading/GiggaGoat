@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NpcCapsules } from './NpcCapsules';
 import { PrizeVisuals } from './PrizeVisuals';
 import { LandSharkVisuals } from './LandSharkVisuals';
+import { buildSnotCounter } from './SnotCounter';
 import { KeepsakeVisuals } from './KeepsakeVisuals';
 import {
   createWorldScene, heightAt, type PropDescriptor, type WorldScene,
@@ -88,6 +89,7 @@ export class GameView {
   private framedClawDepth=0;
   readonly prizeVisuals: PrizeVisuals;
   readonly sharkVisuals: LandSharkVisuals;
+  private readonly snotCounter?: ReturnType<typeof buildSnotCounter>;
   readonly keepsakeVisuals: KeepsakeVisuals;
   private readonly happeningVisuals: HappeningVisuals;
   private readonly residents: ReturnType<typeof buildAmbientLifeVisuals>;
@@ -257,6 +259,10 @@ export class GameView {
     this.scene.add(this.residents.root, this.marketVisuals.root);
     this.characters = new GameCharacters(this.scene, game);
     this.keepsakeVisuals = new KeepsakeVisuals(game.keepsakes, this.characters.player, game.island.size/600);
+    if (game.prankCounter) {
+      this.snotCounter = buildSnotCounter(game.prankCounter,this.keepsakeVisuals);
+      this.scene.add(this.snotCounter.root);
+    }
     this.sharkVisuals = new LandSharkVisuals(game.landShark);
     this.prizeVisuals=new PrizeVisuals(game,game.prizes);
     this.scene.add(this.keepsakeVisuals.root,this.sharkVisuals.root,this.prizeVisuals.root);
@@ -1156,6 +1162,7 @@ export class GameView {
     this.vehicles.update(this.game.physics.time,this.camera.position);
     this.cartVisuals.update(this.game.physics,this.game.physics.alpha,this.camera.position);
     this.updateCameraFraming(sceneDt);
+    if (this.snotCounter) this.snotCounter.root.visible = this.camera.position.distanceToSquared(this.snotCounter.root.position) < (110*this.game.island.size/600)**2;
     this.keepsakeVisuals.update(this.camera.position, !match && !this.titleCamera && this.game.ambientLifeEnabled,
       this.game.stuntGear,this.game.physics.time,this.game.prizes.trial?.id || (this.game.landShark.loan && 'land-shark'));
     const sharkRoam=!match && !this.titleCamera && this.game.ambientLifeEnabled;
@@ -1253,6 +1260,7 @@ export class GameView {
     this.postmaster.dispose();
     this.prizeVisuals.dispose();
     this.sharkVisuals.dispose();
+    this.snotCounter?.dispose();
     this.keepsakeVisuals.dispose();
     this.happeningVisuals.dispose();
     this.residents.dispose();

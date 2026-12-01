@@ -1,3 +1,5 @@
+import { SHOP_STOCK, shopItem, isStock, type StockId } from './SnotShop';
+import type { CudWallet } from '../gameplay/progression';
 import { PRIZES, isPrize, type PrizeId } from './PrizeSites';
 import { terrainFaceHeight } from '../world/terrain';
 import type { IslandData, PoiId, Vec3 } from '../world/types';
@@ -15,7 +17,7 @@ export const ARTIFACTS = [
 ] as const satisfies readonly { id: string; name: string; district: PoiId; site: HappeningId; clue: string; note: string }[];
 
 export const WEARABLES = [
-  ...PRIZES,
+  ...PRIZES, ...SHOP_STOCK,
   { id: 'land-shark', name: 'Land Shark Suit', slot: 'back', clue: 'Borrow the blue fin by the boardwalk ice cream stall. Breach three gold rings to keep it.', note: 'Hold Jump on solid ground to swim as a fin. Steer beneath a ring, then release Jump to launch back into the air.' },
   { id: 'soda-jumper', name: 'Pop Rocket Jetpack Jumper', slot: 'back', clue: 'Your starter stunt rig. Equip it in the wardrobe.', note: 'Tap Jump again in midair for a fizzy forward boost. Aim before you jump. Recharges when your hooves land.' },
   { id: 'chalk-saddle', name: 'Carnival Chalk Saddle', slot: 'back', clue: 'In your wardrobe from the start.', note: 'Run to stamp a trail of split hoofprints. Bleat to change chalk colours. Follow your trail back before it fades.' },
@@ -39,7 +41,7 @@ export type WearableId = typeof WEARABLES[number]['id'];
 export type ItemId = ArtifactId | WearableId;
 export type Slot = typeof WEARABLES[number]['slot'];
 export type ArtifactSite = { id: ArtifactId; position: Vec3; yaw: number };
-export interface KeepsakeSave { prizes?: PrizeId[]; landSharkWon?: true; found: ArtifactId[]; equipped: Partial<Record<Slot, WearableId>>; tracked?: ArtifactId; }
+export interface KeepsakeSave { purchases?: StockId[]; prizes?: PrizeId[]; landSharkWon?: true; found: ArtifactId[]; equipped: Partial<Record<Slot, WearableId>>; tracked?: ArtifactId; }
 export interface RewardEvidence { bakery: boolean; encore: boolean; postal: boolean; plane: boolean; boat: boolean }
 
 export function placeArtifacts(island: IslandData, sites: readonly HappeningSite[]): ArtifactSite[] {
@@ -93,6 +95,7 @@ export class Keepsakes {
     for (const item of ARTIFACTS) if (Array.isArray(saved?.found) && saved.found.includes(item.id)) this.found.add(item.id);
     for(const {id} of PRIZES) if(Array.isArray(saved?.prizes) && saved.prizes.includes(id))this.earned.add(id);
     if (saved?.landSharkWon === true) this.earned.add('land-shark');
+    for (const item of SHOP_STOCK) if (Array.isArray(saved?.purchases) && saved.purchases.includes(item.id)) this.earned.add(item.id);
     this.award(evidence);
     for (const item of WEARABLES) if (this.earned.has(item.id) && saved?.equipped?.[item.slot] === item.id)
       this.equipped[item.slot] = item.id;
@@ -100,14 +103,14 @@ export class Keepsakes {
   }
 
   award(e: RewardEvidence, time?: number): void {
-    const qualified: Record<Exclude<WearableId,PrizeId>,boolean> = {
+    const qualified: Record<Exclude<WearableId,PrizeId | StockId>,boolean> = {
       'land-shark':this.earned.has('land-shark'), 'chalk-saddle':true,'crane-winch':this.found.has('crooked-bob'),'scratch-deck':this.found.has('moon-side'),
       'meteor-mail':e.postal,'beacon-crown':this.found.has('pocket-fresnel'),
       'soda-jumper':true,'pinwheel-cap':this.found.size>0,'bubble-organ':this.found.has('bottled-midway'),
       'honey-panniers':e.bakery,'backstage-rosette':e.encore,'dispatch-satchel':e.postal,
       'saltwind-goggles':e.plane,'harbour-cap':e.boat,'lamp-charm':this.found.size>=3,'surveyor-roll':this.found.size===ARTIFACTS.length,
     };
-    for (const item of WEARABLES) if (!isPrize(item.id) && qualified[item.id] && !this.earned.has(item.id)) {
+    for (const item of WEARABLES) if (!isStock(item.id) && !isPrize(item.id) && qualified[item.id] && !this.earned.has(item.id)) {
       this.earned.add(item.id);
       this.revision++;
       if (time !== undefined) {
@@ -115,6 +118,15 @@ export class Keepsakes {
         else this.receipt = {name:item.name, detail:'Wearable earned · Pause → Keepsakes', until:time+5};
       }
     }
+  }
+
+  buy(id: StockId, wallet: CudWallet): boolean {
+    const item = shopItem(id);
+    if (!item || this.earned.has(id) || !wallet.spend(item.price, 'shop:' + id)) return false;
+    this.earned.add(id);
+    this.equipped[item.slot] = id;
+    this.revision++;
+    return true;
   }
 
   winPrize(id: PrizeId,time:number): void {
@@ -176,5 +188,8 @@ export class Keepsakes {
     const meters=Math.round(Math.hypot(dx,dz));
     return {source:'keepsakes',title:def.name,task:def.clue,detail:meters<3?'WALK UP TO COLLECT':bearing+' · '+meters+' M'};
   }
-  snapshot(): KeepsakeSave { const prizes=PRIZES.map(p=>p.id).filter(id=>this.earned.has(id));return {...(prizes.length?{prizes}:{}),...(this.earned.has('land-shark') ? {landSharkWon:true as const} : {}),found:[...this.found],equipped:{...this.equipped},tracked:this.tracked}; }
+  snapshot(): KeepsakeSave {
+    const prizes=PRIZES.map(p=>p.id).filter(id=>this.earned.has(id));
+    const purchases=SHOP_STOCK.map(item=>item.id).filter(id=>this.earned.has(id));
+    return {...(purchases.length?{purchases}:{}),...(prizes.length?{prizes}:{}),...(this.earned.has('land-shark') ? {landSharkWon:true as const} : {}),found:[...this.found],equipped:{...this.equipped},tracked:this.tracked}; }
 }

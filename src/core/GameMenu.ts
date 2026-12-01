@@ -1,3 +1,4 @@
+import { SHOP_STOCK, shopItem } from './SnotShop';
 import { HOUSE_MENU } from '../world/copper-claw';
 import { islandWeather, weatherCaption } from '../world/island-weather';
 import type { Game } from './Game';
@@ -30,7 +31,7 @@ import { ARTIFACTS, KEEPSAKES, WEARABLES, type ItemId } from './Keepsakes';
 import { drawKeepsake } from './KeepsakeVisuals';
 import './keepsakes.css';
 
-type Screen = 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
+type Screen = 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
   'board' | 'gig-results' | 'party-results';
 const CSS = `
 /* The frame, stat cards, tabs and action buttons are nine-sliced sprite PNGs.
@@ -569,7 +570,16 @@ export class GameMenu {
     if (key === 'keepsakes' && this.screen === 'pause') {
       this.setScreen('keepsakes','[data-action="browse-' + this.selectedKeepsake + '"]'); return;
     }
-    if (this.screen === 'keepsakes') {
+    if (this.screen === 'shop' && key === 'buy-stock') {
+      const item = shopItem(this.selectedKeepsake);
+      if (item && this.game.atPrankCounter && this.game.keepsakes.buy(item.id,this.game.rules.wallet)) {
+        this.audio?.playMenuCue('ui-confirm');
+        this.save();
+        this.render('[data-action="browse-' + item.id + '"]');
+      }
+      return;
+    }
+    if (this.screen === 'keepsakes' || this.screen === 'shop') {
       if (key.startsWith('browse-')) {
         const item = KEEPSAKES.find(i => key === 'browse-' + i.id);
         if (item) { this.selectedKeepsake=item.id; this.keepsakeAngle='slot' in item ? (item.slot==='back' ? -1.08 : 2.78) : -.34; this.render('[data-action="'+key+'"]'); }
@@ -777,7 +787,7 @@ export class GameMenu {
     } else if (this.screen === 'party-confirm') this.setScreen('party', '[data-action="start-party"]');
     else if (this.screen === 'party') this.setScreen(this.partyReturn, '[data-action="party"]');
     else if (this.screen === 'settings') this.setScreen(this.settingsReturn, '[data-action="settings"]');
-    else if (this.screen === 'board' || this.screen === 'toybox' || this.screen === 'dinner') this.resume(mouseClick);
+    else if (this.screen === 'shop' || this.screen === 'board' || this.screen === 'toybox' || this.screen === 'dinner') this.resume(mouseClick);
     else if (this.screen === 'pause') this.resume(mouseClick);
     else if (this.screen === 'gig-results') this.resume(mouseClick);
     else this.setScreen('title');
@@ -960,6 +970,12 @@ export class GameMenu {
     if(prize && this.game.prizes.trial!==prize){this.game.prizes.start(prize);return true;}
     if (this.game.tryLandShark?.()) return true;
     if (this.game.prizes?.trial) return false;
+    if (this.game.atPrankCounter) {
+      this.selectedKeepsake = SHOP_STOCK[0].id;
+      this.keepsakeAngle = 2.78;
+      this.setScreen('shop', '[data-action="browse-' + this.selectedKeepsake + '"]');
+      return true;
+    }
     if (this.game.atPostalStop || this.game.atRecordCounter) return false;
     if (this.game.atMailbox) {
       this.postReturn = 'playing';
@@ -1363,20 +1379,24 @@ export class GameMenu {
   }
   private keepsakesBody(): string {
     const book=this.game.keepsakes, item=KEEPSAKES.find(i=>i.id===this.selectedKeepsake)!;
+    const shopping = this.screen === 'shop';
+    const stock = shopping ? shopItem(item.id) : undefined;
+    const balance = this.game.rules.wallet.coins;
     const wearable='slot' in item;
     const owned=wearable?book.earned.has(item.id):book.found.has(item.id);
     const action=wearable?(owned?(book.equipped[item.slot]===item.id?'Take off':'Wear on '+item.slot):''):
       owned?'':book.tracked===item.id?'Stop tracking':'Follow this clue';
-    const list=(name:string,items:typeof ARTIFACTS|typeof WEARABLES,count:number)=>
+    const list=(name:string,items:readonly (typeof KEEPSAKES[number])[],count:number)=>
       '<section><h3>'+name+' <small>'+count+' / '+items.length+'</small></h3>'+items.map(i=>{
         const collected='slot' in i?book.earned.has(i.id):book.found.has(i.id);
         const status='slot' in i && book.equipped[i.slot]===i.id?'Worn':collected?'Owned':book.tracked===i.id?'Tracking':'';
-        return '<button type="button" data-action="browse-'+i.id+'" aria-pressed="'+(i.id===item.id)+'"><span>'+esc(i.name)+'</span><small>'+status+'</small></button>';
+        return '<button type="button" data-action="browse-'+i.id+'" aria-pressed="'+(i.id===item.id)+'"><span>'+esc(i.name)+'</span><small>'+(shopping && !collected ? shopItem(i.id)!.price+' CC' : status)+'</small></button>';
       }).join('')+'</section>';
-    return '<div class="gg-settings-head"><h2>Keepsakes</h2><button class="gg-settings-back" data-action="back">← Back</button></div>'+
+    return '<div class="gg-settings-head"><h2>'+(shopping?'Snot Shop':'Keepsakes')+'</h2><button class="gg-settings-back" data-action="back">← Back</button></div>'+
+      (shopping ? '<p>Kid Arcade · '+balance.toLocaleString()+' Cud Coins</p>' : '')+
       '<div class="gg-keepsake-layout"><article class="gg-keepsake-exhibit"><div class="gg-keepsake-stage"><canvas data-keepsake width="480" height="290" role="img" aria-label="'+esc(item.name)+'"></canvas><div><button data-action="turn-left" aria-label="Turn item left">↶</button><button data-action="turn-right" aria-label="Turn item right">↷</button></div></div>'+
-      '<small>'+(wearable?'WEARABLE · '+item.slot.toUpperCase():'ISLAND ARTIFACT')+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(owned?item.note:item.clue)+'</p>'+
-      (action?menuButton('use-keepsake',action):'')+'</article><nav aria-label="Collection" class="gg-keepsake-list">'+list('Wardrobe',WEARABLES,book.earned.size)+list('Artifacts',ARTIFACTS,book.found.size)+'</nav></div>';
+      '<small>'+(wearable?'WEARABLE · '+item.slot.toUpperCase():'ISLAND ARTIFACT')+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(owned || shopping ? item.note : item.clue)+'</p>'+
+      (stock && !owned ? (balance >= stock.price ? menuButton('buy-stock','Buy &amp; wear · '+stock.price+' Cud Coins') : '<p>Need '+(stock.price-balance)+' more Cud Coins</p>') : action?menuButton('use-keepsake',action):'')+'</article><nav aria-label="Collection" class="gg-keepsake-list">'+(shopping ? list('Prank counter',SHOP_STOCK,SHOP_STOCK.filter(i=>book.earned.has(i.id)).length) : list('Wardrobe',WEARABLES,book.earned.size)+list('Artifacts',ARTIFACTS,book.found.size))+'</nav></div>';
   }
   private render(focus = 'button'): void {
     this.resultLayout?.disconnect();
@@ -1401,12 +1421,12 @@ export class GameMenu {
            menuButton('unlock-glide', 'UNLOCK GLIDE · ' + TUNING.progression.unlockCosts.glide + ' CUD COINS') : ''}
          ${menuButton('settings','⚙ CONTROLS &amp; SETTINGS')}${menuButton('title','⌂ QUIT TO TITLE')}</div>` :
       this.screen === 'toybox' ? `<div class="gg-settings-head"><h2 id="gg-toy-title">TOY BOX</h2>
-        <button type="button" data-action="back" class="gg-settings-back" aria-label="Back to free roam">← Back</button></div><p>Pick a toy to equip it. Use X or D-pad up in free roam.</p>
+        <button type="button" data-action="back" class="gg-settings-back" aria-label="Back to free roam">← Back</button></div><p>Pick a toy to equip it. Use X or D-pad up in free roam. Find wearable power-ups at the Snot Shop outside Kid Arcade downtown.</p>
         <div class="gg-toy-catalog" style="--toy-icons:url('${toyIcons}')">${TOYS.map((toy,i) =>
           `<button class="gg-toy-card" data-action="toy-${i}" aria-pressed="${this.game.toys.index===i}">
           <i aria-hidden="true" style="background-position:${(i%3)*50}% ${Math.floor(i/3)*100}%"></i>
           <span><strong>${toy.name}</strong><small>${toy.hint}</small></span></button>`).join('')}</div>` :
-      this.screen === 'keepsakes' ? this.keepsakesBody() :
+      (this.screen === 'keepsakes' || this.screen === 'shop') ? this.keepsakesBody() :
       this.screen === 'post' ? this.postBody() :
       this.screen === 'trials' ? `<h2>Travel trials</h2><p>Earn 60 Cud Coins for your first finish in each craft. Replay to improve your time.</p>
         <div class="gg-options gg-travel-options">${trialIds.map(id => {
@@ -1434,12 +1454,13 @@ export class GameMenu {
       this.screen === 'board' ? this.boardBody() :
       this.screen === 'gig-results' ? this.gigResultsBody() : this.partyResultsBody();
     const partyResults = this.screen === 'party-results';
-    const panel = this.screen === 'keepsakes' ? 'gg-shell-panel gg-keepsake-panel' : this.screen === 'title' ? 'gg-shell-panel gg-title-panel' :
+    const panel = (this.screen === 'keepsakes' || this.screen === 'shop') ? 'gg-shell-panel gg-keepsake-panel' : this.screen === 'title' ? 'gg-shell-panel gg-title-panel' :
       this.screen === 'guide' ? 'gg-shell-panel gg-guide-panel' :
       this.screen === 'toybox' ? 'gg-shell-panel gg-toy-panel' :
       this.screen === 'pause' ? 'gg-shell-panel gg-pause-panel' :
       partyResults ? 'gg-shell-panel gg-party-results-panel' : 'gg-shell-panel';
-    const dialogLabel = this.screen === 'dinner' ? ' aria-labelledby="gg-dinner-title"' :
+    const dialogLabel = this.screen === 'shop' ? ' aria-label="Snot Shop"' :
+      this.screen === 'dinner' ? ' aria-labelledby="gg-dinner-title"' :
       this.screen === 'guide' ? ' aria-labelledby="gg-guide-title"' :
       this.screen === 'settings' ? ' aria-labelledby="gg-settings-title"' :
       this.screen === 'title' ? ' aria-label="Gigga-Goat main menu"' :
@@ -1464,7 +1485,7 @@ export class GameMenu {
       if (standings) this.resultLayout?.observe(standings);
     }
     this.root.querySelector<HTMLElement>(focus)?.focus();
-    if(this.screen==='keepsakes')this.paintKeepsake();
+    if(this.screen==='keepsakes' || this.screen==='shop')this.paintKeepsake();
   }
   dispose(): void {
     this.save();
