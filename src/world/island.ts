@@ -14,6 +14,7 @@ import { makeRoadsideProps } from './roadside-stops';
 import { planVergeLamps, vergeLampColliders } from './verge-lamps';
 import { expandNeighborhoods, placeTownSites } from './neighborhoods';
 import { townColliders } from './town-details';
+import { frontagePlantClearance } from './frontage-layout';
 import { clearPavedRoadScenery } from './road-scenery';
 import { uncoverPavedLanes } from './road-ribbons';
 import { fitDowntownServiceRamps, populateProps, seatDowntownStock } from './layouts';
@@ -267,6 +268,18 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   island.colliders.push(...mountainShelfRoots(island));
   island.vergeLamps = planVergeLamps(island);
   island.townSites = placeTownSites(island);
+  // The court connects beyond the original reserved parcel. Clear the same
+  // wild stems from scenery and physics so the goat can use the whole entrance.
+  const onFrontage=frontagePlantClearance(island);
+  const clearedStems=new Set(island.props.filter(p=>{
+    if(p.kind!=='grass-tuft' && p.kind!=='flower')return false;
+    const at=p.transform.position;
+    return onFrontage(at.x,at.z,Math.hypot(p.size.x,p.size.z)/2);
+  }).map(p=>p.id));
+  if(clearedStems.size){
+    island.props=island.props.filter(p=>!clearedStems.has(p.id));
+    island.colliders=island.colliders.filter(c=>!('id' in c && clearedStems.has(c.id)));
+  }
   island.colliders.push(...townColliders(island));
   island.colliders.push(...vergeLampColliders(island), ...copperClawColliders(island));
   island.colliders.unshift(makeHeightfieldCollider(island));

@@ -18,11 +18,13 @@ export function siteGround(island:IslandData, site:TownSite, x:number, z:number)
 
 // Coordinates are metres in the street-facing frame. A support reaches its
 // own piece of terrain while shelves and seats stay level across the span.
-export interface Fixture { x:number; y:number; z:number; w:number; h:number; d:number; color:number }
+export interface Fixture { x:number; y:number; z:number; w:number; h:number; d:number; color:number; collisionOnly?:boolean }
 export const timber=0x885735, honey=0xc99860, ivory=0xf6e1bc, iron=0x40555c, teal=0x38897f;
 export function townFixtures(island:IslandData, site:TownSite):Fixture[] {
   const parts:Fixture[]=[];
   const box=(x:number,y:number,z:number,w:number,h:number,d:number,color:number)=>parts.push({x,y,z,w,h,d,color});
+  const shell=(x:number,y:number,z:number,w:number,h:number,d:number)=>
+    parts.push({x,y,z,w,h,d,color:0,collisionOnly:true});
   const post=(x:number,z:number,top:number,w:number,color:number,d=w)=>{
     const bottom=siteGround(island,site,x,z)-.035;
     box(x,(top+bottom)/2,z,w,top-bottom,d,color);
@@ -38,13 +40,24 @@ export function townFixtures(island:IslandData, site:TownSite):Fixture[] {
       break;
     case 'seedlings':
       table(0,-.12,2.65,.99,.92);
+      box(0,.485,-.13,2.40,.68,.89,0x516c5e);
       for(const x of [-1.2,1.2]) post(x,-.55,1.95,.10,teal);
-      box(0,1.95,-.48,2.8,.12,.6,teal);
+      box(.35,2.69,-.78,3.62,.075,.082,teal);
+      for(const [z,y] of [[-.59,2.72],[-.05,2.75],[.49,2.62]] as const)shell(.355,y,z,3.66,.072,.54);
       break;
     case 'books':
       post(-.65,-.3,1.16,.21,timber);
+      box(-.65,.70,-.31,1.14,.81,.47,0x344f59);
       box(-.65,1.56,-.31,1.24,1.03,.42,teal);
-      table(1.03,.18,1.25,.48,.51);
+      shell(-.65,2.11,-.31,1.68,.11,.98);
+      shell(-.65,2.26,-.31,1.14,.19,.64);
+      shell(-.65,2.45,-.31,.60,.22,.34);
+      shell(1.03,.475,.18,1.41,.07,.54);
+      shell(1.03,.866,-.151,1.28,.38,.07);
+      for(const x of [.49,1.57]){
+        const bottom=siteGround(island,site,x,.16);
+        shell(x,(bottom+.46)/2,.16,.075,.46-bottom,.39);
+      }
       break;
     case 'cycles':
       for(const x of [-1.6,1.6]) post(x,-.1,.86,.085,iron);
