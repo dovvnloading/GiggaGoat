@@ -307,6 +307,13 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   };
   const rearLavenderRoofs = buildings.filter(building => building.kind === 'house' &&
     downtownBuildingModel(building, cityCenter, scale) === 'kayHouse');
+  const infills = island.props.filter(p => p.poiId === city && p.kind === 'house' &&
+    Math.abs(p.transform.position.x - cityCenter.x) < 30 * scale);
+  const annex = (model: 'kayShop' | 'bakery', west: boolean) => infills.find(p =>
+    (p.transform.position.x < cityCenter.x) === west && downtownBuildingModel(p, cityCenter, scale) === model);
+  // Keep the entire courier deck free. The cinema condenser fits its adjoining
+  // lower roof, and the district tank fits the second bakery roof across the street.
+  const cinemaAnnex = annex('kayShop', true), bakeryAnnex = annex('bakery', false);
   for (let i = 0; i < buildings.length; i++) {
     const building = buildings[i]!;
     const x = building.transform.position.x;
@@ -325,16 +332,21 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     const roofModel = downtownBuildingModel(building, cityCenter, scale);
     if (roofModel === 'highrise') continue;
     const roofMounts = DOWNTOWN_ROOF_MOUNTS[roofModel];
-    placeRoofEquipment(building, 'ac-unit', roofMounts.ac);
+    if (roofModel === 'cinema' && cinemaAnnex)
+      placeRoofEquipment(cinemaAnnex, 'ac-unit', DOWNTOWN_ROOF_MOUNTS.kayShop.ac);
+    else placeRoofEquipment(building, 'ac-unit', roofMounts.ac);
     if (i % 4 === 0) {
       // The tall pink house's stepped roof cannot support all four tank feet.
       // Its nearest rear neighbour on the same side has a flat timber-tank site.
-      const tankRoof = roofModel === 'brickHouse'
-        ? rearLavenderRoofs.find(roof =>
-          (roof.transform.position.x < cityCenter.x) === (x < cityCenter.x))!
-        : building;
-      const tankMount = roofModel === 'brickHouse' ? DOWNTOWN_ROOF_MOUNTS.kayHouse.tank! : roofMounts.tank!;
-      placeRoofEquipment(tankRoof, 'water-tower', tankMount);
+      let tankRoof = building, tankMount = roofMounts.tank;
+      if (roofModel === 'brickHouse') {
+        tankRoof = rearLavenderRoofs.find(roof =>
+          (roof.transform.position.x < cityCenter.x) === (x < cityCenter.x))!;
+        tankMount = DOWNTOWN_ROOF_MOUNTS.kayHouse.tank;
+      } else if (roofModel === 'bakery' && bakeryAnnex) {
+        tankRoof = bakeryAnnex;
+      }
+      placeRoofEquipment(tankRoof, 'water-tower', tankMount!);
     }
   }
   // The original fountain now anchors a corner court beside the north approach.
@@ -573,9 +585,18 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
       const p = bridge.points[i]!;
       if (!p.bridge) continue;
       const side = roadSideOffset(bridge, i, bridge.width * 0.5 + 0.3 * scale);
+      const cottage = island.props.find(prop => prop.poiId === light && prop.kind === 'cottage');
+      const towardWater = bridge.points[bridge.to === light ? i-1 : i+1] ?? p;
+      let inset = 0;
+      if (cottage) {
+        const wall = { ...cottage.transform.position, sx:cottage.size.x, sz:cottage.size.z, yaw:cottage.transform.rotationY };
+        while (inset < 1 && [-1,1].some(sign => footprintOverlaps(wall,{
+          x:p.x+(towardWater.x-p.x)*inset+sign*side.x,z:p.z+(towardWater.z-p.z)*inset+sign*side.z,
+          sx:.6*scale,sz:.6*scale,yaw:0}))) inset+=.125;
+      }
       for (const sign of [-1, 1]) {
-        place('rope-rail', p.x + sign * side.x, p.z + sign * side.z,
-          0.35, 3, 0.35, light, { y: p.y + 1.1 * scale, color: 0x996b49 });
+        place('rope-rail', p.x+(towardWater.x-p.x)*inset+sign*side.x, p.z+(towardWater.z-p.z)*inset+sign*side.z,
+          0.35, 3, 0.35, light, { y: p.y+(towardWater.y-p.y)*inset+1.1*scale, color: 0x996b49 });
       }
     }
   }

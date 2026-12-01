@@ -6,6 +6,11 @@ import { honey, iron, ivory, siteGround, teal, timber, townFixtures, type TownSi
 import { winterSurface } from './winter-surfaces';
 import { TownActivities } from './town-activities';
 import { buildTownActivity } from './visual-town-activities';
+import { carveFrontage } from './trade-frontages';
+import { isTrade, type Trade } from './frontage-layout';
+import { frontagePaving } from './frontage-paving';
+import tradeSignsUrl from './assets/frontages/trade-signs.webp?url';
+import graniteUrl from './assets/frontages/granite-setts.webp?url';
 import { BUILDING_RAMP } from './visual-props';
 import type { IslandData } from './types';
 
@@ -20,14 +25,29 @@ function streetScene(island:IslandData,site:TownSite) {
   const bookLamp=site.kind==='books', lit=bookLamp||site.kind==='nets';
   const lampX=bookLamp?.12:-1.70, lampY=bookLamp?1.70:1.87, lampZ=bookLamp?.30:.13;
   let hangingFrom=0, lanternGlass=false;
-  function paint(shape:T.BufferGeometry,color:number,x:number,y:number,z:number,rx=0,ry=0,rz=0) {
+  function paint(shape:T.BufferGeometry,color:number,x:number,y:number,z:number,rx=0,ry=0,rz=0,print?:Trade) {
     const g=shape.index?shape.toNonIndexed():shape;
     if(g!==shape)shape.dispose();
-    g.deleteAttribute('uv');g.deleteAttribute('normal');
-    g.rotateZ(rz).rotateX(rx).rotateY(ry).translate(x,y,z);
-    g.computeVertexNormals();
-    const rgb=new Float32Array(g.getAttribute('position').count*3),tint=new T.Color(color);
-    for(let i=0;i<rgb.length;i+=3)tint.toArray(rgb,i);
+    const pos=g.getAttribute('position'),normal=g.getAttribute('normal'),sourceUv=g.getAttribute('uv');
+    const tex=new Float32Array(pos.count*2);
+    const rgb=new Float32Array(pos.count*3),tint=new T.Color(color);
+    for(let i=0;i<pos.count;i++){
+      // Every unprinted face samples the white swatch. Map only the front of
+      // the enamel plate, so its edge and rear retain the construction material.
+      if(print && normal && normal.getZ(i)>.999 && sourceUv){
+        tex[i*2]=(print==='seedlings'?.5:0)+.005+.49*sourceUv.getX(i);
+        tex[i*2+1]=(print==='nets'?0:.5)+.005+.49*sourceUv.getY(i);
+        rgb.fill(1,i*3,i*3+3);
+      }else{
+        tex[i*2]=.75;tex[i*2+1]=.25;tint.toArray(rgb,i*3);
+      }
+    }
+    g.setAttribute('uv',new T.BufferAttribute(tex,2));
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    if(x || y || z)g.translate(x,y,z);
+    if(!normal)g.computeVertexNormals();
     g.setAttribute('color',new T.BufferAttribute(rgb,3));
     const position=g.getAttribute('position'),free=new Float32Array(position.count);
     if(lanternGlass)free.fill(-1);
@@ -74,7 +94,8 @@ function streetScene(island:IslandData,site:TownSite) {
     pot(x,y-.392,z,.118,.088,.049,iron);
     for(const side of [-1,1])rod([x+side*.106,y-.17,z],[x+side*.089,y-.37,z],.012,iron);
   }
-  for(const p of townFixtures(island,site))box(p.x,p.y,p.z,p.w,p.h,p.d,p.color);
+  for(const p of townFixtures(island,site))if(!p.collisionOnly)box(p.x,p.y,p.z,p.w,p.h,p.d,p.color);
+  carveFrontage(site,paint,ground);
   switch (site.kind) {
     case 'wash': {
       const height=(x:number)=>1.77+.19*(x/1.98)**2;
@@ -102,17 +123,9 @@ function streetScene(island:IslandData,site:TownSite) {
     case 'seedlings': {
       for(let i=0;i<5;i++)for(let row=0;row<2;row++)
         seedPot(-1.02+i*.49,.924,-.33+row*.43,.13+(i%2)*.025,(row+i)%3===0);
-      box(0,1.73,-.45,1.42,.32,.065,ivory);
-      for(let i=-1;i<=1;i++){oval(i*.35-.06,1.73,-.405,.051,.105,.025,leaf,.67);oval(i*.35+.06,1.73,-.405,.051,.105,.025,sage,-.67);}
       break;
     }
     case 'books': {
-      const x=-.65;box(x,1.55,-.081,1.11,.85,.045,0x584938);
-      for(const level of [1.16,1.56]){box(x,level,-.012,1.14,.047,.19,honey);
-        let edge=x-.49;for(let i=0;i<7;i++){const w=.09+(i%3)*.027,h=.22+((i+site.variant)%3)*.042;
-          box(edge+w/2,level+.026+h/2,-.002,w,h,.139,inks[(i+site.variant)%4]!);
-          box(edge+w/2,level+.09,.071,w*.65,.021,.009,ivory);edge+=w+.014;}}
-      for(const side of [-1,1])box(x+side*.35,2.15,-.28,.78,.10,.69,clay,0,0,-side*.31);
       seedPot(-1.60,ground(-1.6,.1),.1,.21,true);
       break;
     }
@@ -139,11 +152,14 @@ function streetScene(island:IslandData,site:TownSite) {
     case 'nets': {
       // Diamond mesh hangs lower in the middle. Its top edge meets the
       // crossbar and every bottom row follows the same warp as the floats.
-      const knot=(col:number,row:number):Point=>{const u=(col+(row%2)*.5)/10,x=-1.78+3.56*u;
-        return [x,2.13-.23*(1-(x/1.8)**2)-row*.187,-.10+.075*Math.sin(u*8+row*.28)];};
+      const knot=(col:number,row:number):Point=>{
+        const u=(col+(row%2)*.5)/10, t=row/7;
+        const x=-1.78+2.08*u-.26*t*u;
+        return [x,2.13-.245*Math.sin(u*Math.PI)-row*.17,
+          -.12+(.04+.085*t)*Math.sin(u*10+row*.29)];};
       hangingFrom=1.90;
       for(let row=0;row<7;row++)for(let i=0;i<(row%2?10:11);i++){
-        for(const k of [i,i+(row%2?1:-1)])if(k>=0&&k<(row%2?11:10))rod(knot(i,row),knot(k,row+1),.017,teal);}
+        for(const k of [i,i+(row%2?1:-1)])if(k>=0&&k<(row%2?11:10))rod(knot(i,row),knot(k,row+1),.010,0x557b71);}
       for(let i=0;i<=10;i+=2){const [x,y,z]=knot(i,0);rod([x,2.2,-.22],[x,y,z],.023,honey);oval(x,y-.035,z,.10,.073,.064,i%4?clay:gold);}
       hangingFrom=0;
       const x=-1.37,z=.56,b=ground(x,z);
@@ -266,28 +282,49 @@ export function buildTownDetails(island:IslandData,winter:{value:number},state=n
   winterSurface(material,winter,'scenery');
   const soil=new T.MeshLambertMaterial({vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide});
   soil.forceSinglePass=true;
+  const paving=new T.MeshToonMaterial({vertexColors:true,gradientMap:BUILDING_RAMP});
+  winterSurface(paving,winter,'scenery');
+  let disposed=false;
+  if(typeof document!=='undefined' && typeof document.createElementNS==='function'){
+    const loader=new T.TextureLoader();
+    for(const [url,finish] of [[tradeSignsUrl,material],[graniteUrl,paving]] as const){
+      loader.load(url,texture=>{
+        if(disposed){texture.dispose();return;}
+        texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
+        if(finish===paving)texture.wrapS=texture.wrapT=T.MirroredRepeatWrapping;
+        finish.map=texture;finish.needsUpdate=true;
+      });
+    }
+  }
   const entries=(island.townSites??[]).map(s=>{
     const m=new T.Mesh(streetScene(island,s),material);m.name=s.id+'-'+s.kind;
-    m.position.set(s.x,s.y,s.z);m.rotation.y=s.yaw;m.scale.setScalar(k);m.receiveShadow=true;group.add(m);
-    const wear=new T.Mesh(wornGround(island,s),soil);wear.name='worn-footing';wear.receiveShadow=true;m.add(wear);
+    m.position.set(s.x,s.y,s.z);m.rotation.y=s.yaw;m.scale.setScalar(k);m.receiveShadow=true;
+    m.castShadow=isTrade(s.kind);group.add(m);
+    const court=isTrade(s.kind)?frontagePaving(island,s):undefined;
+    const wear=new T.Mesh(court??wornGround(island,s),court?paving:soil);
+    wear.name=court?'paved-frontage':'worn-footing';wear.receiveShadow=true;m.add(wear);
     const activity=buildTownActivity(island,s,state,s.kind==='books'?bookMaterial:activityMaterial);
     if(activity){activity.group.name='street-activity';m.add(activity.group);activity.update(0);}
-    return {mesh:m,wear,near:m.geometry,far:m.geometry,activity};
+    return {mesh:m,wear,trade:isTrade(s.kind),near:m.geometry,far:m.geometry,activity};
   });
-  let summer=true,disposed=false;
+  let summer=true;
   if(MeshoptSimplifier.supported)void MeshoptSimplifier.ready.then(()=>{
     if(disposed)return;
-    for(const entry of entries)entry.far=skylineGeometry(entry.near,.18,.046,false,true);
+    for(const entry of entries){
+      entry.far=skylineGeometry(entry.near,.18,.046,false,true);
+      entry.mesh.userData.shadowSilhouette=entry.far;
+    }
   });
   return {group,setSummer(value:boolean){summer=value;},
     update(eye:T.Vector3,time:number,daylight=1){
       breeze.value=time;night.value=1-T.MathUtils.smoothstep(daylight,.07,.52);
       bookMaterial.emissive.setRGB(.070*night.value,.037*night.value,.012*night.value);
-      for(const {mesh,wear,near,far,activity} of entries){
+      for(const {mesh,wear,near,far,activity,trade} of entries){
         const distance=eye.distanceToSquared(mesh.position)/(k*k);
+        mesh.castShadow=trade && distance<24**2;
         mesh.visible=distance<(mesh.visible?55:50)**2;
         mesh.geometry=distance<(mesh.geometry===near?21:18)**2?near:far;
-        wear.visible=summer && distance<28**2;
+        wear.visible=wear.material===paving || (summer && distance<28**2);
         if(activity){activity.group.visible=distance<24**2;if(activity.group.visible)activity.update(time);}
       }
     },
@@ -298,6 +335,7 @@ export function buildTownDetails(island:IslandData,winter:{value:number},state=n
         if(node instanceof T.Mesh)node.geometry.dispose();
         if(node instanceof T.InstancedMesh)node.dispose();
       });
+      material.map?.dispose();paving.map?.dispose();paving.dispose();
       material.dispose();activityMaterial.dispose();bookMaterial.dispose();soil.dispose();
     }};
 }

@@ -6,7 +6,7 @@ type KitItem = readonly [model: DistrictModel, x: number, z: number, length: num
 export const COURTS = {
   greengrocer: [['produceStall', -2, -1, 4.4], ['harvestCart', 2.8, -.8, 3, 75], ['orchardCrate', 2.9, 1.5, 1.2]],
   allotment: [['chickenCoop', -2, -1.6, 4.5], ['pottingBench', 2.6, -.8, 2.4], ['seedSack', 2.9, 1.3, 1.1]],
-  cafeTerrace: [['drinks', -2.6, -1.6, 4.8], ['parasol', 2.5, -.7, 3.5], ['iceTable', 2.5, -.7, 1.3],
+  cafeTerrace: [['drinks', -2.6, -1.6, 4.8], ['parasol', 2.5, -2.25, 3.5], ['iceTable', 2.5, -.7, 1.3],
     ['cafeChair', 1.15, .1, 1.15, 60], ['cafeChair', 3.9, -.8, 1.15, -90]],
   flowerMarket: [['market', -2.7, -1.5, 4.5], ['produceStall', 2.7, -1.7, 4], ['planter', 4.6, 1.8, 1.5]],
   boatHire: [['shoreOffice', -2.6, -1.2, 5.6], ['canoe', 2.5, -.8, 5.3, 10], ['oar', 3.8, 1.3, 2.2, 18]],
@@ -18,7 +18,7 @@ export const COURTS = {
   loadingBay: [['loader', -2.4, -.9, 5.8, 16], ['timber', 2.5, -1.3, 5, 5], ['pallet', 2.5, 1.5, 2]],
   aggregate: [['oreBin', -2.4, -1, 4.1], ['conveyor', 2.2, -1.2, 5.9, 80], ['trafficStand', 4.4, 1.8, 1.5]],
   pumpHouse: [['mill', -2.4, -1.4, 6.5], ['pump', 2.7, -1.5, 3.7, 90], ['controls', 3.4, .8, 1.8]],
-  pipeStores: [['pipeStock', -2.6, -.8, 4.7], ['pipeStock', -.2, -1.1, 4.7], ['valve', 3.1, -.9, 3.4]],
+  pipeStores: [['pipeStock', -3.9, -.95, 4.1], ['pipeStock', .4, -1.1, 3.65], ['valve', 4.15, -.9, 2.75]],
   rangerCamp: [['openTent', -2.2, -1.7, 5.2, 170], ['fire', 1.4, 1.6, 1.7], ['logs', 3.4, -.5, 2.7, 10]],
   bunkhouse: [['expedition', -2.2, -1.7, 4.5], ['campCot', 2.4, -.8, 2.4, -15], ['pack', 3.1, .9, 1]],
   sawyers: [['pottingBench', -2.4, -1.7, 3.1], ['logs', 2.1, -1.7, 4.6], ['splitStump', 1.6, 1.6, 2.3]],

@@ -4,25 +4,14 @@ export interface Footprint { x: number; z: number; sx: number; sz: number; yaw: 
 
 /** Horizontal overlap of two rotated rectangular footprints. */
 export function footprintOverlaps(a: Footprint, b: Footprint): boolean {
-  const corners = (f: Footprint): Array<{ x: number; z: number }> => {
-    const c = Math.cos(f.yaw), s = Math.sin(f.yaw);
-    const points: Array<{ x: number; z: number }> = [];
-    for (const x of [-f.sx / 2, f.sx / 2]) for (const z of [-f.sz / 2, f.sz / 2]) {
-      points.push({ x: f.x + c * x + s * z, z: f.z - s * x + c * z });
-    }
-    return points;
-  };
-  const ac = corners(a), bc = corners(b);
-  for (const angle of [a.yaw, b.yaw]) {
-    const c = Math.cos(angle), s = Math.sin(angle);
-    for (const axis of [{ x: c, z: -s }, { x: s, z: c }]) {
-      const project = (p: { x: number; z: number }): number => p.x * axis.x + p.z * axis.z;
-      const av = ac.map(project), bv = bc.map(project);
-      if (Math.max(...av) <= Math.min(...bv) + 1e-5 ||
-          Math.max(...bv) <= Math.min(...av) + 1e-5) return false;
-    }
-  }
-  return true;
+  const dx=b.x-a.x, dz=b.z-a.z;
+  const ca=Math.cos(a.yaw), sa=Math.sin(a.yaw), cb=Math.cos(b.yaw), sb=Math.sin(b.yaw);
+  const c=Math.abs(ca*cb+sa*sb), s=Math.abs(sa*cb-ca*sb);
+  const epsilon=1e-5;
+  return Math.abs(ca*dx-sa*dz)+epsilon < (a.sx+b.sx*c+b.sz*s)/2 &&
+    Math.abs(sa*dx+ca*dz)+epsilon < (a.sz+b.sx*s+b.sz*c)/2 &&
+    Math.abs(cb*dx-sb*dz)+epsilon < (b.sx+a.sx*c+a.sz*s)/2 &&
+    Math.abs(sb*dx+cb*dz)+epsilon < (b.sz+a.sx*s+a.sz*c)/2;
 }
 
 const BUILDING_KINDS = new Set<PropKind>([

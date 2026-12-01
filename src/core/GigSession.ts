@@ -1,3 +1,4 @@
+import { gigBoardPosition } from '../world/gig-board-sites';
 import type { Collider, CoefficientCombineRule, RigidBody } from '@dimforge/rapier3d-compat';
 import { GigCatalog, GigDirector, GigGameplayBridge, type AbilityFact, type GigEvent,
   type GigOffer, type GigRun, type GigPropSpawn, type GigSetup, type GigSnapshot,
@@ -127,40 +128,8 @@ export class GigSession {
   get active() { return this.director.active; }
   get boards(): { poiId: PoiId; position: { x: number; y: number; z: number }; name: string }[] {
     const { island } = this.game;
-    const scale = island.size / 600;
-    return island.pois.filter(poi => this.director.board(poi.id).offers.length > 0).map(poi => {
-      const position = { ...poi.center };
-      if (poi.id === 'hoofington') {
-        // Put the introductory board beyond the sidewalk, beside the start lane.
-        position.x += 6.4 * scale;
-        position.z += 3 * scale;
-        position.y = heightAt(island, position.x, position.z);
-      } else if (poi.id === 'downtown-bleatsville') {
-        position.x += 8.1 * scale;
-        position.z += 2.2 * scale;
-        position.y = heightAt(island, position.x, position.z);
-      } else if (poi.id === 'crane-yard') {
-        // Open apron beside the public gate, clear of both switchback lanes.
-        position.x += 7.6 * scale;
-        position.z += 2 * scale;
-        position.y = heightAt(island, position.x, position.z);
-      } else if (poi.id === 'mt-gigga') {
-        // South shoulder of the last Hoofington switchback, clear of the summit ring.
-        position.x -= scale;
-        position.z += 17.5 * scale;
-        position.y = heightAt(island, position.x, position.z);
-      } else if (poi.id === 'old-lighthouse') {
-        position.x += 7.2 * scale;
-        position.z += 4.8 * scale;
-        position.y = heightAt(island, position.x, position.z);
-      } else if (poi.id === 'baa-ardwalk' || poi.id === 'whispering-pines') {
-        // Place the noticeboard on the verge where the regional roads meet.
-        position.x += (poi.id === 'whispering-pines' ? 5.3 : -1.3)*scale;
-        position.z += (poi.id === 'whispering-pines' ? 3.8 : -6)*scale;
-        position.y = heightAt(island, position.x, position.z);
-      }
-      return { poiId: poi.id, position, name: poi.name };
-    });
+    return island.pois.filter(poi => this.director.board(poi.id).offers.length > 0)
+      .map(poi => ({ poiId:poi.id, position:gigBoardPosition(island,poi), name:poi.name }));
   }
   nearBoard(radius = 9): PoiId | null {
     if (this.game.party.match || this.active?.status === 'running') return null;

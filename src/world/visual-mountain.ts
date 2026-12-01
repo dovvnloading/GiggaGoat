@@ -91,13 +91,18 @@ export interface MountainCut {
 
 function mountainClearance(island: IslandData): (point: Vec2, radius: number, height: number) => boolean {
   const scale = island.size / 600;
-  const roads = island.roads.flatMap(road => road.points.slice(1).map((end, i) =>
-    ({ start: road.points[i]!, end, half: road.width / 2 })));
+  const roads = island.roads.flatMap(road => road.points.slice(1).map((end, i) => {
+    const start = road.points[i]!, half = road.width / 2;
+    return { start, end, half, left: Math.min(start.x, end.x) - half, right: Math.max(start.x, end.x) + half,
+      near: Math.min(start.z, end.z) - half, far: Math.max(start.z, end.z) + half };
+  }));
   const closeProps = island.props.filter(prop =>
     Math.hypot(prop.transform.position.x, prop.transform.position.z) < 135 * scale);
   return (point, radius, height): boolean => {
-    if (roads.some(({ start, end, half }) =>
-      segmentProjection(point, start, end).distance < half + radius + .45 * scale)) return false;
+    const margin = radius + .45 * scale;
+    if (roads.some(r => point.x >= r.left - margin && point.x <= r.right + margin &&
+      point.z >= r.near - margin && point.z <= r.far + margin &&
+      segmentProjection(point, r.start, r.end).distance < r.half + margin)) return false;
     const ground = terrainTop(island, point.x, point.z);
     return !closeProps.some(({ kind, transform, size }) => {
       const p = transform.position;
@@ -127,6 +132,13 @@ function placeTier(island: IslandData, tier: Tier,
       Math.abs(terrainTop(island, x + dx!, z + dz!) - top) > radius * .95)) continue;
     if (clear({ x, z }, radius, 5 * scale)) return { x, z, radius };
   }
+}
+
+export function mountainTierSites(island: IslandData, clear = mountainClearance(island)) {
+  return TIERS.flatMap(tier => {
+    const foot = placeTier(island, tier, clear);
+    return foot ? [{ tier, foot }] : [];
+  });
 }
 
 export function mountainCuts(island: IslandData,
@@ -222,10 +234,8 @@ export function buildMountainWayfinding(island: IslandData): THREE.Group {
     features[id] = { start, count: vertices - start };
   }
 
-  for (const tier of TIERS) {
-    const foot = placeTier(island, tier, clear);
-    if (foot) add({ id: tier.id, markers: [foot], parts: tier.parts });
-  }
+  for (const { tier, foot } of mountainTierSites(island, clear))
+    add({ id: tier.id, markers: [foot], parts: tier.parts });
   for (const cut of mountainCuts(island, clear)) {
     const yaw = Math.atan2(cut.to.x - cut.from.x, cut.to.z - cut.from.z);
     // Repeated amber tips trace the climb from below, with a taller double band

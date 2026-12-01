@@ -7,10 +7,12 @@ import type {
 } from './types';
 import { makeDamColliderDescriptors } from './the-dam';
 import { makeGradedBridgeColliders, makeLocalStreets } from './roads';
+import { neighborhoodPaving } from './visual-neighborhoods';
 import { surfaceTrailBanks } from './route-terrain';
 import { roadRibbonData } from './road-ribbons';
 import { downtownVergeData, downtownFrontageData } from './downtown-verge';
 import { hoofingtonVergeData } from './hoofington-verge';
+import { hoofingtonFieldStacks } from './hoofington-entrances';
 import { accessSlabs } from './access-path';
 import { BOARDWALK_SHORE_GUARD_ID, BOARDWALK_SHORE_ID, boardwalkShoreEntry,
   boardwalkWheelSupports } from './boardwalk';
@@ -148,7 +150,7 @@ export function sceneryCollider(prop: PropDescriptor): PropColliderDescriptor {
 
 /** Plain geometry for the Rapier adapter and for debugging/integration. */
 export function makeColliderDescriptors(island: IslandData): ColliderDescriptor[] {
-  return [makeHeightfieldCollider(island), ...makePropColliderDescriptors(island), ...mountainShelfRoots(island), ...vergeLampColliders(island), ...copperClawColliders(island)];
+  return [makeHeightfieldCollider(island), ...makePropColliderDescriptors(island), ...mountainShelfRoots(island), ...vergeLampColliders(island), ...copperClawColliders(island), ...fieldStackColliders(island)];
 }
 
 export function makeHeightfieldCollider(island: IslandData): HeightfieldColliderDescriptor {
@@ -163,6 +165,14 @@ export function makeHeightfieldCollider(island: IslandData): HeightfieldCollider
     scale: { x: island.size, y: 1, z: island.size },
     position: { x: 0, y: 0, z: 0 },
   };
+}
+
+export function fieldStackColliders(island: IslandData): PropColliderDescriptor[] {
+  return hoofingtonFieldStacks(island).map(({position, size, yaw}, i) => ({
+    id: 'hoofington-field-stack-' + i, shape: 'cylinder', surface: 'soft',
+    transform: {position, rotationY: yaw}, body: {type: 'static'},
+    size: {x: size.x * .96, y: size.y * .98, z: size.z * .96},
+  }));
 }
 
 export function makePropColliderDescriptors(island: IslandData): PropColliderDescriptor[] {
@@ -319,6 +329,8 @@ export function buildRapierColliders(world: RAPIER.World, island: IslandData): C
   addPath(walk.positions, walk.supportIndices);
   addPath(kerb.positions, kerb.supportIndices);
   addPath(frontages.positions, frontages.indices);
+  const { ramps } = neighborhoodPaving(island);
+  if (ramps.supportIndices.length) addPath(ramps.positions,ramps.supportIndices);
   const props = new Map<string, RAPIER.Collider>();
   const bodies = new Map<string, RAPIER.RigidBody>();
   for (const collider of island.colliders) {

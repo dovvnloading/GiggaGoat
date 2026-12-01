@@ -4,11 +4,48 @@ import { generateIsland } from './island';
 import { HAUL_SECONDS, TownActivities, WATER_SECONDS } from './town-activities';
 import { buildTownActivity } from './visual-town-activities';
 import { siteGround } from './town-details';
+import { frontagePaving } from './frontage-paving';
+import { frontagePlantClearance } from './frontage-layout';
+import { segmentProjection } from './terrain';
 
 const island=generateIsland({seed:'billy-isle',resolution:193});
 const material=new THREE.MeshLambertMaterial({vertexColors:true});
 
 describe('neighborhood activity stops',()=>{
+  it('paves a continuous, planted-edge-free route from every working face onto its sidewalk',()=>{
+    const down=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+    const small=generateIsland({seed:'garden-gate',size:400,resolution:97});
+    for(const map of [island,small]){
+      const scale=map.size/600, planted=frontagePlantClearance(map);
+      for(const p of map.props.filter(p=>p.kind==='flower'||p.kind==='grass-tuft')){
+        expect(planted(p.transform.position.x,p.transform.position.z,Math.hypot(p.size.x,p.size.z)/2),p.id).toBe(false);
+      }
+      for(const site of new TownActivities(map).sites){
+        const geometry=frontagePaving(map,site)!;
+        const mesh=new THREE.Mesh(geometry,material);
+        const street=map.streets!.find(st=>st.id===site.street)!;
+        const c=Math.cos(site.yaw),s=Math.sin(site.yaw);
+        for(const x of [-.68,0,.68]){
+          let reached=false;
+          for(let z=.55;z<8;z+=.057){
+            const wx=site.x+(c*x+s*z)*scale,wz=site.z+(-s*x+c*z)*scale;
+            const distance=Math.min(...street.points.slice(1).map((b,i)=>
+              segmentProjection({x:wx,z:wz},street.points[i]!,b).distance));
+            down.ray.origin.set(x,4,z);
+            const hit=down.intersectObject(mesh,false)[0];
+            expect(hit,site.id).toBeDefined();
+            const lift=hit!.point.y-siteGround(map,site,x,z);
+            expect(lift).toBeGreaterThan(.020);
+            expect(lift).toBeLessThan(.063);
+            expect(planted(wx,wz,0)).toBe(true);
+            if(distance<street.width/2+street.sidewalk){reached=true;break;}
+          }
+          expect(reached,site.id).toBe(true);
+        }
+        geometry.dispose();
+      }
+    }
+  });
   it('makes each working edge reachable from the street and rejects the far side and the floor above',()=>{
     const town=new TownActivities(island);
     expect(town.sites.length).toBeGreaterThan(10);

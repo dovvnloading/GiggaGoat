@@ -428,7 +428,7 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
   // The original house remains part of the cape beside the hero cottage.
   site(cape, 'house', 15, -10, 9, 7, 9, { color: 0xf4e6d4 });
   site(cape, 'cottage', 16, 9, 10, 8, 9,
-    { yaw: -0.16, color: 0xf8ebd6 });
+    { yaw: -0.125, color: 0xf8ebd6 });
   // Keep the existing cliff lookout and its grounded timber supports.
   supportElevatedDeck(site(cape, 'platform', -19, -9, 7, 1, 6, { lift: 4 }));
   for (let i = 0; i < 20; i++) {

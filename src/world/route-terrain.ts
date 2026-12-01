@@ -82,7 +82,7 @@ export function finishPavedBeds(island: IslandData): void {
  */
 export function surfaceTrailBanks(island: IslandData, ribbon: ReturnType<typeof roadRibbonData>): number[] {
   const { positions, indices, supportIndices } = ribbon;
-  const across = Array.from({ length: positions.length / 3 }, (_, i): number => i % 2 ? 1 : -1);
+  const across = ribbon.trailCuts?.across.slice() ?? Array.from({ length: positions.length / 3 }, (_, i): number => i % 2 ? 1 : -1);
   const lift = .035 * island.size / 600;
   const originalCount = supportIndices.length;
   for (let i = 0; i < originalCount; i += 3) {

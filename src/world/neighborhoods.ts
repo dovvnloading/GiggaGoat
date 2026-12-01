@@ -233,7 +233,7 @@ function layOutLot(island: IslandData, street: NeighborhoodStreet, parcel: Parce
     if (address % 3 === 0) prop('bench', -side * 3.2, 4.3, 2, .95, .75, side * .35);
     else prop('fence', -side * 3.5, 5.25, 4.1, 1.45, .35);
     prop(address % 3 === 2 ? 'bush' : 'flower', side * 3.2, 3.2, 1.3, .85, 1);
-    if (address % 4 === 1) prop('tree-oak', -side * 4.7, 5.1, 3.3, 5.8, 3.3);
+    if (address % 4 === 1) prop('tree-oak', -side * 6.3, 3.2, 3.3, 5.8, 3.3);
     if (address % 4 === 2) prop('gnome', -side * 2.1, 3.4, .5, .9, .5, .25);
     return;
   }

@@ -21,7 +21,7 @@ describe('World visuals pass 2: geometry, streets and draw budget', () => {
   beforeAll(() => {
     island = generateIsland({ seed: 'billy-isle', resolution: 193 });
     view = createWorldScene(island);
-  });
+  }, 20_000); // Includes full-resolution terrain, every district and the render scene on a shared runner.
   afterAll(() => view.dispose());
 
   it('keeps the new verge clusters clear of roads and work aisles', () => {

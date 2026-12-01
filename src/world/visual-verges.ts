@@ -4,6 +4,7 @@ import { getDamOutflow, isDamHeadwater } from './dam-landscape';
 import { kitShape } from './kit-preview';
 import { capeSurface, LIGHTHOUSE_FOOTPATH } from './lighthouse-access';
 import { paintNatureKit } from './plant-palette';
+import { frontagePlantClearance } from './frontage-layout';
 import { SeededRandom } from './random';
 import { makeLocalStreets } from './roads';
 import { biomeAt, riverAt, segmentProjection } from './terrain';
@@ -210,7 +211,8 @@ export function planVerges(island: IslandData, pavedAt: (x: number, z: number) =
       }
     }
   }
-  return result;
+  const overlapsFrontage=frontagePlantClearance(island);
+  return result.filter(p=>!overlapsFrontage(p.position.x,p.position.z,p.length*.71));
 }
 
 /** One static draw per nearby cell, using the same geometry in both renderers. */

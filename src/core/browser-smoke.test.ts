@@ -171,6 +171,12 @@ class ChromePage {
     }
   }
 
+  async restoreViewport(viewport: { width: number; height: number }): Promise<void> {
+    await this.send('Emulation.clearDeviceMetricsOverride');
+    await this.waitFor('innerWidth === ' + viewport.width + ' && innerHeight === ' + viewport.height,
+      'original viewport before clicking');
+  }
+
   async click(selector: string): Promise<void> {
     const point = await this.evaluate<{ x: number; y: number }>(
       '(() => { const el = document.querySelector(' + JSON.stringify(selector) + ');' +
@@ -293,6 +299,8 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       await sleep(500);
 
       page.phase = 'title artwork';
+      const viewport = await page.evaluate<{ width: number; height: number }>(
+        '({width: innerWidth, height: innerHeight})');
       const wordmarkFits = () => {
         const art = document.querySelector<HTMLImageElement>('.gg-title-art img')!;
         const box = art.getBoundingClientRect();
@@ -309,7 +317,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
         await page.waitFor('innerWidth === ' + width + ' && (' + wordmarkFits.toString() + ')()', 'complete title at ' + width);
       }
-      await page.send('Emulation.clearDeviceMetricsOverride');
+      await page.restoreViewport(viewport);
 
       page.phase = 'free roam';
       await page.click('[data-action="play"]');
@@ -335,7 +343,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
         await page.waitFor('innerWidth === ' + width + ' && (' + guideControlsFit.toString() + ')()', 'visible field-guide actions at ' + width);
       }
-      await page.send('Emulation.clearDeviceMetricsOverride');
+      await page.restoreViewport(viewport);
       await page.click('[data-action="track-district"]');
       await page.waitFor('document.querySelector("[data-gig-task]")?.textContent === "Old Lighthouse"', 'waypoint HUD', 20000);
       await page.tap('KeyM');
@@ -606,7 +614,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
             'build controls to collapse');
         }
       } finally {
-        await page.send('Emulation.clearDeviceMetricsOverride');
+        await page.restoreViewport(viewport);
       }
       page.phase = 'free roam / gig board';
       const readHudVisibility = '[".gg-hotbar",".gg-hint",".gg-meter",".gg-combo",".gg-map-panel",' +
@@ -685,7 +693,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           }
         }
       } finally {
-        await page.send('Emulation.clearDeviceMetricsOverride');
+        await page.restoreViewport(viewport);
       }
       await page.click('[data-action="keepsakes"]');
       const wardrobeActions = KEEPSAKES.map(item => 'browse-' + item.id).sort();
@@ -745,7 +753,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       await page.click('[data-action="resume"]');
       await page.waitFor('document.querySelector(".gg-shell")?.hidden === true',
         'resume from pause');
-      await page.send('Emulation.clearDeviceMetricsOverride');
+      await page.restoreViewport(viewport);
 
       const modes = [
         ['rising-tide', 'RISING TIDE', 'Last goat standing', ['GOATS LEFT', 'SEA LEVEL']],
@@ -824,7 +832,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
             expect(issues, mode + ' at ' + width + '×' + height + ' · ' + issues.join(', ')).toEqual([]);
           }
         } finally {
-          await page.send('Emulation.clearDeviceMetricsOverride');
+          await page.restoreViewport(viewport);
         }
         await page.tap('Escape');
         await page.waitFor('document.querySelector(".gg-shell h2")?.textContent === "PAUSED"',

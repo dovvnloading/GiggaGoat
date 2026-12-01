@@ -18,9 +18,10 @@ export function routeMarkings(island: IslandData, ribbon: Ribbon): THREE.Mesh {
   })));
   const spur = island.roads.find(r => r.id === 'crane-yard-gate-spur');
   if (spur) mouths.push({ p: spur.points[0]!, into: spur.points[1]!, radius: spur.width / 2 + scale });
+  const spurPoints=new Set(spur?.points);
   for (const { a, b, firstVertex, station } of ribbon.segments) {
     const length = Math.hypot(b.x - a.x, b.z - a.z);
-    if (length < .001) continue;
+    if (length < .001 || (spurPoints.has(a) && station < (spur?.width ?? 0))) continue;
     const corners = [0, 6, 1, 7].map(offset => new THREE.Vector3().fromArray(ribbon.positions, (firstVertex + offset) * 3));
     function stripe(from: number, to: number, left: number, right: number, tint: THREE.Color): void {
       const quad = [{ x: from, z: left }, { x: to, z: left }, { x: to, z: right }, { x: from, z: right }];

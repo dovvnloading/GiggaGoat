@@ -13,6 +13,7 @@ import { makeLocalStreets } from './roads';
 import { CRANE_YARD_PLAN } from './crane-yard';
 import { loadGroundedKitGeometry } from './library-props';
 import { TOON_RAMP } from './visual-props';
+import { frontagePlantClearance } from './frontage-layout';
 import { applyWindShader, prepareWindGeometry, type WindUniforms } from './visual-wind';
 
 const GRASS_CLUMP_PATH = 'assets/library/custom/hoofington-props/grass-clump.glb';
@@ -148,6 +149,7 @@ export function buildMeadowScatter(island: IslandData, sky?: ReturnType<typeof s
   const transform = new THREE.Matrix4(), position = new THREE.Vector3();
   const rotation = new THREE.Quaternion(), scaling = new THREE.Vector3();
   const axis = new THREE.Vector3(0, 1, 0);
+  const overlapsFrontage=frontagePlantClearance(island);
   function instances(geometry: THREE.BufferGeometry, samples: Sprig[],
     name: string, material: THREE.MeshToonMaterial, clumps = false): THREE.InstancedMesh {
     prepareWindGeometry(geometry, 'meadow');
@@ -170,16 +172,19 @@ export function buildMeadowScatter(island: IslandData, sky?: ReturnType<typeof s
     mesh.name = name;
     mesh.castShadow = false;
     mesh.receiveShadow = true;
+    let placed=0;
     for (let i = 0; i < samples.length; i++) {
       const item = samples[i]!;
       position.set(item.x, item.y, item.z);
       const seedYaw = rng.range(0, Math.PI * 2);
       const key = item.x.toFixed(4) + ':' + item.z.toFixed(4);
       scaling.setScalar(clumps ? .8 + .5 * hashString(key + ':size') / 4294967296 : item.size);
+      if(overlapsFrontage(item.x,item.z,.72*scaling.x))continue;
       rotation.setFromAxisAngle(axis, clumps ? Math.PI * 2 * hashString(key + ':yaw') / 4294967296 : seedYaw);
       transform.compose(position, rotation, scaling);
-      mesh.setMatrixAt(i, transform);
+      mesh.setMatrixAt(placed++, transform);
     }
+    mesh.count=placed;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
     group.add(mesh);

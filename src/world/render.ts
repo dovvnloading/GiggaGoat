@@ -549,7 +549,7 @@ function buildRoads(island: IslandData, terrain: readonly Chunk[], atmosphere: R
   for (const type of ['road', 'trail'] as const) {
     const ribbon = roadRibbonData(island, type, summitGround, true);
     const across = type === 'trail' ? surfaceTrailBanks(island, ribbon) : [];
-    const { positions, indices, crossSections, skirtVertices } = ribbon;
+    const { positions, indices, crossSections } = ribbon;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(indices);
@@ -573,12 +573,9 @@ function buildRoads(island: IslandData, terrain: readonly Chunk[], atmosphere: R
       // height separately so sloping trail embankments retain stone detail.
       const uv = geometry.getAttribute('uv');
       const bankDepth = new Float32Array(uv.count);
-      for (const [index, i] of skirtVertices.entries()) {
+      for (const [i,depth] of ribbon.trailCuts!.banks) {
         uv.setXY(i, (positions[i * 3]! + positions[i * 3 + 2]!) / tile, positions[i * 3 + 1]! / tile);
-        if (index % 4 >= 2) {
-          const upper = skirtVertices[index - 2]!;
-          bankDepth[i] = (positions[upper * 3 + 1]! - positions[i * 3 + 1]!) / (island.size / 600);
-        }
+        bankDepth[i]=depth;
       }
       geometry.setAttribute('bankDepth', new THREE.BufferAttribute(bankDepth, 1));
       geometry.setAttribute('trailAcross', new THREE.Float32BufferAttribute(across, 1));

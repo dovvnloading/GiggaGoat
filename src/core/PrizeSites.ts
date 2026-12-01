@@ -1,4 +1,5 @@
 import {terrainFaceHeight} from '../world/terrain';
+import {footprintOverlaps} from '../world/footprints';
 import type {IslandData, Vec3} from '../world/types';
 import type {HappeningSite} from './IslandHappenings';
 
@@ -25,11 +26,16 @@ export function prizeSites(island:IslandData,happenings:readonly HappeningSite[]
     let best:PrizeSite|undefined,score=Infinity;
     const obstacles=island.props.filter(p=>p.collidable && p.size.y>1.1*scale && Math.hypot(p.transform.position.x-poi.center.x,p.transform.position.z-poi.center.z)<75*scale);
     const nearbyBoards=boards.filter(b=>Math.hypot(b.position.x-poi.center.x,b.position.z-poi.center.z)<75*scale);
+    const kit=island.colliders.flatMap(c=>c.shape!=='heightfield' && c.id.startsWith('kit-'+district+'-')
+      ? [{...c.transform.position,sx:c.size.x,sz:c.size.z,yaw:c.transform.rotationY}] : []);
     // Find a walkable film set or patrol lane on the generated terrain. Sample its full length.
     for(let i=0;i<180;i++){
       const yaw=i*2.39996,dist=(9+i%10*3.6)*scale, x=poi.center.x+Math.cos(yaw)*dist,z=poi.center.z+Math.sin(yaw)*dist;
       for(let heading=0;heading<6;heading++){
       const site={id,at:{x,y:terrainFaceHeight(island,x,z),z},yaw:-yaw+heading*Math.PI/3,scale};
+      // Reserve the disguises, player approach and all three goals as a single lane.
+      const lane={...local(site,-.25,0,6),sx:7.5*scale,sz:18*scale,yaw:site.yaw};
+      if(kit.some(piece=>footprintOverlaps(lane,piece)))continue;
       let cost=dist*.025/scale;
       lane: for(const side of [-3,0,2.4])for(const forward of [-2,0,4,9,14]){
         if(cost>=score)break lane;
