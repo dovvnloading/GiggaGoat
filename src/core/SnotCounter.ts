@@ -32,6 +32,8 @@ export function buildSnotCounter(site: NonNullable<ReturnType<typeof shopSite>>,
     paint(new T.BoxGeometry(.36,.09,1.05).rotateX(.14),c,x,2.59,.03);
     box(x,2.43,.54,.36,.18,.06,c);
   }
+  // Bake two versions of the same shelf. Each distance uses one draw for the stall and stock.
+  const shellParts=parts.length;
   for(let i=0;i<3;i++){
     const id=(['plunger-crown','egg-beret','laundry-monster'] as const)[i]!;
     const g=collection.geometry(id).clone();
@@ -40,6 +42,18 @@ export function buildSnotCounter(site: NonNullable<ReturnType<typeof shopSite>>,
     parts.push(g);
   }
   const geometry=mergeGeometries(parts)!;
+  for(const part of parts.splice(shellParts)) part.dispose();
+  const oval=(x:number,y:number,z:number,w:number,h:number,d:number,color:number)=>
+    paint(new T.SphereGeometry(1,10,5).scale(w,h,d),color,x,y,z);
+  paint(new T.CylinderGeometry(.083,.329,.20,12),0xb6374b,-.90,1.165,.02);
+  paint(new T.CylinderGeometry(.058,.043,.54,8),0xc58749,-.90,1.53,.02);
+  oval(0,1.16,.02,.38,.095,.34,0xffedc6);
+  oval(-.056,1.24,.013,.167,.111,.16,0xffad19);
+  box(.90,1.17,.1,.61,.18,.54,0x965f3c);
+  paint(new T.CylinderGeometry(.297,.232,.43,12).scale(1.17,1,1),0x926998,.90,1.46,.095);
+  oval(.90,1.76,.095,.35,.069,.30,0x8ac2b0);
+  for(const x of [.76,1.04])oval(x,1.86,.246,.09,.10,.09,cream);
+  const distantGeometry=mergeGeometries(parts)!;
   for(const part of parts) part.dispose();
   const finish=new T.MeshStandardMaterial({vertexColors:true,roughness:.8});
   const stall=new T.Mesh(geometry,finish);stall.castShadow=true;stall.receiveShadow=true;root.add(stall);
@@ -56,5 +70,16 @@ export function buildSnotCounter(site: NonNullable<ReturnType<typeof shopSite>>,
   const plate=new T.PlaneGeometry(2.05,.48);
   const enamel=new T.MeshBasicMaterial({map:ink});
   const sign=new T.Mesh(plate,enamel);sign.position.set(0,2.5,.59);root.add(sign);
-  return {root,dispose(){root.removeFromParent();geometry.dispose();finish.dispose();plate.dispose();ink.dispose();enamel.dispose();}};
+  return {
+    root,
+    update(camera:T.PerspectiveCamera){
+      const distance=camera.position.distanceToSquared(root.position)/(site.scale*site.scale);
+      root.visible=distance < 110**2;
+      const cutoff=stall.geometry===geometry ? 14 : 12;
+      stall.geometry=distance < cutoff*cutoff ? geometry : distantGeometry;
+    },
+    dispose(){
+      root.removeFromParent();geometry.dispose();distantGeometry.dispose();finish.dispose();plate.dispose();ink.dispose();enamel.dispose();
+    }
+  };
 }

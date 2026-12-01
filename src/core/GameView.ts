@@ -1162,7 +1162,7 @@ export class GameView {
     this.vehicles.update(this.game.physics.time,this.camera.position);
     this.cartVisuals.update(this.game.physics,this.game.physics.alpha,this.camera.position);
     this.updateCameraFraming(sceneDt);
-    if (this.snotCounter) this.snotCounter.root.visible = this.camera.position.distanceToSquared(this.snotCounter.root.position) < (110*this.game.island.size/600)**2;
+    this.snotCounter?.update(this.camera);
     this.keepsakeVisuals.update(this.camera.position, !match && !this.titleCamera && this.game.ambientLifeEnabled,
       this.game.stuntGear,this.game.physics.time,this.game.prizes.trial?.id || (this.game.landShark.loan && 'land-shark'));
     const sharkRoam=!match && !this.titleCamera && this.game.ambientLifeEnabled;
