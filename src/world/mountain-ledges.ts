@@ -67,8 +67,13 @@ function footprint(prop: PropDescriptor): Vec3 {
 }
 
 function overlapsProp(other: PropDescriptor, position: Vec3, yaw: number, size: Vec3, gap: number): boolean {
-  const at = other.transform.position, bounds = footprint(other);
+  const at = other.transform.position;
   const dx = at.x - position.x, dz = at.z - position.z;
+  // The sum of horizontal extents encloses either rotated box. Reject distant
+  // scenery before calculating trunk bounds and the exact separating axes.
+  const reach = (other.size.x + other.size.z + size.x + size.z) / 2 + gap;
+  if (Math.abs(dx) > reach || Math.abs(dz) > reach) return false;
+  const bounds = footprint(other);
   if (Math.abs(at.y - position.y) >= (bounds.y + size.y) / 2 ||
     Math.hypot(dx, dz) >= (Math.hypot(bounds.x, bounds.z) + Math.hypot(size.x, size.z)) / 2 + gap) return false;
   const otherYaw = other.transform.rotationY;
@@ -141,8 +146,9 @@ export function clearMountainLedges(island: IslandData): Record<string, Vec3> {
         !other.id.startsWith(MOUNTAIN_DRESSING) && overlapsProp(other, ledge.transform.position, ledge.transform.rotationY, ledge.size, .20)))));
   const planted = solids.filter(prop => prop.id.startsWith(MOUNTAIN_DRESSING + 'tree-pine-') ||
     prop.id.startsWith(MOUNTAIN_DRESSING + 'bush-'));
+  const plantingClearanceSq = (5 * scale) ** 2;
   const fitsOtherProps = (ledge: PropDescriptor, site: LedgeSite) => planted.every(({ transform: { position } }) =>
-    Math.hypot(site.position.x - position.x, site.position.z - position.z) >= 5 * scale) &&
+    (site.position.x - position.x) ** 2 + (site.position.z - position.z) ** 2 >= plantingClearanceSq) &&
     solids.every(other => other === ledge || !overlapsProp(other, site.position, site.yaw, ledge.size, .20));
   const range = (SEARCH_ARC + 14) * scale;
   const plans = blocked.map(ledge => {

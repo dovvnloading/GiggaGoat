@@ -43,7 +43,10 @@ function streetScene(island:IslandData,site:TownSite) {
       }
     }
     g.setAttribute('uv',new T.BufferAttribute(tex,2));
-    g.rotateZ(rz).rotateX(rx).rotateY(ry).translate(x,y,z);
+    if(rz)g.rotateZ(rz);
+    if(rx)g.rotateX(rx);
+    if(ry)g.rotateY(ry);
+    if(x || y || z)g.translate(x,y,z);
     if(!normal)g.computeVertexNormals();
     g.setAttribute('color',new T.BufferAttribute(rgb,3));
     const position=g.getAttribute('position'),free=new Float32Array(position.count);
