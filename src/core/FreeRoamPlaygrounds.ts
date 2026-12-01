@@ -30,7 +30,7 @@ export const CHAIN_TARGETS = 6;
 const CHAIN_SECONDS = 7;
 const STUNT_SECONDS = 20;
 const groundDistance = (a: Vec3, b: Vec3) => Math.hypot(a.x-b.x,a.z-b.z);
-const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+
 const title = (id: PlaygroundId) => id === 'chain' ? 'Crane Yard Chain Reaction' : 'Boardwalk Toybox Stunts';
 const seconds = (n: number) => n.toFixed(1) + 's';
 
@@ -95,7 +95,7 @@ export function placePlaygrounds(island: IslandData, excluded: readonly {x:numbe
 type ChainRun = { kind:'chain'; site:PlaygroundSite; armedAt:number; started?:number; teleport:number;
   affected:Set<number>; popped:boolean; result?:string };
 type StuntRun = { kind:'stunt'; site:PlaygroundSite; armedAt:number; started?:number; teleport:number;
-  toy?:StuntToy; gate:number; result?:string };
+  toy?:StuntToy; previous?:Vec3; gate:number; result?:string };
 type Run = ChainRun | StuntRun;
 
 /** Fixed-tick free-roam trial controller; uses existing Rapier and Toybox events.
@@ -220,7 +220,7 @@ export class FreeRoamPlaygrounds {
     }
     if (run.toy && run.toy!==cue.toy) {run.result='Use one stunt toy · retry';return;}
     if (!run.toy && groundDistance(run.site.position,cue.position)<=5*run.site.scale) {
-      run.toy=cue.toy;run.started=this.game.physics.time;
+      run.toy=cue.toy;run.started=this.game.physics.time;run.previous={...this.game.goat.torso.translation()};
     }
   }
 
@@ -246,9 +246,22 @@ export class FreeRoamPlaygrounds {
     }
     if (elapsed>STUNT_SECONDS) {run.result='Time up · retry';return;}
     const gate=run.site.gates[run.gate], torso=g.goat.torso.translation();
-    if (gate && !g.goat.locomotion.grounded && !g.goat.isRagdoll && distance(torso,gate)<=1.65*run.site.scale) {
-      run.gate++;
-      return;
+    const previous = run.previous;
+    run.previous = torso;
+    if (gate && previous && !g.goat.locomotion.grounded && !g.goat.isRagdoll) {
+      const d = run.site.direction;
+      const depth = (p: Vec3) => (p.x-gate.x)*d.x + (p.z-gate.z)*d.z;
+      const from = depth(previous), to = depth(torso);
+      if (from < 0 && to >= 0) {
+        const t = -from/(to-from);
+        const lateral = (previous.x+(torso.x-previous.x)*t-gate.x)*d.z -
+          (previous.z+(torso.z-previous.z)*t-gate.z)*d.x;
+        const height = previous.y+(torso.y-previous.y)*t-gate.y;
+        if (Math.hypot(lateral,height) <= 1.65*run.site.scale) {
+          run.gate++;
+          return;
+        }
+      }
     }
     const last=run.site.gates[run.site.gates.length-1];
     if (!gate && last && g.goat.locomotion.grounded && !g.goat.isRagdoll &&
