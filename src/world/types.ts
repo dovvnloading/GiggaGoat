@@ -184,6 +184,7 @@ export interface IslandData {
   /** Finished driving alignment around the stairs. The public route graph still reaches the Dam board. */
   damCarriageways?: RoadDescriptor[];
   vergeLamps?: import('./verge-lamps').VergeLamp[];
+  townSites?: import('./town-details').TownSite[];
   streets?: import('./neighborhoods').NeighborhoodStreet[];
   props: PropDescriptor[];
   /** Bottom-aligned kit meshes and their matching physical scenery. */

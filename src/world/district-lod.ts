@@ -25,12 +25,11 @@ export interface BakedPlacement<Model extends string> {
 }
 
 // Limit the deviation in world metres. From the travel camera the allowed error
-// projects to roughly one pixel; vertex paint and the original normals survive.
+// projects to roughly one pixel. Retain vertex paint and hard architectural edges.
 export function skylineGeometry(source: THREE.BufferGeometry, fraction: number, errorMetres: number,
   welded = false, pruneSmallParts = false): THREE.BufferGeometry {
   if (!MeshoptSimplifier.supported || source.getAttribute('position').count < 12) return source;
-  // The horizon is an index-only reduction of the already welded skyline.
-  // Sharing the attribute buffers also avoids uploading another copy on the first distant frame.
+  // The second reduction can start from the already welded skyline.
   const mesh = welded ? new THREE.BufferGeometry() : mergeVertices(source, 1e-4);
   if (welded) {
     for (const [name, attribute] of Object.entries(source.attributes)) mesh.setAttribute(name, attribute);
@@ -51,7 +50,15 @@ export function skylineGeometry(source: THREE.BufferGeometry, fraction: number, 
   mesh.setIndex(new THREE.BufferAttribute(reduced, 1));
   // Edge collapse can put two previously distinct faces on the same triangle.
   removeCoincidentDistrictFaces(mesh);
-  return mesh;
+  // Collapsing a cornice into the wall can reuse a soffit normal, or even a
+  // zero normal from a collapsed bevel. Shade the actual remaining planes.
+  // Split before computing normals so a sill never shares lighting with its wall.
+  const planes = mesh.toNonIndexed();
+  planes.computeVertexNormals();
+  const shaded = mergeVertices(planes, 1e-5);
+  planes.dispose();
+  mesh.dispose();
+  return shaded;
 }
 
 /** Paint seams and window normals do not affect a sun shadow. Weld positions alone

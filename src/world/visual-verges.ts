@@ -18,6 +18,7 @@ interface Plant {
   length: number;
   yaw: number;
   shade: number;
+  streetside?: boolean;
 }
 
 // Max lengths in metres. A drift uses one palette so the silhouettes and
@@ -110,6 +111,7 @@ export function planVerges(island: IslandData, pavedAt: (x: number, z: number) =
   for (let i = 1; i < footpath.length; i++) reserveLine(footpath[i - 1]!, footpath[i]!, 2.25 * scale);
   const outflow = getDamOutflow(island);
 
+  let streetside = false;
   const plant = (point: Vec2, spec: PlantSpec) => {
     const { x, z } = point;
     const [model, min, max] = spec;
@@ -134,7 +136,7 @@ export function planVerges(island: IslandData, pavedAt: (x: number, z: number) =
       Math.abs(capeSurface(island, x, z - radius) - y),
     );
     if (grade > radius * .54) return;
-    result.push({ model, length, yaw: rng.range(0, Math.PI * 2), shade: rng.range(.83, 1.13),
+    result.push({ model, length, streetside, yaw: rng.range(0, Math.PI * 2), shade: rng.range(.83, 1.13),
       position: { x, y: y - grade * .4 - .018 * scale, z } });
     counts.set(key, count + 1);
     reserveDisc(point, length * .31);
@@ -184,6 +186,30 @@ export function planVerges(island: IslandData, pavedAt: (x: number, z: number) =
       drift((from.x + to.x) / 2 - dz * offset, (from.z + to.z) / 2 + dx * offset, dx, dz, 5);
     }
   }
+  streetside = true;
+  const streets = island.streets ?? [];
+  for (const street of streets) {
+    for (let i=1;i<street.points.length;i++) reserveLine(street.points[i-1]!,street.points[i]!,street.width/2+street.sidewalk+.18*scale);
+    for (const w of street.walks) reserveLine(w.from,w.to,w.width/2+.25*scale);
+    for (const court of street.courts) for (const p of court.pieces) reserveDisc(p.bottom,p.length*.62);
+  }
+  for (const s of island.townSites??[]) reserveDisc(s,2.6*scale);
+  for (const l of island.vergeLamps??[]) reserveDisc(l.foot,.43*scale);
+  for (const street of streets) {
+    const coastal=street.district==='baa-ardwalk'||street.district==='old-lighthouse';
+    const forest=street.district==='whispering-pines', works=['crane-yard','the-dam'].includes(street.district);
+    const pocket=coastal?[heather,shingle,heather]:forest?[fern,chips,mushrooms]:works?[chips,scrub,fern]:[scrub,heather,flowers];
+    let bank=1;
+    for(let i=3;i<street.points.length-2;i+=5) {
+      const a=street.points[i-1]!,b=street.points[i]!,dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+      if(len<.001)continue;
+      bank*=-1;
+      for(let j=0;j<5;j++){
+        const along=(j-2)*.95*scale,across=bank*(street.width/2+street.sidewalk+(1.24+.74*(j%2))*scale);
+        plant({x:b.x+(dx*along+dz*across)/len,z:b.z+(dz*along-dx*across)/len},pocket[j%3]!);
+      }
+    }
+  }
   return result;
 }
 
@@ -195,8 +221,8 @@ export function buildVergeVisuals(island: IslandData, pavedAt: (x: number, z: nu
   const cells = new Map<string, THREE.BufferGeometry[]>();
   const models = new Map<Model, THREE.BufferGeometry>();
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  for (const { model, position, length, yaw, shade } of planVerges(island, pavedAt)) {
-    const key = Math.floor(position.x / cellSize) + ':' + Math.floor(position.z / cellSize);
+  for (const { model, position, length, yaw, shade, streetside } of planVerges(island, pavedAt)) {
+    const key = (streetside?'street:':'')+Math.floor(position.x / cellSize) + ':' + Math.floor(position.z / cellSize);
     let source = models.get(model);
     if (!source) {
       source = kitShape(model);
@@ -222,13 +248,13 @@ export function buildVergeVisuals(island: IslandData, pavedAt: (x: number, z: nu
     mesh.name = 'island-verge-' + key;
     mesh.receiveShadow = true;
     group.add(mesh);
-    return { mesh, bounds: geometry.boundingSphere! };
+    return { mesh, bounds: geometry.boundingSphere!, range:key.startsWith('street:')?25:SIGHT_RANGE };
   });
   return {
     group,
     update(position: THREE.Vector3, frustum: THREE.Frustum) {
-      for (const { mesh, bounds } of batches) {
-        mesh.visible = position.distanceToSquared(bounds.center) <= (SIGHT_RANGE * scale + bounds.radius) ** 2 &&
+      for (const { mesh, bounds, range } of batches) {
+        mesh.visible = position.distanceToSquared(bounds.center) <= (range * scale + bounds.radius) ** 2 &&
           frustum.intersectsSphere(bounds);
       }
     },

@@ -33,6 +33,7 @@ import { TerrainFrustum } from './terrain-frustum';
 import { buildHabitatBeds } from './habitat-beds';
 import { buildMeadowScatter } from './visual-meadow';
 import { buildVergeVisuals } from './visual-verges';
+import { buildTownDetails } from './visual-town-details';
 import { buildHarborLife } from './visual-harbor-life';
 import { buildDeliveryTruck } from './visual-delivery-truck';
 import { buildIslandGuests } from './visual-island-guests';
@@ -664,6 +665,8 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   const meadow = buildMeadowScatter(island, sky.atmosphere, finish.pavedAt, wind);
   group.add(meadow);
   const verges = buildVergeVisuals(island, finish.pavedAt);
+  const townDetails = buildTownDetails(island,sky.atmosphere.uWinter);
+  group.add(townDetails.group);
   group.add(verges.group);
   const groundStory = buildGroundStory(island, finish.pavedAt);
   const gardens = planPocketGardens(island, finish.pavedAt);
@@ -776,6 +779,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   function setDayNight(phase: number, weather?: IslandWeather): void {
     const state = sky.update(((phase % 1) + 1) % 1, weather);
     const summer = !weather?.snow;
+    townDetails.setSummer(summer);
     finish.group.visible = orchardSoil.visible = summer;
     meadow.visible = flowers.group.visible = pollinators.group.visible = verges.group.visible = beds.summer.visible = summer;
     if (!summer && !requestedPowder && typeof document !== 'undefined' && typeof document.createElementNS === 'function') {
@@ -862,6 +866,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(matrix);
     const pos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+    townDetails.update(pos,elapsed);
     for(const {mark,bounds} of surfaceMarks)
       mark.visible=bounds.distanceToPoint(pos)<105*island.size/600*detailScale;
     frustum.setEye(pos, camera instanceof THREE.PerspectiveCamera);
@@ -919,6 +924,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     sceneDisposed = true;
     summerGrain.dispose(); powder?.dispose();
     restaurant.dispose();
+    townDetails.dispose();
     delivery?.dispose();
     guests.dispose();
     roadLighting.dispose();
