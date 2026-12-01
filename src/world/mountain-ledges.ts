@@ -149,10 +149,20 @@ export function clearMountainLedges(island: IslandData): Record<string, Vec3> {
     const { x, z } = ledge.transform.position;
     const nearby = faces.filter(({ bounds }) => bounds.min.x <= x + range && bounds.max.x >= x - range &&
       bounds.min.z <= z + range && bounds.max.z >= z - range);
+    const cellSize=8*scale,grid=new Map<string,TrailFace[]>();
+    const reach=Math.hypot(ledge.size.x/2+LEDGE_MARGIN,ledge.size.z/2+LEDGE_MARGIN);
+    for(const face of nearby){
+      for(let x=Math.floor((face.bounds.min.x-reach)/cellSize);x<=Math.floor((face.bounds.max.x+reach)/cellSize);x++)
+        for(let z=Math.floor((face.bounds.min.z-reach)/cellSize);z<=Math.floor((face.bounds.max.z+reach)/cellSize);z++){
+          const key=x+','+z,list=grid.get(key);
+          if(list)list.push(face);else grid.set(key,[face]);
+        }
+    }
     return {
-      ledge,
-      sites: nearbySites(island, summit, ledge).filter(site =>
-        !crossesTrail(nearby, site.position, site.yaw, ledge.size, LEDGE_MARGIN) && fitsOtherProps(ledge, site)),
+      ledge, sites: nearbySites(island,summit,ledge).filter(site=>{
+        const faces=grid.get(Math.floor(site.position.x/cellSize)+','+Math.floor(site.position.z/cellSize))??[];
+        return !crossesTrail(faces,site.position,site.yaw,ledge.size,LEDGE_MARGIN) && fitsOtherProps(ledge,site);
+      }),
     };
   }).sort((a, b) => a.sites.length - b.sites.length);
   for (const { ledge, sites } of plans) {

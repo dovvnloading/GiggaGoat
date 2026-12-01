@@ -268,9 +268,9 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   island.colliders.push(...mountainShelfRoots(island));
   island.vergeLamps = planVergeLamps(island);
   island.townSites = placeTownSites(island);
-  spaceLooseScenery(island);
   island.colliders.push(...townColliders(island));
   island.colliders.push(...vergeLampColliders(island), ...copperClawColliders(island));
+  spaceLooseScenery(island);
   island.colliders.unshift(makeHeightfieldCollider(island));
   // The last round leaves only the mountain's highest scramble.
   const summit = island.pois.find(p => p.id === 'mt-gigga')!.center.y;

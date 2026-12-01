@@ -309,7 +309,7 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
   for (const side of [-1, 1]) {
     for (const dz of [-25, 9, 28]) {
       scatter(OAK_VARIANTS[oakIndex++ % OAK_VARIANTS.length]!,
-        side * (side < 0 && dz === 9 ? 47.5 : 43), dz, 6.8, 13.5, 6.8);
+        side * (side < 0 && dz === 9 ? 52 : 43), dz, 6.8, 13.5, 6.8);
     }
   }
   scatter('bread', -12.85, 32.8, 2.7, 2.05, 1.2, Math.PI / 2);

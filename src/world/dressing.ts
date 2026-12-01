@@ -573,9 +573,18 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
       const p = bridge.points[i]!;
       if (!p.bridge) continue;
       const side = roadSideOffset(bridge, i, bridge.width * 0.5 + 0.3 * scale);
+      const cottage = island.props.find(prop => prop.poiId === light && prop.kind === 'cottage');
+      const towardWater = bridge.points[bridge.to === light ? i-1 : i+1] ?? p;
+      let inset = 0;
+      if (cottage) {
+        const wall = { ...cottage.transform.position, sx:cottage.size.x, sz:cottage.size.z, yaw:cottage.transform.rotationY };
+        while (inset < 1 && [-1,1].some(sign => footprintOverlaps(wall,{
+          x:p.x+(towardWater.x-p.x)*inset+sign*side.x,z:p.z+(towardWater.z-p.z)*inset+sign*side.z,
+          sx:.6*scale,sz:.6*scale,yaw:0}))) inset+=.125;
+      }
       for (const sign of [-1, 1]) {
-        place('rope-rail', p.x + sign * side.x, p.z + sign * side.z,
-          0.35, 3, 0.35, light, { y: p.y + 1.1 * scale, color: 0x996b49 });
+        place('rope-rail', p.x+(towardWater.x-p.x)*inset+sign*side.x, p.z+(towardWater.z-p.z)*inset+sign*side.z,
+          0.35, 3, 0.35, light, { y: p.y+(towardWater.y-p.y)*inset+1.1*scale, color: 0x996b49 });
       }
     }
   }

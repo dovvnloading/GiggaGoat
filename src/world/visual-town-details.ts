@@ -302,7 +302,7 @@ export function buildTownDetails(island:IslandData,winter:{value:number},state=n
     wear.name=court?'paved-frontage':'worn-footing';wear.receiveShadow=true;m.add(wear);
     const activity=buildTownActivity(island,s,state,s.kind==='books'?bookMaterial:activityMaterial);
     if(activity){activity.group.name='street-activity';m.add(activity.group);activity.update(0);}
-    return {mesh:m,wear,near:m.geometry,far:m.geometry,activity};
+    return {mesh:m,wear,trade:isTrade(s.kind),near:m.geometry,far:m.geometry,activity};
   });
   let summer=true;
   if(MeshoptSimplifier.supported)void MeshoptSimplifier.ready.then(()=>{
@@ -316,8 +316,9 @@ export function buildTownDetails(island:IslandData,winter:{value:number},state=n
     update(eye:T.Vector3,time:number,daylight=1){
       breeze.value=time;night.value=1-T.MathUtils.smoothstep(daylight,.07,.52);
       bookMaterial.emissive.setRGB(.070*night.value,.037*night.value,.012*night.value);
-      for(const {mesh,wear,near,far,activity} of entries){
+      for(const {mesh,wear,near,far,activity,trade} of entries){
         const distance=eye.distanceToSquared(mesh.position)/(k*k);
+        mesh.castShadow=trade && distance<24**2;
         mesh.visible=distance<(mesh.visible?55:50)**2;
         mesh.geometry=distance<(mesh.geometry===near?21:18)**2?near:far;
         wear.visible=wear.material===paving || (summer && distance<28**2);

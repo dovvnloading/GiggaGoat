@@ -120,7 +120,8 @@ function hoofingtonThroughStreet(allRoads: readonly RoadDescriptor[], scale: num
   const northEnd = street.points[0]!, southEnd = street.points.at(-1)!;
   const fromFarm = [...north.points].reverse().findIndex(point => point.z <= northEnd.z - 3 * scale);
   let northIndex = north.points.length - 1 - fromFarm;
-  const southIndex = south.points.findIndex(point => point.z >= southEnd.z + 3 * scale);
+  const southIndex = south.points.findIndex(point => point.z >= southEnd.z + 3 * scale &&
+    Math.hypot(point.x - southEnd.x, point.z - southEnd.z) >= 13 * scale);
   if (fromFarm < 0 || southIndex < 0) return null;
 
   const points: RoadPoint[] = [];
@@ -132,22 +133,10 @@ function hoofingtonThroughStreet(allRoads: readonly RoadDescriptor[], scale: num
       widths.push(width);
     }
   }
-  function taper(edge: RoadPoint, anchor: RoadPoint, width: number): void {
-    for (const t of [.25, .50, .75]) {
-      const eased = t * t * (3 - 2 * t);
-      points.push({
-        x: THREE.MathUtils.lerp(edge.x, anchor.x, eased),
-        y: THREE.MathUtils.lerp(edge.y, anchor.y, t),
-        z: THREE.MathUtils.lerp(edge.z, anchor.z, t),
-        bridge: false,
-      });
-      widths.push(THREE.MathUtils.lerp(streetWidth, width, eased));
-    }
-  }
   // Start turning before the old regional spline overshoots the high street.
   // Both full-size vehicles can then round the corner at the same time.
   let approachLength = 0;
-  while (northIndex > 1 && approachLength < 5.2 * scale) {
+  while (northIndex > 1 && approachLength < 14 * scale) {
     const p = north.points[northIndex]!, previous = north.points[northIndex - 1]!;
     if (previous.bridge || p.bridge) break;
     approachLength += Math.hypot(p.x - previous.x, p.z - previous.z);
@@ -156,7 +145,7 @@ function hoofingtonThroughStreet(allRoads: readonly RoadDescriptor[], scale: num
   append(north.points.slice(0, northIndex + 1), north.width);
   const anchor = north.points[northIndex]!, incoming = north.points[Math.max(0, northIndex - 1)]!;
   const tangent = new THREE.Vector2(anchor.x - incoming.x, anchor.z - incoming.z).normalize();
-  const handle = Math.min(5.5 * scale, .52 * Math.hypot(northEnd.x - anchor.x, northEnd.z - anchor.z));
+  const handle = Math.min(11 * scale, .46 * Math.hypot(northEnd.x - anchor.x, northEnd.z - anchor.z));
   const turn = new THREE.CubicBezierCurve(
     new THREE.Vector2(anchor.x, anchor.z),
     new THREE.Vector2(anchor.x + tangent.x * handle, anchor.z + tangent.y * handle),
@@ -178,7 +167,18 @@ function hoofingtonThroughStreet(allRoads: readonly RoadDescriptor[], scale: num
       THREE.MathUtils.lerp(north.width, street.width, t));
   }
   for (const p of street.points) addGraded(p, street.width);
-  taper(southEnd, south.points[southIndex]!, south.width);
+  const exit = south.points[southIndex]!, next = south.points[southIndex + 1] ?? exit;
+  const outgoing = new THREE.Vector2(next.x-exit.x,next.z-exit.z).normalize();
+  const exitHandle = .43*Math.hypot(exit.x-southEnd.x,exit.z-southEnd.z);
+  const southTurn = new THREE.CubicBezierCurve(
+    new THREE.Vector2(southEnd.x,southEnd.z), new THREE.Vector2(southEnd.x,southEnd.z+exitHandle),
+    new THREE.Vector2(exit.x-outgoing.x*exitHandle,exit.z-outgoing.y*exitHandle),new THREE.Vector2(exit.x,exit.z),
+  );
+  for(let i=1;i<8;i++){
+    const t=i/8,p=southTurn.getPointAt(t);
+    addGraded({x:p.x,z:p.y,y:THREE.MathUtils.lerp(southEnd.y,exit.y,t),bridge:false},
+      THREE.MathUtils.lerp(street.width,south.width,t));
+  }
   append(south.points.slice(southIndex), south.width);
   return { run: { id: street.id, points, width: street.width, widths }, replaced: new Set([street.id, north.id, south.id]) };
 }
@@ -210,6 +210,32 @@ function downtownNorthApproach(road: RoadDescriptor, points: readonly RoadPoint[
   return { point: { x: (left + right) / 2, y, z, bridge: false }, width: right - left, rest };
 }
 
+/** Round the dry hairpin where the last mountain spiral turns toward the farm.
+ * Preserve the route graph and all bridge and summit checkpoint stations. */
+function farmTrailBend(points: RoadPoint[], scale: number): RoadPoint[] {
+  const i=points.findIndex((p,i)=>{
+    if(i<2 || i+2>=points.length || p.bridge)return false;
+    const a=points[i-1]!,b=points[i+1]!;
+    const dx=p.x-a.x,dz=p.z-a.z,ex=b.x-p.x,ez=b.z-p.z;
+    return dx*ex+dz*ez < -.15*Math.hypot(dx,dz)*Math.hypot(ex,ez);
+  });
+  if(i<0)return points;
+  const turn=points[i]!;
+  let left=i-1,right=i+1;
+  const distance=(p:RoadPoint)=>Math.hypot(p.x-turn.x,p.z-turn.z);
+  while(left>0 && distance(points[left]!)<10*scale)left--;
+  while(right+1<points.length && distance(points[right]!)<10*scale)right++;
+  if(points.slice(left,right+1).some(p=>p.bridge))return points;
+  const start=points[left]!,end=points[right]!;
+  const curve=new THREE.QuadraticBezierCurve(new THREE.Vector2(start.x,start.z),
+    new THREE.Vector2(turn.x,turn.z),new THREE.Vector2(end.x,end.z));
+  const arc=Array.from({length:7},(_,k)=>{
+    const t=(k+1)/8,p=curve.getPointAt(t);
+    return {x:p.x,z:p.y,y:THREE.MathUtils.lerp(start.y,end.y,t),bridge:false};
+  });
+  return [...points.slice(0,left+1),...arc,...points.slice(right)];
+}
+
 export function roadRibbonRuns(island: IslandData, type: RoadDescriptor['type']): RoadRibbonRun[] {
   const regional = island.roads.map(road => island.damCarriageways?.find(lane => lane.id === road.id) ?? road);
   const allRoads = [...regional, ...makeLocalStreets(island)];
@@ -230,7 +256,8 @@ export function roadRibbonRuns(island: IslandData, type: RoadDescriptor['type'])
   for (const road of allRoads) {
     if (road.type !== type || throughStreet?.replaced.has(road.id)) continue;
     if (joinedDamRoad && road === damWest) continue;
-    const original = road.id === DAM_MOUNTAIN_TRAIL ? damMountainTrailDirt(island, road) :
+    const original = road.id === SUMMIT_ASCENT_TRAIL ? farmTrailBend(road.points,scale) :
+      road.id === DAM_MOUNTAIN_TRAIL ? damMountainTrailDirt(island, road) :
       joinedDamRoad && road === damEast ? joinedDamRoad : road.points;
     const approach = road.id === MOUNTAIN_SPIRAL_TRAIL || road.id === DAM_EAST_ROAD ?
       downtownNorthApproach(road, original, downtown, scale) : null;
@@ -443,10 +470,12 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
       joins.set(cap.point, new THREE.Vector2(cap.point.x - inner.x, cap.point.z - inner.z).normalize());
     }
   }
+  let gate: { start:number; count:number; visualStart:number; visualEnd:number; floorStart:number; floorEnd:number } | undefined;
   for (const run of runs) {
     const { points, width, widths, squareNorthStart, squareSouthEnd } = run;
     const side = summitSide.get(run);
     const firstVertex = positions.length / 3;
+    const visualStart=indices.length, floorStart=supportIndices.length;
     let station = 0;
     const directions = points.slice(1).map((b, i) => {
       const a = points[i]!;
@@ -566,6 +595,25 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
       segments.push({ a: p, b: q, firstVertex: a, station });
       station += horizontal;
     }
+    if (run.id === 'crane-yard-gate-spur') gate = { start:firstVertex, count:points.length*6,
+      visualStart, visualEnd:indices.length, floorStart, floorEnd:supportIndices.length };
+  }
+  if (gate) {
+    const {start,count,visualStart,visualEnd,floorStart,floorEnd}=gate;
+    const local = {positions:positions.slice(start*3,(start+count)*3),
+      indices:indices.slice(visualStart,visualEnd).map(i=>i-start),
+      supportIndices:supportIndices.slice(floorStart,floorEnd).map(i=>i-start)};
+    const shoulders=skirtVertices.filter(i=>i>=start && i<start+count).map(i=>i-start);
+    const bypass = {positions,indices:[],supportIndices:supportIndices.filter(i=>i<start || i>=start+count)};
+    const boundary=fitTrailJunctions(local,bypass,shoulders,scale);
+    const firstExtra=positions.length/3;
+    for(let i=0;i<3*count;i++)positions[start*3+i]=local.positions[i]!;
+    positions.push(...local.positions.slice(3*count));
+    const half=crossSections[start*2+1]!;
+    for(let i=count;i<boundary.across.length;i++)crossSections.push(boundary.across[i]!,half);
+    const index=(i:number)=>i<count ? start+i : firstExtra+i-count;
+    indices.splice(visualStart,visualEnd-visualStart,...local.indices.map(index));
+    supportIndices.splice(floorStart,floorEnd-floorStart,...local.supportIndices.map(index));
   }
   if (junctionFaces.length) {
     const junctionHeight = (x: number, z: number): number => {
