@@ -36,6 +36,10 @@ const CSS = `
 /* Paint each frame as one texture. Fractional desktop scales reveal gaps between CSS border-image tiles. */
 .gg-shell{position:absolute;inset:0;z-index:15;display:grid;place-items:center;
   --gg-frame-fit:center / 100% 100% no-repeat border-box;
+  --gg-stat-art:url('${menuSpriteUrl(MENU_SPRITES.stat)}');
+  --gg-back-art:url('${menuSpriteUrl(MENU_SPRITES.back)}');
+  --gg-purple-art:url('${menuSpriteUrl(MENU_SPRITES.purpleNormal)}');
+  --gg-gold-art:url('${menuSpriteUrl(MENU_SPRITES.yellowNormal)}');
   padding:12px;background:linear-gradient(120deg,#121632bf,#242044c4 66%,#16182fc4);
   font:900 15px/1.3 "Trebuchet MS","Arial Rounded MT Bold","Arial Black",system-ui,sans-serif;
   color:#fff4d6;text-shadow:1px 2px 1px #42304a,0 3px 3px #2c2148ad;
@@ -374,10 +378,6 @@ export class GameMenu {
     this.savedExplorationRevision = game.exploration.revision;
     document.head.appendChild(this.style);
     this.root.className = 'gg-shell';
-    this.root.style.setProperty('--gg-stat-art', `url('${menuSpriteUrl(MENU_SPRITES.stat)}')`);
-    this.root.style.setProperty('--gg-back-art', `url('${menuSpriteUrl(MENU_SPRITES.back)}')`);
-    this.root.style.setProperty('--gg-purple-art', `url('${menuSpriteUrl(MENU_SPRITES.purpleNormal)}')`);
-    this.root.style.setProperty('--gg-gold-art', `url('${menuSpriteUrl(MENU_SPRITES.yellowNormal)}')`);
     this.root.setAttribute('aria-label', 'Gigga-Goat menus');
     host.appendChild(this.root);
     this.root.addEventListener('click', event => {
