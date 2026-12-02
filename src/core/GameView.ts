@@ -38,6 +38,7 @@ import { TrafficVisuals } from '../world/visual-traffic';
 import { IslandCrewVisual } from '../world/visual-island-crew';
 import { PostmasterVisual } from '../world/visual-postmaster';
 import { GameHud, type FramePerformance } from './GameHud';
+import { GOAT_GLB_FILES } from '../character/rigged';
 import { buildShortfall } from './GameHudState';
 import { createSplashDiveMarkers, createSummitTrailMarker, hayHaulGuidance, type HayHaulGuidance } from './GigPresentation';
 import { MowDownPresentation } from './MowDownPresentation';
@@ -926,6 +927,10 @@ export class GameView {
   }
 
   private updateHud(): void {
+    if (this.input.debugVisible) {
+      const player = this.characters.player;
+      this.perfStats.playerRig = player.isReady ? GOAT_GLB_FILES[player.variant] + ' / ' + player.action : 'Legacy sculpt';
+    }
     const tideTarget = this.showingTideRoutes
       ? this.world.tideRouteTarget(this.game.goat.torso.translation()) : undefined;
     this.hud.update(this.game, this.fps, this.simMs, this.input.debugVisible,

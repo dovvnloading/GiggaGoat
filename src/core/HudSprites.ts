@@ -55,7 +55,7 @@ export function hudSpriteImage(name: HudSpriteName, className: string): string {
     hudSpriteUrl(name) + '" alt="" aria-hidden="true" draggable="false">';
 }
 
-/** Set CSS custom properties once for the full-panel images and nine-slice pills. */
+/** Set CSS custom properties once for the painted HUD artwork. */
 export function hudSpriteVariables(): string {
   return Object.entries(HUD_SPRITES).map(([key, name]) =>
     '--gg-' + key + ':url("' + hudSpriteUrl(name) + '")').join(';');

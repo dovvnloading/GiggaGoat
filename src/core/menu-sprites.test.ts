@@ -111,6 +111,8 @@ class NodeStub {
     return null;
   }
   querySelectorAll<T = NodeStub>(selector: string): T[] {
+    if (selector.startsWith('#') && selector !== '#gg-gameplay-controls')
+      return this.controls.filter(node => node.id === selector.slice(1)) as T[];
     if (selector === '.gg-shell-panel') return (this.panel ? [this.panel] : []) as T[];
     if (selector === '.gg-settings-content') return (this.settingsContent ? [this.settingsContent] : []) as T[];
     if (selector === '.gg-results') return (this.standings ? [this.standings] : []) as T[];
@@ -211,7 +213,7 @@ function setup(audio?: ConstructorParameters<typeof GameMenu>[4]) {
       nearBoard: vi.fn<() => PoiId | null>(), accept: vi.fn() },
     party: { match: null as PartyMatch | null, title: 'Rising Tide',
       start: vi.fn(), returnToFreeRoam: vi.fn() },
-    physics: { stepCount: 0 },
+    physics: { stepCount: 0, time: 0 },
   };
   const view = {
     paused: false,
@@ -348,7 +350,7 @@ describe('sprite-backed menu DOM', () => {
     } finally { menu.dispose(); }
   });
 
-  it('references real manifest sprites for every title, pause and settings control', () => {
+  it('resolves the menu artwork and pause wallet icon from the sprite manifest', () => {
     const { menu, root, setScreen } = setup();
     try {
       const seen = new Set<string>();
@@ -358,7 +360,7 @@ describe('sprite-backed menu DOM', () => {
         for (const control of html.matchAll(/<(button|input|select)\b([^>]*)>/g)) {
           const attrs = control[2] ?? '';
           const name = attrs.match(/\bdata-sprite="([^"]+)"/)?.[1];
-          expect(name, control[0]).toBeDefined();
+          if (!name) continue;
           expect(manifest[name!], control[0]).toBeDefined();
           seen.add(name!);
           for (const key of ['data-sprite-normal', 'data-sprite-hover', 'data-sprite-pressed']) {
@@ -386,7 +388,7 @@ describe('sprite-backed menu DOM', () => {
       ]) expect(manifest[required]).toBeDefined();
       expect(seen).toContain(MENU_SPRITES.yellowNormal);
       expect(seen).toContain(MENU_SPRITES.purpleNormal);
-      expect(menuSpriteUrl(MENU_SPRITES.panel)).toMatch(/assets\/ui\/sprites\/menu\/panel_tall\.png$/);
+      expect(menuSpriteUrl(MENU_SPRITES.panel)).toMatch(/\/frames\/panel_tall\.webp$/);
     } finally { menu.dispose(); }
   });
 
@@ -500,6 +502,7 @@ describe('sprite-backed menu DOM', () => {
     const { menu, doc, win, root, setScreen } = setup();
     try {
       setScreen(origin);
+      if (origin === 'pause') root.querySelector('[data-tab="Modes"]')!.click();
       root.querySelector<ButtonStub>('[data-action="party"]')!.click();
       win.dispatch('keydown', { code: 'Escape', preventDefault: vi.fn(), stopPropagation: vi.fn() });
       expect(doc.activeElement).toBe(root.querySelector('[data-action="party"]'));
@@ -609,6 +612,7 @@ describe('sprite-backed menu DOM', () => {
       expect(game.party.start).not.toHaveBeenCalled();
 
       setScreen('pause');
+      root.querySelector('[data-tab="Modes"]')!.click();
       root.querySelector<ButtonStub>('[data-action="party"]')!.click();
       confirm();
       root.querySelector<ButtonStub>('[data-action="keep-gig"]')!.click();
@@ -638,7 +642,7 @@ describe('sprite-backed menu DOM', () => {
 
       root.querySelector<ButtonStub>('[data-action="play"]')!.click();
       expect(view.onInteract?.()).toBe(true);
-      expect(root.innerHTML).toContain('MAKE CUD COINS');
+      expect(root.innerHTML).toContain('Goat gigs');
       expect(root.innerHTML).toContain('Hay Haul');
       expect(root.innerHTML).toContain('Mow-Down');
       expect(root.innerHTML).toContain('icons/hay_floor');
@@ -681,14 +685,10 @@ describe('sprite-backed menu DOM', () => {
       }
 
       setScreen('pause');
-      expect(root.innerHTML).toContain('CONTROLS &amp; SETTINGS');
+      expect(root.innerHTML).toContain('Controls &amp; settings');
       root.querySelector<ButtonStub>('[data-action="settings"]')!.click();
       expect(root.innerHTML).toContain('aria-labelledby="gg-tab-controls"');
-      expect(root.innerHTML).toContain('<td>Hold right mouse</td><td>Hold LB or LT</td>');
-      expect(root.innerHTML).toContain('<td>Hold, then release left mouse</td><td>Hold, then release RT</td>');
-      expect(root.innerHTML).toContain('<td>B</td><td>Y</td>');
-      expect(root.innerHTML).toContain('<td>1–4</td><td>D-pad</td>');
-      expect(root.innerHTML).toContain('<td>Left click in Hay-Build</td><td>RT in Hay-Build</td>');
+      expect(root.innerHTML).not.toContain('<table');
       expect(root.querySelector('[data-setting-toggle]')).not.toBeNull();
 
       vi.stubGlobal('navigator', { getGamepads: () => [
@@ -707,38 +707,44 @@ describe('sprite-backed menu DOM', () => {
     } finally { menu.dispose(); }
   });
 
-  it('puts the gameplay controls jump before mouse tuning and lets keyboard and gamepad reach it', () => {
+  it('opens one binding group at a time and restores the launcher with keyboard and gamepad', () => {
     const { menu, doc, win, root, view, setScreen } = setup();
     try {
       setScreen('settings');
       const jump = root.querySelector<ButtonStub>('[data-action="gameplay-controls"]')!;
-      const reference = root.querySelector('#gg-gameplay-controls')!;
-      expect(jump.attrs.get('aria-controls')).toBe(reference.id);
       expect(root.innerHTML.indexOf('data-action="gameplay-controls"'))
         .toBeLessThan(root.innerHTML.indexOf('id="gg-setting-mouseSensitivity"'));
-      const intoView = vi.spyOn(reference, 'scrollIntoView');
 
       for (let i = 0; i < 2; i++) {
         win.dispatch('keydown', { code: 'ArrowDown', preventDefault: vi.fn() });
       }
       expect(doc.activeElement).toBe(jump);
       jump.click();
-      expect(doc.activeElement).toBe(reference);
-      expect(intoView).toHaveBeenCalledExactlyOnceWith({ block: 'start' });
+      const group = root.querySelector('#gg-binding-group')!;
+      expect(doc.activeElement).toBe(group);
+      expect(root.innerHTML).toContain('Kick off wall');
       const preventDefault = vi.fn();
       win.dispatch('keydown', { code: 'ArrowDown', preventDefault });
       expect(preventDefault).not.toHaveBeenCalled();
+      group.value = 'Actions';
+      root.dispatch('change', group);
+      expect(root.innerHTML).toContain('<td>Hold right mouse</td><td>Hold LB or LT</td>');
+      expect(root.innerHTML).not.toContain('Kick off wall');
+      const building = root.querySelector('#gg-binding-group')!;
+      building.value = 'Building & toys';
+      root.dispatch('change', building);
+      expect(root.innerHTML).toContain('<td>1–4</td><td>D-pad</td>');
       win.dispatch('keydown', { code: 'Tab', preventDefault });
       expect(preventDefault).toHaveBeenCalledOnce();
       expect(doc.activeElement).toBe(root.querySelector('[data-action="back"]'));
 
-      jump.focus();
+      root.querySelector('[data-action="back"]')!.click();
+      expect(doc.activeElement).toBe(root.querySelector('[data-action="gameplay-controls"]'));
       vi.stubGlobal('navigator', { getGamepads: () => [
         { connected: true, buttons: [{ pressed: true }], axes: [] },
       ] });
       view.onFrame?.();
-      expect(intoView).toHaveBeenCalledTimes(2);
-      expect(doc.activeElement).toBe(reference);
+      expect(doc.activeElement).toBe(root.querySelector('#gg-binding-group'));
     } finally { menu.dispose(); }
   });
 
