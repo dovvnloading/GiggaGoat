@@ -12,7 +12,8 @@ export const TOYS = [
 ] as const;
 export type ToyId = typeof TOYS[number]['id'];
 export type ToyCue = { toy: ToyId; position: Vec3; strength: number };
-type Glob = { position: Vec3; direction: Vec3; life: number; stuck: boolean; target?: number; offset?: Vec3 };
+export type Glob = { position: Vec3; direction: Vec3; life: number; stuck: boolean; target?: number; offset?: Vec3;
+  reserveAt?: number; contactNormal?: Vec3 };
 
 export class Toybox {
   index = 0;
@@ -84,7 +85,9 @@ export class Toybox {
         if (this.glob) return;
         const pitch = intent.cameraPitch ?? 0;
         const direction = V(facing.x * Math.cos(pitch), -Math.sin(pitch), facing.z * Math.cos(pitch));
-        this.glob = { position: { ...goat.head.translation() }, direction, life: g.keepsakes.equipped.back === 'sneeze-tank' ? 1.9 : .95, stuck: false };
+        const reserve = g.keepsakes.equipped.back === 'sneeze-tank';
+        this.glob = { position: { ...goat.head.translation() }, direction, life: reserve ? 1.9 : .95,
+          stuck: false, reserveAt: reserve ? now : undefined };
         this.say('Snot rocket away'); cooldown = 1.65;
         break;
       }
@@ -204,6 +207,7 @@ export class Toybox {
     shot.position = add(shot.position, mul(shot.direction, hit?.distance ?? step));
     if (hit) {
       shot.stuck = true; shot.life = .48;
+      if (shot.reserveAt !== undefined) shot.contactNormal = hit.normal;
       if (hit.body?.isDynamic()) {
         shot.target = hit.body.handle; shot.offset = sub(shot.position, hit.body.translation());
         this.say('Stuck! Stand back');

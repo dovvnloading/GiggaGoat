@@ -60,6 +60,7 @@ it('builds distinct solid models with valid pigments, atlas coordinates and boun
         expect(glass!.start+glass!.count).toBe(p.count);
       }
       expect(g.getAttribute('color').count).toBe(p.count);
+      expect(g.getAttribute('normal').array.every(Number.isFinite)).toBe(true);
       expect(uv.count).toBe(p.count);
       expect(uv.array.every(n=>Number.isFinite(n) && n>=0 && n<=1)).toBe(true);
       expect(p.array.every(Number.isFinite)).toBe(true);
@@ -68,6 +69,19 @@ it('builds distinct solid models with valid pigments, atlas coordinates and boun
     }finally{g.dispose();}
   }
   expect(shapes.size).toBe(KEEPSAKES.length);
+});
+
+it('includes both moving pieces of each hooded suit and the Whirlybird in its exhibit', () => {
+  for(const id of ['land-shark','wreck-a-rex','ghost-sheet','pinwheel-cap'] as const){
+    const full=makeKeepsakeGeometry(id);
+    const base=makeKeepsakeGeometry(id,id==='pinwheel-cap'?'helmet':'coat');
+    const moving=makeKeepsakeGeometry(id,id==='pinwheel-cap'?'rotor':'hood');
+    try{
+      expect(base.getAttribute('position').count+moving.getAttribute('position').count,id)
+        .toBe(full.getAttribute('position').count);
+      expect(moving.boundingSphere!.radius,id).toBeGreaterThan(.15);
+    }finally{full.dispose();base.dispose();moving.dispose();}
+  }
 });
 
 it('collects all eight in Free Roam, unlocks both discovery milestones, and restores a real save', async () => {

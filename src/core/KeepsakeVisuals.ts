@@ -1,9 +1,15 @@
 import * as T from 'three';
 import type { GoatCharacter } from '../character/GoatCharacter';
 import { StuntVisuals } from './StuntVisuals';
+import { WearableParticles } from './WearableParticles';
+import { WearableParticleBatch } from '../vfx/WearableParticleBatch';
+import { GhostSheetTrail } from './GhostSheetTrail';
+import { SneezeReserveSpray } from './SneezeReserveSpray';
+import type { Game } from './Game';
 import type { StuntGear } from './StuntGear';
-import { SoftwareFrame, pixel, type ClipVertex } from './SoftwareFrame';
+import { SoftwareFrame, pixel, type ClipVertex, type SoftwareTexture } from './SoftwareFrame';
 import { makeKeepsakeGeometry } from './KeepsakeModels';
+import { keepsakeFinishMap } from './WearableSurfaces';
 import type {PrizeId} from './PrizeSites';
 import { WEARABLES, type ItemId, type Keepsakes, type Slot, type WearableId } from './Keepsakes';
 
@@ -41,10 +47,42 @@ const fitted: Record<WearableId,[number,number,number,number]> = {
   'honey-panniers':[0,-.34,.07,.92], 'dispatch-satchel':[0,-.34,.07,.92], 'surveyor-roll':[0,-.34,.07,.92],
 };
 
+/** Show the character faces, turntable controls and side pockets on first inspection. */
+export function exhibitView(id:ItemId):[number,number] {
+  switch(id){
+    case 'land-shark': case 'wreck-a-rex': return [2.28,.32];
+    case 'ghost-sheet': case 'slime-sling': return [2.64,.32];
+    case 'scratch-deck': return [-.46,.73];
+    case 'egg-beret': return [2.62,.61];
+    case 'crane-winch': return [-.99,.41];
+    case 'meteor-mail': case 'bubble-organ': case 'sneeze-tank': return [-.47,.36];
+    case 'laundry-monster': return [-.33,.33];
+    case 'chalk-saddle': case 'honey-panniers': return [-.87,.49];
+    case 'dispatch-satchel': return [-1.12,.35];
+    case 'downhill-compass': return [-.34,1.03];
+  }
+  const item=WEARABLES.find(item=>item.id===id);
+  if(!item)return [-.34,.28];
+  return item.slot==='back'?[-.68,.38]:[2.74,.32];
+}
+
 export class KeepsakeVisuals {
   readonly root=new T.Group();
+  private readonly particles=new WearableParticles(this.root);
+  private costumeMarks?:WearableParticleBatch;
+  private ghostTrail?:GhostSheetTrail;
+  private reserveSpray?:SneezeReserveSpray;
+  private effectMount?:T.Mesh;
+  private effectShell?:number;
+  private effectTeleport=-1;
+  private effectTime=-Infinity;
+  private readonly carrierPosition=new T.Vector3();
   private readonly geometries=new Map<ItemId,T.BufferGeometry>();
-  private readonly material=new T.MeshStandardMaterial({vertexColors:true,roughness:.76,metalness:.13});
+  private readonly finish=keepsakeFinishMap();
+  readonly material=new T.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:1,
+    roughnessMap:this.finish,metalnessMap:this.finish});
+  private exhibitAtlas?:SoftwareTexture;
+  private repaint?:()=>void;
   private readonly glass=new T.MeshPhysicalMaterial({vertexColors:true,transparent:true,opacity:.22,
     roughness:.12,metalness:.08,clearcoat:1,depthWrite:false});
   private readonly worn=new Map<Slot,T.Mesh>();
@@ -64,10 +102,13 @@ export class KeepsakeVisuals {
   private ghostHood?:T.Mesh;
   private lampMaterial?:T.MeshStandardMaterial;
 
-  constructor(private readonly collection: Keepsakes, private readonly goat: GoatCharacter, private readonly scale:number) {
+  constructor(private readonly collection: Keepsakes, private readonly goat: GoatCharacter, private readonly scale:number,
+    private readonly game?:Game) {
     this.root.name='island-artifact-finds';
     if(typeof Image!=='undefined'){
-      this.material.map=new T.TextureLoader().load(import.meta.env.BASE_URL+'assets/generated/keepsake-materials.webp');
+      this.material.map=new T.TextureLoader().load(import.meta.env.BASE_URL+'assets/generated/keepsake-materials.webp',()=>{
+        this.repaint?.();this.repaint=undefined;
+      });
       this.material.map.colorSpace=T.SRGBColorSpace;
       this.material.map.anisotropy=4;
     }
@@ -76,6 +117,27 @@ export class KeepsakeVisuals {
     let geometry=this.geometries.get(id);
     if (!geometry) { geometry=makeKeepsakeGeometry(id); this.geometries.set(id,geometry); }
     return geometry;
+  }
+  paint(canvas:HTMLCanvasElement,id:ItemId,angle:number,elevation:number):void {
+    const source=this.material.map?.image as HTMLImageElement|undefined;
+    if(source?.naturalWidth && !this.exhibitAtlas){
+      // The wardrobe uses the same linen, grain and brushed-metal swatches as the island.
+      const swatch=document.createElement('canvas'),pen=swatch.getContext('2d',{willReadFrequently:true});
+      if(pen){
+        const levels:SoftwareTexture[]=[];
+        for(let size=source.naturalWidth;size>=4;size=Math.floor(size/2)){
+          swatch.width=swatch.height=size;
+          pen.drawImage(source,0,0,size,size);
+          levels.push({width:size,height:size,pixels:pen.getImageData(0,0,size,size).data,
+            flipY:true,repeatU:false,repeatV:false,vertexTint:true});
+        }
+        const [base,...mipmaps]=levels;
+        if(base)this.exhibitAtlas={...base,mipmaps};
+      }
+    }else if(this.material.map && !source?.naturalWidth){
+      this.repaint=()=>{if(canvas.isConnected)this.paint(canvas,id,angle,elevation);};
+    }
+    drawKeepsake(canvas,this.geometry(id),angle,elevation,this.exhibitAtlas);
   }
   private mesh(id: ItemId): T.Mesh {
     if(id==='lamp-charm' && !this.lampMaterial){
@@ -97,7 +159,7 @@ export class KeepsakeVisuals {
     mesh.name=id; mesh.castShadow=true; mesh.receiveShadow=true;
     return mesh;
   }
-  update(camera: T.Vector3, roam:boolean, state?:StuntGear, time=0, loan:false|'land-shark'|PrizeId=false): void {
+  update(camera: T.Vector3, roam:boolean, state?:StuntGear, time=0, loan:false|'land-shark'|PrizeId=false, sparseEffects=false): void {
     if(this.loan!==loan || this.revision!==this.collection.revision || this.rigged!==this.goat.isReady){
       this.loan=loan;
       const backId=loan || this.collection.equipped.back;
@@ -126,11 +188,13 @@ export class KeepsakeVisuals {
       }
       if(backId==='ghost-sheet'){
         this.ghostHood??=new T.Mesh(makeKeepsakeGeometry('ghost-sheet','hood'),this.material);
+        this.ghostHood.castShadow=this.ghostHood.receiveShadow=true;
         this.goat.mounts.head.add(this.ghostHood);
         this.ghostHood.position.set(0,this.rigged?-.14:.105,this.rigged ? .53 : .032);
       }else this.ghostHood?.removeFromParent();
       if(backId==='wreck-a-rex'){
         this.rexHood??=new T.Mesh(makeKeepsakeGeometry('wreck-a-rex','hood'),this.material);
+        this.rexHood.castShadow=this.rexHood.receiveShadow=true;
         this.goat.mounts.head.add(this.rexHood);
         this.rexHood.position.set(0,this.rigged?-.14:.105,this.rigged ? .53 : .032);
       }else this.rexHood?.removeFromParent();
@@ -145,19 +209,23 @@ export class KeepsakeVisuals {
         this.sharkHood.scale.setScalar(this.rigged ? .96 : 1);
       }else this.sharkHood?.removeFromParent();
     }
-    if(this.worn.get('neck')?.name==='lamp-charm' && this.lampMaterial){
+    const neck=this.worn.get('neck');
+    let lanternStrength=0;
+    if(neck?.name==='lamp-charm' && this.lampMaterial){
       this.goat.mounts.neck.getWorldPosition(this.lanternPosition);
-      const strength=roam ? this.collection.lanternStrength(this.lanternPosition,24*this.scale) : 0;
-      this.lampMaterial.emissiveIntensity=.36+2.4*strength;
+      lanternStrength=roam ? this.collection.lanternStrength(this.lanternPosition,24*this.scale) : 0;
+      this.lampMaterial.emissiveIntensity=.36+2.4*lanternStrength;
     }
     const back=this.worn.get('back');
     if(back)back.visible=this.goat.action!=='glide' && back.name!=='ufo-claw';
-    if(this.rigged)this.goat.fitWearables(back?.visible ? back : undefined,this.worn.get('neck'));
+    if(this.rigged)this.goat.fitWearables(back?.visible ? back : undefined,neck);
     const head=this.worn.get('head');
     if(state && (this.stuntVisuals || back?.name==='chalk-saddle' || back?.name==='meteor-mail' || head?.name==='beacon-crown' || back?.name==='scratch-deck' || back?.name==='soda-jumper' || back?.name==='bubble-organ' || head?.name==='pinwheel-cap')){
       this.stuntVisuals ??= new StuntVisuals(this.root);
       this.stuntVisuals.update(back,head,state,time,roam,camera);
     }
+    if(state)this.particles.update(time,camera,roam && this.goat.root.visible,sparseEffects,state,back,head,neck,lanternStrength);
+    if(this.effectMount || back?.name==='sneeze-tank' || back?.name==='ghost-sheet')this.costumeEffects(back,camera,time,roam,sparseEffects);
     this.root.visible=roam;
     if(!roam)return;
     for(const site of this.collection.sites){
@@ -177,7 +245,41 @@ export class KeepsakeVisuals {
       }
     }
   }
+  private costumeEffects(back:T.Mesh|undefined,camera:T.Vector3,time:number,roam:boolean,sparse:boolean):void {
+    const game=this.game;
+    if(!game)return;
+    const ghost=back?.name==='ghost-sheet';
+    const shell=ghost && game.prizes.active==='ghost-sheet' ? game.prizes.cargo.held : undefined;
+    const mount=roam && back?.visible && (this.goat.root.visible || shell) && (ghost || back.name==='sneeze-tank') ? back : undefined;
+    if(!mount && !this.effectMount)return;
+    const changed=mount!==this.effectMount || shell?.body.handle!==this.effectShell || game.teleportVersion!==this.effectTeleport
+      || time<this.effectTime || time-this.effectTime>.75;
+    if(changed){
+      this.costumeMarks?.clear();this.ghostTrail?.reset();this.reserveSpray?.reset(time);
+      this.effectMount=mount;this.effectShell=shell?.body.handle;this.effectTeleport=game.teleportVersion;
+    }
+    this.effectTime=time;
+    if(!mount)return;
+    if(!this.costumeMarks){
+      this.costumeMarks=new WearableParticleBatch('costumes');this.root.add(this.costumeMarks.mesh);
+    }
+    const body=shell?.body??game.goat.torso;
+    this.carrierPosition.copy(game.physics.getInterpolatedTransform(body,game.physics.alpha).translation);
+    if(ghost){
+      this.ghostTrail??=new GhostSheetTrail(this.root,this.costumeMarks);
+      this.ghostTrail.update(time,camera,mount,this.carrierPosition,game.goat.size,game.goat.locomotion.grounded,sparse,shell?.radius);
+    }else{
+      if(!this.reserveSpray){
+        this.reserveSpray=new SneezeReserveSpray(this.root,this.costumeMarks);this.reserveSpray.reset(time);
+      }
+      this.reserveSpray.update(time,camera,mount,this.carrierPosition,game.goat.size,sparse,game.stuntGear.sneezeAt,game.toys.glob);
+    }
+    if(this.costumeMarks.active)this.costumeMarks.draw(time,camera,this.carrierPosition);
+  }
+
   dispose(): void {
+    this.costumeMarks?.dispose();this.ghostTrail?.dispose();this.reserveSpray?.dispose();
+    this.particles.dispose();
     for(const mesh of this.worn.values())mesh.removeFromParent();
     this.ghostCoat?.dispose();this.ghostHood?.removeFromParent();this.ghostHood?.geometry.dispose();
     this.rexCoat?.dispose();this.rexHood?.removeFromParent();this.rexHood?.geometry.dispose();
@@ -185,12 +287,13 @@ export class KeepsakeVisuals {
     this.stuntVisuals?.dispose();this.capShell?.dispose();this.capRotor?.dispose();
     this.root.removeFromParent();this.root.clear();
     this.geometries.forEach(g=>g.dispose());this.glass.dispose();this.material.map?.dispose();this.lampMaterial?.dispose();this.material.dispose();
+    this.finish.dispose();this.repaint=undefined;this.exhibitAtlas=undefined;
   }
 }
 
 /** Render the real mesh with the same depth-tested rasterizer as software Free Roam.
  * Orthographic framing keeps thin objects readable while the player rotates them. */
-export function drawKeepsake(canvas: HTMLCanvasElement, geometry:T.BufferGeometry, angle:number, elevation=.28):void {
+export function drawKeepsake(canvas: HTMLCanvasElement, geometry:T.BufferGeometry, angle:number, elevation=.28, atlas?:SoftwareTexture):void {
   const ctx=canvas.getContext('2d');
   if(!ctx)return;
   const w=canvas.width,h=canvas.height;
@@ -209,30 +312,40 @@ export function drawKeepsake(canvas: HTMLCanvasElement, geometry:T.BufferGeometr
   const center=geometry.boundingBox!.getCenter(new T.Vector3());
   const rotation=new T.Quaternion().setFromEuler(new T.Euler(elevation,angle,0,'XYZ'));
   const pos=geometry.getAttribute('position'),paint=geometry.getAttribute('color'),normals=geometry.getAttribute('normal');
-  const points:T.Vector3[]=[];
+  const uv=geometry.getAttribute('uv'),points=new Float32Array(pos.count*3),point=new T.Vector3();
   let left=Infinity,right=-Infinity,low=Infinity,high=-Infinity;
   for(let i=0;i<pos.count;i++){
-    const p=new T.Vector3().fromBufferAttribute(pos,i).sub(center).applyQuaternion(rotation);
-    points.push(p);left=Math.min(left,p.x);right=Math.max(right,p.x);low=Math.min(low,p.y);high=Math.max(high,p.y);
+    point.fromBufferAttribute(pos,i).sub(center).applyQuaternion(rotation).toArray(points,i*3);
+    left=Math.min(left,point.x);right=Math.max(right,point.x);low=Math.min(low,point.y);high=Math.max(high,point.y);
   }
   const scale=Math.min(w*.76/(right-left || 1),h*.78/(high-low || 1));
   const ox=-(left+right)*scale/w,oy=.04-(high+low)*scale/h;
-  const localLight=new T.Vector3(-.45,.72,.88).normalize().applyQuaternion(rotation.invert());
+  rotation.invert();
+  const localLight=new T.Vector3(-.65,.84,.60).normalize().applyQuaternion(rotation);
+  const sky=new T.Vector3(0,1,0).applyQuaternion(rotation);
+  const halfLight=new T.Vector3(0,0,1).applyQuaternion(rotation).add(localLight).normalize();
   const normal=new T.Vector3(),color=new T.Color(),radius=geometry.boundingSphere!.radius;
   const corners:ClipVertex[]=Array.from({length:3},()=>({x:0,y:0,w:1,u:0,v:0}));
-  for(let i=0;i<points.length;i+=3){
+  for(let i=0;i<pos.count;i+=3){
     for(let j=0;j<3;j++){
-      const index=i+j,point=points[index]!,v=corners[j]!;
+      const index=i+j,v=corners[j]!;
+      point.fromArray(points,index*3);
       // SoftwareFrame interpolates reciprocal w. Encoding linear model depth
       // there gives exact orthographic depth even on broad, nearly coplanar flaps.
       v.w=1/(3+point.z/radius);
       v.x=(ox+point.x*scale*2/w)*v.w;v.y=(oy+point.y*scale*2/h)*v.w;
-      const shade=.50+.55*Math.max(0,normal.fromBufferAttribute(normals,index).dot(localLight));
-      const hex=color.fromBufferAttribute(paint,index).multiplyScalar(shade).getHex();
+      v.u=uv.getX(index);v.v=uv.getY(index);
+      normal.fromBufferAttribute(normals,index);
+      const diffuse=Math.max(0,normal.dot(localLight));
+      const shade=.38+.16*normal.dot(sky)+.74*diffuse;
+      const soft=v.v>.5,metal=!soft && v.u<.5;
+      const gloss=Math.max(0,normal.dot(halfLight))**(soft?12:metal?19:35);
+      const shine=gloss*(soft?(v.u<.5?.014:.062):metal?.33:.23);
+      const hex=color.fromBufferAttribute(paint,index).multiplyScalar(shade).addScalar(shine).getHex();
       v.tint=pixel(hex>>16,hex>>8 & 255,hex & 255);
     }
     const layer=i>=glassStart ? glass! : frame;
-    layer.triangle(corners[0]!,corners[1]!,corners[2]!,.01,0xffffffff,undefined,T.FrontSide,1);
+    layer.triangle(corners[0]!,corners[1]!,corners[2]!,.01,0xffffffff,i<glassStart?atlas:undefined,T.FrontSide,1);
   }
   if(glass){
     // Preserve the canvas alpha outside the object, including the clear glass
