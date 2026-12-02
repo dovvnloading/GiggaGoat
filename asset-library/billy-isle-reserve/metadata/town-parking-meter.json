@@ -1,0 +1,45 @@
+{
+  "id": "town-parking-meter",
+  "name": "Single-bay parking meter",
+  "family": "downtown",
+  "description": "Stout teal meter with arched head, cream time dial, coin slot and orange button.",
+  "tags": [
+    "street",
+    "fixture"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-parking-meter.glb",
+  "thumbnail": "previews/downtown/town-parking-meter.jpg",
+  "triangles": 1032,
+  "vertices": 1964,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 58596,
+  "dimensions_m": [
+    0.3964,
+    1.615,
+    0.3964
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "foot",
+    "post",
+    "meter_head",
+    "time_dial_rim",
+    "time_dial_dial",
+    "time_dial_needle",
+    "coin_slot",
+    "button"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

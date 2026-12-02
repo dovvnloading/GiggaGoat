@@ -1,0 +1,52 @@
+{
+  "id": "wilds-trail-gong",
+  "name": "Pines trail gong",
+  "family": "wilds",
+  "description": "Small timber trail arch carrying a broad brass gong, hanging mallet and orange blaze.",
+  "tags": [
+    "whispering-pines",
+    "sound",
+    "discovery"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-trail-gong.glb",
+  "thumbnail": "previews/wilds/wilds-trail-gong.jpg",
+  "triangles": 1920,
+  "vertices": 986,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 41016,
+  "dimensions_m": [
+    1.4599,
+    1.965,
+    0.54
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Gong upright",
+    "Gong ground foot",
+    "Gong upright.001",
+    "Gong ground foot.001",
+    "Gong lintel",
+    "Gong hanging cord",
+    "Gong hanging cord.001",
+    "Brass gong",
+    "Raised gong boss",
+    "Gong edge",
+    "Gong mallet",
+    "Mallet head",
+    "Mallet tether",
+    "Orange trail blaze"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

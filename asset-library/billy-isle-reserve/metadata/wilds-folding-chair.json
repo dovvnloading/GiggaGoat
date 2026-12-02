@@ -1,0 +1,56 @@
+{
+  "id": "wilds-folding-chair",
+  "name": "Pines folding chair",
+  "family": "wilds",
+  "description": "Red canvas camp chair with crossed metal legs, wood armrests and a useful relaxed back angle.",
+  "tags": [
+    "whispering-pines",
+    "camping",
+    "seat"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-folding-chair.glb",
+  "thumbnail": "previews/wilds/wilds-folding-chair.jpg",
+  "triangles": 2960,
+  "vertices": 1516,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 57040,
+  "dimensions_m": [
+    0.82,
+    1.1571,
+    0.92
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Crossed chair leg",
+    "Crossed chair leg.001",
+    "Chair foot",
+    "Chair foot.001",
+    "Backrest upright",
+    "Wood armrest",
+    "Crossed chair leg.002",
+    "Crossed chair leg.003",
+    "Chair foot.002",
+    "Chair foot.003",
+    "Backrest upright.001",
+    "Wood armrest.001",
+    "Canvas seat",
+    "Canvas back",
+    "Canvas side seam",
+    "Canvas side seam.001",
+    "Split hoof insignia",
+    "Split hoof insignia.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

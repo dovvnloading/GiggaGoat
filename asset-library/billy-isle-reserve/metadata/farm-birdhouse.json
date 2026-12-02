@@ -1,0 +1,47 @@
+{
+  "id": "farm-birdhouse",
+  "name": "Garden birdhouse on post",
+  "family": "hoofington",
+  "description": "Butter-yellow nesting box, dark round entry, perch and red pitched roof on a braced garden post.",
+  "tags": [
+    "garden",
+    "birds"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-birdhouse.glb",
+  "thumbnail": "previews/hoofington/farm-birdhouse.jpg",
+  "triangles": 804,
+  "vertices": 1260,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 40092,
+  "dimensions_m": [
+    0.6522,
+    2.2572,
+    0.68
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "post",
+    "base_brace",
+    "base_brace.001",
+    "nest_box",
+    "bird_roof_slope",
+    "bird_roof_slope.001",
+    "bird_roof_ridge",
+    "entry",
+    "entry_trim",
+    "perch"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

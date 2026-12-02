@@ -1,0 +1,54 @@
+{
+  "id": "wilds-map-table",
+  "name": "Fold-out expedition table",
+  "family": "wilds",
+  "description": "Folding timber map table with raised ridge relief, blue river route, compass and strapped field case.",
+  "tags": [
+    "mount-gigga",
+    "ranger",
+    "camping"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-map-table.glb",
+  "thumbnail": "previews/wilds/wilds-map-table.jpg",
+  "triangles": 1748,
+  "vertices": 906,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 38828,
+  "dimensions_m": [
+    1.47,
+    1.3203,
+    0.88
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Table cross leg",
+    "Table cross leg.001",
+    "Table cross leg.002",
+    "Table cross leg.003",
+    "Map tabletop",
+    "Expedition map",
+    "Relief map summit",
+    "Relief map summit.001",
+    "Relief map summit.002",
+    "Map river",
+    "Field compass",
+    "Compass face",
+    "Compass pointer",
+    "Field case",
+    "Case strap",
+    "Field case handle"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

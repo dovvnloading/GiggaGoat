@@ -1,0 +1,58 @@
+{
+  "id": "fair-strength-tester",
+  "name": "Hoof-powered high striker",
+  "family": "boardwalk",
+  "description": "A tall bell target, sliding striker and stomp pad make an instantly readable fairground challenge.",
+  "tags": [
+    "amusement",
+    "hero",
+    "goat"
+  ],
+  "tier": "hero",
+  "path": "models/boardwalk/fair-strength-tester.glb",
+  "thumbnail": "previews/boardwalk/fair-strength-tester.jpg",
+  "triangles": 2948,
+  "vertices": 4842,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 138992,
+  "dimensions_m": [
+    1.35,
+    3.4,
+    1.632
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Stable splayed base",
+    "Scalloped score tower",
+    "Cream score lane",
+    "Score tick",
+    "Score tick.001",
+    "Score tick.002",
+    "Score tick.003",
+    "Score tick.004",
+    "Score tick.005",
+    "Score tick.006",
+    "Score tick.007",
+    "Sliding weight",
+    "Bell bracket",
+    "Bell flare",
+    "Bell crown",
+    "Stomp lever",
+    "Stomp pad",
+    "Split hoof left",
+    "Split hoof right",
+    "Rear brace"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

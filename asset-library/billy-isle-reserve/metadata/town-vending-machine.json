@@ -1,0 +1,60 @@
+{
+  "id": "town-vending-machine",
+  "name": "Cud Cola vending machine",
+  "family": "downtown",
+  "description": "Coral drinks machine, six visible bottles, cream keypad and deep collection recess.",
+  "tags": [
+    "retail",
+    "snacks"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-vending-machine.glb",
+  "thumbnail": "previews/downtown/town-vending-machine.jpg",
+  "triangles": 4224,
+  "vertices": 8028,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 221204,
+  "dimensions_m": [
+    0.94,
+    1.85,
+    0.851
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "body",
+    "base",
+    "display_recess",
+    "bottle",
+    "bottle_neck",
+    "bottle.001",
+    "bottle_neck.001",
+    "bottle.002",
+    "bottle_neck.002",
+    "bottle.003",
+    "bottle_neck.003",
+    "bottle.004",
+    "bottle_neck.004",
+    "bottle.005",
+    "bottle_neck.005",
+    "control_panel",
+    "selection_button",
+    "selection_button.001",
+    "selection_button.002",
+    "collection_recess",
+    "pickup_lip",
+    "header",
+    "header_roundel"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

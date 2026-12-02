@@ -1,0 +1,57 @@
+{
+  "id": "farm-scarecrow",
+  "name": "Orchard scarecrow",
+  "family": "hoofington",
+  "description": "Friendly stuffed shirt with drooping sleeves, straw cuffs, broad sunhat and one support stake.",
+  "tags": [
+    "orchard",
+    "characterful"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-scarecrow.glb",
+  "thumbnail": "previews/hoofington/farm-scarecrow.jpg",
+  "triangles": 1456,
+  "vertices": 2288,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 68680,
+  "dimensions_m": [
+    1.6402,
+    1.915,
+    0.68
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "support_stake",
+    "shirt_body",
+    "shirt_sleeve",
+    "straw_cuff",
+    "straw_cuff.001",
+    "straw_cuff.002",
+    "shirt_sleeve.001",
+    "straw_cuff.003",
+    "straw_cuff.004",
+    "straw_cuff.005",
+    "cloth_head",
+    "hat_brim",
+    "hat_crown",
+    "hat_band",
+    "button_eye",
+    "button_eye.001",
+    "pocket",
+    "shirt_button",
+    "shirt_button.001",
+    "shirt_button.002"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

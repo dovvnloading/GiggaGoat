@@ -1,0 +1,50 @@
+{
+  "id": "town-fire-hydrant",
+  "name": "Town fire hydrant",
+  "family": "downtown",
+  "description": "Red hydrant, domed cap, side outlet bosses, cream stripe and anchored flange.",
+  "tags": [
+    "street",
+    "water"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-fire-hydrant.glb",
+  "thumbnail": "previews/downtown/town-fire-hydrant.jpg",
+  "triangles": 1592,
+  "vertices": 2726,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 79312,
+  "dimensions_m": [
+    0.735,
+    0.9875,
+    0.54
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "base_flange",
+    "barrel",
+    "collar",
+    "domed_cap",
+    "top_nut",
+    "outlet",
+    "cap_nut",
+    "outlet.001",
+    "cap_nut.001",
+    "foot_bolt",
+    "foot_bolt.001",
+    "foot_bolt.002",
+    "foot_bolt.003"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

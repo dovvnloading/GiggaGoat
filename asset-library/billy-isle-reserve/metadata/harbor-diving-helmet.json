@@ -1,0 +1,57 @@
+{
+  "id": "harbor-diving-helmet",
+  "name": "Old brass diving helmet",
+  "family": "harbor",
+  "description": "A stout collector helmet with ribbed faceport, side ports, shoulder flange and hose fitting.",
+  "tags": [
+    "keeper",
+    "heritage"
+  ],
+  "tier": "hero",
+  "path": "models/harbor/harbor-diving-helmet.glb",
+  "thumbnail": "previews/harbor/harbor-diving-helmet.jpg",
+  "triangles": 4248,
+  "vertices": 7506,
+  "materials": 3,
+  "primitives": 3,
+  "bytes": 208448,
+  "dimensions_m": [
+    0.9476,
+    0.95,
+    0.9628
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Shoulder flange",
+    "Copper helmet dome",
+    "Faceport collar",
+    "Faceport glass",
+    "Faceport rim",
+    "Face grille",
+    "Face grille.001",
+    "Face grille.002",
+    "Face crossbar",
+    "Side window collar",
+    "Side port glass",
+    "Side window collar.001",
+    "Side port glass.001",
+    "Hose fitting",
+    "Shoulder bolt",
+    "Shoulder bolt.001",
+    "Shoulder bolt.002",
+    "Shoulder bolt.003",
+    "Shoulder bolt.004",
+    "Shoulder bolt.005"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

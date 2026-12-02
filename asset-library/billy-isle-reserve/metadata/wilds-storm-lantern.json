@@ -1,0 +1,48 @@
+{
+  "id": "wilds-storm-lantern",
+  "name": "Copper trail lantern",
+  "family": "wilds",
+  "description": "Squat orange storm lantern with a protected warm globe, wide hat and arched handle.",
+  "tags": [
+    "whispering-pines",
+    "camping",
+    "light"
+  ],
+  "tier": "small",
+  "path": "models/wilds/wilds-storm-lantern.glb",
+  "thumbnail": "previews/wilds/wilds-storm-lantern.jpg",
+  "triangles": 2152,
+  "vertices": 1096,
+  "materials": 4,
+  "primitives": 4,
+  "bytes": 42760,
+  "dimensions_m": [
+    0.2959,
+    0.4525,
+    0.2246
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Fuel reservoir",
+    "Warm glass globe",
+    "Lantern cage",
+    "Lantern cage.001",
+    "Lantern cage.002",
+    "Lantern cage.003",
+    "Ventilator hat",
+    "Lantern top cap",
+    "Arched carry wire",
+    "Fuel knob"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

@@ -1,0 +1,49 @@
+{
+  "id": "works-service-jack",
+  "name": "Long-reach service jack",
+  "family": "works",
+  "description": "Low red wheeled service jack with forked chassis, raised lift saddle and long handle.",
+  "tags": [
+    "crane-yard",
+    "workshop",
+    "mechanic"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-service-jack.glb",
+  "thumbnail": "previews/works/works-service-jack.jpg",
+  "triangles": 1956,
+  "vertices": 1000,
+  "materials": 3,
+  "primitives": 3,
+  "bytes": 38492,
+  "dimensions_m": [
+    0.63,
+    1.327,
+    1.7555
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Jack chassis rail",
+    "Front jack wheel",
+    "Rear swivel wheel",
+    "Jack chassis rail.001",
+    "Front jack wheel.001",
+    "Rear swivel wheel.001",
+    "Hydraulic ram",
+    "Lift arm",
+    "Lift saddle",
+    "Pump handle",
+    "Handle grip"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

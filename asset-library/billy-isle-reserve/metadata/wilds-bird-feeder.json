@@ -1,0 +1,57 @@
+{
+  "id": "wilds-bird-feeder",
+  "name": "Ranger bird feeding station",
+  "family": "wilds",
+  "description": "Timber feeder with open sheltered tray, fat seed hopper, perches and a red pitched roof.",
+  "tags": [
+    "whispering-pines",
+    "wildlife",
+    "ranger"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-bird-feeder.glb",
+  "thumbnail": "previews/wilds/wilds-bird-feeder.jpg",
+  "triangles": 2516,
+  "vertices": 1296,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 49700,
+  "dimensions_m": [
+    0.9971,
+    2.2316,
+    0.8876
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Feeder cross foot",
+    "Feeder cross foot.001",
+    "Feeder post",
+    "Seed tray",
+    "Tray side rim",
+    "Tray side rim.001",
+    "Tray end rim",
+    "Tray end rim.001",
+    "Seed hopper",
+    "Roof support",
+    "Roof support.001",
+    "Feeder pitched roof",
+    "Feeder pitched roof.001",
+    "Bird perch",
+    "Bird perch.001",
+    "Seed heap",
+    "Seed heap.001",
+    "Seed heap.002",
+    "Seed heap.003"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

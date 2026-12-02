@@ -1,0 +1,46 @@
+{
+  "id": "farm-hand-pump",
+  "name": "Village garden pump",
+  "family": "hoofington",
+  "description": "Cast green hand pump on an octagonal stone footing, with bent lever and brass outlet.",
+  "tags": [
+    "water",
+    "fixture"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-hand-pump.glb",
+  "thumbnail": "previews/hoofington/farm-hand-pump.jpg",
+  "triangles": 1184,
+  "vertices": 2018,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 59840,
+  "dimensions_m": [
+    0.7142,
+    1.3131,
+    0.9538
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "stone_foot",
+    "flanged_base",
+    "pump_body",
+    "head",
+    "spout",
+    "pump_lever",
+    "handle_grip",
+    "pivot_boss",
+    "pivot_boss.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

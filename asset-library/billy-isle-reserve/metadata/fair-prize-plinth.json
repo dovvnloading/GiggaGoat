@@ -1,0 +1,56 @@
+{
+  "id": "fair-prize-plinth",
+  "name": "Champion prize display",
+  "family": "boardwalk",
+  "description": "Three staggered display drums crowned by a horned trophy; a useful prize-table centrepiece.",
+  "tags": [
+    "amusement",
+    "display",
+    "trophy"
+  ],
+  "tier": "prop",
+  "path": "models/boardwalk/fair-prize-plinth.glb",
+  "thumbnail": "previews/boardwalk/fair-prize-plinth.jpg",
+  "triangles": 3776,
+  "vertices": 3968,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 121200,
+  "dimensions_m": [
+    2.07,
+    1.925,
+    1.007
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Prize drum",
+    "Cream display top",
+    "Split hoof left",
+    "Split hoof right",
+    "Prize drum.001",
+    "Cream display top.001",
+    "Split hoof left.001",
+    "Split hoof right.001",
+    "Prize drum.002",
+    "Cream display top.002",
+    "Split hoof left.002",
+    "Split hoof right.002",
+    "Trophy stem",
+    "Trophy bowl",
+    "Left trophy handle",
+    "Right trophy handle",
+    "Prize ball",
+    "Prize ball.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

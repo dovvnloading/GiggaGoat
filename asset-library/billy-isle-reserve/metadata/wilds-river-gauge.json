@@ -1,0 +1,58 @@
+{
+  "id": "wilds-river-gauge",
+  "name": "River measuring staff",
+  "family": "wilds",
+  "description": "Braced graduated river staff on a rock footing with a red flood marker and compact flow float.",
+  "tags": [
+    "whispering-pines",
+    "dam",
+    "river"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-river-gauge.glb",
+  "thumbnail": "previews/wilds/wilds-river-gauge.jpg",
+  "triangles": 1128,
+  "vertices": 604,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 25528,
+  "dimensions_m": [
+    0.8672,
+    2.055,
+    0.8244
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "River staff stone",
+    "Staff backing",
+    "Cream measuring staff",
+    "Water depth graduation",
+    "Water depth graduation.001",
+    "Water depth graduation.002",
+    "Water depth graduation.003",
+    "Water depth graduation.004",
+    "Water depth graduation.005",
+    "Water depth graduation.006",
+    "Water depth graduation.007",
+    "Water depth graduation.008",
+    "Water depth graduation.009",
+    "Water depth graduation.010",
+    "Water depth graduation.011",
+    "Flood level marker",
+    "River staff brace",
+    "Sample float",
+    "Float stem",
+    "Float tether"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

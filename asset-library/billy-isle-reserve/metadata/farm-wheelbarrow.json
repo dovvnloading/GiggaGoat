@@ -1,0 +1,47 @@
+{
+  "id": "farm-wheelbarrow",
+  "name": "Orchard wheelbarrow",
+  "family": "hoofington",
+  "description": "Deep green tray, one rubber wheel, tubular underframe and wooden grips.",
+  "tags": [
+    "garden",
+    "wheeled"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-wheelbarrow.glb",
+  "thumbnail": "previews/hoofington/farm-wheelbarrow.jpg",
+  "triangles": 864,
+  "vertices": 1468,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 44700,
+  "dimensions_m": [
+    0.8758,
+    0.87,
+    2.0311
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "continuous_pressed_tray",
+    "frame",
+    "wood_grip",
+    "parking_leg",
+    "frame.001",
+    "wood_grip.001",
+    "parking_leg.001",
+    "front_wheel_tire",
+    "front_wheel_hub",
+    "axle"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

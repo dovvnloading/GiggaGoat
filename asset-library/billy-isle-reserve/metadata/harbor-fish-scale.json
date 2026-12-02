@@ -1,0 +1,57 @@
+{
+  "id": "harbor-fish-scale",
+  "name": "Harbourside hanging fish scale",
+  "family": "harbor",
+  "description": "A red dial scale and shallow weighing pan suspended from a bent dockside arm.",
+  "tags": [
+    "fishing",
+    "instrument"
+  ],
+  "tier": "prop",
+  "path": "models/harbor/harbor-fish-scale.glb",
+  "thumbnail": "previews/harbor/harbor-fish-scale.jpg",
+  "triangles": 4848,
+  "vertices": 8438,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 237460,
+  "dimensions_m": [
+    0.7537,
+    2.0185,
+    1.2268
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Scale foot",
+    "Scale stand",
+    "Hanging arm",
+    "Scale hanger",
+    "Red scale housing",
+    "Cream scale dial",
+    "Dial tick",
+    "Dial tick.001",
+    "Dial tick.002",
+    "Dial tick.003",
+    "Dial tick.004",
+    "Dial tick.005",
+    "Dial tick.006",
+    "Scale pointer",
+    "Pan suspension",
+    "Pan suspension.001",
+    "Weighing pan",
+    "Weighed catch body",
+    "Weighed catch tail",
+    "Weighed catch eye"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

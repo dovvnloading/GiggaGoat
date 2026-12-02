@@ -1,0 +1,52 @@
+{
+  "id": "wilds-hiking-poles",
+  "name": "Summit walking-pole bundle",
+  "family": "wilds",
+  "description": "Pair of stout adjustable hiking poles, held in an angled timber trail rack with wrist loops.",
+  "tags": [
+    "mount-gigga",
+    "hiking",
+    "small"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-hiking-poles.glb",
+  "thumbnail": "previews/wilds/wilds-hiking-poles.jpg",
+  "triangles": 2992,
+  "vertices": 1520,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 56960,
+  "dimensions_m": [
+    0.996,
+    1.468,
+    0.42
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Walking pole rack",
+    "Walking pole shaft",
+    "Coloured upper shaft",
+    "Pole foam grip",
+    "Wrist loop",
+    "Pole basket",
+    "Pole height collar",
+    "Walking pole shaft.001",
+    "Coloured upper shaft.001",
+    "Pole foam grip.001",
+    "Wrist loop.001",
+    "Pole basket.001",
+    "Pole height collar.001",
+    "Pole rack brace"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

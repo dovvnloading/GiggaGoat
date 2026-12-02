@@ -1,0 +1,52 @@
+{
+  "id": "wilds-belay-bollard",
+  "name": "Mount Gigga belay anchor",
+  "family": "wilds",
+  "description": "Rounded alpine anchor with two bolt plates and a loop of climbing rope gathered at its foot.",
+  "tags": [
+    "mount-gigga",
+    "climbing",
+    "anchor"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-belay-bollard.glb",
+  "thumbnail": "previews/wilds/wilds-belay-bollard.jpg",
+  "triangles": 2612,
+  "vertices": 1322,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 51716,
+  "dimensions_m": [
+    1.3366,
+    1.03,
+    1.1866
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Rock anchor foot",
+    "Anchor bollard",
+    "Bollard cap",
+    "Bolt plate",
+    "Anchor bolt",
+    "Bolt plate.001",
+    "Anchor bolt.001",
+    "Wrapped climbing rope",
+    "Wrapped climbing rope.001",
+    "Wrapped climbing rope.002",
+    "Rope tail",
+    "Rope resting coil",
+    "Rope resting coil.001",
+    "Rope resting coil.002"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

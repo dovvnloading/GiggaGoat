@@ -1,0 +1,57 @@
+{
+  "id": "wilds-ridge-weather-mast",
+  "name": "Ridge weather mast",
+  "family": "wilds",
+  "description": "Portable alpine weather mast with three-cup anemometer, orange wind vane and striped support legs.",
+  "tags": [
+    "mount-gigga",
+    "weather",
+    "science"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-ridge-weather-mast.glb",
+  "thumbnail": "previews/wilds/wilds-ridge-weather-mast.jpg",
+  "triangles": 3276,
+  "vertices": 1676,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 65752,
+  "dimensions_m": [
+    1.2017,
+    2.4519,
+    1.0222
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Mast tripod",
+    "Mast tripod.001",
+    "Mast tripod.002",
+    "Weather mast",
+    "Mast visibility band",
+    "Mast visibility band.001",
+    "Mast visibility band.002",
+    "Data recorder",
+    "Recorder screen",
+    "Anemometer spindle",
+    "Anemometer arm",
+    "Hollow anemometer cup",
+    "Anemometer arm.001",
+    "Hollow anemometer cup.001",
+    "Anemometer arm.002",
+    "Hollow anemometer cup.002",
+    "Wind vane axle",
+    "Wind vane tail",
+    "Wind arrow"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

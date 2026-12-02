@@ -1,0 +1,43 @@
+{
+  "id": "town-cafe-table",
+  "name": "Pavement bistro table",
+  "family": "downtown",
+  "description": "Round butter-yellow table over a green tripod pedestal, with radial base feet.",
+  "tags": [
+    "cafe",
+    "furniture"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-cafe-table.glb",
+  "thumbnail": "previews/downtown/town-cafe-table.jpg",
+  "triangles": 768,
+  "vertices": 1356,
+  "materials": 3,
+  "primitives": 3,
+  "bytes": 38048,
+  "dimensions_m": [
+    0.9,
+    0.7813,
+    0.9
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "top",
+    "top_rim",
+    "pedestal",
+    "foot",
+    "foot.001",
+    "foot.002"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

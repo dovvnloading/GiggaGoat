@@ -1,0 +1,51 @@
+{
+  "id": "harbor-dock-pump",
+  "name": "Saltwater hand pump",
+  "family": "harbor",
+  "description": "A broad curved spout and long lever over a slatted draining basin.",
+  "tags": [
+    "dock",
+    "utility"
+  ],
+  "tier": "prop",
+  "path": "models/harbor/harbor-dock-pump.glb",
+  "thumbnail": "previews/harbor/harbor-dock-pump.jpg",
+  "triangles": 2504,
+  "vertices": 4864,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 136088,
+  "dimensions_m": [
+    0.92,
+    1.56,
+    1.4673
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Drip basin",
+    "Drain grate",
+    "Drain grate.001",
+    "Drain grate.002",
+    "Drain grate.003",
+    "Drain grate.004",
+    "Pump pedestal",
+    "Pump cylinder",
+    "Pump top",
+    "Spout root",
+    "Downturned spout",
+    "Pump lever",
+    "Hand grip",
+    "Lever pivot"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

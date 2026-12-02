@@ -1,0 +1,2199 @@
+{
+  "schema_version": 1,
+  "registered_assets": 120,
+  "assets_checked": 120,
+  "assets_passed": 120,
+  "errors": [],
+  "warnings": [
+    "fair-claw-cabinet: 6864 triangles; profile as a hero prop",
+    "fair-lifeguard-chair: 5648 triangles; profile as a hero prop",
+    "fair-popcorn-trolley: 6672 triangles; profile as a hero prop",
+    "fair-ring-toss: 5800 triangles; profile as a hero prop",
+    "harbor-wheel-pedestal: 5360 triangles; profile as a hero prop"
+  ],
+  "totals": {
+    "triangles": 335838,
+    "model_bytes": 13197772
+  },
+  "checks": [
+    "Complete declared registry with no missing or stale IDs",
+    "Editable family scenes present",
+    "GLB 2.0 structure and buffer ranges",
+    "finite positions and unit normals",
+    "valid triangle indices and no zero-area triangles",
+    "base-centred metre-scale Y-up frame",
+    "embedded material-only models without remote dependencies",
+    "opaque single-sided materials",
+    "unique geometry, not just different file bytes",
+    "inventory matches delivered exports",
+    "source and rendered preview exist",
+    "12k triangle / 12 material hard ceilings"
+  ],
+  "limitations": [
+    "These are static visual meshes; no rig, animation, LODs or physics colliders are supplied.",
+    "Surface intersections in assembled props are intentional; these are not watertight collision hulls.",
+    "No gameplay performance or interaction acceptance is implied by these checks."
+  ],
+  "assets": [
+    {
+      "id": "fair-beach-shower",
+      "triangles": 2584,
+      "vertices": 4712,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 133700,
+      "dimensions_m": [
+        1.032,
+        2.4986,
+        1.195
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "214b576ed9b1fc99e0ed29c6d669ed7838148bbaab9a194ef0cd257e355e2fa0",
+      "geometry_sha256": "889815a143317fbbd4fef3e53bc988684682604812fd5e0b8fa9f2fd965dce78"
+    },
+    {
+      "id": "fair-candyfloss-cart",
+      "triangles": 4916,
+      "vertices": 7576,
+      "materials": 9,
+      "primitives": 9,
+      "bytes": 215344,
+      "dimensions_m": [
+        1.8763,
+        2.44,
+        1.4363
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "81bc7c774c09d052ddbc26bc6344ef7aa254fb95682c8d0a99df360f04475527",
+      "geometry_sha256": "b20419baf20e72cc6786429265b5a65b6a2a4602a4ee50ea688d7a90c673c2b4"
+    },
+    {
+      "id": "fair-claw-cabinet",
+      "triangles": 6864,
+      "vertices": 10112,
+      "materials": 9,
+      "primitives": 9,
+      "bytes": 291236,
+      "dimensions_m": [
+        1.38,
+        2.255,
+        1.19
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "baa57b0ab4fa01a41517455662e362059173140f06e5e0aac0f516309a591da4",
+      "geometry_sha256": "964e466ff8385e83988d84d11d210e6ee7b9136351506c95b011154b5b72810e"
+    },
+    {
+      "id": "fair-coconut-shy",
+      "triangles": 4740,
+      "vertices": 7332,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 210264,
+      "dimensions_m": [
+        2.31,
+        2.6824,
+        1.2505
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 24,
+      "sha256": "7c386cb0d55e9b51b0446bee5d23c7e6f6aff1aecdb7b3827fb0e0d778eb281c",
+      "geometry_sha256": "86ad80f00e8088c15ebff7b5d78059495d2aa45020c27990f1e77e4ee61a7528"
+    },
+    {
+      "id": "fair-coin-telescope",
+      "triangles": 2556,
+      "vertices": 4920,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 138516,
+      "dimensions_m": [
+        0.996,
+        1.9816,
+        0.86
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "d1f410763528cd557ce7fad16d9434a367feb375a09c25ab5939c88a02f82d8f",
+      "geometry_sha256": "ff19c57dcf4c6b6474fb2e06c2ac2ae05cf5d55d43911c4881a4a6a84a4b1ebd"
+    },
+    {
+      "id": "fair-deckchair",
+      "triangles": 4632,
+      "vertices": 9024,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 249488,
+      "dimensions_m": [
+        1.625,
+        1.1318,
+        1.1529
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 40,
+      "sha256": "b450224ba7c6f620b86d38c12523262ad6d1eb5b5385c489c7fe39459e80b80c",
+      "geometry_sha256": "19a93c3720c56797a4942d57a4d957f13ba24c19780c934bcc46c6871caa240f"
+    },
+    {
+      "id": "fair-duck-pond",
+      "triangles": 4036,
+      "vertices": 4296,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 132360,
+      "dimensions_m": [
+        2.0968,
+        1.8142,
+        1.25
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "20b32033c1aeb8b37c1c9536eb8ee9f2e4d9c7ecd9a43d3f31ad8db07e62cde7",
+      "geometry_sha256": "b460fbc7061e5d4ed2f6a30d6d668f0145034ab8b3a93b7908066ad4c951e4df"
+    },
+    {
+      "id": "fair-icebox-trike",
+      "triangles": 3648,
+      "vertices": 7080,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 196120,
+      "dimensions_m": [
+        1.72,
+        1.355,
+        2.52
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "f8546c9859d2444c82d8ba8a9e68e78f548ed993296e70f297062ad466856ee0",
+      "geometry_sha256": "6a6598b139ea14c7f4ee97faf67a95351a8ade39bcaf64b860d5b546c02bd22c"
+    },
+    {
+      "id": "fair-lemonade-station",
+      "triangles": 4552,
+      "vertices": 7806,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 221268,
+      "dimensions_m": [
+        1.75,
+        1.695,
+        0.97
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "0b3d88d8ca3d0fb15aa570008eec17f089d569991c9836782e95eef8a83b799d",
+      "geometry_sha256": "f135fb73aa6d81d17e7afe30acc4e18d295f353d8d634d1f70a05dd0bfe71ba8"
+    },
+    {
+      "id": "fair-lifeguard-chair",
+      "triangles": 5648,
+      "vertices": 10806,
+      "materials": 4,
+      "primitives": 4,
+      "bytes": 296768,
+      "dimensions_m": [
+        1.65,
+        3.0558,
+        1.7896
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 20,
+      "sha256": "17d3475d23e9c42a58d1f4fdcb6e6ed1ffe78a9ab4b46715ce6649344daa3fc0",
+      "geometry_sha256": "ab44cf1ad588beb316ab3fbf812781822dbfb503371f06d05a8e87dee770a0bc"
+    },
+    {
+      "id": "fair-popcorn-trolley",
+      "triangles": 6672,
+      "vertices": 10280,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 293448,
+      "dimensions_m": [
+        1.8,
+        2.185,
+        1.3253
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "151c593173e693c7b8856d17e388e05fe110f1892097a5441e3123731f74151b",
+      "geometry_sha256": "c997c54407bafc054e56b3fd29f6ac590bed0d19547d25c479e4fa25de49ce6a"
+    },
+    {
+      "id": "fair-prize-plinth",
+      "triangles": 3776,
+      "vertices": 3968,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 121200,
+      "dimensions_m": [
+        2.07,
+        1.925,
+        1.007
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "0e34fe02478b85a0c3ef2f0d02a9815b4332d5da7a6853abc7e38d125c960c08",
+      "geometry_sha256": "311e94b7ecff3d98041c998337fdd24de51c6e84ad3b5995dd501805d76b0884"
+    },
+    {
+      "id": "fair-rescue-trolley",
+      "triangles": 2416,
+      "vertices": 4676,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 131824,
+      "dimensions_m": [
+        1.22,
+        0.9989,
+        2.4726
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "4bae38a4c9229cf1e83837e476bb0c106f0a12aa1e4fcce48542b94aa62ba019",
+      "geometry_sha256": "d88557d3d9b1ea824843256f050118c25864904d16164e744a5ce4725380637e"
+    },
+    {
+      "id": "fair-ring-toss",
+      "triangles": 5800,
+      "vertices": 10032,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 280604,
+      "dimensions_m": [
+        1.9,
+        1.41,
+        1.175
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "11e10ddf6a405e664512d0989991adde25212b5dccd76afc7f36e78ece507c74",
+      "geometry_sha256": "bf95adbee77e6be7c84ace5162c505209a95ebb0dc89cb4dbe96545f8941043e"
+    },
+    {
+      "id": "fair-sandcastle",
+      "triangles": 4562,
+      "vertices": 8490,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 236200,
+      "dimensions_m": [
+        2.0483,
+        1.34,
+        1.86
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "ac8471433ed1f43e249858731402b42be9bc7d6c38b08d76766e29d03104fa81",
+      "geometry_sha256": "ce0e88fba596de975b2272edf2c738b61bbf0e91e20a6aabcfe5029d66aeb258"
+    },
+    {
+      "id": "fair-skeeball",
+      "triangles": 4124,
+      "vertices": 5922,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 171908,
+      "dimensions_m": [
+        1.4,
+        2.16,
+        2.265
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "36e16564bc453889aff438cdc44f27a85eed05c7e7a0ce38bb4da8abef8bf5b9",
+      "geometry_sha256": "dc5429157b4f68641256cb21a5c1af5df796cd1652cb5ad1aa5c598d27ea92e0"
+    },
+    {
+      "id": "fair-strength-tester",
+      "triangles": 2948,
+      "vertices": 4842,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 138992,
+      "dimensions_m": [
+        1.35,
+        3.4,
+        1.632
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "a7e29e28f4bf7e6405de59f29ec056cc7de74e284b3622bc1896b20df8c765c5",
+      "geometry_sha256": "e0bfd3f927b7a74049eeb7157430b6fc5f339b9c633aafb95941efb4477bfdfa"
+    },
+    {
+      "id": "fair-surfboard-rack",
+      "triangles": 2772,
+      "vertices": 3510,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 104636,
+      "dimensions_m": [
+        1.6,
+        2.5622,
+        0.95
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "d979f3367fee12cfc76603f05c14f49647a52d9a569d5f8aca04a0c75131a04a",
+      "geometry_sha256": "29c74dd04bf42eb736c3a0631279088e64af156d35306243b9ebf65a03549db0"
+    },
+    {
+      "id": "fair-ticket-dispenser",
+      "triangles": 1812,
+      "vertices": 2916,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 85140,
+      "dimensions_m": [
+        0.75,
+        1.93,
+        0.7319
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "55776ed71336148a2ce06f788ce9fe846965b4cd1fb39cceac9ed98d370153fd",
+      "geometry_sha256": "f05a1696f9bd329e3cd80b327a756be3063d5b95b00ac297255440a80233f831"
+    },
+    {
+      "id": "fair-ticket-turnstile",
+      "triangles": 2180,
+      "vertices": 3592,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 102808,
+      "dimensions_m": [
+        1.1,
+        1.5613,
+        1.045
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "26768028b308e0d32453b219e5e9532faf71d795fa2d2d3b8c6c3e2036963534",
+      "geometry_sha256": "ac80223301e1ea33e1fcdf5aad995fd460b56cd8501b722ee5b29f93619506e7"
+    },
+    {
+      "id": "town-arcade-cabinet",
+      "triangles": 1628,
+      "vertices": 2822,
+      "materials": 9,
+      "primitives": 9,
+      "bytes": 84868,
+      "dimensions_m": [
+        0.8,
+        1.78,
+        0.8963
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "bdddba6c7964dc3b792a307a27611833c4e1d90d3cc6d446ff44aa2b757f9db0",
+      "geometry_sha256": "c3ff229fda4ab9a472a396a74d5ea7bb08929ec077c45fa1581a1f6bedc22b4d"
+    },
+    {
+      "id": "town-bakery-display",
+      "triangles": 4268,
+      "vertices": 6594,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 188964,
+      "dimensions_m": [
+        1.156,
+        1.5499,
+        0.7881
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "6339bf1896cf1dcb1899dc8f124397f20337e4e693459aecc4092fa1a28e4da0",
+      "geometry_sha256": "c619db7f80bbfec0980abcc0571c9c6f76c7c4e46c2b8f9207231b4127ade63d"
+    },
+    {
+      "id": "town-bike-rack",
+      "triangles": 428,
+      "vertices": 648,
+      "materials": 3,
+      "primitives": 3,
+      "bytes": 20864,
+      "dimensions_m": [
+        1.65,
+        0.82,
+        0.7
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "c0283bbd290859536fa887c27ee3e6f36c6ee1dd1f0a028f4a2becd61465fdc8",
+      "geometry_sha256": "9422398aab7728bb114160f22d932f71e77dfdd81b339ab487db75f25ee1491a"
+    },
+    {
+      "id": "town-bus-shelter",
+      "triangles": 2408,
+      "vertices": 4760,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 133724,
+      "dimensions_m": [
+        2.66,
+        2.49,
+        1.342
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "0c70914e5f212fbf450288bf5a5fb24bd11ae5e8ff136b5958944b9bf2ad8265",
+      "geometry_sha256": "82a0aa4292825b2b3e28e187340bdd300403fd6c5a55199079cb20956d0c280e"
+    },
+    {
+      "id": "town-cafe-chair",
+      "triangles": 480,
+      "vertices": 848,
+      "materials": 3,
+      "primitives": 3,
+      "bytes": 25964,
+      "dimensions_m": [
+        0.43,
+        0.9406,
+        0.5235
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "b790df583015ed58fd5edb4c83dc842a951519756c5c016d37fe679fd7ab9434",
+      "geometry_sha256": "67391804a9d6d8a81d74c97d9e2af75e64f7a940e664dcb3f1986f63819b1db1"
+    },
+    {
+      "id": "town-cafe-table",
+      "triangles": 768,
+      "vertices": 1356,
+      "materials": 3,
+      "primitives": 3,
+      "bytes": 38048,
+      "dimensions_m": [
+        0.9,
+        0.7813,
+        0.9
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "66f860838820765861d6c548fe778913db5fceb750e6a7aec5e068d8ea368e86",
+      "geometry_sha256": "47162eb013ff7a8fdea990d7dd30743225f48007a7bb3bf03b9411b6dbec2376"
+    },
+    {
+      "id": "town-clothesline",
+      "triangles": 1820,
+      "vertices": 3576,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 101140,
+      "dimensions_m": [
+        2.75,
+        1.97,
+        0.64
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "78d1cf0a7b9a54e648b65f3e0b9828062a85a0b5c8195f559181225dc01b88b4",
+      "geometry_sha256": "c7046931eec4ade35441d39d284801ef5c9ade442bf70c5ceb648902ca741c1a"
+    },
+    {
+      "id": "town-espresso-cart",
+      "triangles": 3528,
+      "vertices": 6364,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 179024,
+      "dimensions_m": [
+        1.36,
+        1.68,
+        0.905
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "8652c38e87d1017ae2521f5c926b08a42c0b6e8b2fe362ad50a92cb9f1b29fc0",
+      "geometry_sha256": "f58d09036385ffbe7744781a160cae83952f8682cd880ed28a9b86969515b3d3"
+    },
+    {
+      "id": "town-fire-hydrant",
+      "triangles": 1592,
+      "vertices": 2726,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 79312,
+      "dimensions_m": [
+        0.735,
+        0.9875,
+        0.54
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "967434a9c927cbaf47259e01ed5395c9b0b077771d054ee8df645786f94d76ae",
+      "geometry_sha256": "ebcfb1cfeb7893140832fbec238d010be235dd62ae626076d6bfd1a62752fbfd"
+    },
+    {
+      "id": "town-florist-trolley",
+      "triangles": 4620,
+      "vertices": 6732,
+      "materials": 11,
+      "primitives": 11,
+      "bytes": 194176,
+      "dimensions_m": [
+        1.1,
+        1.3249,
+        0.8883
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "17a23a29c66c5c4007f0cc9912324f7212bf6a42167236d632905b2beee94896",
+      "geometry_sha256": "74848f7a56d2c6211b0b7eabfc0dad7ae5a035159b5fdc515b12ef0abb996d34"
+    },
+    {
+      "id": "town-hand-truck",
+      "triangles": 1228,
+      "vertices": 2192,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 64296,
+      "dimensions_m": [
+        0.7792,
+        1.434,
+        0.76
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "7b865bac36f86b04aaf67e551b447b959c9569443a874773c00a0174101d9edf",
+      "geometry_sha256": "a115e1df0abf2ffd32597fe4cc808482fd7aeb79c2b14fd921f8f4aebcbcb625"
+    },
+    {
+      "id": "town-newspaper-stand",
+      "triangles": 1728,
+      "vertices": 3456,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 97624,
+      "dimensions_m": [
+        0.74,
+        1.48,
+        0.66
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "2ed8354f816ffedd2b14930ad377f5731974df324d363cb6068b9f62f7f0ef37",
+      "geometry_sha256": "6ff1e9da1d715a0fc9e5bc329ef14b48700886a3b99eac8ad7e7cf8b7276d8b8"
+    },
+    {
+      "id": "town-parcel-locker",
+      "triangles": 2484,
+      "vertices": 4968,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 139216,
+      "dimensions_m": [
+        1.68,
+        2.04,
+        0.76
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "b07a54f9baa7e641e682336b22da192f6c040d17b4a34f588db875049e4a2892",
+      "geometry_sha256": "17fe43376e7feb78c4d21e505bc0d8b9c5614a7d48fc1d406988e0ac480e0ad3"
+    },
+    {
+      "id": "town-parking-meter",
+      "triangles": 1032,
+      "vertices": 1964,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 58596,
+      "dimensions_m": [
+        0.3964,
+        1.615,
+        0.3964
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "8c74406b82ed97a971b6f1a6a7a3253f41c9fb85b4867cfe51d784e2ab453b95",
+      "geometry_sha256": "7f13fa3c29aa1f155c13322096c3866beab66e460e363b4d154d71396d2d11c6"
+    },
+    {
+      "id": "town-post-box",
+      "triangles": 1140,
+      "vertices": 2268,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 64788,
+      "dimensions_m": [
+        0.62,
+        1.475,
+        0.53
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "5ebdfa32a7421ebf7409ea02769c91ef5dc050fc8e9d2c80b6f4f7666d296b52",
+      "geometry_sha256": "f786fb7e0d5195125f0ed00ecbe23b01bcfe829abc59410a193aa4124d589ce8"
+    },
+    {
+      "id": "town-recycling-station",
+      "triangles": 1636,
+      "vertices": 3216,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 91284,
+      "dimensions_m": [
+        1.4,
+        1.545,
+        0.83
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "871db452eef7ed4f641445f66141a8409806643d0bd4c2f9167522b4f633946e",
+      "geometry_sha256": "36608d4dd4f1c879a5a9d76d921f608b6635e52e14e96ce1fa0d5200352098aa"
+    },
+    {
+      "id": "town-roof-turbine",
+      "triangles": 4304,
+      "vertices": 8186,
+      "materials": 2,
+      "primitives": 2,
+      "bytes": 224296,
+      "dimensions_m": [
+        0.76,
+        0.88,
+        0.76
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "573717e1bdb295429556d51308579a132e58c2b251fec89ad16fc0010582c6d7",
+      "geometry_sha256": "93718ef6e27a7d3d54b46c81cbe60bcf5acb0ff0562f461a8085e01b32ec05c7"
+    },
+    {
+      "id": "town-shop-clock",
+      "triangles": 3400,
+      "vertices": 6484,
+      "materials": 4,
+      "primitives": 4,
+      "bytes": 179564,
+      "dimensions_m": [
+        1.1,
+        0.9,
+        0.28
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "290b6e4987783d5a7550ca76994f9106a3b651044519fbe627a89742485000dc",
+      "geometry_sha256": "78b42afc693e9ae79a0fe4844531cb9cd3e46d7f40bd20a5caad4854084000b7"
+    },
+    {
+      "id": "town-ticket-machine",
+      "triangles": 1724,
+      "vertices": 3396,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 96136,
+      "dimensions_m": [
+        0.63,
+        1.58,
+        0.62
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "dd337387ffb51809d3577c17841698017dee0fa4bf2955f013af930d975160c5",
+      "geometry_sha256": "e6246a7143fa4a1192ea793e76c41354640b428e907ed42c52847d0a7235489a"
+    },
+    {
+      "id": "town-vending-machine",
+      "triangles": 4224,
+      "vertices": 8028,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 221204,
+      "dimensions_m": [
+        0.94,
+        1.85,
+        0.851
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "e8f52ad64f985ef16e48057e26766610f75f0b5a062b5c994b00f8ebc7905bd6",
+      "geometry_sha256": "6af12382619c475e57ea0d8ace94ff7f98dd8baf705262d52297f92db8c2748b"
+    },
+    {
+      "id": "harbor-bait-table",
+      "triangles": 2952,
+      "vertices": 4806,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 137016,
+      "dimensions_m": [
+        2.0178,
+        1.32,
+        0.855
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "32dd4688c62f4b5289d194bb837a6bfb7d2e38c50415ad347d9e610ba1b44240",
+      "geometry_sha256": "598ff19d95fab18acae03556d97e582ee40500354843e73714d4ac69c515cdc5"
+    },
+    {
+      "id": "harbor-buoy-rack",
+      "triangles": 3528,
+      "vertices": 5474,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 158412,
+      "dimensions_m": [
+        1.98,
+        1.7936,
+        0.65
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "f8d01047cc78941de292bbf909ea1d7dd9db7500ee164964871654b5c8adcac3",
+      "geometry_sha256": "d4542bb52f0c73b9a0ae79b6ad77eb9a2e4fc8e7963ecee23cbc1cb581083a78"
+    },
+    {
+      "id": "harbor-capstan-winch",
+      "triangles": 4172,
+      "vertices": 6016,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 174536,
+      "dimensions_m": [
+        1.33,
+        1.2191,
+        1.33
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 32,
+      "sha256": "79ca7adb506a125a3dc868a7071d5566582e2a0d78806ec4d00d4aa1c6d8bf33",
+      "geometry_sha256": "fe8dd93e34bf7e9abe452c1210aa20d8b83ee33825bc45ad5d0e47b415d6ae28"
+    },
+    {
+      "id": "harbor-chart-table",
+      "triangles": 3596,
+      "vertices": 5140,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 151564,
+      "dimensions_m": [
+        1.75,
+        1.3068,
+        1.1226
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "8a9f56121700ba1b084207762faecfa6455cdc0ffcf4eb9151fddceb7daace56",
+      "geometry_sha256": "329470387d34cb05e5a4a93694538895122230cb43a14fbabe73a51047d42f30"
+    },
+    {
+      "id": "harbor-diving-helmet",
+      "triangles": 4248,
+      "vertices": 7506,
+      "materials": 3,
+      "primitives": 3,
+      "bytes": 208448,
+      "dimensions_m": [
+        0.9476,
+        0.95,
+        0.9628
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "d5c12bf171b48a0878438fd440075496e41fa0db98c8b284ad0365bc283b1858",
+      "geometry_sha256": "f8eed56a1fc30cfae7179bf8ee4abf78c08f785a16529ac2b910d0bc456b081a"
+    },
+    {
+      "id": "harbor-dock-pump",
+      "triangles": 2504,
+      "vertices": 4864,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 136088,
+      "dimensions_m": [
+        0.92,
+        1.56,
+        1.4673
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "03f742e9c108bb76fb2c6d3e5f4be58e59c2ce6d6c07a02eea927797c4264dfa",
+      "geometry_sha256": "c92af4d6885572cac27e82c360788e29eb28c95ac1bfbf69b8e9cb37742b15aa"
+    },
+    {
+      "id": "harbor-fish-drying-rack",
+      "triangles": 4832,
+      "vertices": 7570,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 216564,
+      "dimensions_m": [
+        2.1,
+        2.0717,
+        0.85
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 16,
+      "sha256": "19cd1f223bf078bbf666e2e4e2c8981f33c084d66c9fb5b1dd45403f29c8a4c6",
+      "geometry_sha256": "4a6265c8997300bc912da6a292a70b4e5415a396506d8c5d36c9d23ec8b59c73"
+    },
+    {
+      "id": "harbor-fish-scale",
+      "triangles": 4848,
+      "vertices": 8438,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 237460,
+      "dimensions_m": [
+        0.7537,
+        2.0185,
+        1.2268
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "0ed5baa2f7813c2bf2b7dc2e12fd6d3adc510e4c02de49284bed1268915882d3",
+      "geometry_sha256": "ed95e3d64287b5156382c7782580bba8a0d85f7b746efe695c73e64ff074a14f"
+    },
+    {
+      "id": "harbor-foghorn-compressor",
+      "triangles": 3368,
+      "vertices": 5812,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 164792,
+      "dimensions_m": [
+        1.76,
+        1.6055,
+        0.8975
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "13e1fcf7314bc1fc04d501e3ac18c77b10e060fc23bc7bb6978a6a148cf960be",
+      "geometry_sha256": "f6cc3c314a01fda4934f51bc4b65170116add98c1c09df8550ec79905ec38e0f"
+    },
+    {
+      "id": "harbor-hinged-gangway",
+      "triangles": 4336,
+      "vertices": 8456,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 233300,
+      "dimensions_m": [
+        1.28,
+        1.1989,
+        2.76
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "0ce38cf36a14477c1af67575c165ce16f08b7edaeb35595a0bca35f546ecc185",
+      "geometry_sha256": "b094e427ba67a108ba9e76c779989c3f32543ebcab85e5405c91ef16afcef411"
+    },
+    {
+      "id": "harbor-keeper-workbench",
+      "triangles": 3976,
+      "vertices": 7174,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 201936,
+      "dimensions_m": [
+        1.9738,
+        1.838,
+        0.84
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "e927f88d1ac5feb7a94dabfe6748e14032a203de54acb5c2b7341f6fcb453220",
+      "geometry_sha256": "4229c3b831a62daf22e7565ac98961d0c5331aa854a8bb972eafbd6dad98ce54"
+    },
+    {
+      "id": "harbor-lens-service-stand",
+      "triangles": 4220,
+      "vertices": 6296,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 180736,
+      "dimensions_m": [
+        1.15,
+        1.98,
+        0.93
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "5808698f307601319befa78b19f73cd859ec6c5e82cdb19ba611ac2ed30390e7",
+      "geometry_sha256": "499fcef18a9d2c6090e7499bcb9675dc69d38812ac12b83c0f3d30251e925783"
+    },
+    {
+      "id": "harbor-lobster-pot",
+      "triangles": 3440,
+      "vertices": 3630,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 112076,
+      "dimensions_m": [
+        1.729,
+        0.775,
+        0.855
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "c2640940f28ade8e1f0e68b049be5ea469c125d4f34822b8eef93f2293ef64b8",
+      "geometry_sha256": "31ff24a8a90a399e6e661029ad536b577ae6baa277ccd07899d1533a7bb4aa73"
+    },
+    {
+      "id": "harbor-mooring-bollards",
+      "triangles": 2408,
+      "vertices": 4284,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 121596,
+      "dimensions_m": [
+        1.4176,
+        0.845,
+        0.8172
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "0d5176ed5525c4b416305854f7bbe4f605f3400530bbc92cbfb0cc5a2440d6b9",
+      "geometry_sha256": "29a71779b01f45686450a3bb7294d715daf36ec11ce2fb8bfe40f1523ccc8ea2"
+    },
+    {
+      "id": "harbor-net-frame",
+      "triangles": 3228,
+      "vertices": 3568,
+      "materials": 4,
+      "primitives": 4,
+      "bytes": 108488,
+      "dimensions_m": [
+        2.0,
+        2.0936,
+        0.9168
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "a74c77b67095aa29bad1ba6b2ce04c3fa96e982f94ed0cbe9a28d1a84bea6f5e",
+      "geometry_sha256": "a49080550b0b673d2a1205909f4df44ccefd8250e4931fe8004e661f7a702fa4"
+    },
+    {
+      "id": "harbor-semaphore",
+      "triangles": 2884,
+      "vertices": 5326,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 150248,
+      "dimensions_m": [
+        2.2022,
+        2.9895,
+        0.7
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "1aec6b377ac303811e5bcd0d0a83498686829d32ae50ee62e20472aa8bb40741",
+      "geometry_sha256": "496404add4fd5a364ec7ed6ba16898d42d5c0e1a76d6e5375a471661fbbc1251"
+    },
+    {
+      "id": "harbor-storm-hatch",
+      "triangles": 3060,
+      "vertices": 5604,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 155616,
+      "dimensions_m": [
+        1.28,
+        0.6903,
+        1.075
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "9e389516a302546ed14bfd19cc359e615992cc00135ac8188e326397e82383a7",
+      "geometry_sha256": "94a6bee35a210d216b6f4e378f29ab8fa4f0414a8f36e98b3ff875341f5e8772"
+    },
+    {
+      "id": "harbor-tide-gauge",
+      "triangles": 2412,
+      "vertices": 4754,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 132848,
+      "dimensions_m": [
+        0.7487,
+        2.43,
+        0.7786
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "0f431f629360c0d2d3f27ab3a26e96fb409a4bcd6d534725309326b2e4be2cf6",
+      "geometry_sha256": "929bd3b758f5d591c740fc0222443155b902979788873da432126d0fb0f1384e"
+    },
+    {
+      "id": "harbor-weather-station",
+      "triangles": 3628,
+      "vertices": 6148,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 175220,
+      "dimensions_m": [
+        1.37,
+        2.88,
+        0.7
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "1f910959b633fd3380f8f8c4b5eec49a9fd888578c3a018fc88810171f652667",
+      "geometry_sha256": "e1206105b3c90146d506229df486fe41bfb170260263895fb9d5dbfe902a358f"
+    },
+    {
+      "id": "harbor-wheel-pedestal",
+      "triangles": 5360,
+      "vertices": 6852,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 200948,
+      "dimensions_m": [
+        1.43,
+        1.985,
+        0.812
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 58,
+      "sha256": "c86ce523b72222e17f934a39f03ee657eab8239be79f4383beece93476c31530",
+      "geometry_sha256": "2df4eeef6854b1b32f035b04446c8d2a1be3777bbee914f09c95bef6d7e56f63"
+    },
+    {
+      "id": "farm-apple-press",
+      "triangles": 4208,
+      "vertices": 6310,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 182568,
+      "dimensions_m": [
+        1.09,
+        1.785,
+        1.1004
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "6fcd000525a1681fb0b9816ef1dc32ec87758b72c55ad600b8abaeb63aa7d322",
+      "geometry_sha256": "58f782cba0afb3d9be7fe605c76e259d8c5e844c95797ffa75079db416d7a16c"
+    },
+    {
+      "id": "farm-beehive",
+      "triangles": 1656,
+      "vertices": 3300,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 94212,
+      "dimensions_m": [
+        0.8686,
+        1.34,
+        0.995
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "32fa04d67d588671afcaa923f5206080806abf7a35768632a6cc7e90f9308a31",
+      "geometry_sha256": "de686fb9b57883f54fb0eb5c57c54866bcf60de944a72bb33110941754ae1111"
+    },
+    {
+      "id": "farm-birdhouse",
+      "triangles": 804,
+      "vertices": 1260,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 40092,
+      "dimensions_m": [
+        0.6522,
+        2.2572,
+        0.68
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 1,
+      "sha256": "ee55bad7786bb10d518193eaf374261b9ce9c40238c71fe643c24d2353a38919",
+      "geometry_sha256": "f57f20783205671de9573f679e11c2cf20af8feee0e700a39264ea9ae46eece1"
+    },
+    {
+      "id": "farm-chicken-feeder",
+      "triangles": 1200,
+      "vertices": 2216,
+      "materials": 4,
+      "primitives": 4,
+      "bytes": 63888,
+      "dimensions_m": [
+        0.74,
+        0.9947,
+        0.74
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "809a1bcd6ca349490f5dd2eb1fc5d3f338466c78a262758f149f90514b48d9cc",
+      "geometry_sha256": "2fcdcb1760eb3d21bdd6b3b828c19860bfcbf5330c31a935d399b2fbc8ab182f"
+    },
+    {
+      "id": "farm-cold-frame",
+      "triangles": 1768,
+      "vertices": 3472,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 98168,
+      "dimensions_m": [
+        1.5,
+        0.768,
+        1.1546
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "50d87a4cee4429aafaea2c3fbec5db558ddd5c27b7a5cc8324614e71a552e54c",
+      "geometry_sha256": "c48bf5ca2cf313d5698cfdc96ad216c19ffa6021a96769ad5525cb465b313dd4"
+    },
+    {
+      "id": "farm-feed-trough",
+      "triangles": 952,
+      "vertices": 1848,
+      "materials": 3,
+      "primitives": 3,
+      "bytes": 52808,
+      "dimensions_m": [
+        1.83,
+        0.7716,
+        0.725
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "e2f2420d231619e7202c17a05544254e2b5543be2555e85e9855ba3d3bdb71e1",
+      "geometry_sha256": "dc428bf617731f43e46681824dfd9fb4493bd0dba4143b3470de3c66b83067ca"
+    },
+    {
+      "id": "farm-garden-cloche",
+      "triangles": 1960,
+      "vertices": 1694,
+      "materials": 9,
+      "primitives": 9,
+      "bytes": 59820,
+      "dimensions_m": [
+        0.64,
+        0.903,
+        0.64
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 2,
+      "sha256": "882d9960ab004f58a91acaea403ab3db8ca3141d2f982317361b247a7d7c0f59",
+      "geometry_sha256": "16644b4edc95f6156f57b881cc0941448b06c183673b2229528e3988eaf013a8"
+    },
+    {
+      "id": "farm-hand-pump",
+      "triangles": 1184,
+      "vertices": 2018,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 59840,
+      "dimensions_m": [
+        0.7142,
+        1.3131,
+        0.9538
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "04e2b1eeeb40daf26ef92900f553525a4fd6936eba5512cf9f1955ca8b16cef4",
+      "geometry_sha256": "7116924b56bfdbd6af72a7195075bee6ce3278f57a84ebf6219050ea9d2724ef"
+    },
+    {
+      "id": "farm-harvest-basket",
+      "triangles": 2796,
+      "vertices": 4618,
+      "materials": 4,
+      "primitives": 4,
+      "bytes": 131144,
+      "dimensions_m": [
+        0.78,
+        0.647,
+        0.507
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "023fb5533624d73dffb13814eb864966810059607764abeb65790509e0dee6e1",
+      "geometry_sha256": "55f880104b97500112700a1832e905886cacfa80132adda24f8d4d53cb780080"
+    },
+    {
+      "id": "farm-hen-house",
+      "triangles": 2972,
+      "vertices": 5898,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 165240,
+      "dimensions_m": [
+        1.8107,
+        1.88,
+        2.119
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 1,
+      "sha256": "fb313e897038416fa8f2327e7c1e1dd72cc6ec9179c4fb2f0dafa4d650231529",
+      "geometry_sha256": "bf0dda8edb7b22d5d528f4a01e7310a6a47b1be25d73d996905940998ed07fc4"
+    },
+    {
+      "id": "farm-hose-reel",
+      "triangles": 2948,
+      "vertices": 4052,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 120028,
+      "dimensions_m": [
+        0.903,
+        1.04,
+        0.7766
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "18e9ba2f686edcf1886dcf89639a8ab2b99ee950512c05b4c556f3e8e20d7d3f",
+      "geometry_sha256": "b632fb55dd51e78860ed4c0b8f71e771c25d47ff58d8ccdbffa9a999d2d094ea"
+    },
+    {
+      "id": "farm-milk-churn",
+      "triangles": 1320,
+      "vertices": 2360,
+      "materials": 4,
+      "primitives": 4,
+      "bytes": 68100,
+      "dimensions_m": [
+        0.7219,
+        1.0147,
+        0.516
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "ffd0b45ff7fd61cf4c6a2da9aa65d8ce9fba43b7d647c6747dff0f3acfd68353",
+      "geometry_sha256": "58b6c7e88c1c1859e508ebdaf87ff59e7d5c2248c490812452d98e6ad6a25825"
+    },
+    {
+      "id": "farm-potting-bench",
+      "triangles": 3588,
+      "vertices": 6866,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 192160,
+      "dimensions_m": [
+        1.46,
+        1.38,
+        0.79
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "6027021d3886a68584e1150301302d66af26298941a91957e4239d35ce8937ec",
+      "geometry_sha256": "56fd60b48fd877e4fa257117d46d3b5a13c5b1470bac5f8c6e1e5e5bf71420ca"
+    },
+    {
+      "id": "farm-rain-barrel",
+      "triangles": 2152,
+      "vertices": 2728,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 85032,
+      "dimensions_m": [
+        0.72,
+        1.346,
+        0.8743
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "214982a9d837dd3546546c8f18c1f16b99beed4ed6722b80ddea14bcde0057b9",
+      "geometry_sha256": "6b810c4bc915f1de1a3a9fb83901a8de2ff170991f18b73bb3092dc12285a039"
+    },
+    {
+      "id": "farm-raised-bed",
+      "triangles": 2628,
+      "vertices": 3636,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 103440,
+      "dimensions_m": [
+        2.06,
+        0.66,
+        1.18
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "961e128f2ca767757c86bd6ff61f6b14336b091e92898504a57cdc00e1d88b6b",
+      "geometry_sha256": "58d8f02f3b1bda65d11348ee94afd38afcc54fc5608e0d5bba54e4c81aa01bfb"
+    },
+    {
+      "id": "farm-scarecrow",
+      "triangles": 1456,
+      "vertices": 2288,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 68680,
+      "dimensions_m": [
+        1.6402,
+        1.915,
+        0.68
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "a0df57324ebac72a54eb036b405fef92b86fbcd1664c59f0433d69cd3ba9fb75",
+      "geometry_sha256": "063f54c888c10e040f337ab8cf41238ccb8e9937088ca6864a326ad074cf0a3e"
+    },
+    {
+      "id": "farm-seed-spreader",
+      "triangles": 2032,
+      "vertices": 3484,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 100896,
+      "dimensions_m": [
+        0.764,
+        1.05,
+        0.9796
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "2a50f06441ce35ddf643eda589ed7536868ed7f84ef26ec457492e68d356935a",
+      "geometry_sha256": "dc3c9226ad9b4cd971a2cd195328601bb3873775df301097106c1c645a49fdf0"
+    },
+    {
+      "id": "farm-tool-rack",
+      "triangles": 1508,
+      "vertices": 2292,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 68356,
+      "dimensions_m": [
+        1.27,
+        1.66,
+        0.65
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "7b4d27852255f8053173bdacfe0cc3ba89c5bd3b15561e08611aead150a888fd",
+      "geometry_sha256": "a31ae84711a9c0c8d336f9be86e9e5fa63994e06dfa2e5e18998c75ffa650436"
+    },
+    {
+      "id": "farm-watering-can",
+      "triangles": 1248,
+      "vertices": 1596,
+      "materials": 3,
+      "primitives": 3,
+      "bytes": 48560,
+      "dimensions_m": [
+        0.9861,
+        0.6747,
+        0.7506
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "1d77a729ab68efa9344cdf698ca6325dbbb6e2509f2c6a40d0af4f8713793ad4",
+      "geometry_sha256": "58330b1f81f78e78e0f4c1427313ecf2d088dde8afd9e56a2823ea97910ff0e0"
+    },
+    {
+      "id": "farm-wheelbarrow",
+      "triangles": 864,
+      "vertices": 1468,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 44700,
+      "dimensions_m": [
+        0.8758,
+        0.87,
+        2.0311
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "274a2ae1801fccb152bf9793262697dfdd90e718f1dfb136997bc8d88fcd5f97",
+      "geometry_sha256": "efad4f37c817ad24878a1a64d10b112acfeaa7ca94703bd27bb268fd95205292"
+    },
+    {
+      "id": "wilds-belay-bollard",
+      "triangles": 2612,
+      "vertices": 1322,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 51716,
+      "dimensions_m": [
+        1.3366,
+        1.03,
+        1.1866
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "0b387ddc748d064c6a4c049bb30f02e4031139422ad6c90f356422c6ef3d1a27",
+      "geometry_sha256": "01b55610ff5f2621ee463de0ab8a02fcc4cbf897d54c4d7a6fa6b878616f4b6e"
+    },
+    {
+      "id": "wilds-bird-feeder",
+      "triangles": 2516,
+      "vertices": 1296,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 49700,
+      "dimensions_m": [
+        0.9971,
+        2.2316,
+        0.8876
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "0359a823f08efb7cc67290253b0e54fbc1a2d7070e205c2381c8af0ce38a0ff1",
+      "geometry_sha256": "b36578cf9461055e540843b0c8e751ba5668df464a148c5271f5a7cab3c61634"
+    },
+    {
+      "id": "wilds-boot-brush",
+      "triangles": 1732,
+      "vertices": 958,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 38444,
+      "dimensions_m": [
+        0.82,
+        1.11,
+        0.49
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "f9404ab47eb21300c138203e17f50727a560fb03c94931d2150170688ee02596",
+      "geometry_sha256": "21589d98d92f2faa95aaf8e5c5fffc7f1467a3a4cdef1721f405406bfec003f3"
+    },
+    {
+      "id": "wilds-camp-stove",
+      "triangles": 2788,
+      "vertices": 1438,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 53752,
+      "dimensions_m": [
+        0.624,
+        0.6389,
+        0.4143
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "adfd1ca59641d061940d5207864c82955b8de9f91118ea9e8181ae77fc11a374",
+      "geometry_sha256": "ebc3dd7d6395477e036fe98a8fb8460c440c994053a6b00e556650a386db3185"
+    },
+    {
+      "id": "wilds-folding-chair",
+      "triangles": 2960,
+      "vertices": 1516,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 57040,
+      "dimensions_m": [
+        0.82,
+        1.1571,
+        0.92
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "c591aecafe2dfa3a084c3a78c1f5a7ebb481ecaa1ba5e979eef91313369e4f51",
+      "geometry_sha256": "7537b6edfde5cb2faab495f2789d27e12300ee4b01a948de1ff8356fe0a39570"
+    },
+    {
+      "id": "wilds-food-locker",
+      "triangles": 2024,
+      "vertices": 1044,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 40708,
+      "dimensions_m": [
+        1.36,
+        1.52,
+        0.9195
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "00e365569c6e876bf086bc48e4f45145fc6983940fd3a920f9485ba7a3e0a4d4",
+      "geometry_sha256": "959c65fc812078065d2c226625cbf0153c22fa868830fdbb960152680d7f85e7"
+    },
+    {
+      "id": "wilds-gnawed-stump",
+      "triangles": 1058,
+      "vertices": 666,
+      "materials": 2,
+      "primitives": 2,
+      "bytes": 24320,
+      "dimensions_m": [
+        1.6383,
+        1.0674,
+        1.4741
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "01405d051ef813aed1df02b56f46c795ee6a56c63bfa3f6523f938db837692ae",
+      "geometry_sha256": "3ffe4a0859492067b2ac287c873ef8f99f6e5fbb37239eeac0b8fdd52f4b04ea"
+    },
+    {
+      "id": "wilds-hiking-poles",
+      "triangles": 2992,
+      "vertices": 1520,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 56960,
+      "dimensions_m": [
+        0.996,
+        1.468,
+        0.42
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "f4636efb324d5fdce6b9c5dc1308cd21fafa278d801a694c1f121b3ff9c40dad",
+      "geometry_sha256": "faff822ebed67cb5912fd79696476eeade7cfd52dde15f01be72c20547783261"
+    },
+    {
+      "id": "wilds-map-table",
+      "triangles": 1748,
+      "vertices": 906,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 38828,
+      "dimensions_m": [
+        1.47,
+        1.3203,
+        0.88
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "502fc0611f7a12016eaa3c900cdaef00d0d789c50e818cf7b3f6b594c65828d5",
+      "geometry_sha256": "99ef14af85ed1a984a060d8de2f6bb99c2d8a0edb93955ea916349ab362abf26"
+    },
+    {
+      "id": "wilds-rain-collector",
+      "triangles": 1780,
+      "vertices": 916,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 36956,
+      "dimensions_m": [
+        0.752,
+        1.818,
+        0.8027
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "79a3cad4e595cda035bca07f0160f2a767eeca77790a075a89fceac229766df8",
+      "geometry_sha256": "2caba7dca0d7b0ea0b93c2b05f8fed67b27f57dce2b44eb157c2ed57c9f55b68"
+    },
+    {
+      "id": "wilds-ranger-cabinet",
+      "triangles": 1858,
+      "vertices": 967,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 33960,
+      "dimensions_m": [
+        1.6145,
+        2.2324,
+        0.82
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "8e22590d057805c4f229668e6f96f5fa34b57e96d09f9a1a3320dfad777c36c9",
+      "geometry_sha256": "0f18e62089bb61f68be36800042585b0d5c73217c4efa53c85a99ce0909283cf"
+    },
+    {
+      "id": "wilds-rescue-stretcher",
+      "triangles": 3320,
+      "vertices": 1704,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 61756,
+      "dimensions_m": [
+        1.465,
+        1.926,
+        0.8279
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "c9af152c6f13ead2727eba89caee9e254fb95eb723a1ad717034d1f177c85925",
+      "geometry_sha256": "306bb0c988ccff2258eb0de6f660801a5edd1a41c4baf50aa8d7dc972bddc4e8"
+    },
+    {
+      "id": "wilds-ridge-weather-mast",
+      "triangles": 3276,
+      "vertices": 1676,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 65752,
+      "dimensions_m": [
+        1.2017,
+        2.4519,
+        1.0222
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "5ec718486ae3824f9600b401f6cbebe6155860392b41248080479543e7149188",
+      "geometry_sha256": "1bd7f791bfb013fa6c6ff6cc23c58db29bc7c5803a689852e04fcf212d96f6f2"
+    },
+    {
+      "id": "wilds-river-gauge",
+      "triangles": 1128,
+      "vertices": 604,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 25528,
+      "dimensions_m": [
+        0.8672,
+        2.055,
+        0.8244
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "9d27c8f6d5e80ca984c57826077fe7dff6e36bc3ef2e148993e4da220a07e925",
+      "geometry_sha256": "13e81327f5e45d00e53c7636cfbe777171c414369a8381f3c55b6df1470e3d22"
+    },
+    {
+      "id": "wilds-rope-rack",
+      "triangles": 3264,
+      "vertices": 1650,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 59148,
+      "dimensions_m": [
+        1.655,
+        1.5491,
+        0.7781
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "a6652442925f0ed843cc1bd54eb27705b459efda86c49986a6771f5d77e0edff",
+      "geometry_sha256": "737c5403ef020e622af8505441d50d88df3d0e0fcde4231c64e27c479edc228a"
+    },
+    {
+      "id": "wilds-storm-lantern",
+      "triangles": 2152,
+      "vertices": 1096,
+      "materials": 4,
+      "primitives": 4,
+      "bytes": 42760,
+      "dimensions_m": [
+        0.2959,
+        0.4525,
+        0.2246
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "0a9ae6b45ed638be114baa8a6141018421e8ae0a4e084909221cfda17d2b8209",
+      "geometry_sha256": "fa089afb5a0bc114308c71f06dd9466c37782b64e1cbf824f6fe7c20cae52495"
+    },
+    {
+      "id": "wilds-summit-register",
+      "triangles": 1536,
+      "vertices": 792,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 32500,
+      "dimensions_m": [
+        0.8985,
+        1.5962,
+        0.9758
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "fe19d16e2ed6da127331fe060d6d2f33a16477c6b779a2de516a6777e56d904b",
+      "geometry_sha256": "06c9978c4b098ee01aa9017898a50a16015ca15491003e488c7449d9b01ed8fc"
+    },
+    {
+      "id": "wilds-trail-backpack",
+      "triangles": 1936,
+      "vertices": 1000,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 39276,
+      "dimensions_m": [
+        0.5871,
+        0.8026,
+        0.5389
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "d2f62f575128a420b1fccd697c4a94a40a70d202d7d181e31d5a1dc070ade414",
+      "geometry_sha256": "1a82c32a46ad22f833751d28410548ed85d4a448cb52bd184ca249afe51a7e98"
+    },
+    {
+      "id": "wilds-trail-camera",
+      "triangles": 1552,
+      "vertices": 804,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 32848,
+      "dimensions_m": [
+        0.56,
+        1.7091,
+        0.584
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "2a764fddc492d2536cf6d4009e847b4b5232fac2c91c418a903f5c81118804cf",
+      "geometry_sha256": "fc518c297067deab57f208cdab51cc1841b75ac38b21d830b25e721368e5941f"
+    },
+    {
+      "id": "wilds-trail-gong",
+      "triangles": 1920,
+      "vertices": 986,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 41016,
+      "dimensions_m": [
+        1.4599,
+        1.965,
+        0.54
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "8252cf09c436abcd2d816519f79e1fb369c6f90587d1667f6f589bc0c583403f",
+      "geometry_sha256": "c40825956edb0719d88a4fcbb7fb77af3713159b651c3c105b417ecaee25d9e4"
+    },
+    {
+      "id": "works-air-compressor",
+      "triangles": 4588,
+      "vertices": 2360,
+      "materials": 9,
+      "primitives": 9,
+      "bytes": 91616,
+      "dimensions_m": [
+        1.563,
+        1.3233,
+        0.92
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "a718096c5984b17a37396f084e308d9e558c70d29d3f9a790f602da214765282",
+      "geometry_sha256": "ccaa45f36420abe707e80235bba62feffc00abf3ff51f2b64284e7105ee10dc7"
+    },
+    {
+      "id": "works-cable-capstan",
+      "triangles": 3236,
+      "vertices": 1638,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 63048,
+      "dimensions_m": [
+        1.3,
+        1.01,
+        1.0542
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "5cde34f0ac3ab0575bc662f0487a877f95b16d207988a1ae9b915f5bdfd61057",
+      "geometry_sha256": "b045340ab8cb166c2df74a2c77ddbb2afab3da6d8c438d8e54f9e1ade08c0fab"
+    },
+    {
+      "id": "works-concrete-test-bench",
+      "triangles": 1476,
+      "vertices": 776,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 32508,
+      "dimensions_m": [
+        1.7,
+        2.115,
+        0.94
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "d7aa305846054097ba881278dc63f8762dbf5936eabc38d90f05868689745ae4",
+      "geometry_sha256": "f0f9fb0b1dc7980076da387a57390aeb51b83c3d1c1201b33dfc4562948b6464"
+    },
+    {
+      "id": "works-dam-gauge",
+      "triangles": 1472,
+      "vertices": 778,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 32552,
+      "dimensions_m": [
+        0.975,
+        1.99,
+        0.65
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "fa64aa376aa8a885b7dc6fd9225912ffe39df68327cc685735c40f1258aa4f32",
+      "geometry_sha256": "56bff42dc7a189b8e47ab5d4adef2856a57816b98ed94cb7afa591d49c7c7fe4"
+    },
+    {
+      "id": "works-generator-trailer",
+      "triangles": 4132,
+      "vertices": 2126,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 81708,
+      "dimensions_m": [
+        1.735,
+        2.0225,
+        2.655
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "9d26f51561fa5fae3c14f0bd6e6656f02f6db1eb491e2c50e34e78f7b58fc50e",
+      "geometry_sha256": "2b3cf3d1f6c61d2875b8be9de8e0aa08126bfe23b4fef1dc5abdc8d49a4f5ca0"
+    },
+    {
+      "id": "works-hoist-control",
+      "triangles": 1536,
+      "vertices": 786,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 33156,
+      "dimensions_m": [
+        0.8975,
+        1.8645,
+        0.53
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "11cd7b6e2827dbd8862bdcc34bd24b7cebd6ea6f9eb82b8e82b15489116bb84c",
+      "geometry_sha256": "92bda47ccb6947f376ef6ca031177a4cd131250f38b909bf8fb161f51456a568"
+    },
+    {
+      "id": "works-hose-cart",
+      "triangles": 4960,
+      "vertices": 2516,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 95256,
+      "dimensions_m": [
+        1.3961,
+        1.2489,
+        1.1899
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "31e582ba649d8938d7452ac6250fbcbd90afe0a0eae1ab4505991d9813f69e9e",
+      "geometry_sha256": "f0fffa780bc10ac6d61c9ffd64c33d7faccb840a36aa033d6f5e4aba364edd2d"
+    },
+    {
+      "id": "works-inspection-hatch",
+      "triangles": 1188,
+      "vertices": 616,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 24648,
+      "dimensions_m": [
+        1.26,
+        0.5862,
+        1.055
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "883559a8615bdeff4e711391062c0da9cae8470d3402d763318ced66f435b08a",
+      "geometry_sha256": "4f7b819f347b344cfc39a6106f529172802a29281d7dd542f9eb678703d80581"
+    },
+    {
+      "id": "works-lifting-spreader",
+      "triangles": 2260,
+      "vertices": 1164,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 45800,
+      "dimensions_m": [
+        2.17,
+        1.937,
+        0.65
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "b630ff65c2fb962d88ba6c4e8543a56e4f95a022804456685eff840afb62545a",
+      "geometry_sha256": "26c586fabcd0f096cfc1f5fa5effbf61df88ae84cdcb634b7dc8679b46c3802f"
+    },
+    {
+      "id": "works-pipe-valve",
+      "triangles": 3032,
+      "vertices": 1564,
+      "materials": 7,
+      "primitives": 7,
+      "bytes": 61568,
+      "dimensions_m": [
+        1.84,
+        1.5276,
+        0.87
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "b00a341bf582c467daf9565187f9bde4f3111b92f9dd1da04682b78784192204",
+      "geometry_sha256": "8a18cb080f13ff4ac8ba21f4b69905a079cc508ffe7f7b1b6c69195c8e224d12"
+    },
+    {
+      "id": "works-pump-skid",
+      "triangles": 2008,
+      "vertices": 1030,
+      "materials": 4,
+      "primitives": 4,
+      "bytes": 40272,
+      "dimensions_m": [
+        1.75,
+        1.4603,
+        0.96
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "330c7c9374d8721743dc98f2cf4e1b3e5b38ad2aa896b4ef784a58f0d273f801",
+      "geometry_sha256": "13824118df6031bcb5ef401ad5d906b4da24b9615a65f8010b2bb9f44f0e4f2f"
+    },
+    {
+      "id": "works-road-compactor",
+      "triangles": 2864,
+      "vertices": 1468,
+      "materials": 4,
+      "primitives": 4,
+      "bytes": 55168,
+      "dimensions_m": [
+        1.24,
+        1.56,
+        1.775
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "b319721492a78b086015dc3c87e31f0b31d76eeaf8c8e923c5772247407e27ae",
+      "geometry_sha256": "ec5746a7e2215d4424b4b706fce3288606a026c471a2a5f9038a859661a140a4"
+    },
+    {
+      "id": "works-service-jack",
+      "triangles": 1956,
+      "vertices": 1000,
+      "materials": 3,
+      "primitives": 3,
+      "bytes": 38492,
+      "dimensions_m": [
+        0.63,
+        1.327,
+        1.7555
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "59751b78146f554058a033254cfba7dfd4b18720ea21e760e294c0da735e7813",
+      "geometry_sha256": "444f4077d2f5a9387080c74b584974a2d5920754c19d263f4976ad9da6b7d74d"
+    },
+    {
+      "id": "works-site-radio",
+      "triangles": 1488,
+      "vertices": 770,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 30872,
+      "dimensions_m": [
+        1.09,
+        1.1903,
+        0.479
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "6cfa6614932cb90b6b35b95e7c79de7ea3c94ee0f83e4fb9f157a23c0c42a304",
+      "geometry_sha256": "c22d95ea406fd34906e9b04082a2eefc4f11972a8989cd60065946a60a815d29"
+    },
+    {
+      "id": "works-spillway-actuator",
+      "triangles": 3676,
+      "vertices": 1864,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 71816,
+      "dimensions_m": [
+        1.3,
+        2.059,
+        0.75
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 32,
+      "sha256": "11dcb3fd4e6b7b615cc8de856dc055e69ee4065fd4e6d7a8228a65fb520d923c",
+      "geometry_sha256": "0db9b48b8862213079564e7ee649dbfd3120c6c66cc4b7ed80fa20f833c31094"
+    },
+    {
+      "id": "works-stoplog-rack",
+      "triangles": 2592,
+      "vertices": 1328,
+      "materials": 4,
+      "primitives": 4,
+      "bytes": 48892,
+      "dimensions_m": [
+        1.85,
+        1.135,
+        0.92
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "f776b7465cc6cc2baa8efa2a2d5ca64ee606154eb3936396c2ce2b5c8e5ba52e",
+      "geometry_sha256": "bb82c00064df7bf29b1000cb74b009f6eaa37a7a70312240e0a054eac59aa724"
+    },
+    {
+      "id": "works-survey-tripod",
+      "triangles": 2312,
+      "vertices": 1188,
+      "materials": 5,
+      "primitives": 5,
+      "bytes": 46676,
+      "dimensions_m": [
+        1.2685,
+        2.0962,
+        1.15
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "5eddd8e82c95706a258ac9ef9847b749ac433b7b4df1a4c7b98433f653225e11",
+      "geometry_sha256": "cea4119ebba3772ab98285f40566aee6fb956bacbbd97757264164b6944a1c6d"
+    },
+    {
+      "id": "works-water-sampler",
+      "triangles": 2864,
+      "vertices": 1482,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 59388,
+      "dimensions_m": [
+        0.97,
+        1.96,
+        0.7828
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "9c23258e9a6f80428c71bc84d33bcdd69f94e2c3c215a5a6e9a87546b303e8a6",
+      "geometry_sha256": "55757cec5e3d21545e7a00ebc28f4217f9eaa07ce7b5ddcdfe45e180aee9cbaf"
+    },
+    {
+      "id": "works-welding-trolley",
+      "triangles": 4932,
+      "vertices": 2526,
+      "materials": 8,
+      "primitives": 8,
+      "bytes": 96868,
+      "dimensions_m": [
+        1.191,
+        1.725,
+        0.8603
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "93bf6c38ed7695035154bcdacd546d22539915955b3efd37a4edc8328c93fd04",
+      "geometry_sha256": "d744a6d6aea4c110517d266afe947537df3a7a4dfe317eb51e9a55cedf49a824"
+    },
+    {
+      "id": "works-wheel-chocks",
+      "triangles": 1192,
+      "vertices": 618,
+      "materials": 2,
+      "primitives": 2,
+      "bytes": 23964,
+      "dimensions_m": [
+        1.14,
+        0.3541,
+        0.7295
+      ],
+      "degenerates": 0,
+      "boundary_edges": 0,
+      "shared_edges": 0,
+      "sha256": "2bb1dfbff82743bc5fc27d525dc22cda234a73eb6f23cfbcff3da5254d3b6878",
+      "geometry_sha256": "b8e5813389e4bb3f8800992f467fe9c6b21e41d3d7cf4548c2822a6e0385f893"
+    }
+  ]
+}

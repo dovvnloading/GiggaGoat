@@ -1,0 +1,15 @@
+{
+  "loader": "three/addons/loaders/GLTFLoader.js",
+  "version": "0.187.0",
+  "assetsChecked": 120,
+  "assetsPassed": 120,
+  "failures": [],
+  "checks": [
+    "Parse actual delivered GLBs",
+    "Native Y-up floor pivots and manifest dimensions",
+    "Triangle and primitive counts",
+    "Opaque front-face materials",
+    "No camera or light nodes"
+  ],
+  "limitation": "Loader and geometry verification only; this does not exercise a GPU or the catalogue UI."
+}
