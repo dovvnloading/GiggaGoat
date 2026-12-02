@@ -30,23 +30,28 @@ def play(page, url, evidence):
     page.wait_for_function("v.traffic.root.userData.ready && !v.paused", timeout=100000)
     fleet = page.evaluate("""() => ({
       vehicles: v.traffic.rigs.length,
+      ordinary: g.traffic.vehicles.filter(c => !c.service.specialty).length,
+      specialties: g.traffic.vehicles.filter(c => c.service.specialty).length,
+      activeSpecialties: g.traffic.vehicles.filter(c => c.service.specialty && c.active).length,
       models: new Set(g.traffic.vehicles.map(c => c.service.model)).size,
       liveries: v.traffic.rigs.filter(r => r.root.getObjectByName('painted-service-panels')).length,
-      rolling: v.traffic.rigs.every(r => r.wheels.length === 4),
+      rolling: v.traffic.rigs.every(r => r.wheels.length === (r.car.service.specialty === 'lawnmageddon' ? 6 : 4)),
       serviceDoors: v.traffic.rigs.filter(r => r.hatch).length
     })""")
-    assert fleet["vehicles"] == 16 and fleet["models"] == 11 and fleet["liveries"] == 4, fleet
+    assert fleet["vehicles"] == 21 and fleet["ordinary"] == 16 and fleet["specialties"] == 5, fleet
+    assert fleet["activeSpecialties"] <= 2 and fleet["models"] == 11 and fleet["liveries"] == 4, fleet
     assert fleet["rolling"] and fleet["serviceDoors"] >= 3, fleet
     # Measure the actual animated tire vertices. Counting mounts alone lets a
     # wheel spin beside its axle or disappear into a bank and still pass.
     clearance = page.evaluate("""() => {
       const point = v.camera.position.clone(), eye = point.clone(), result = {};
       for (const rig of v.traffic.rigs) {
-        const car = rig.car, current = {...car.pose}, previous = {...car.previous};
+        const car = rig.car, current = {...car.pose}, previous = {...car.previous}, active = car.active;
         const samples = ['pitch','roll','curvature'].map(key => car.lane.poses.reduce(
           (a,b) => Math.abs(a[key]) > Math.abs(b[key]) ? a : b));
         let error = 0;
         try {
+          car.active = true;
           for (const pose of [current, ...samples]) {
             Object.assign(car.pose, pose);
             Object.assign(car.previous, pose);
@@ -69,6 +74,7 @@ def play(page, url, evidence):
         } finally {
           Object.assign(car.pose, current);
           Object.assign(car.previous, previous);
+          car.active = active;
         }
         result[car.service.name] = error;
       }

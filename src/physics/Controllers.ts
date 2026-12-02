@@ -180,7 +180,7 @@ export class BalanceController {
     // A fast stride can kick the torso upward at a pavement seam. Continue
     // the ride-height damping briefly, while deliberate takeoffs stay free.
     const quickStrideBounce = g.movementSpeedScale > 1 && !g.locomotion.jumpedFromSupport &&
-      g.locomotion.groundSupportAge <= .1 && velocity.y < 3 &&
+      g.locomotion.groundSupportAge <= .1 &&
       Math.hypot(velocity.x, velocity.z) > g.locomotion.tuning.walkSpeed * g.movementSpeedScale * .55 &&
       height <= (this.tuning.rideHeight + .28) * g.size && hit.normal.y > .97;
     if (velocity.y > 1.1 && !quickStrideBounce) return;
