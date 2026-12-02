@@ -2,7 +2,7 @@
   "id": "wilds-gnawed-stump",
   "name": "Beaver breakfast stump",
   "family": "wilds",
-  "description": "Beaver-felled waterside stump with an asymmetric pointed gnaw, angular bark skirt and scattered wood chips.",
+  "description": "Beaver-felled waterside stump: bark trunk with root flares, an off-centre pale pencil-point gnaw, the felled log and scattered wood chips.",
   "tags": [
     "whispering-pines",
     "wildlife",
@@ -11,15 +11,15 @@
   "tier": "prop",
   "path": "models/wilds/wilds-gnawed-stump.glb",
   "thumbnail": "previews/wilds/wilds-gnawed-stump.jpg",
-  "triangles": 1058,
-  "vertices": 666,
+  "triangles": 1916,
+  "vertices": 1174,
   "materials": 2,
   "primitives": 2,
-  "bytes": 24320,
+  "bytes": 41656,
   "dimensions_m": [
-    1.6383,
-    1.0674,
-    1.4741
+    1.7384,
+    1.0625,
+    1.7191
   ],
   "pivot": "base-center",
   "up_axis": "+Y",
@@ -35,7 +35,10 @@
     "Chewed wood chip",
     "Chewed wood chip.001",
     "Chewed wood chip.002",
-    "Chewed wood chip.003"
+    "Chewed wood chip.003",
+    "Felled log",
+    "Felled log gnaw",
+    "Felled log cut end"
   ],
   "status": "staged-only",
   "collision": {

@@ -2,7 +2,7 @@
   "id": "town-post-box",
   "name": "Corner post box",
   "family": "downtown",
-  "description": "Red freestanding post box, cream crown, inset collection door and wide mail slot.",
+  "description": "Red round-topped post box on a timber post, with mail slot, cream envelope badge and brass collection lock.",
   "tags": [
     "postal",
     "street"
@@ -10,30 +10,33 @@
   "tier": "prop",
   "path": "models/downtown/town-post-box.glb",
   "thumbnail": "previews/downtown/town-post-box.jpg",
-  "triangles": 1140,
-  "vertices": 2268,
-  "materials": 5,
-  "primitives": 5,
-  "bytes": 64788,
+  "triangles": 1464,
+  "vertices": 2868,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 81876,
   "dimensions_m": [
-    0.62,
-    1.475,
-    0.53
+    0.54,
+    1.68,
+    0.49
   ],
   "pivot": "base-center",
   "up_axis": "+Y",
   "front_axis": "+Z",
   "source": "source/farm_town.py",
   "source_parts": [
-    "plinth",
-    "pillar",
-    "crown",
+    "foot_plate",
+    "timber_post",
+    "post_bracket",
+    "box_body",
+    "round_top",
     "mail_slot",
-    "collection_door",
-    "door_border",
-    "notice",
-    "lock",
-    "envelope"
+    "slot_hood",
+    "envelope_badge",
+    "envelope_flap",
+    "envelope_flap.001",
+    "collection_seam",
+    "lock"
   ],
   "status": "staged-only",
   "collision": {

@@ -9,11 +9,12 @@
     "fair-lifeguard-chair: 5648 triangles; profile as a hero prop",
     "fair-popcorn-trolley: 6672 triangles; profile as a hero prop",
     "fair-ring-toss: 5800 triangles; profile as a hero prop",
+    "harbor-keeper-workbench: 6024 triangles; profile as a hero prop",
     "harbor-wheel-pedestal: 5360 triangles; profile as a hero prop"
   ],
   "totals": {
-    "triangles": 335838,
-    "model_bytes": 13197772
+    "triangles": 340080,
+    "model_bytes": 13348896
   },
   "checks": [
     "Complete declared registry with no missing or stale IDs",
@@ -433,21 +434,21 @@
     },
     {
       "id": "town-bike-rack",
-      "triangles": 428,
-      "vertices": 648,
+      "triangles": 764,
+      "vertices": 1020,
       "materials": 3,
       "primitives": 3,
-      "bytes": 20864,
+      "bytes": 31816,
       "dimensions_m": [
         1.65,
-        0.82,
+        0.895,
         0.7
       ],
       "degenerates": 0,
       "boundary_edges": 0,
       "shared_edges": 0,
-      "sha256": "c0283bbd290859536fa887c27ee3e6f36c6ee1dd1f0a028f4a2becd61465fdc8",
-      "geometry_sha256": "9422398aab7728bb114160f22d932f71e77dfdd81b339ab487db75f25ee1491a"
+      "sha256": "071dac0078c0dc569b043a04530eb9dd95f4f2fea5582c28cb1eef688ad5fd40",
+      "geometry_sha256": "bf399ff9d5fb1c7dd5b63da45d7d63b66f2ab1d26bdbb7172b430bf32f87ad35"
     },
     {
       "id": "town-bus-shelter",
@@ -649,21 +650,21 @@
     },
     {
       "id": "town-post-box",
-      "triangles": 1140,
-      "vertices": 2268,
-      "materials": 5,
-      "primitives": 5,
-      "bytes": 64788,
+      "triangles": 1464,
+      "vertices": 2868,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 81876,
       "dimensions_m": [
-        0.62,
-        1.475,
-        0.53
+        0.54,
+        1.68,
+        0.49
       ],
       "degenerates": 0,
       "boundary_edges": 0,
       "shared_edges": 0,
-      "sha256": "5ebdfa32a7421ebf7409ea02769c91ef5dc050fc8e9d2c80b6f4f7666d296b52",
-      "geometry_sha256": "f786fb7e0d5195125f0ed00ecbe23b01bcfe829abc59410a193aa4124d589ce8"
+      "sha256": "cbbacc5fa6e5c1750f75bec2fddab417dd678084f03cadf0f6eb549da5b91ae0",
+      "geometry_sha256": "74358ff61801a5c7a8ef92cae62956b89cfacdfa945195b4aa6d1eca38292c11"
     },
     {
       "id": "town-recycling-station",
@@ -937,21 +938,21 @@
     },
     {
       "id": "harbor-keeper-workbench",
-      "triangles": 3976,
-      "vertices": 7174,
-      "materials": 8,
-      "primitives": 8,
-      "bytes": 201936,
+      "triangles": 6024,
+      "vertices": 10778,
+      "materials": 10,
+      "primitives": 10,
+      "bytes": 303092,
       "dimensions_m": [
-        1.9738,
-        1.838,
-        0.84
+        2.0088,
+        1.895,
+        0.86
       ],
       "degenerates": 0,
       "boundary_edges": 0,
       "shared_edges": 0,
-      "sha256": "e927f88d1ac5feb7a94dabfe6748e14032a203de54acb5c2b7341f6fcb453220",
-      "geometry_sha256": "4229c3b831a62daf22e7565ac98961d0c5331aa854a8bb972eafbd6dad98ce54"
+      "sha256": "6dfea57d7fc66564e9eae02616e8761b1ac3373f00811ca22e15665d822b41d9",
+      "geometry_sha256": "9c5cc0ee7b2120c35f501b22c457d0d0892533849367ae7f07788d3ac2161fd1"
     },
     {
       "id": "harbor-lens-service-stand",
@@ -991,21 +992,21 @@
     },
     {
       "id": "harbor-mooring-bollards",
-      "triangles": 2408,
-      "vertices": 4284,
+      "triangles": 2664,
+      "vertices": 4012,
       "materials": 5,
       "primitives": 5,
-      "bytes": 121596,
+      "bytes": 116612,
       "dimensions_m": [
-        1.4176,
+        1.8,
         0.845,
-        0.8172
+        0.995
       ],
       "degenerates": 0,
       "boundary_edges": 0,
       "shared_edges": 0,
-      "sha256": "0d5176ed5525c4b416305854f7bbe4f605f3400530bbc92cbfb0cc5a2440d6b9",
-      "geometry_sha256": "29a71779b01f45686450a3bb7294d715daf36ec11ce2fb8bfe40f1523ccc8ea2"
+      "sha256": "d0c505afd2f550837fae34575fdd5f7203680a2b5f7b65abaf1c4d2335c51897",
+      "geometry_sha256": "f39fd24c39d2509c19c5c2b92dfe59ff6088ac74d954f72925dfa82e53a3a311"
     },
     {
       "id": "harbor-net-frame",
@@ -1261,11 +1262,11 @@
     },
     {
       "id": "farm-harvest-basket",
-      "triangles": 2796,
-      "vertices": 4618,
+      "triangles": 3216,
+      "vertices": 4912,
       "materials": 4,
       "primitives": 4,
-      "bytes": 131144,
+      "bytes": 140720,
       "dimensions_m": [
         0.78,
         0.647,
@@ -1274,8 +1275,8 @@
       "degenerates": 0,
       "boundary_edges": 0,
       "shared_edges": 0,
-      "sha256": "023fb5533624d73dffb13814eb864966810059607764abeb65790509e0dee6e1",
-      "geometry_sha256": "55f880104b97500112700a1832e905886cacfa80132adda24f8d4d53cb780080"
+      "sha256": "db33048cc678ef049190c9fa5732a329025ed204cb70861ff085d9d6c0d8f2f0",
+      "geometry_sha256": "ed2885b0cfbb22df77d29b013f4e13ccb30bc838df100ab2d7d88a4d268083d5"
     },
     {
       "id": "farm-hen-house",
@@ -1585,21 +1586,21 @@
     },
     {
       "id": "wilds-gnawed-stump",
-      "triangles": 1058,
-      "vertices": 666,
+      "triangles": 1916,
+      "vertices": 1174,
       "materials": 2,
       "primitives": 2,
-      "bytes": 24320,
+      "bytes": 41656,
       "dimensions_m": [
-        1.6383,
-        1.0674,
-        1.4741
+        1.7384,
+        1.0625,
+        1.7191
       ],
       "degenerates": 0,
       "boundary_edges": 0,
       "shared_edges": 0,
-      "sha256": "01405d051ef813aed1df02b56f46c795ee6a56c63bfa3f6523f938db837692ae",
-      "geometry_sha256": "3ffe4a0859492067b2ac287c873ef8f99f6e5fbb37239eeac0b8fdd52f4b04ea"
+      "sha256": "1c0274aeb345ac1f2615367a4ab49e695d7d14ea994f08a52ea9c19fce843a77",
+      "geometry_sha256": "23c266c4d4cfca931f212fc1ef4564fad9872fe2c26de6accf76082b70725850"
     },
     {
       "id": "wilds-hiking-poles",

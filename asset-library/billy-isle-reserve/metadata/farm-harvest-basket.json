@@ -2,7 +2,7 @@
   "id": "farm-harvest-basket",
   "name": "Apple harvest trug",
   "family": "hoofington",
-  "description": "Low open slatted trug with arched carry handle and five individually shaped apples.",
+  "description": "Low open slatted trug with arched carry handle and a heap of eight individually shaped apples.",
   "tags": [
     "orchard",
     "produce"
@@ -10,11 +10,11 @@
   "tier": "prop",
   "path": "models/hoofington/farm-harvest-basket.glb",
   "thumbnail": "previews/hoofington/farm-harvest-basket.jpg",
-  "triangles": 2796,
-  "vertices": 4618,
+  "triangles": 3216,
+  "vertices": 4912,
   "materials": 4,
   "primitives": 4,
-  "bytes": 131144,
+  "bytes": 140720,
   "dimensions_m": [
     0.78,
     0.647,
@@ -54,7 +54,13 @@
     "apple.003",
     "apple_stem.003",
     "apple.004",
-    "apple_stem.004"
+    "apple_stem.004",
+    "apple.005",
+    "apple_stem.005",
+    "apple.006",
+    "apple_stem.006",
+    "apple.007",
+    "apple_stem.007"
   ],
   "status": "staged-only",
   "collision": {

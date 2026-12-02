@@ -24,9 +24,11 @@ is not added to the playable island or copied into its production build.
   reopened successfully, with all 120 named asset collections present.
 - [Before/after comparison](review/critique-before-after.jpg): six representative
   corrections from the 36 retained pre-revision renders.
+- [Critique pass 2](review/critique-pass-2.jpg): six further rebuilds from a
+  true-scale lineup and rear-view review of all 120 meshes.
 
-The delivered GLBs total **13.20 MB** (decimal), **335,838 triangles** across the
-whole collection. Median complexity is **2,602 triangles**, with a **428–6,864**
+The delivered GLBs total **13.35 MB** (decimal), **340,080 triangles** across the
+whole collection. Median complexity is **2,620 triangles**, with a **480–6,864**
 range. All 120 passed the byte-level validator and the installed Three.js loader.
 
 | Family | Models | Examples | Contact sheet | Editable scene |
@@ -75,6 +77,7 @@ the [review record](review/ART_REVIEW.md).
 | `previews/<family>/*.jpg` | Individual actual-mesh renders |
 | `review/` | Contact sheets, technical reports and art-review evidence |
 | `review/before/` | Pre-revision renders retained for documented findings |
+| `review/before-pass-2/` | Renders of the six models replaced in critique pass 2 |
 | `catalogue/` | Standalone local asset catalogue, separate from the game |
 
 Each native scene places named asset collections on a **7 metre grid**. Collections

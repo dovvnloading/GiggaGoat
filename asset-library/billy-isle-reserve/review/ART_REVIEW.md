@@ -69,6 +69,29 @@ reviewed functional details.
 | `wilds-boot-brush` | Long regular slats resembled a tiny bed. | Added short, blunt, clearly visible bristle tufts. |
 | `wilds-hiking-poles` | Basket rings were unattached to the poles. | Connected solid plastic baskets to the shafts. |
 
+## Critique pass 2
+
+The original renders frame every prop alone from the front. This pass also
+rendered each family at true scale beside the hero goat (`goat_hero.glb`) and
+viewed all 120 meshes from the rear three-quarter angle. No unfinished back
+faces, missing undersides or scale outliers were found. Six designs still read
+wrongly at thumbnail size and were rebuilt in source. The previous renders are
+kept in [before-pass-2](before-pass-2/), and the
+[comparison sheet](critique-pass-2.jpg) shows both versions.
+
+| Asset ID | Observed problem | Implemented correction |
+|---|---|---|
+| `town-bike-rack` | Five-segment pointed loops read as little house outlines, not bent tube. | Rounded inverted-U hoops with foot collars. 428 → 764 triangles. |
+| `town-post-box` | Red box, cream cap and navy plinth almost cloned `town-newspaper-stand`. | Rebuilt as the Downtown painting's kerbside mailbox: round-topped red box, envelope badge, slot hood and lock on a timber post. |
+| `farm-harvest-basket` | 22 cm apples read as melons or pumpkins beside the goat. | Eight 15 cm apples, heaped two deep. |
+| `harbor-mooring-bollards` | The mooring lead was one stiff straight rod ending in mid-air. | The lead now sags off the foot onto the dock and ends in a flat coil. |
+| `harbor-keeper-workbench` | The large blank cream backboard read as a wall panel. | Teal-framed pegboard with peg holes, hammer, screwdriver and a hung rope coil. 6,024 triangles: hero tier, inside the existing 7k ceiling. |
+| `wilds-gnawed-stump` | The whole body was one cone, and its pale tip read as a snow-capped peak. | Straight bark trunk with root flares and a cut lip, an off-centre pale pencil-point gnaw, and the felled log lying behind it. |
+
+Kept on purpose: the Kid Arcade's saturated purple matches the Downtown
+painting's arcade frontage. The wheelbarrow (2.03 m with grips) and hen house
+(2.12 m) are generous but read correctly next to the goat.
+
 ## Verification boundaries
 
 ### Final export corrections
@@ -83,7 +106,7 @@ and geometry corrections, in addition to the 36 illustrated art revisions.
 Final checks: 120 registered designs, 120 passing GLBs, 120 successful Three.js
 loads and 120 nonempty asset collections reopened across six Blender files.
 No zero-area triangles, missing previews, duplicate geometry or external texture
-dependencies were found. Five detailed props exceed the ordinary 5k target but
+dependencies were found. Six detailed props exceed the ordinary 5k target but
 remain below 7k; the report exposes them for placement budgeting.
 
 The pipeline review also added a registry-completeness gate and fixed targeted

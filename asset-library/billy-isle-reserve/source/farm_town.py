@@ -236,13 +236,17 @@ def apple_press():
     E('crank_grip',(.30,0,1.72),(.065,.065,.065),RED)
     path('juice_spout',[(0,-.37,.47),(0,-.57,.46),(0,-.61,.39)],.035,BRASS)
 
-@asset('farm-harvest-basket','Apple harvest trug',family='hoofington',description='Low open slatted trug with arched carry handle and five individually shaped apples.',tags=['orchard','produce'])
+@asset('farm-harvest-basket','Apple harvest trug',family='hoofington',description='Low open slatted trug with arched carry handle and a heap of eight individually shaped apples.',tags=['orchard','produce'])
 def harvest_basket():
     slat_box('trug',(0,0,0),(.70,.43,.25),LIGHT_WOOD,6)
     path('basket_handle',[(-.33,0,.21),(-.30,0,.53),(-.15,0,.62),(.15,0,.62),(.30,0,.53),(.33,0,.21)],.028,DARK_WOOD)
-    for i,(x,y) in enumerate([(-.23,-.09),(0,-.09),(.23,-.09),(-.12,.10),(.13,.10)]):
-        E('apple',(x,y,.28),(.11,.11,.10),RED if i%2 else YELLOW)
-        R('apple_stem',(x,y,.35),(x+.015,y,.40),.012,DARK_WOOD,6)
+    # Apples at about 15 cm, heaped two deep. The earlier 22 cm spheres read
+    # as melons or pumpkins beside the goat.
+    heap=[(-.21,-.08,.24),(0,-.08,.24),(.21,-.08,.24),(-.21,.08,.24),(0,.08,.24),(.21,.08,.24),
+          (-.105,0,.355),(.105,0,.355)]
+    for i,(x,y,z) in enumerate(heap):
+        E('apple',(x,y,z),(.076,.076,.068),RED if i%3 else YELLOW)
+        R('apple_stem',(x,y,z+.05),(x+.012,y,z+.09),.01,DARK_WOOD,6)
 
 @asset('farm-scarecrow','Orchard scarecrow',family='hoofington',description='Friendly stuffed shirt with drooping sleeves, straw cuffs, broad sunhat and one support stake.',tags=['orchard','characterful'])
 def scarecrow():
@@ -499,17 +503,21 @@ def bus_shelter():
     B('bus_symbol',(-.88,-.674,2.32),(.20,.025,.14),GREEN,.02)
     for x in (-.94,-.82): C('bus_wheel',(x,-.691,2.24),.025,.012,CREAM,10,rot=(math.pi/2,0,0))
 
-@asset('town-post-box','Corner post box',family='downtown',description='Red freestanding post box, cream crown, inset collection door and wide mail slot.',tags=['postal','street'])
+@asset('town-post-box','Corner post box',family='downtown',description='Red round-topped post box on a timber post, with mail slot, cream envelope badge and brass collection lock.',tags=['postal','street'])
 def post_box():
-    B('plinth',(0,0,.075),(.62,.53,.15),NAVY)
-    B('pillar',(0,0,.70),(.49,.43,1.25),RED,.07)
-    B('crown',(0,0,1.38),(.60,.52,.19),CREAM,.08)
-    B('mail_slot',(0,-.227,1.14),(.34,.02,.065),DARK,.02)
-    B('collection_door',(0,-.228,.62),(.33,.025,.61),RED,.025)
-    B('door_border',(0,-.244,.30),(.36,.016,.025),BRASS,.004)
-    B('notice',(0,-.25,.81),(.21,.02,.15),CREAM,.005)
-    C('lock',(.105,-.255,.54),.025,.02,BRASS,10,rot=(math.pi/2,0,0))
-    B('envelope',(0,-.252,1.28),(.18,.02,.09),RED,.008)
+    # Matches the Downtown painting's kerbside mailbox. The earlier pillar
+    # repeated the paper stand's red box, cream cap and navy plinth.
+    B('foot_plate',(0,0,.03),(.34,.34,.06),NAVY,.015)
+    B('timber_post',(0,0,.50),(.13,.13,.90),WOOD,.02)
+    B('post_bracket',(0,0,.965),(.34,.32,.05),NAVY,.012)
+    B('box_body',(0,0,1.20),(.54,.46,.42),RED,.035)
+    C('round_top',(0,0,1.41),.27,.46,RED,24,rot=(math.pi/2,0,0),bevel=.02)
+    B('mail_slot',(0,-.236,1.37),(.30,.02,.045),DARK,.01)
+    B('slot_hood',(0,-.245,1.405),(.34,.03,.022),RED,.008)
+    B('envelope_badge',(0,-.236,1.17),(.25,.014,.16),CREAM,.01)
+    for s in (-1,1): R('envelope_flap',(s*.115,-.246,1.24),(0,-.246,1.16),.012,RED,6)
+    B('collection_seam',(0,-.234,1.025),(.46,.012,.012),DARK,.002)
+    C('lock',(.20,-.245,1.06),.025,.02,BRASS,10,rot=(math.pi/2,0,0))
 
 @asset('town-parking-meter','Single-bay parking meter',family='downtown',description='Stout teal meter with arched head, cream time dial, coin slot and orange button.',tags=['street','fixture'])
 def parking_meter():
@@ -609,10 +617,15 @@ def hand_truck():
     B('toe_plate',(0,-.18,.10),(.58,.48,.07),METAL)
     R('axle',(-.38,.13,.21),(.38,.13,.21),.035,DARK,10)
 
-@asset('town-bike-rack','Loop bicycle rack',family='downtown',description='Three cream parking loops over dark bolted rails, with open wheel gaps.',tags=['street','cycling'])
+@asset('town-bike-rack','Loop bicycle rack',family='downtown',description='Three rounded cream parking hoops over dark bolted rails, with open wheel gaps.',tags=['street','cycling'])
 def bike_rack():
     for y in (-.30,.30): B('ground_rail',(0,y,.04),(1.65,.10,.08),NAVY)
-    for x in (-.56,0,.56): path('parking_loop',[(x,-.30,.08),(x,-.30,.60),(x,-.20,.79),(x,.20,.79),(x,.30,.60),(x,.30,.08)],.035,CREAM)
+    # Rounded inverted-U hoops: the earlier pointed five-segment loops read as
+    # little house outlines rather than bent steel tube.
+    arc=[(-.30*math.cos(math.pi*k/10),.56+.30*math.sin(math.pi*k/10)) for k in range(11)]
+    for x in (-.56,0,.56):
+        path('parking_loop',[(x,-.30,.08)]+[(x,y,z) for y,z in arc]+[(x,.30,.08)],.035,CREAM)
+        for y in (-.30,.30): C('loop_foot_collar',(x,y,.10),.05,.04,NAVY,8,bevel=0)
     for x in (-.73,.73):
         for y in (-.30,.30): C('anchor_bolt',(x,y,.09),.026,.03,BRASS,6,bevel=0)
 

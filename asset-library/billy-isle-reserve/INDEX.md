@@ -38,7 +38,7 @@ See the [collection guide](README.md) for the interactive catalogue.
 |---|---:|---:|---|---|
 | [Kid Arcade cabinet](models/downtown/town-arcade-cabinet.glb) | 1,628 | 9 | 0.80 × 1.78 × 0.90 | [Render](previews/downtown/town-arcade-cabinet.jpg) |
 | [Bakery bread display](models/downtown/town-bakery-display.glb) | 4,268 | 6 | 1.16 × 1.55 × 0.79 | [Render](previews/downtown/town-bakery-display.jpg) |
-| [Loop bicycle rack](models/downtown/town-bike-rack.glb) | 428 | 3 | 1.65 × 0.82 × 0.70 | [Render](previews/downtown/town-bike-rack.jpg) |
+| [Loop bicycle rack](models/downtown/town-bike-rack.glb) | 764 | 3 | 1.65 × 0.90 × 0.70 | [Render](previews/downtown/town-bike-rack.jpg) |
 | [Billy Isle bus shelter](models/downtown/town-bus-shelter.glb) | 2,408 | 6 | 2.66 × 2.49 × 1.34 | [Render](previews/downtown/town-bus-shelter.jpg) |
 | [Pavement bistro chair](models/downtown/town-cafe-chair.glb) | 480 | 3 | 0.43 × 0.94 × 0.52 | [Render](previews/downtown/town-cafe-chair.jpg) |
 | [Pavement bistro table](models/downtown/town-cafe-table.glb) | 768 | 3 | 0.90 × 0.78 × 0.90 | [Render](previews/downtown/town-cafe-table.jpg) |
@@ -50,7 +50,7 @@ See the [collection guide](README.md) for the interactive catalogue.
 | [Corner paper stand](models/downtown/town-newspaper-stand.glb) | 1,728 | 5 | 0.74 × 1.48 × 0.66 | [Render](previews/downtown/town-newspaper-stand.jpg) |
 | [Neighbourhood parcel locker](models/downtown/town-parcel-locker.glb) | 2,484 | 6 | 1.68 × 2.04 × 0.76 | [Render](previews/downtown/town-parcel-locker.jpg) |
 | [Single-bay parking meter](models/downtown/town-parking-meter.glb) | 1,032 | 8 | 0.40 × 1.61 × 0.40 | [Render](previews/downtown/town-parking-meter.jpg) |
-| [Corner post box](models/downtown/town-post-box.glb) | 1,140 | 5 | 0.62 × 1.48 × 0.53 | [Render](previews/downtown/town-post-box.jpg) |
+| [Corner post box](models/downtown/town-post-box.glb) | 1,464 | 6 | 0.54 × 1.68 × 0.49 | [Render](previews/downtown/town-post-box.jpg) |
 | [Twin recycling station](models/downtown/town-recycling-station.glb) | 1,636 | 5 | 1.40 × 1.54 × 0.83 | [Render](previews/downtown/town-recycling-station.jpg) |
 | [Rooftop vent turbine](models/downtown/town-roof-turbine.glb) | 4,304 | 2 | 0.76 × 0.88 × 0.76 | [Render](previews/downtown/town-roof-turbine.jpg) |
 | [Hanging shop clock](models/downtown/town-shop-clock.glb) | 3,400 | 4 | 1.10 × 0.90 × 0.28 | [Render](previews/downtown/town-shop-clock.jpg) |
@@ -73,10 +73,10 @@ See the [collection guide](README.md) for the interactive catalogue.
 | [Harbourside hanging fish scale](models/harbor/harbor-fish-scale.glb) | 4,848 | 7 | 0.75 × 2.02 × 1.23 | [Render](previews/harbor/harbor-fish-scale.jpg) |
 | [Keepers foghorn compressor](models/harbor/harbor-foghorn-compressor.glb) | 3,368 | 6 | 1.76 × 1.61 × 0.90 | [Render](previews/harbor/harbor-foghorn-compressor.jpg) |
 | [Hinged service gangway](models/harbor/harbor-hinged-gangway.glb) | 4,336 | 5 | 1.28 × 1.20 × 2.76 | [Render](previews/harbor/harbor-hinged-gangway.jpg) |
-| [Lighthouse keepers workbench](models/harbor/harbor-keeper-workbench.glb) | 3,976 | 8 | 1.97 × 1.84 × 0.84 | [Render](previews/harbor/harbor-keeper-workbench.jpg) |
+| [Lighthouse keepers workbench](models/harbor/harbor-keeper-workbench.glb) | 6,024 | 10 | 2.01 × 1.90 × 0.86 | [Render](previews/harbor/harbor-keeper-workbench.jpg) |
 | [Fresnel lens service stand](models/harbor/harbor-lens-service-stand.glb) | 4,220 | 5 | 1.15 × 1.98 × 0.93 | [Render](previews/harbor/harbor-lens-service-stand.jpg) |
 | [Harbour lobster pot](models/harbor/harbor-lobster-pot.glb) | 3,440 | 5 | 1.73 × 0.78 × 0.85 | [Render](previews/harbor/harbor-lobster-pot.jpg) |
-| [Twin dock mooring bollards](models/harbor/harbor-mooring-bollards.glb) | 2,408 | 5 | 1.42 × 0.84 × 0.82 | [Render](previews/harbor/harbor-mooring-bollards.jpg) |
+| [Twin dock mooring bollards](models/harbor/harbor-mooring-bollards.glb) | 2,664 | 5 | 1.80 × 0.84 × 0.99 | [Render](previews/harbor/harbor-mooring-bollards.jpg) |
 | [Net mending frame](models/harbor/harbor-net-frame.glb) | 3,228 | 4 | 2.00 × 2.09 × 0.92 | [Render](previews/harbor/harbor-net-frame.jpg) |
 | [Keepers semaphore signal](models/harbor/harbor-semaphore.glb) | 2,884 | 6 | 2.20 × 2.99 × 0.70 | [Render](previews/harbor/harbor-semaphore.jpg) |
 | [Keepers storm hatch](models/harbor/harbor-storm-hatch.glb) | 3,060 | 5 | 1.28 × 0.69 × 1.07 | [Render](previews/harbor/harbor-storm-hatch.jpg) |
@@ -98,7 +98,7 @@ See the [collection guide](README.md) for the interactive catalogue.
 | [Split feeding trough](models/hoofington/farm-feed-trough.glb) | 952 | 3 | 1.83 × 0.77 × 0.72 | [Render](previews/hoofington/farm-feed-trough.jpg) |
 | [Plant cloche basket](models/hoofington/farm-garden-cloche.glb) | 1,960 | 9 | 0.64 × 0.90 × 0.64 | [Render](previews/hoofington/farm-garden-cloche.jpg) |
 | [Village garden pump](models/hoofington/farm-hand-pump.glb) | 1,184 | 5 | 0.71 × 1.31 × 0.95 | [Render](previews/hoofington/farm-hand-pump.jpg) |
-| [Apple harvest trug](models/hoofington/farm-harvest-basket.glb) | 2,796 | 4 | 0.78 × 0.65 × 0.51 | [Render](previews/hoofington/farm-harvest-basket.jpg) |
+| [Apple harvest trug](models/hoofington/farm-harvest-basket.glb) | 3,216 | 4 | 0.78 × 0.65 × 0.51 | [Render](previews/hoofington/farm-harvest-basket.jpg) |
 | [Raised hen house](models/hoofington/farm-hen-house.glb) | 2,972 | 7 | 1.81 × 1.88 × 2.12 | [Render](previews/hoofington/farm-hen-house.jpg) |
 | [Garden hose trolley](models/hoofington/farm-hose-reel.glb) | 2,948 | 6 | 0.90 × 1.04 × 0.78 | [Render](previews/hoofington/farm-hose-reel.jpg) |
 | [Creamery milk churn](models/hoofington/farm-milk-churn.glb) | 1,320 | 4 | 0.72 × 1.01 × 0.52 | [Render](previews/hoofington/farm-milk-churn.jpg) |
@@ -123,7 +123,7 @@ See the [collection guide](README.md) for the interactive catalogue.
 | [Two-burner trail kitchen](models/wilds/wilds-camp-stove.glb) | 2,788 | 8 | 0.62 × 0.64 × 0.41 | [Render](previews/wilds/wilds-camp-stove.jpg) |
 | [Pines folding chair](models/wilds/wilds-folding-chair.glb) | 2,960 | 5 | 0.82 × 1.16 × 0.92 | [Render](previews/wilds/wilds-folding-chair.jpg) |
 | [Camp food locker](models/wilds/wilds-food-locker.glb) | 2,024 | 5 | 1.36 × 1.52 × 0.92 | [Render](previews/wilds/wilds-food-locker.jpg) |
-| [Beaver breakfast stump](models/wilds/wilds-gnawed-stump.glb) | 1,058 | 2 | 1.64 × 1.07 × 1.47 | [Render](previews/wilds/wilds-gnawed-stump.jpg) |
+| [Beaver breakfast stump](models/wilds/wilds-gnawed-stump.glb) | 1,916 | 2 | 1.74 × 1.06 × 1.72 | [Render](previews/wilds/wilds-gnawed-stump.jpg) |
 | [Summit walking-pole bundle](models/wilds/wilds-hiking-poles.glb) | 2,992 | 6 | 1.00 × 1.47 × 0.42 | [Render](previews/wilds/wilds-hiking-poles.jpg) |
 | [Fold-out expedition table](models/wilds/wilds-map-table.glb) | 1,748 | 8 | 1.47 × 1.32 × 0.88 | [Render](previews/wilds/wilds-map-table.jpg) |
 | [Ranger rain collector](models/wilds/wilds-rain-collector.glb) | 1,780 | 5 | 0.75 × 1.82 × 0.80 | [Render](previews/wilds/wilds-rain-collector.jpg) |

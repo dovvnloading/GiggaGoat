@@ -442,7 +442,7 @@ def bait_table():
     C('Hanging bucket',(.95,.13,.58),.18,.34,'teal',r2=.23)
     T('Bucket handle',(.95,.13,.87),.20,.025,'metal','Y')
 
-@asset('harbor-keeper-workbench','Lighthouse keepers workbench','harbor','A maintenance bench with a bench vise, spare lamp, oversized wrench and drawers.',tags=['keeper','workbench'],tier='hero')
+@asset('harbor-keeper-workbench','Lighthouse keepers workbench','harbor','A maintenance bench with a bench vise, spare lamp, drawers and a framed pegboard of hung tools.',tags=['keeper','workbench'],tier='hero')
 def keeper_workbench():
     table(1.9,.83,.94,'wood')
     B('Tool backboard',(0,.39,1.39),(1.92,.07,.89),'cream')
@@ -456,6 +456,20 @@ def keeper_workbench():
     E('Vise crank',(-.99,-.20,.94),(-.99,-.20,1.27),.025,'brass')
     E('Hanging wrench',(-.08,.33,1.20),(-.08,.33,1.70),.04,'metal')
     T('Wrench ring',(-.08,.33,1.72),.09,.028,'metal','Y')
+    # The bare cream slab read as a wall panel. Frame it as a pegboard and
+    # hang a few more tools so it explains itself from across the room.
+    B('Pegboard top rail',(0,.39,1.86),(1.98,.11,.07),'teal')
+    for x in (-.96,.96): B('Pegboard side rail',(x,.39,1.39),(.07,.11,.89),'teal')
+    for z in (1.06,1.76):
+        # Plain six-sided studs: bevelled micro-cylinders cost ~150 tris each.
+        from common import cylinder
+        for k in range(9): cylinder('Peg hole',(-.84+k*.21,.353,z),.017,.01,'navy',6,rot=(90,0,0),bevel=0)
+    E('Hammer handle',(-.55,.33,1.13),(-.55,.33,1.52),.028,'wood')
+    B('Hammer head',(-.55,.33,1.55),(.24,.07,.08),'metal')
+    E('Screwdriver shaft',(.22,.33,1.17),(.22,.33,1.41),.013,'metal')
+    C('Screwdriver grip',(.22,.33,1.49),.036,.17,'red')
+    T('Hanging rope coil',(.62,.32,1.45),.15,.035,'wood_light','Y')
+    E('Coil peg',(.62,.36,1.60),(.62,.27,1.60),.015,'metal')
     C('Spare lamp base',(.55,.09,1.07),.14,.15,'brass')
     S('Spare lamp globe',(.55,.09,1.28),(.15,.15,.20),'yellow')
 
@@ -615,7 +629,7 @@ def ship_wheel():
     C('Helm brass hub',(0,-.37,1.25),.14,.12,'brass','Y')
     hoof_icon(0,-.44,1.25,.15,'navy')
 
-@asset('harbor-mooring-bollards','Twin dock mooring bollards','harbor','A paired cast bollard set with thick crossheads, painted tops and a short mooring loop.',tags=['dock','utility'])
+@asset('harbor-mooring-bollards','Twin dock mooring bollards','harbor','A paired cast bollard set with thick crossheads, painted tops and a mooring loop draped to a deck coil.',tags=['dock','utility'])
 def bollards():
     B('Shared cast foot',(0,0,.08),(1.15,.55,.16),'navy',b=.06)
     for x in (-.34,.34):
@@ -624,7 +638,12 @@ def bollards():
         C('Bright end cap',(x,-.30,.68),.165,.05,'cream','Y')
         for y in (-.16,.16): C('Foot bolt',(x,y,.19),.04,.04,'brass',verts=6)
     T('Loose mooring loop',(-.34,0,.38),.18,.035,'wood_light')
-    E('Mooring lead',(-.40,-.17,.37),(-.82,-.50,.09),.035,'wood_light')
+    # The lead used to be one straight stiff rod hanging in mid-air. Let it
+    # sag off the foot onto the dock and finish in a flat coil.
+    from common import pipe
+    pipe('Mooring lead',[(-.42,-.16,.38),(-.55,-.27,.33),(-.63,-.33,.22),(-.68,-.38,.06),
+                         (-.72,-.45,.035),(-.80,-.58,.035),(-.93,-.62,.035)],.035,'wood_light')
+    for r in (.17,.11): T('Coiled lead',(-1.02,-.50,.035),r,.035,'wood_light')
 
 @asset('harbor-weather-station','Keepers wind and weather mast','harbor','An arrow vane, cup anemometer, rain gauge and small instrument enclosure on one braced pole.',tags=['keeper','instrument'],tier='hero')
 def weather_station():

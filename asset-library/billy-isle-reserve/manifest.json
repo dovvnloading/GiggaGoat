@@ -1369,7 +1369,7 @@
       "id": "town-bike-rack",
       "name": "Loop bicycle rack",
       "family": "downtown",
-      "description": "Three cream parking loops over dark bolted rails, with open wheel gaps.",
+      "description": "Three rounded cream parking hoops over dark bolted rails, with open wheel gaps.",
       "tags": [
         "street",
         "cycling"
@@ -1377,14 +1377,14 @@
       "tier": "prop",
       "path": "models/downtown/town-bike-rack.glb",
       "thumbnail": "previews/downtown/town-bike-rack.jpg",
-      "triangles": 428,
-      "vertices": 648,
+      "triangles": 764,
+      "vertices": 1020,
       "materials": 3,
       "primitives": 3,
-      "bytes": 20864,
+      "bytes": 31816,
       "dimensions_m": [
         1.65,
-        0.82,
+        0.895,
         0.7
       ],
       "pivot": "base-center",
@@ -1395,8 +1395,14 @@
         "ground_rail",
         "ground_rail.001",
         "parking_loop",
+        "loop_foot_collar",
+        "loop_foot_collar.001",
         "parking_loop.001",
+        "loop_foot_collar.002",
+        "loop_foot_collar.003",
         "parking_loop.002",
+        "loop_foot_collar.004",
+        "loop_foot_collar.005",
         "anchor_bolt",
         "anchor_bolt.001",
         "anchor_bolt.002",
@@ -1410,7 +1416,7 @@
       "rigged": false,
       "textured": false,
       "license": "CC0-1.0",
-      "sha256": "c0283bbd290859536fa887c27ee3e6f36c6ee1dd1f0a028f4a2becd61465fdc8"
+      "sha256": "071dac0078c0dc569b043a04530eb9dd95f4f2fea5582c28cb1eef688ad5fd40"
     },
     {
       "id": "town-bus-shelter",
@@ -2040,7 +2046,7 @@
       "id": "town-post-box",
       "name": "Corner post box",
       "family": "downtown",
-      "description": "Red freestanding post box, cream crown, inset collection door and wide mail slot.",
+      "description": "Red round-topped post box on a timber post, with mail slot, cream envelope badge and brass collection lock.",
       "tags": [
         "postal",
         "street"
@@ -2048,30 +2054,33 @@
       "tier": "prop",
       "path": "models/downtown/town-post-box.glb",
       "thumbnail": "previews/downtown/town-post-box.jpg",
-      "triangles": 1140,
-      "vertices": 2268,
-      "materials": 5,
-      "primitives": 5,
-      "bytes": 64788,
+      "triangles": 1464,
+      "vertices": 2868,
+      "materials": 6,
+      "primitives": 6,
+      "bytes": 81876,
       "dimensions_m": [
-        0.62,
-        1.475,
-        0.53
+        0.54,
+        1.68,
+        0.49
       ],
       "pivot": "base-center",
       "up_axis": "+Y",
       "front_axis": "+Z",
       "source": "source/farm_town.py",
       "source_parts": [
-        "plinth",
-        "pillar",
-        "crown",
+        "foot_plate",
+        "timber_post",
+        "post_bracket",
+        "box_body",
+        "round_top",
         "mail_slot",
-        "collection_door",
-        "door_border",
-        "notice",
-        "lock",
-        "envelope"
+        "slot_hood",
+        "envelope_badge",
+        "envelope_flap",
+        "envelope_flap.001",
+        "collection_seam",
+        "lock"
       ],
       "status": "staged-only",
       "collision": {
@@ -2081,7 +2090,7 @@
       "rigged": false,
       "textured": false,
       "license": "CC0-1.0",
-      "sha256": "5ebdfa32a7421ebf7409ea02769c91ef5dc050fc8e9d2c80b6f4f7666d296b52"
+      "sha256": "cbbacc5fa6e5c1750f75bec2fddab417dd678084f03cadf0f6eb549da5b91ae0"
     },
     {
       "id": "town-recycling-station",
@@ -2964,7 +2973,7 @@
       "id": "harbor-keeper-workbench",
       "name": "Lighthouse keepers workbench",
       "family": "harbor",
-      "description": "A maintenance bench with a bench vise, spare lamp, oversized wrench and drawers.",
+      "description": "A maintenance bench with a bench vise, spare lamp, drawers and a framed pegboard of hung tools.",
       "tags": [
         "keeper",
         "workbench"
@@ -2972,15 +2981,15 @@
       "tier": "hero",
       "path": "models/harbor/harbor-keeper-workbench.glb",
       "thumbnail": "previews/harbor/harbor-keeper-workbench.jpg",
-      "triangles": 3976,
-      "vertices": 7174,
-      "materials": 8,
-      "primitives": 8,
-      "bytes": 201936,
+      "triangles": 6024,
+      "vertices": 10778,
+      "materials": 10,
+      "primitives": 10,
+      "bytes": 303092,
       "dimensions_m": [
-        1.9738,
-        1.838,
-        0.84
+        2.0088,
+        1.895,
+        0.86
       ],
       "pivot": "base-center",
       "up_axis": "+Y",
@@ -3011,6 +3020,33 @@
         "Vise crank",
         "Hanging wrench",
         "Wrench ring",
+        "Pegboard top rail",
+        "Pegboard side rail",
+        "Pegboard side rail.001",
+        "Peg hole",
+        "Peg hole.001",
+        "Peg hole.002",
+        "Peg hole.003",
+        "Peg hole.004",
+        "Peg hole.005",
+        "Peg hole.006",
+        "Peg hole.007",
+        "Peg hole.008",
+        "Peg hole.009",
+        "Peg hole.010",
+        "Peg hole.011",
+        "Peg hole.012",
+        "Peg hole.013",
+        "Peg hole.014",
+        "Peg hole.015",
+        "Peg hole.016",
+        "Peg hole.017",
+        "Hammer handle",
+        "Hammer head",
+        "Screwdriver shaft",
+        "Screwdriver grip",
+        "Hanging rope coil",
+        "Coil peg",
         "Spare lamp base",
         "Spare lamp globe"
       ],
@@ -3022,7 +3058,7 @@
       "rigged": false,
       "textured": false,
       "license": "CC0-1.0",
-      "sha256": "e927f88d1ac5feb7a94dabfe6748e14032a203de54acb5c2b7341f6fcb453220"
+      "sha256": "6dfea57d7fc66564e9eae02616e8761b1ac3373f00811ca22e15665d822b41d9"
     },
     {
       "id": "harbor-lens-service-stand",
@@ -3165,7 +3201,7 @@
       "id": "harbor-mooring-bollards",
       "name": "Twin dock mooring bollards",
       "family": "harbor",
-      "description": "A paired cast bollard set with thick crossheads, painted tops and a short mooring loop.",
+      "description": "A paired cast bollard set with thick crossheads, painted tops and a mooring loop draped to a deck coil.",
       "tags": [
         "dock",
         "utility"
@@ -3173,15 +3209,15 @@
       "tier": "prop",
       "path": "models/harbor/harbor-mooring-bollards.glb",
       "thumbnail": "previews/harbor/harbor-mooring-bollards.jpg",
-      "triangles": 2408,
-      "vertices": 4284,
+      "triangles": 2664,
+      "vertices": 4012,
       "materials": 5,
       "primitives": 5,
-      "bytes": 121596,
+      "bytes": 116612,
       "dimensions_m": [
-        1.4176,
+        1.8,
         0.845,
-        0.8172
+        0.995
       ],
       "pivot": "base-center",
       "up_axis": "+Y",
@@ -3200,7 +3236,9 @@
         "Foot bolt.002",
         "Foot bolt.003",
         "Loose mooring loop",
-        "Mooring lead"
+        "Mooring lead",
+        "Coiled lead",
+        "Coiled lead.001"
       ],
       "status": "staged-only",
       "collision": {
@@ -3210,7 +3248,7 @@
       "rigged": false,
       "textured": false,
       "license": "CC0-1.0",
-      "sha256": "0d5176ed5525c4b416305854f7bbe4f605f3400530bbc92cbfb0cc5a2440d6b9"
+      "sha256": "d0c505afd2f550837fae34575fdd5f7203680a2b5f7b65abaf1c4d2335c51897"
     },
     {
       "id": "harbor-net-frame",
@@ -3999,7 +4037,7 @@
       "id": "farm-harvest-basket",
       "name": "Apple harvest trug",
       "family": "hoofington",
-      "description": "Low open slatted trug with arched carry handle and five individually shaped apples.",
+      "description": "Low open slatted trug with arched carry handle and a heap of eight individually shaped apples.",
       "tags": [
         "orchard",
         "produce"
@@ -4007,11 +4045,11 @@
       "tier": "prop",
       "path": "models/hoofington/farm-harvest-basket.glb",
       "thumbnail": "previews/hoofington/farm-harvest-basket.jpg",
-      "triangles": 2796,
-      "vertices": 4618,
+      "triangles": 3216,
+      "vertices": 4912,
       "materials": 4,
       "primitives": 4,
-      "bytes": 131144,
+      "bytes": 140720,
       "dimensions_m": [
         0.78,
         0.647,
@@ -4051,7 +4089,13 @@
         "apple.003",
         "apple_stem.003",
         "apple.004",
-        "apple_stem.004"
+        "apple_stem.004",
+        "apple.005",
+        "apple_stem.005",
+        "apple.006",
+        "apple_stem.006",
+        "apple.007",
+        "apple_stem.007"
       ],
       "status": "staged-only",
       "collision": {
@@ -4061,7 +4105,7 @@
       "rigged": false,
       "textured": false,
       "license": "CC0-1.0",
-      "sha256": "023fb5533624d73dffb13814eb864966810059607764abeb65790509e0dee6e1"
+      "sha256": "db33048cc678ef049190c9fa5732a329025ed204cb70861ff085d9d6c0d8f2f0"
     },
     {
       "id": "farm-hen-house",
@@ -5076,7 +5120,7 @@
       "id": "wilds-gnawed-stump",
       "name": "Beaver breakfast stump",
       "family": "wilds",
-      "description": "Beaver-felled waterside stump with an asymmetric pointed gnaw, angular bark skirt and scattered wood chips.",
+      "description": "Beaver-felled waterside stump: bark trunk with root flares, an off-centre pale pencil-point gnaw, the felled log and scattered wood chips.",
       "tags": [
         "whispering-pines",
         "wildlife",
@@ -5085,15 +5129,15 @@
       "tier": "prop",
       "path": "models/wilds/wilds-gnawed-stump.glb",
       "thumbnail": "previews/wilds/wilds-gnawed-stump.jpg",
-      "triangles": 1058,
-      "vertices": 666,
+      "triangles": 1916,
+      "vertices": 1174,
       "materials": 2,
       "primitives": 2,
-      "bytes": 24320,
+      "bytes": 41656,
       "dimensions_m": [
-        1.6383,
-        1.0674,
-        1.4741
+        1.7384,
+        1.0625,
+        1.7191
       ],
       "pivot": "base-center",
       "up_axis": "+Y",
@@ -5109,7 +5153,10 @@
         "Chewed wood chip",
         "Chewed wood chip.001",
         "Chewed wood chip.002",
-        "Chewed wood chip.003"
+        "Chewed wood chip.003",
+        "Felled log",
+        "Felled log gnaw",
+        "Felled log cut end"
       ],
       "status": "staged-only",
       "collision": {
@@ -5119,7 +5166,7 @@
       "rigged": false,
       "textured": false,
       "license": "CC0-1.0",
-      "sha256": "01405d051ef813aed1df02b56f46c795ee6a56c63bfa3f6523f938db837692ae"
+      "sha256": "1c0274aeb345ac1f2615367a4ab49e695d7d14ea994f08a52ea9c19fce843a77"
     },
     {
       "id": "wilds-hiking-poles",

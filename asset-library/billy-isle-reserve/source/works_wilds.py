@@ -743,33 +743,43 @@ def bird_feeder():
 
 
 @asset('wilds-gnawed-stump','Beaver breakfast stump',family='wilds',
-       description='Beaver-felled waterside stump with an asymmetric pointed gnaw, angular bark skirt and scattered wood chips.',
+       description='Beaver-felled waterside stump: bark trunk with root flares, an off-centre pale pencil-point gnaw, the felled log and scattered wood chips.',
        tags=['whispering-pines','wildlife','river'])
 def gnawed_stump():
+    # A straight bark trunk with a cut lip, then a pale off-centre pencil point.
+    # The first version tapered from the ground up and read as a snowy peak.
     verts=[]
-    n=9
-    for ring,(radius,z,shift) in enumerate([(.46,0,0),(.38,.34,.015),(.31,.47,.03),(.17,.76,.08),(.055,1.02,.13)]):
+    n=10
+    rings=[(.50,0,0),(.41,.10,0),(.36,.26,0),(.35,.56,0),(.30,.60,.01),(.19,.80,.05),(.06,1.02,.10)]
+    for ring,(radius,z,shift) in enumerate(rings):
         for i in range(n):
             a=i*2*PI/n
-            rr=radius*(1+.09*math.sin(i*2.4))
-            zz=z+(.045*math.sin(i*1.9) if ring in [2,3,4] else 0)
+            rr=radius*(1+.07*math.sin(i*2.4))
+            zz=z+(.04*math.sin(i*1.9) if ring>=4 else 0)
             verts.append((rr*math.cos(a)+shift,rr*math.sin(a),zz))
+    k=len(rings)
     faces=[tuple(reversed(range(n)))]
-    for j in range(4):
+    for j in range(k-1):
         faces += [(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for i in range(n)]
-    faces.append(tuple(range(4*n,5*n)))
+    faces.append(tuple(range((k-1)*n,k*n)))
     data=bpy.data.meshes.new('Asymmetric beaver gnaw')
     data.from_pydata(verts,[],faces)
     data.materials.append(material('wood_dark'))
     data.materials.append(material('wood_light'))
-    for p in data.polygons: p.material_index=1 if p.index>=1+2*n else 0
+    for p in data.polygons: p.material_index=1 if p.index>=1+3*n else 0
     obj=bpy.data.objects.new('Asymmetric beaver gnaw',data)
     bpy.context.collection.objects.link(obj)
     for a in [0,PI*.4,PI*.8,PI*1.2,PI*1.6]:
         x,y=math.cos(a),math.sin(a)
         beam('Flared tree root',(x*.1,y*.1,.22),(x*.66,y*.66,.06),.13,'wood_dark')
-    for i,(x,y,zrot) in enumerate([(.65,-.33,.2),(-.56,-.46,-.8),(.25,-.72,.6),(-.76,.11,-.3)]):
+    for i,(x,y,zrot) in enumerate([(.65,-.33,.2),(-.56,-.46,-.8),(.05,-.66,.6),(-.76,.11,-.3)]):
         B('Chewed wood chip',(x,y,.04),(.21,.12,.07),'wood_light',.015,rot=(0,.1,zrot))
+    # The felled top: a short log lying beside the stump with its own gnawed point.
+    d=Vector((math.cos(.5),math.sin(.5),0))
+    mid=Vector((.30,.62,.15))
+    C('Felled log',tuple(mid),.15,.86,'wood_dark',rot=(0,R,.5),n=10)
+    C('Felled log gnaw',tuple(mid+d*.53),.15,.20,'wood_light',rot=(0,R,.5),n=10,r2=.03)
+    C('Felled log cut end',tuple(mid-d*.435),.14,.012,'wood_light',rot=(0,R,.5),n=10)
 
 
 @asset('wilds-trail-camera','Wildlife camera post',family='wilds',

@@ -2,7 +2,7 @@
   "id": "harbor-mooring-bollards",
   "name": "Twin dock mooring bollards",
   "family": "harbor",
-  "description": "A paired cast bollard set with thick crossheads, painted tops and a short mooring loop.",
+  "description": "A paired cast bollard set with thick crossheads, painted tops and a mooring loop draped to a deck coil.",
   "tags": [
     "dock",
     "utility"
@@ -10,15 +10,15 @@
   "tier": "prop",
   "path": "models/harbor/harbor-mooring-bollards.glb",
   "thumbnail": "previews/harbor/harbor-mooring-bollards.jpg",
-  "triangles": 2408,
-  "vertices": 4284,
+  "triangles": 2664,
+  "vertices": 4012,
   "materials": 5,
   "primitives": 5,
-  "bytes": 121596,
+  "bytes": 116612,
   "dimensions_m": [
-    1.4176,
+    1.8,
     0.845,
-    0.8172
+    0.995
   ],
   "pivot": "base-center",
   "up_axis": "+Y",
@@ -37,7 +37,9 @@
     "Foot bolt.002",
     "Foot bolt.003",
     "Loose mooring loop",
-    "Mooring lead"
+    "Mooring lead",
+    "Coiled lead",
+    "Coiled lead.001"
   ],
   "status": "staged-only",
   "collision": {
