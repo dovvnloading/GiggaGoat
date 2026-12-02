@@ -129,7 +129,7 @@ export class Toybox {
   }
 
   private kick(delta: Vec3): void {
-    for (const b of this.game.goat.bodies) b.applyImpulse(mul(delta, b.mass()), true);
+    this.game.goat.applyVelocityChange(delta);
   }
 
   private moveProps(center: Vec3, radius: number, power: number, pull: boolean): number {

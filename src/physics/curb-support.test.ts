@@ -29,6 +29,12 @@ async function marketCurb() {
   return { world, goat, dispose: () => { goat.dispose(); world.dispose(); } };
 }
 
+function upwardVelocity(goat: GoatRagdoll): number {
+  const bodies = goat.bodies;
+  return bodies.reduce((momentum, body) => momentum + body.mass() * body.linvel().y, 0) /
+    bodies.reduce((mass, body) => mass + body.mass(), 0);
+}
+
 it.each([0, Math.PI / 2, Math.PI, Math.PI * 1.5])(
   'walks over the real Market pavement lip without an airtime trick at gait phase %s',
   async phase => {
@@ -96,5 +102,50 @@ it('preserves upward flight from a ragdoll impact beside the same curb', async (
     expect(goat.isRagdoll).toBe(true);
     expect(goat.locomotion.grounded).toBe(false);
     expect(peak - launchY).toBeGreaterThan(.8);
+  } finally { dispose(); }
+});
+
+it('preserves an intentional linked-body boost without consuming a controller jump', async () => {
+  const { world, goat, dispose } = await marketCurb();
+  try {
+    for (let tick = 0; tick < 12; tick++) world.step(DT);
+    expect(goat.locomotion.grounded).toBe(true);
+    let jumps = 0;
+    goat.events.on(event => { if (event.type === 'jumped') jumps++; });
+    goat.applyVelocityChange(V(0, 9.5 - goat.torso.linvel().y, 0));
+    goat.locomotion.update(0);
+    expect(goat.locomotion.grounded).toBe(false);
+    expect(goat.locomotion.jumpedFromSupport).toBe(false);
+    // Isolate the suspension from gravity and drag: it must not remove any
+    // launch momentum while the boost is still beside its recent support.
+    const launched = upwardVelocity(goat);
+    goat.balance.update(DT);
+    expect(upwardVelocity(goat)).toBeCloseTo(launched, 6);
+    world.step(DT);
+    expect(goat.locomotion.grounded).toBe(false);
+    expect(jumps).toBe(0);
+  } finally { dispose(); }
+});
+
+it('restores passive support immediately when a grounded respawn clears an intentional lift', async () => {
+  const { world, goat, dispose } = await marketCurb();
+  try {
+    for (let tick = 0; tick < 12; tick++) world.step(DT);
+    expect(goat.locomotion.grounded).toBe(true);
+    const bodies = goat.bodies;
+    const velocities = bodies.map(body => ({ ...body.linvel() }));
+    goat.applyVelocityChange(V(0, 9.5, 0));
+    // A rescue restores the physical pose separately from the controller.
+    // Restore this known supported pose without allowing the lift to expire.
+    goat.resetForRespawn();
+    bodies.forEach((body, index) => body.setLinvel(velocities[index]!, true));
+    goat.locomotion.update(0);
+    expect(goat.locomotion.grounded).toBe(true);
+    // A subsequent contact kick carries no gameplay launch intent.
+    for (const body of bodies) body.applyImpulse(V(0, body.mass() * 3.5, 0), true);
+    goat.locomotion.update(0);
+    const kicked = upwardVelocity(goat);
+    goat.balance.update(DT);
+    expect(upwardVelocity(goat)).toBeLessThan(kicked - .1);
   } finally { dispose(); }
 });

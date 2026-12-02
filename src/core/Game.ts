@@ -1899,7 +1899,7 @@ export class Game {
     shark.update(feet,this.physics.time,this.ambientLifeEnabled,this.keepsakes.equipped.back==='land-shark',
       !goat.isRagdoll && !!input.jump,support,()=>{
         const lift=Math.max(0,10.8*Math.sqrt(shark.scale)-goat.torso.linvel().y);
-        for (const body of goat.bodies) body.applyImpulse(V(0,lift*body.mass(),0),true);
+        goat.applyVelocityChange(V(0,lift,0));
         this.sendMaterialAudio({type:'shark-breach',position:feet});
       },()=>this.keepsakes.winLandShark(this.physics.time));
     if (shark.cleared>cleared) this.sendMaterialAudio({type:'shark-ring',position:feet});

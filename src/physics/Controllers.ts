@@ -36,7 +36,11 @@ export class BalanceController {
   private hipHoldStarted = 0;
   private hipReturnStarted = -Infinity;
   private lastImpactAt = -Infinity;
+  private lastIntentionalLiftAt = -Infinity;
   constructor(private readonly goat: GoatRagdoll) {}
+
+  /** Pads, toys and gear can lift the goat without consuming a controller jump. */
+  noteIntentionalLift(): void { this.lastIntentionalLiftAt = this.goat.world.time; }
 
   get hipRecoveryGain(): number {
     if (this.hipSupportFloor !== null) return 0;
@@ -88,6 +92,7 @@ export class BalanceController {
     this.hipHoldStarted = 0;
     this.hipReturnStarted = -Infinity;
     this.lastImpactAt = -Infinity;
+    this.lastIntentionalLiftAt = -Infinity;
     if (wasRagdoll) {
       this.goat.events.emit({ type: 'ragdollEnd', goatId: this.goat.id, time: this.goat.world.time });
     }
@@ -179,8 +184,9 @@ export class BalanceController {
     const height = torso.translation().y - hit.point.y;
     // A fast stride can kick the torso upward at a pavement seam. Continue
     // the ride-height damping briefly, while deliberate takeoffs stay free.
+    const recentIntentionalLift = g.world.time - this.lastIntentionalLiftAt <= .1;
     const quickStrideBounce = g.movementSpeedScale > 1 && !g.locomotion.jumpedFromSupport &&
-      g.locomotion.groundSupportAge <= .1 &&
+      g.locomotion.groundSupportAge <= .1 && (velocity.y < 3 || !recentIntentionalLift) &&
       Math.hypot(velocity.x, velocity.z) > g.locomotion.tuning.walkSpeed * g.movementSpeedScale * .55 &&
       height <= (this.tuning.rideHeight + .28) * g.size && hit.normal.y > .97;
     if (velocity.y > 1.1 && !quickStrideBounce) return;

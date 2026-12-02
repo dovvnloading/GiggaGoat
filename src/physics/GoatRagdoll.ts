@@ -103,6 +103,11 @@ export class GoatRagdoll {
   }
   get isRagdoll(): boolean { return this.balance.isRagdoll; }
   get balanceValue(): number { return this.balance.value; }
+  /** Apply a gameplay velocity change to the linked body without consuming a jump. */
+  applyVelocityChange(delta: Vec3): void {
+    if (delta.y > 0) this.balance.noteIntentionalLift();
+    for (const body of this.bodies) body.applyImpulse(mul(delta, body.mass()), true);
+  }
   getPart(part: GoatPart): RigidBody {
     const body = this.parts.get(part);
     if (!body) throw new Error('Goat has no body part: ' + part);

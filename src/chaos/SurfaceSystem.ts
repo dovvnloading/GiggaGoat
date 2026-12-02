@@ -74,7 +74,8 @@ export class SurfaceSystem {
   private readonly unsubscribe: () => void;
   private nextId = 0;
   constructor(readonly physics: PhysicsWorld, private readonly linkedActor?: (body: RigidBody) =>
-    { readonly torso: RigidBody; readonly bodies: readonly RigidBody[] } | undefined) {
+    { readonly torso: RigidBody; readonly bodies: readonly RigidBody[];
+      applyVelocityChange?: (delta: Vec3) => void } | undefined) {
     this.unsubscribe = physics.onAfterStep(dt => this.step(dt));
   }
   get count(): number { return this.surfaces.size; }
@@ -169,11 +170,14 @@ export class SurfaceSystem {
         const parts = actor?.bodies ?? [body];
         if (surface.kind === 'trampoline') {
           const dv = Math.max(0,surface.speed - velocity.y);
-          for (const part of parts) part.applyImpulse(V(0,part.mass()*dv,0),true);
+          if (actor?.applyVelocityChange) actor.applyVelocityChange(V(0,dv,0));
+          else for (const part of parts) part.applyImpulse(V(0,part.mass()*dv,0),true);
           this.events.emit({type:'bounce',time:this.physics.time,
             surfaceId:surface.id,bodyHandle:handle,speed:surface.speed});
         } else {
-          for (const part of parts) {
+          if (actor?.applyVelocityChange) actor.applyVelocityChange(V(
+            surface.direction.x*surface.speed,surface.direction.y*surface.speed,surface.direction.z*surface.speed));
+          else for (const part of parts) {
             const impulse = surface.speed * part.mass();
             part.applyImpulse(V(surface.direction.x*impulse,surface.direction.y*impulse,
               surface.direction.z*impulse),true);
