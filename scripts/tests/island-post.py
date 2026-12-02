@@ -109,7 +109,7 @@ def play(page, url, evidence):
         wait("g.atMailbox")
         page.locator("[data-board-hint]").filter(has_text="CHECK MAIL").wait_for()
         page.keyboard.press("e")
-        page.locator(".gg-post-cards").wait_for()
+        page.locator("#gg-dispatch").wait_for()
         click("back")
         wait("!session.view.paused && g.atMailbox")
         page.evaluate("""() => {
@@ -120,9 +120,10 @@ def play(page, url, evidence):
         page.locator("[data-board-hint]").filter(has_text="TALK TO MARNIE").wait_for(timeout=65000)
         wait("session.view.postmaster.root.visible && session.view.postmaster.street.visible")
         page.keyboard.press("e")
-        page.locator(".gg-post-cards").wait_for()
+        page.locator("#gg-dispatch").wait_for()
         wait("postSounds['ui-postmaster'] === 1")
-        assert page.locator(".gg-post-card").count() == 8
+        assert page.locator("#gg-dispatch option").count() == 8
+        assert page.locator(".gg-post-card").count() == 1
         page.screenshot(path=evidence / "dispatches.jpg", type="jpeg", quality=88)
         wait("session.audio.recordings?.effects.has('ui-postmaster') && session.audio.recordings.effects.has('postmark')")
         peak = page.evaluate("""() => session.audio.recordings.effects.get('postmark').buffer.getChannelData(0)
@@ -135,6 +136,7 @@ def play(page, url, evidence):
             if i:
                 page.keyboard.press("Escape")
                 album()
+            page.locator("#gg-dispatch").select_option(index=i)
             click("dispatch-" + route)
             wait("g.post.active?.id === " + json.dumps(route))
             visit_target()
@@ -158,11 +160,11 @@ def play(page, url, evidence):
         boot()
         assert page.evaluate("g.rules.wallet.coins") == balance
         album()
-        assert page.locator(".gg-post-card strong").count() == 8
+        assert all("Postmarked" in label for label in page.locator("#gg-dispatch option").all_text_contents())
         assert page.locator('[data-action^="dispatch-"]').count() == 0
-        page.set_viewport_size({"width":390,"height":844})
+        page.set_viewport_size({"width":1920,"height":1080})
         assert page.locator(".gg-shell-panel").evaluate("p => p.scrollWidth <= p.clientWidth + 1")
-        page.screenshot(path=evidence / "mobile-stamped.jpg", type="jpeg", quality=88)
+        page.screenshot(path=evidence / "desktop-stamped.jpg", type="jpeg", quality=88)
         (evidence / "dispatch-results.json").write_text(json.dumps({
             "routes": routes, "postCoins": len(routes) * 40, "walletAfterReload": balance,
             "renderer": page.locator("canvas").first.get_attribute("data-render-backend"), "errors": errors
@@ -300,8 +302,8 @@ def public_smoke(page, url, evidence):
     low_graphics(page)
     click("travel")
     click("post")
-    assert page.locator(".gg-post-card").count() == 8
-    page.wait_for_function("document.querySelector('.gg-post-head img')?.naturalWidth > 0")
+    assert page.locator("#gg-dispatch option").count() == 8
+    page.wait_for_function("document.querySelector('.gg-post-tools img')?.naturalWidth > 0")
     click("hear-postmaster")
     page.screenshot(path=evidence / "public-album.jpg", type="jpeg", quality=90)
     click("dispatch-breakfast")
@@ -349,7 +351,7 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(channel="chrome", args=["--autoplay-policy=no-user-gesture-required", "--disable-webgl"])
         try:
             run = public_smoke if "--public" in sys.argv[3:] else travel_trials if "--travel" in sys.argv[3:] else play
-            page = browser.new_page(viewport={"width":800,"height":540})
+            page = browser.new_page(viewport={"width":1280,"height":720})
             try:
                 run(page, sys.argv[1], evidence)
             except Exception:
