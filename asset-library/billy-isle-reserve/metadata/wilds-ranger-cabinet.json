@@ -1,0 +1,57 @@
+{
+  "id": "wilds-ranger-cabinet",
+  "name": "Pines ranger cabinet",
+  "family": "wilds",
+  "description": "Weather-roofed green trail cabinet with a relief map, leaf pockets and stout timber feet.",
+  "tags": [
+    "whispering-pines",
+    "ranger",
+    "trail"
+  ],
+  "tier": "hero",
+  "path": "models/wilds/wilds-ranger-cabinet.glb",
+  "thumbnail": "previews/wilds/wilds-ranger-cabinet.jpg",
+  "triangles": 1858,
+  "vertices": 967,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 33960,
+  "dimensions_m": [
+    1.6145,
+    2.2324,
+    0.82
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Timber cabinet post",
+    "Timber cabinet post.001",
+    "Ranger cabinet",
+    "Cream map board",
+    "Map mountain relief",
+    "Map mountain relief.001",
+    "Map mountain relief.002",
+    "Map river",
+    "Leaflet pocket",
+    "Trail leaflet",
+    "Leaflet pocket.001",
+    "Trail leaflet.001",
+    "Leaflet pocket.002",
+    "Trail leaflet.002",
+    "Cabinet pitched roof",
+    "Cabinet pitched roof.001",
+    "Cabinet header",
+    "Split hoof insignia",
+    "Split hoof insignia.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

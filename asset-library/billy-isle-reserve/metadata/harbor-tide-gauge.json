@@ -1,0 +1,55 @@
+{
+  "id": "harbor-tide-gauge",
+  "name": "Painted harbour tide gauge",
+  "family": "harbor",
+  "description": "Bold segmented depth marks on a braced tide post, with an oversized pointer float.",
+  "tags": [
+    "dock",
+    "measurement"
+  ],
+  "tier": "prop",
+  "path": "models/harbor/harbor-tide-gauge.glb",
+  "thumbnail": "previews/harbor/harbor-tide-gauge.jpg",
+  "triangles": 2412,
+  "vertices": 4754,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 132848,
+  "dimensions_m": [
+    0.7487,
+    2.43,
+    0.7786
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Stone socket",
+    "Gauge post",
+    "Gauge face",
+    "Depth marker",
+    "Depth marker.001",
+    "Depth marker.002",
+    "Depth marker.003",
+    "Depth marker.004",
+    "Depth marker.005",
+    "Depth marker.006",
+    "Depth marker.007",
+    "Depth marker.008",
+    "Depth marker.009",
+    "Top cap",
+    "Float guide",
+    "Tide float",
+    "Float pointer",
+    "Rear support"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

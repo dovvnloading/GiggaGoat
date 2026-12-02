@@ -1,0 +1,56 @@
+{
+  "id": "wilds-rope-rack",
+  "name": "Climbing rope drying rack",
+  "family": "wilds",
+  "description": "A-frame drying rack carrying two broad rope coils, a helmet and a chunky carabiner.",
+  "tags": [
+    "mount-gigga",
+    "climbing",
+    "ranger"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-rope-rack.glb",
+  "thumbnail": "previews/wilds/wilds-rope-rack.jpg",
+  "triangles": 3264,
+  "vertices": 1650,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 59148,
+  "dimensions_m": [
+    1.655,
+    1.5491,
+    0.7781
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Drying rack front",
+    "Drying rack rear",
+    "Drying rack front.001",
+    "Drying rack rear.001",
+    "Rope rack crossbar",
+    "Climbing rope loop",
+    "Climbing rope loop.001",
+    "Climbing rope loop.002",
+    "Climbing rope loop.003",
+    "Rope coil tie",
+    "Climbing rope loop.004",
+    "Climbing rope loop.005",
+    "Climbing rope loop.006",
+    "Climbing rope loop.007",
+    "Rope coil tie.001",
+    "Carabiner",
+    "Climbing helmet",
+    "Helmet dark rim"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

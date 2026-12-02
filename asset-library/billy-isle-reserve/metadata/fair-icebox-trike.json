@@ -1,0 +1,57 @@
+{
+  "id": "fair-icebox-trike",
+  "name": "Icebox delivery tricycle",
+  "family": "boardwalk",
+  "description": "An insulated striped icebox on two front wheels and a clearly visible cycle frame.",
+  "tags": [
+    "food",
+    "vehicle"
+  ],
+  "tier": "hero",
+  "path": "models/boardwalk/fair-icebox-trike.glb",
+  "thumbnail": "previews/boardwalk/fair-icebox-trike.jpg",
+  "triangles": 3648,
+  "vertices": 7080,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 196120,
+  "dimensions_m": [
+    1.72,
+    1.355,
+    2.52
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Insulated icebox",
+    "Icebox lid",
+    "Box stripe",
+    "Box stripe.001",
+    "Box stripe.002",
+    "Rubber wheel",
+    "Painted hub",
+    "Rubber wheel.001",
+    "Painted hub.001",
+    "Rear tyre",
+    "Rear cream rim",
+    "Cycle frame",
+    "Cycle frame.001",
+    "Cycle frame.002",
+    "Cycle frame.003",
+    "Saddle",
+    "Handle stem",
+    "Handlebar",
+    "Handle grip",
+    "Handle grip.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

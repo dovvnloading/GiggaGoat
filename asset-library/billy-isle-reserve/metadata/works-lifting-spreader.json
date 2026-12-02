@@ -1,0 +1,56 @@
+{
+  "id": "works-lifting-spreader",
+  "name": "Forked lifting spreader",
+  "family": "works",
+  "description": "Yellow beam with raised lift eye and two separated hooks, resting on a timber maintenance cradle.",
+  "tags": [
+    "crane-yard",
+    "lifting",
+    "rigging"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-lifting-spreader.glb",
+  "thumbnail": "previews/works/works-lifting-spreader.jpg",
+  "triangles": 2260,
+  "vertices": 1164,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 45800,
+  "dimensions_m": [
+    2.17,
+    1.937,
+    0.65
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Spreader web",
+    "Spreader flange",
+    "Spreader flange.001",
+    "Suspension stay",
+    "End hook",
+    "Spreader stiffener",
+    "Suspension stay.001",
+    "End hook.001",
+    "Spreader stiffener.001",
+    "Lift eye",
+    "Cradle foot",
+    "Cradle upright",
+    "Cradle saddle",
+    "Cradle foot.001",
+    "Cradle upright.001",
+    "Cradle saddle.001",
+    "Beam end safety patch",
+    "Beam end safety patch.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

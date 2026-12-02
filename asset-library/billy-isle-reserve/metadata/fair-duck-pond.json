@@ -1,0 +1,59 @@
+{
+  "id": "fair-duck-pond",
+  "name": "Hook-a-duck pond",
+  "family": "boardwalk",
+  "description": "Oval blue trough with three toy ducks, hooked fishing rod and buoyant-looking side rails.",
+  "tags": [
+    "amusement",
+    "water"
+  ],
+  "tier": "prop",
+  "path": "models/boardwalk/fair-duck-pond.glb",
+  "thumbnail": "previews/boardwalk/fair-duck-pond.jpg",
+  "triangles": 4036,
+  "vertices": 4296,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 132360,
+  "dimensions_m": [
+    2.0968,
+    1.8142,
+    1.25
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Oval pond stand",
+    "Pond end rim",
+    "Pond end rim.001",
+    "Pond side rim",
+    "Pond side rim.001",
+    "Recessed stylised water",
+    "Toy duck body",
+    "Toy duck head",
+    "Toy duck beak",
+    "Hook eye",
+    "Toy duck body.001",
+    "Toy duck head.001",
+    "Toy duck beak.001",
+    "Hook eye.001",
+    "Toy duck body.002",
+    "Toy duck head.002",
+    "Toy duck beak.002",
+    "Hook eye.002",
+    "Fishing rod",
+    "Short fishing line",
+    "Split hoof left",
+    "Split hoof right"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

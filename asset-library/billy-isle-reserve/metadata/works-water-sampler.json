@@ -1,0 +1,63 @@
+{
+  "id": "works-water-sampler",
+  "name": "Reservoir sampling station",
+  "family": "works",
+  "description": "Blue sampling stand with brass taps, visible specimen bottles and a separate dial.",
+  "tags": [
+    "dam",
+    "science",
+    "reservoir"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-water-sampler.glb",
+  "thumbnail": "previews/works/works-water-sampler.jpg",
+  "triangles": 2864,
+  "vertices": 1482,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 59388,
+  "dimensions_m": [
+    0.97,
+    1.96,
+    0.7828
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Sampler plinth",
+    "Sampler pedestal",
+    "Bottle shelf",
+    "Tap backboard",
+    "Sample tap",
+    "Bottle body",
+    "Sample bottle cap",
+    "Sample label",
+    "Sample tap.001",
+    "Bottle body.001",
+    "Sample bottle cap.001",
+    "Sample label.001",
+    "Sample tap.002",
+    "Bottle body.002",
+    "Sample bottle cap.002",
+    "Sample label.002",
+    "Gauge bezel",
+    "Gauge porcelain dial",
+    "Gauge pointer",
+    "Gauge tick",
+    "Gauge tick.001",
+    "Gauge tick.002",
+    "Gauge tick.003",
+    "Gauge tick.004",
+    "Incoming pipe"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

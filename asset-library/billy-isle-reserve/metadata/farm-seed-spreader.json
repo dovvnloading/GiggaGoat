@@ -1,0 +1,52 @@
+{
+  "id": "farm-seed-spreader",
+  "name": "Push seed spreader",
+  "family": "hoofington",
+  "description": "Red funnel hopper over spinner tray, two large wheels and swept-back push handles.",
+  "tags": [
+    "garden",
+    "wheeled"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-seed-spreader.glb",
+  "thumbnail": "previews/hoofington/farm-seed-spreader.jpg",
+  "triangles": 2032,
+  "vertices": 3484,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 100896,
+  "dimensions_m": [
+    0.764,
+    1.05,
+    0.9796
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "wheel_tire",
+    "wheel_hub",
+    "frame",
+    "wheel_tire.001",
+    "wheel_hub.001",
+    "frame.001",
+    "handlebar",
+    "open_hopper",
+    "hopper_rim",
+    "seed_surface",
+    "feed_outlet",
+    "spinner_tray",
+    "spinner_fin",
+    "spinner_fin.001",
+    "spinner_fin.002"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

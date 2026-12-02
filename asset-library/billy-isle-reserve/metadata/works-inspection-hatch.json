@@ -1,0 +1,49 @@
+{
+  "id": "works-inspection-hatch",
+  "name": "Raised inspection hatch",
+  "family": "works",
+  "description": "Low concrete access curb with hinged blue hatch, latch and distinct raised stiffeners.",
+  "tags": [
+    "dam",
+    "infrastructure",
+    "hatch"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-inspection-hatch.glb",
+  "thumbnail": "previews/works/works-inspection-hatch.jpg",
+  "triangles": 1188,
+  "vertices": 616,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 24648,
+  "dimensions_m": [
+    1.26,
+    0.5862,
+    1.055
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Concrete curb",
+    "Hatch gasket",
+    "Hatch lid",
+    "Raised hatch rib",
+    "Raised hatch rib.001",
+    "Raised hatch rib.002",
+    "Hatch hinge",
+    "Hatch hinge.001",
+    "Hatch handle",
+    "Hasp",
+    "Hasp lock"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

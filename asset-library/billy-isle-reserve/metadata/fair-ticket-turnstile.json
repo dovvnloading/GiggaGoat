@@ -1,0 +1,48 @@
+{
+  "id": "fair-ticket-turnstile",
+  "name": "Boardwalk ticket turnstile",
+  "family": "boardwalk",
+  "description": "A waist-height entrance turnstile with thick rounded arms and a small coin reader.",
+  "tags": [
+    "entrance",
+    "machine"
+  ],
+  "tier": "prop",
+  "path": "models/boardwalk/fair-ticket-turnstile.glb",
+  "thumbnail": "previews/boardwalk/fair-ticket-turnstile.jpg",
+  "triangles": 2180,
+  "vertices": 3592,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 102808,
+  "dimensions_m": [
+    1.1,
+    1.5613,
+    1.045
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Weighted base",
+    "Reader column",
+    "Cream reader cap",
+    "Ticket slot",
+    "Ready light",
+    "Turnstile axle",
+    "Three-arm rotor",
+    "Three-arm rotor.001",
+    "Three-arm rotor.002",
+    "Split hoof left",
+    "Split hoof right"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

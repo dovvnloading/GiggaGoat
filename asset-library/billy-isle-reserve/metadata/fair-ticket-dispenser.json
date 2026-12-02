@@ -1,0 +1,50 @@
+{
+  "id": "fair-ticket-dispenser",
+  "name": "Cud ticket vending machine",
+  "family": "boardwalk",
+  "description": "A narrow round-shouldered ticket machine with a perforated ticket ribbon and obvious coin slot.",
+  "tags": [
+    "entrance",
+    "machine"
+  ],
+  "tier": "prop",
+  "path": "models/boardwalk/fair-ticket-dispenser.glb",
+  "thumbnail": "previews/boardwalk/fair-ticket-dispenser.jpg",
+  "triangles": 1812,
+  "vertices": 2916,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 85140,
+  "dimensions_m": [
+    0.75,
+    1.93,
+    0.7319
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Foot",
+    "Cabinet",
+    "Machine face",
+    "Display",
+    "Score digit",
+    "Score digit.001",
+    "Ticket slit",
+    "Ticket ribbon",
+    "Ticket print",
+    "Ticket print.001",
+    "Header medallion",
+    "Split hoof left",
+    "Split hoof right"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

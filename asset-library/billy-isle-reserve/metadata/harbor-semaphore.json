@@ -1,0 +1,51 @@
+{
+  "id": "harbor-semaphore",
+  "name": "Keepers semaphore signal",
+  "family": "harbor",
+  "description": "Twin pivoting signal paddles and an obvious control lever on a braced mast.",
+  "tags": [
+    "keeper",
+    "signal"
+  ],
+  "tier": "prop",
+  "path": "models/harbor/harbor-semaphore.glb",
+  "thumbnail": "previews/harbor/harbor-semaphore.jpg",
+  "triangles": 2884,
+  "vertices": 5326,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 150248,
+  "dimensions_m": [
+    2.2022,
+    2.9895,
+    0.7
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Signal foot",
+    "Signal mast",
+    "Mast brace",
+    "Mast brace.001",
+    "Paddle hub",
+    "Signal arm",
+    "Signal paddle",
+    "Paddle pale tip",
+    "Signal arm.001",
+    "Signal paddle.001",
+    "Paddle pale tip.001",
+    "Control linkage",
+    "Control lever",
+    "Lever grip"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

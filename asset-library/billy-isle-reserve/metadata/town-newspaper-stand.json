@@ -1,0 +1,53 @@
+{
+  "id": "town-newspaper-stand",
+  "name": "Corner paper stand",
+  "family": "downtown",
+  "description": "Red newspaper cabinet with front display, cream headline bands and two folded-paper shelves.",
+  "tags": [
+    "street",
+    "retail"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-newspaper-stand.glb",
+  "thumbnail": "previews/downtown/town-newspaper-stand.jpg",
+  "triangles": 1728,
+  "vertices": 3456,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 97624,
+  "dimensions_m": [
+    0.74,
+    1.48,
+    0.66
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "plinth",
+    "cabinet",
+    "cream_top",
+    "display_recess",
+    "display_paper",
+    "headline",
+    "print_line",
+    "print_line.001",
+    "shelf_recess",
+    "folded_paper",
+    "folded_paper.001",
+    "folded_paper.002",
+    "shelf_recess.001",
+    "folded_paper.003",
+    "folded_paper.004",
+    "folded_paper.005"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

@@ -1,0 +1,56 @@
+{
+  "id": "works-road-compactor",
+  "name": "Little stomper compactor",
+  "family": "works",
+  "description": "Walk-behind twin-drum compactor with a slanted control yoke and broad red engine hood.",
+  "tags": [
+    "crane-yard",
+    "roadworks",
+    "machine"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-road-compactor.glb",
+  "thumbnail": "previews/works/works-road-compactor.jpg",
+  "triangles": 2864,
+  "vertices": 1468,
+  "materials": 4,
+  "primitives": 4,
+  "bytes": 55168,
+  "dimensions_m": [
+    1.24,
+    1.56,
+    1.775
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Compaction drum",
+    "Drum end bearing",
+    "Drum end bearing.001",
+    "Compaction drum.001",
+    "Drum end bearing.002",
+    "Drum end bearing.003",
+    "Compactor frame",
+    "Red motor hood",
+    "Recessed vent pocket",
+    "Vent louver",
+    "Vent louver.001",
+    "Vent louver.002",
+    "Vent louver.003",
+    "Fuel cap",
+    "Control yoke",
+    "Control yoke.001",
+    "Soft control grip",
+    "Throttle housing"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

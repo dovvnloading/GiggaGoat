@@ -1,0 +1,45 @@
+{
+  "id": "town-cafe-chair",
+  "name": "Pavement bistro chair",
+  "family": "downtown",
+  "description": "Mint bent-tube cafe chair with broad slatted back, cream seat and planted legs.",
+  "tags": [
+    "cafe",
+    "furniture"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-cafe-chair.glb",
+  "thumbnail": "previews/downtown/town-cafe-chair.jpg",
+  "triangles": 480,
+  "vertices": 848,
+  "materials": 3,
+  "primitives": 3,
+  "bytes": 25964,
+  "dimensions_m": [
+    0.43,
+    0.9406,
+    0.5235
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "seat",
+    "front_leg",
+    "rear_leg",
+    "front_leg.001",
+    "rear_leg.001",
+    "back_slat",
+    "back_slat.001",
+    "rear_stretcher"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

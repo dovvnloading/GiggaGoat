@@ -1,0 +1,54 @@
+{
+  "id": "wilds-food-locker",
+  "name": "Camp food locker",
+  "family": "wilds",
+  "description": "Raised green wildlife-proof food locker with a recessed latch, pale trim and a shallow drip cap.",
+  "tags": [
+    "whispering-pines",
+    "camping",
+    "storage"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-food-locker.glb",
+  "thumbnail": "previews/wilds/wilds-food-locker.jpg",
+  "triangles": 2024,
+  "vertices": 1044,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 40708,
+  "dimensions_m": [
+    1.36,
+    1.52,
+    0.9195
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Locker leg",
+    "Locker leg.001",
+    "Locker leg.002",
+    "Locker leg.003",
+    "Locker body",
+    "Locker door",
+    "Door upright trim",
+    "Door upright trim.001",
+    "Recessed latch plate",
+    "Recessed twist latch",
+    "Latch tab",
+    "Heavy hinge",
+    "Heavy hinge.001",
+    "Drip cap",
+    "Split hoof insignia",
+    "Split hoof insignia.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

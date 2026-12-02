@@ -1,0 +1,53 @@
+{
+  "id": "harbor-foghorn-compressor",
+  "name": "Keepers foghorn compressor",
+  "family": "harbor",
+  "description": "A horizontal air tank supports two unequal flared horns and a readable pressure gauge.",
+  "tags": [
+    "keeper",
+    "machine"
+  ],
+  "tier": "hero",
+  "path": "models/harbor/harbor-foghorn-compressor.glb",
+  "thumbnail": "previews/harbor/harbor-foghorn-compressor.jpg",
+  "triangles": 3368,
+  "vertices": 5812,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 164792,
+  "dimensions_m": [
+    1.76,
+    1.6055,
+    0.8975
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Tank cradle",
+    "Tank cradle.001",
+    "Air receiver",
+    "Tank domed end",
+    "Tank domed end.001",
+    "Horn bracket",
+    "Horn throat",
+    "Flared trumpet",
+    "Horn dark mouth",
+    "Horn bracket.001",
+    "Horn throat.001",
+    "Flared trumpet.001",
+    "Horn dark mouth.001",
+    "Pressure gauge",
+    "Pressure needle",
+    "Air feed"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

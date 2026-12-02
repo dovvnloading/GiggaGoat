@@ -1,0 +1,63 @@
+{
+  "id": "fair-deckchair",
+  "name": "Striped lazy-day deckchair",
+  "family": "boardwalk",
+  "description": "A folding crossed frame, striped fabric sling and low drink table.",
+  "tags": [
+    "beach",
+    "furniture"
+  ],
+  "tier": "prop",
+  "path": "models/boardwalk/fair-deckchair.glb",
+  "thumbnail": "previews/boardwalk/fair-deckchair.jpg",
+  "triangles": 4632,
+  "vertices": 9024,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 249488,
+  "dimensions_m": [
+    1.625,
+    1.1318,
+    1.1529
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Crossed chair frame",
+    "Crossed chair frame.001",
+    "Folding pivot",
+    "Crossed chair frame.002",
+    "Crossed chair frame.003",
+    "Folding pivot.001",
+    "Chair crossbar",
+    "Chair crossbar.001",
+    "Chair crossbar.002",
+    "Canvas sling seat",
+    "Canvas sling back",
+    "Canvas sling seat.001",
+    "Canvas sling back.001",
+    "Canvas sling seat.002",
+    "Canvas sling back.002",
+    "Canvas sling seat.003",
+    "Canvas sling back.003",
+    "Canvas sling seat.004",
+    "Canvas sling back.004",
+    "Canvas sling seat.005",
+    "Canvas sling back.005",
+    "Drink table",
+    "Drink table pedestal",
+    "Drink table foot",
+    "Cup",
+    "Drinking straw"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

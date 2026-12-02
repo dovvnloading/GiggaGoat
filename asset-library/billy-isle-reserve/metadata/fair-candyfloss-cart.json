@@ -1,0 +1,60 @@
+{
+  "id": "fair-candyfloss-cart",
+  "name": "Cloud candy cart",
+  "family": "boardwalk",
+  "description": "A wide spinning sugar bowl with soft candy clouds and a leaning menu paddle.",
+  "tags": [
+    "food",
+    "cart"
+  ],
+  "tier": "prop",
+  "path": "models/boardwalk/fair-candyfloss-cart.glb",
+  "thumbnail": "previews/boardwalk/fair-candyfloss-cart.jpg",
+  "triangles": 4916,
+  "vertices": 7576,
+  "materials": 9,
+  "primitives": 9,
+  "bytes": 215344,
+  "dimensions_m": [
+    1.8763,
+    2.44,
+    1.4363
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Rounded cart body",
+    "Cream rim",
+    "Rubber wheel",
+    "Painted hub",
+    "Rubber wheel.001",
+    "Painted hub.001",
+    "Parking leg",
+    "Parking leg.001",
+    "Push handle left",
+    "Push handle right",
+    "Push bar",
+    "Split hoof left",
+    "Split hoof right",
+    "Spinning bowl",
+    "Sugar well",
+    "Spinner head",
+    "Candy stick",
+    "Candy cloud",
+    "Candy stick.001",
+    "Candy cloud.001",
+    "Menu paddle",
+    "Split hoof left.001",
+    "Split hoof right.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

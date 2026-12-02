@@ -1,0 +1,45 @@
+{
+  "id": "farm-watering-can",
+  "name": "Rose-head watering can",
+  "family": "hoofington",
+  "description": "Galvanised can with open fill, loop handle and long flared sprinkler rose.",
+  "tags": [
+    "garden",
+    "handheld"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-watering-can.glb",
+  "thumbnail": "previews/hoofington/farm-watering-can.jpg",
+  "triangles": 1248,
+  "vertices": 1596,
+  "materials": 3,
+  "primitives": 3,
+  "bytes": 48560,
+  "dimensions_m": [
+    0.9861,
+    0.6747,
+    0.7506
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "body",
+    "lid",
+    "open_fill_rim",
+    "fill_recess",
+    "rear_handle",
+    "spout",
+    "sprinkler_rose",
+    "carry_handle"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

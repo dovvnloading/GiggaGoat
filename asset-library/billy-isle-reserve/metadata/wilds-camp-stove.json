@@ -1,0 +1,60 @@
+{
+  "id": "wilds-camp-stove",
+  "name": "Two-burner trail kitchen",
+  "family": "wilds",
+  "description": "Open red camping stove with two dark burner grates, folding windscreen and a little kettle.",
+  "tags": [
+    "whispering-pines",
+    "camping",
+    "cooking"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-camp-stove.glb",
+  "thumbnail": "previews/wilds/wilds-camp-stove.jpg",
+  "triangles": 2788,
+  "vertices": 1438,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 53752,
+  "dimensions_m": [
+    0.624,
+    0.6389,
+    0.4143
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Stove rubber foot",
+    "Stove rubber foot.001",
+    "Stove rubber foot.002",
+    "Stove rubber foot.003",
+    "Stove case",
+    "Enamel cooktop",
+    "Burner well",
+    "Pot grate",
+    "Pot grate.001",
+    "Flame knob",
+    "Burner well.001",
+    "Pot grate.002",
+    "Pot grate.003",
+    "Flame knob.001",
+    "Upright stove lid",
+    "Windshield",
+    "Windshield.001",
+    "Kettle belly",
+    "Kettle lid",
+    "Kettle knob",
+    "Kettle handle",
+    "Kettle spout"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

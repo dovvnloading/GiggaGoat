@@ -1,0 +1,52 @@
+{
+  "id": "town-recycling-station",
+  "name": "Twin recycling station",
+  "family": "downtown",
+  "description": "Paper and bottle bins with different openings under a shared cream rain hood.",
+  "tags": [
+    "civic",
+    "street"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-recycling-station.glb",
+  "thumbnail": "previews/downtown/town-recycling-station.jpg",
+  "triangles": 1636,
+  "vertices": 3216,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 91284,
+  "dimensions_m": [
+    1.4,
+    1.545,
+    0.83
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "base",
+    "bin",
+    "front_inset",
+    "lid",
+    "bin.001",
+    "front_inset.001",
+    "lid.001",
+    "paper_slot",
+    "bottle_hole",
+    "paper_icon",
+    "bottle_icon",
+    "bottle_neck",
+    "hood_post",
+    "hood_post.001",
+    "hood"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}
