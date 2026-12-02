@@ -6,6 +6,7 @@ export interface Transform {
   rotationY: number;
   /** Local pitch before yaw for sloping static scenery. */
   rotationX?: number;
+  rotationZ?: number;
 }
 export type Seed = string | number;
 
@@ -55,6 +56,8 @@ export interface PropDescriptor {
   id: string;
   kind: PropKind;
   poiId?: PoiId;
+  /** Outer streets share district art and activities. The original POI owns its mission props. */
+  streetDistrict?: PoiId;
   transform: Transform;
   /** Visual bounds, in metres. */
   size: Vec3;
@@ -69,6 +72,11 @@ export interface PropDescriptor {
   /** Optional upper bound on the bounce of a contact with this prop. */
   restitution?: number;
   color?: number;
+  /** Painted facades on the outer streets have their own addresses and orientation. */
+  homeStyle?: 'pinkHome' | 'creamHome' | 'yellowHome' | 'farmhouse' | 'cottage';
+  shopStyle?: keyof typeof import('./visual-downtown').DOWNTOWN_BUILDING_SIZES;
+  /** Seeded meadow dressing can be replanted when a street occupies its patch. */
+  wildPlant?: true;
 }
 
 export interface PlotDescriptor {
@@ -175,6 +183,9 @@ export interface IslandData {
   localStreets?: RoadDescriptor[];
   /** Finished driving alignment around the stairs. The public route graph still reaches the Dam board. */
   damCarriageways?: RoadDescriptor[];
+  vergeLamps?: import('./verge-lamps').VergeLamp[];
+  townSites?: import('./town-details').TownSite[];
+  streets?: import('./neighborhoods').NeighborhoodStreet[];
   props: PropDescriptor[];
   /** Bottom-aligned kit meshes and their matching physical scenery. */
   districtSets?: import('./district-sets').DistrictSet[];

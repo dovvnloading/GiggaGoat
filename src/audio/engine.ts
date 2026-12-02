@@ -596,19 +596,27 @@ export class AudioEngine {
     this.camera = camera.position;
     const ctx = this.context;
     if (!ctx) return;
-    const l = ctx.listener, now = ctx.currentTime;
+    const listener = ctx.listener;
+    const { position } = camera;
     const forward = normal(camera.forward, { x: 0, y: 0, z: -1 });
     const up = normal(camera.up ?? { x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 });
-    l.positionX.setValueAtTime(camera.position.x, now);
-    l.positionY.setValueAtTime(camera.position.y, now);
-    l.positionZ.setValueAtTime(camera.position.z, now);
-    l.forwardX.setValueAtTime(forward.x, now);
-    l.forwardY.setValueAtTime(forward.y, now);
-    l.forwardZ.setValueAtTime(forward.z, now);
-    l.upX.setValueAtTime(up.x, now);
-    l.upY.setValueAtTime(up.y, now);
-    l.upZ.setValueAtTime(up.z, now);
-    this.voiceManager?.setListenerPosition(camera.position);
+    if (listener.positionX) {
+      const now = ctx.currentTime;
+      listener.positionX.setValueAtTime(position.x, now);
+      listener.positionY.setValueAtTime(position.y, now);
+      listener.positionZ.setValueAtTime(position.z, now);
+      listener.forwardX.setValueAtTime(forward.x, now);
+      listener.forwardY.setValueAtTime(forward.y, now);
+      listener.forwardZ.setValueAtTime(forward.z, now);
+      listener.upX.setValueAtTime(up.x, now);
+      listener.upY.setValueAtTime(up.y, now);
+      listener.upZ.setValueAtTime(up.z, now);
+    } else {
+      // Firefox exposes the listener pose through methods.
+      listener.setPosition(position.x, position.y, position.z);
+      listener.setOrientation(forward.x, forward.y, forward.z, up.x, up.y, up.z);
+    }
+    this.voiceManager?.setListenerPosition(position);
   }
 
   dispose(): void {

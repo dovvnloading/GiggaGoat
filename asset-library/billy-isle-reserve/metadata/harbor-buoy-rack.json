@@ -1,0 +1,55 @@
+{
+  "id": "harbor-buoy-rack",
+  "name": "Working buoy storage rack",
+  "family": "harbor",
+  "description": "A purpose-built rack with three differently shaped working floats and clearly looped hangers.",
+  "tags": [
+    "fishing",
+    "rack"
+  ],
+  "tier": "hero",
+  "path": "models/harbor/harbor-buoy-rack.glb",
+  "thumbnail": "previews/harbor/harbor-buoy-rack.jpg",
+  "triangles": 3528,
+  "vertices": 5474,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 158412,
+  "dimensions_m": [
+    1.98,
+    1.7936,
+    0.65
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Rack foot",
+    "Rack upright",
+    "Rack foot.001",
+    "Rack upright.001",
+    "Storage beam",
+    "Hanging rope",
+    "Rope tail",
+    "Hanging rope.001",
+    "Rope tail.001",
+    "Hanging rope.002",
+    "Rope tail.002",
+    "Round white float",
+    "Round float stripe",
+    "Long red float",
+    "Long float pale cap",
+    "Conical marker float",
+    "Marker lower foot",
+    "Bottom crossbrace"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

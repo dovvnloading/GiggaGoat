@@ -168,6 +168,19 @@ describe('effect 10: pooled headless Three.js lifecycle', () => {
     many.dispose();
   });
 
+  it('can shrink the chase-camera effect without shortening its flight to the goat', () => {
+    const reference = new CoinPickupSparkle({ capacity: 1 });
+    const gameplay = new CoinPickupSparkle({ capacity: 1, visualScale: .4 });
+    const target = new THREE.Object3D();
+    target.position.set(3, 2, -1);
+    try {
+      for (const effect of [reference, gameplay]) { effect.emit(source, target); effect.update(.42); }
+      const coin = (effect: CoinPickupSparkle) => coinRoot(effect, 0).getObjectByName('spinning beveled gold Cud Coin')!;
+      expect(coin(gameplay).scale.x).toBeCloseTo(coin(reference).scale.x * .4);
+      expect(coin(gameplay).position.toArray()).toEqual(coin(reference).position.toArray());
+    } finally { reference.dispose(); gameplay.dispose(); }
+  });
+
   it('recycles the oldest slot at capacity, clears without reallocating, and reuses', () => {
     const fx = new CoinPickupSparkle({ capacity: 2 });
     const firstMesh = coinMesh(fx, 0);

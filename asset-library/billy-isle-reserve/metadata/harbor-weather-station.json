@@ -1,0 +1,56 @@
+{
+  "id": "harbor-weather-station",
+  "name": "Keepers wind and weather mast",
+  "family": "harbor",
+  "description": "An arrow vane, cup anemometer, rain gauge and small instrument enclosure on one braced pole.",
+  "tags": [
+    "keeper",
+    "instrument"
+  ],
+  "tier": "hero",
+  "path": "models/harbor/harbor-weather-station.glb",
+  "thumbnail": "previews/harbor/harbor-weather-station.jpg",
+  "triangles": 3628,
+  "vertices": 6148,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 175220,
+  "dimensions_m": [
+    1.37,
+    2.88,
+    0.7
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Instrument base",
+    "Weather mast",
+    "Instrument box",
+    "Weatherbox vent",
+    "Weatherbox vent.001",
+    "Weatherbox vent.002",
+    "Weatherbox vent.003",
+    "Anemometer boom",
+    "Cup arm",
+    "Wind cup",
+    "Cup arm.001",
+    "Wind cup.001",
+    "Cup arm.002",
+    "Wind cup.002",
+    "Wind arrow",
+    "Arrowhead",
+    "Arrow tail",
+    "Rain gauge",
+    "Rain gauge bracket"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

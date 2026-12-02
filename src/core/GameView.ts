@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { TownVisuals } from './TownVisuals';
+import { NpcCapsules } from './NpcCapsules';
 import { PrizeVisuals } from './PrizeVisuals';
 import { LandSharkVisuals } from './LandSharkVisuals';
+import { buildSnotCounter } from './SnotCounter';
 import { KeepsakeVisuals } from './KeepsakeVisuals';
 import {
   createWorldScene, heightAt, type PropDescriptor, type WorldScene,
@@ -23,17 +25,21 @@ import { HappeningVisuals } from './HappeningVisuals';
 import type { GameRenderer } from './game-renderer';
 import { GameCharacters } from './GameCharacters';
 import { GameVfx } from './GameVfx';
+import { RelicDisplay } from './RelicDisplay';
 import { GameInput } from './GameInput';
 import { BuildPlacementGhost } from './BuildPlacementGhost';
 import { CAMERA_TARGET_HEIGHT, PLAY_CAMERA_PITCH, SPAWN_CAMERA_PITCH, SPAWN_CAMERA_YAW_OFFSET,
   goatCameraLookAhead, goatCameraOffset, goatCameraVerticalOffset, goatOrbitOffset,
   goatViewDirection } from './GoatCamera';
+import { isMidway } from './MidwayRides';
 import type { Ride } from './IslandTravel';
+import { MarketCartVisuals } from './MarketCartVisuals';
 import { TravelVisuals } from './TravelVisuals';
 import { TrafficVisuals } from '../world/visual-traffic';
 import { IslandCrewVisual } from '../world/visual-island-crew';
 import { PostmasterVisual } from '../world/visual-postmaster';
 import { GameHud, type FramePerformance } from './GameHud';
+import { buildShortfall } from './GameHudState';
 import { createSplashDiveMarkers, createSummitTrailMarker, hayHaulGuidance, type HayHaulGuidance } from './GigPresentation';
 import { MowDownPresentation } from './MowDownPresentation';
 import {
@@ -74,9 +80,10 @@ export class GameView {
   private clearFogDensity = .0016;
   private readonly toyEffects: ToyEffects;
   private skylineBudgetOrigin: THREE.Vector3 | null = null;
-  private cameraRide: Ride | null = null;
+  private cameraRide: Ride | 'cart' | null = null;
   private lastCraftHeading = 0;
   private readonly vehicles: TravelVisuals;
+  private readonly cartVisuals: MarketCartVisuals;
   private readonly traffic: TrafficVisuals;
   private readonly postmaster: PostmasterVisual;
   private readonly crew: IslandCrewVisual;
@@ -84,6 +91,7 @@ export class GameView {
   readonly townVisuals: TownVisuals;
   readonly prizeVisuals: PrizeVisuals;
   readonly sharkVisuals: LandSharkVisuals;
+  private readonly snotCounter?: ReturnType<typeof buildSnotCounter>;
   readonly keepsakeVisuals: KeepsakeVisuals;
   private readonly happeningVisuals: HappeningVisuals;
   private readonly residents: ReturnType<typeof buildAmbientLifeVisuals>;
@@ -91,10 +99,13 @@ export class GameView {
   readonly camera = new THREE.PerspectiveCamera(DEFAULT_SETTINGS.fov, 1, .07, 2200);
   readonly scene = new THREE.Scene();
   readonly world: WorldScene;
+  private readonly sceneCapsules: NpcCapsules;
+  private readonly stopPeople: () => void;
   readonly input: GameInput;
   readonly hud: GameHud;
   readonly characters: GameCharacters;
   readonly vfx: GameVfx;
+  private readonly relics: RelicDisplay;
   private readonly boardRoots: THREE.Group[] = [];
   private readonly boardMarkers = new THREE.Group();
   private readonly gigMarkers = new THREE.Group();
@@ -111,6 +122,7 @@ export class GameView {
   private displayedMode: string | null = null;
   private currentSettings: GameSettings = { ...DEFAULT_SETTINGS };
   paused = false;
+  menuCoversScene = false;
   onFrame: (() => void) | null = null;
   onInteract: (() => boolean) | null = null;
   private readonly propFactory = new PropFactory();
@@ -150,6 +162,9 @@ export class GameView {
   private readonly cameraCollisionFilter = {
     predicate: (collider: RAPIER.Collider) => !this.game.goat.ownsBody(collider.parent()),
   };
+  private readonly cartCameraFilter = {
+    predicate: (collider: RAPIER.Collider) => collider.parent()?.isFixed() ?? true,
+  };
   private readonly audioForward = new THREE.Vector3();
   private readonly audioPose = {
     position: this.camera.position, forward: this.audioForward, up: { x: 0, y: 1, z: 0 },
@@ -169,6 +184,7 @@ export class GameView {
   private frameMs = 16.67;
   private renderMs = 0;
   private disposed = false;
+  private travelShadersPrepared = false;
 
   constructor(private readonly host: HTMLElement, readonly game: Game,
     readonly renderer: GameRenderer, private readonly audio?: GameAudio) {
@@ -183,19 +199,27 @@ export class GameView {
     this.camera.position.set(0, 5, 8);
     this.scene.background = new THREE.Color(0x87c5f0);
     this.scene.fog = new THREE.FogExp2(SKY_HORIZON_COLOR, .0016);
+    this.sceneCapsules = new NpcCapsules(game.physics);
     this.world = createWorldScene(game.island, {
+      syncNpcCapsule: this.sceneCapsules.sync.bind(this.sceneCapsules),
       gameplaySelectsCasters: true,
+      bitmapGroundTextures: !('isSoftwareRenderer' in renderer),
       chunkSegments: 24,
       cullingDistance: 340,
       externallyRenderedPropKinds: WORLD_LIBRARY_KINDS,
       destroyedProps: game.destroyedProps,
+      townActivities: game.townActivities,
     });
+    this.stopPeople = game.physics.onBeforeStep(dt =>
+      this.world.updatePeople(game.physics.time + dt, game.water.seaLevel, game.delivery.renderTime));
     this.winter = new WinterVisuals(game.island, game.snowGoats);
     this.scene.add(this.winter.root);
     this.atmosphere = new IslandAtmosphere(game);
     this.scene.add(this.world.group, this.atmosphere.group, this.shadowSilhouettes);
     // Layer 1 is drawn by the sun's shadow camera only.
     this.world.sun.shadow.camera.layers.enable(1);
+    this.relics = new RelicDisplay(game.island, this.world.group);
+    this.scene.add(this.relics.root);
     if (this.scene.fog) this.scene.fog.color.copy(this.world.fogColor);
     this.renderer.setClearColor(this.world.fogColor);
     this.world.sun.castShadow = this.renderer.shadowMap.enabled;
@@ -215,7 +239,8 @@ export class GameView {
     this.input.pitch = SPAWN_CAMERA_PITCH;
     this.hud = new GameHud(host);
     this.vehicles = new TravelVisuals(game.travel,game.island);
-    this.scene.add(this.vehicles.root);
+    this.cartVisuals = new MarketCartVisuals(game.cart);
+    this.scene.add(this.vehicles.root,this.cartVisuals.root);
     const prepareModel = 'compileAsync' in renderer && renderer.extensions.has('KHR_parallel_shader_compile')
       ? async (model: THREE.Object3D) => {
         try { await renderer.compileAsync(model, this.camera, this.scene); }
@@ -237,6 +262,10 @@ export class GameView {
     this.scene.add(this.residents.root, this.marketVisuals.root);
     this.characters = new GameCharacters(this.scene, game);
     this.keepsakeVisuals = new KeepsakeVisuals(game.keepsakes, this.characters.player, game.island.size/600);
+    if (game.prankCounter) {
+      this.snotCounter = buildSnotCounter(game.prankCounter,this.keepsakeVisuals);
+      this.scene.add(this.snotCounter.root);
+    }
     this.sharkVisuals = new LandSharkVisuals(game.landShark);
     this.townVisuals=new TownVisuals(game.island,game.town);
     this.scene.add(this.townVisuals.root);
@@ -273,7 +302,17 @@ export class GameView {
     this.renderer.setAnimationLoop(time => { this.frame(time); });
   }
 
+  /** First-time departures can expose several districts at once. Link their programs in the travel menu. */
+  prepareTravel(): void {
+    const renderer = this.renderer;
+    if (this.travelShadersPrepared || !('compileAsync' in renderer) ||
+        !renderer.extensions.has('KHR_parallel_shader_compile')) return;
+    this.travelShadersPrepared = true;
+    void renderer.compileAsync(this.scene, this.camera).catch(() => { this.travelShadersPrepared = false; });
+  }
+
   alignCameraForPlay(): void {
+    this.resetFrameClock();
     this.clearBoom.set(0, 0, 0);
     this.obstructionFraming = 0;
     const { x, y, z } = this.game.goat.torso.translation();
@@ -829,7 +868,9 @@ export class GameView {
     }
     const preview = this.paused ? null : this.game.buildPreview(this.input.yaw);
     this.buildGhost.update(preview);
-    this.hud.setBuildPreview(preview?.validation ?? null, this.input.device);
+    const missing = preview && !preview.validation.valid && preview.validation.reason === 'cost'
+      ? buildShortfall(preview.placement.type, this.game.rules.inventory.all) : '';
+    this.hud.setBuildPreview(preview?.validation ?? null, this.input.device, missing);
   }
 
   private updateDebris(alpha: number): void {
@@ -864,9 +905,9 @@ export class GameView {
     }
   }
 
-  private cameraTravel(direction: THREE.Vector3, distance: number): number {
+  private cameraTravel(direction: THREE.Vector3, distance: number, filter = this.cameraCollisionFilter): number {
     const hit = this.game.physics.shapeCast(this.cameraTarget, this.cameraCollisionRotation,
-      direction, this.cameraCollisionShape, distance, this.cameraCollisionFilter);
+      direction, this.cameraCollisionShape, distance, filter);
     return hit ? Math.max(0, hit.distance - CAMERA_COLLISION_SKIN) : distance;
   }
 
@@ -893,27 +934,28 @@ export class GameView {
       ? this.world.tideRouteTarget(this.game.goat.torso.translation()) : undefined;
     this.hud.update(this.game, this.fps, this.simMs, this.input.debugVisible,
       document.pointerLockElement === this.renderer.domElement, this.perfStats, this.hayHaul,
-      this.input.device, this.input.pointerLockUnavailable, tideTarget, this.input.lookHintNeeded);
+      this.input.device, this.input.pointerLockUnavailable, tideTarget, this.input.lookHintNeeded, this.input.yaw);
   }
 
   private updateCamera(alpha: number, dt: number): void {
-    const ride = this.game.travel?.active;
+    const ride = this.game.cart?.ridden ? 'cart' : this.game.travel?.active;
     if (ride) {
-      const craft = this.game.travel.craft[ride];
-      const p = craft.position;
+      const craft = ride === 'cart' ? this.game.cart : this.game.travel.craft[ride];
+      const midway = isMidway(ride);
+      const p = ride === 'cart' ? this.game.physics.getInterpolatedTransform(this.game.cart.body,alpha).translation : craft.position;
       if (this.cameraRide !== ride) {
         this.cameraRide = ride;
-        this.input.yaw = craft.heading + (ride === 'tram' ? .72 : .28);
-        this.input.pitch = PLAY_CAMERA_PITCH;
+        this.input.yaw = craft.heading + (midway || ride === 'cart' || ride === 'tram' ? .72 : .28);
+        this.input.pitch = ride === 'cart' || midway ? .11 : PLAY_CAMERA_PITCH;
       } else {
         this.input.yaw += craft.heading - this.lastCraftHeading;
       }
       this.lastCraftHeading = craft.heading;
       const yaw = this.input.yaw;
-      const radius = { boat: 8, plane: 12.5, balloon: 16, tram: 9 }[ride];
+      const radius = midway ? 6.3*Math.max(1,this.game.goat.size/1.15) : { boat: 8, plane: 12.5, balloon: 16, tram: 9, cart: 4.8+this.game.goat.size*1.06 }[ride];
       const pitch = Math.max(-.17, Math.min(1.36, this.input.pitch + .2));
       const reach = radius * Math.cos(pitch);
-      const aim = ride === 'balloon' ? 4.1 : 1.15;
+      const aim = ride === 'balloon' ? 4.1 : midway ? (.82+.64*this.game.goat.size) : ride === 'cart' ? .65+this.game.goat.size*.61 : 1.15;
       this.cameraOffset.set(p.x - Math.sin(yaw) * reach, p.y + aim + radius * Math.sin(pitch),
         p.z + Math.cos(yaw) * reach);
       this.cameraOffset.y = Math.max(this.cameraOffset.y, this.game.water.seaLevel + .55,
@@ -921,6 +963,18 @@ export class GameView {
       if (this.camera.position.distanceToSquared(this.cameraOffset) > 38 ** 2) this.camera.position.copy(this.cameraOffset);
       else this.camera.position.lerp(this.cameraOffset, lerpAlpha(7, dt));
       this.cameraTarget.set(p.x, p.y + aim, p.z);
+      if (ride === 'cart'||midway) {
+        this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
+        const distance = this.cameraDirection.length();
+        this.cameraDirection.normalize();
+        let clear = this.cameraTravel(this.cameraDirection, distance, this.cartCameraFilter);
+        if (clear < distance && clear < radius * .68) {
+          this.probeBoom.set(-Math.sin(yaw) * .6, .8, Math.cos(yaw) * .6);
+          const raised = this.cameraTravel(this.probeBoom, distance, this.cartCameraFilter);
+          if (raised > clear) { this.cameraDirection.copy(this.probeBoom); clear = raised; }
+        }
+        this.camera.position.copy(this.cameraTarget).addScaledVector(this.cameraDirection, clear);
+      }
       this.camera.lookAt(p.x + Math.sin(yaw), p.y + aim, p.z - Math.cos(yaw));
       this.updateFieldOfView(this.currentSettings.fov, dt);
       return;
@@ -1054,7 +1108,7 @@ export class GameView {
     const dayPhase = weather.phase;
     const night = dayPhase < .25 || dayPhase > .75;
     const throttleScene = this.paused && !this.titleCamera;
-    if (throttleScene && timestamp < this.nextPausedRender) {
+    if ((this.menuCoversScene && this.lastSceneTimestamp > 0) || (throttleScene && timestamp < this.nextPausedRender)) {
       // Keep menu gamepad input and audio context transitions on the browser frame loop.
       this.audio?.frame(dt, this.audioPose, night, weather, this.atmosphere.playerUnderCover);
       this.onFrame?.();
@@ -1073,6 +1127,7 @@ export class GameView {
     this.vfx.frame(sceneDt, this.camera, range);
     const goat = this.game.goat;
     const playerPosition = goat.torso.translation();
+    this.relics.update(this.game.exploration, playerPosition, this.game.physics.time, this.game.exploring, range);
     this.toyEffects.update(this.game.physics.time, playerPosition, goat.size, goat.locomotion.heading, goat.locomotion.grounded);
     this.updatePartyVisuals(alpha);
     this.updateBoardMarkers();
@@ -1096,7 +1151,7 @@ export class GameView {
     const baking = this.game.ambientLifeEnabled && (this.game.happenings.bakery?.active(this.game.physics.time) ?? false);
     this.world.setShopLighting(baking, recordGlow);
     const ambientPlayer = !this.paused && !this.titleCamera && this.game.ambientLifeEnabled ? playerPosition : undefined;
-    this.world.update(this.game.physics.time, ambientPlayer);
+    this.world.update(this.game.physics.time, ambientPlayer, this.game.delivery.renderTime);
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.density = this.clearFogDensity + weather.mist * .0062 + weather.cloud * .0009;
     }
@@ -1106,8 +1161,13 @@ export class GameView {
     this.world.sun.position.setLength(145).add(this.cameraTarget);
     this.world.sun.target.position.copy(this.cameraTarget);
     this.world.sun.target.updateMatrixWorld();
+    const ball=this.game.physics.getInterpolatedTransform(this.game.midwayBall,alpha);
+    this.vehicles.pinball.position.copy(ball.translation);this.vehicles.pinball.quaternion.copy(ball.rotation);
+    this.vehicles.pinball.visible=this.vehicles.pinball.position.distanceToSquared(this.camera.position)<80**2;
     this.vehicles.update(this.game.physics.time,this.camera.position);
+    this.cartVisuals.update(this.game.physics,this.game.physics.alpha,this.camera.position);
     this.updateCameraFraming(sceneDt);
+    this.snotCounter?.update(this.camera);
     this.keepsakeVisuals.update(this.camera.position, !match && !this.titleCamera && this.game.ambientLifeEnabled,
       this.game.stuntGear,this.game.physics.time,this.game.prizes.trial?.id || (this.game.landShark.loan && 'land-shark'));
     const sharkRoam=!match && !this.titleCamera && this.game.ambientLifeEnabled;
@@ -1188,21 +1248,26 @@ export class GameView {
     if (this.disposed) return;
     this.disposed = true;
     this.renderer.setAnimationLoop(null);
+    this.stopPeople();
+    this.sceneCapsules.dispose();
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('visibilitychange', this.resetFrameClock);
     this.input.dispose();
     this.hud.dispose();
+    this.relics.dispose();
     this.buildGhost.dispose();
     this.winter.dispose();
     this.atmosphere.dispose();
     this.toyEffects.dispose();
     this.vehicles.dispose();
+    this.cartVisuals.dispose();
     this.traffic.dispose();
     this.crew.dispose();
     this.postmaster.dispose();
     this.townVisuals.dispose();
     this.prizeVisuals.dispose();
     this.sharkVisuals.dispose();
+    this.snotCounter?.dispose();
     this.keepsakeVisuals.dispose();
     this.happeningVisuals.dispose();
     this.residents.dispose();

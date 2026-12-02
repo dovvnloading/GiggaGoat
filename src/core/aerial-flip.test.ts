@@ -18,7 +18,8 @@ describe('air flips through the playable input path', () => {
     vi.stubGlobal('window', win);
     vi.stubGlobal('document', new EventTarget());
     vi.stubGlobal('navigator', { getGamepads: () => [] });
-    const input = new GameInput(new EventTarget() as unknown as HTMLCanvasElement, 0);
+    const canvas = Object.assign(new EventTarget(), { style: { cursor: '' } });
+    const input = new GameInput(canvas as unknown as HTMLCanvasElement, 0);
     try {
       const goat = game.goat;
       const x = 143.6, z = 126.26;

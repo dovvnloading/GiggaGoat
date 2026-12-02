@@ -4,6 +4,7 @@ import type { GraphicsQuality } from '../core/GraphicsQuality';
 import type { IslandTraffic, TrafficVehicle } from '../core/IslandTraffic';
 import { angleDelta } from './traffic-lanes';
 import { publicAssetUrl } from './public-assets';
+import { createSpecialtyVehicle } from './specialty-vehicle-models';
 
 const BRANDS = {
   post: { tile: 0, paint: 0x12646b },
@@ -45,13 +46,24 @@ interface Rig {
   root: THREE.Group;
   near: THREE.Object3D;
   far: THREE.Object3D;
-  wheels: { node: THREE.Object3D; radius: number; front: boolean }[];
+  wheels: { node: THREE.Object3D; hub: THREE.Vector3; radius: number; front: boolean }[];
   lamps: Map<string, Finish>;
   finishes: THREE.Material[];
   shadow: THREE.Mesh;
   caster?: THREE.Object3D;
   hatch?: THREE.Object3D;
   arm?: THREE.Object3D;
+  motions: {
+    node: THREE.Object3D;
+    kind: string;
+    axis: 'x' | 'y' | 'z';
+    rate: number;
+    phase: number;
+    rotation: number;
+    scale: THREE.Vector3;
+    position: THREE.Vector3;
+  }[];
+  glow: { material: Finish; intensity: number }[];
 }
 
 /** The print follows the donor vehicle's sheet metal, including the shuttle's inclined rear quarter. */
@@ -109,16 +121,10 @@ function releaseScene(root: THREE.Object3D): void {
 export class TrafficVisuals {
   readonly root = new THREE.Group();
   private readonly rigs: Rig[] = [];
+  private readonly contact = new THREE.Vector3();
   private readonly panels = new Map<number, THREE.BufferGeometry>();
-  private readonly shadowShape = new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
-  private readonly shadowPaint = new THREE.MeshBasicMaterial({
-    color: 0x273739,
-    transparent: true,
-    opacity: 0.21,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-  });
+  private readonly shadowShape = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  private readonly shadows = new Map<string, THREE.MeshBasicMaterial>();
   private readonly assets: THREE.Object3D[] = [];
   private readonly plates: THREE.Texture[] = [];
   private atlas?: THREE.Texture;
@@ -205,6 +211,10 @@ export class TrafficVisuals {
     if (!this.disposed) this.root.userData.ready = true;
   }
   private install(car: TrafficVehicle, template: THREE.Object3D): void {
+    if (car.service.specialty) {
+      template = createSpecialtyVehicle(template, car.service.specialty);
+      this.assets.push(template);
+    }
     const root = new THREE.Group(),
       model = template.clone(true);
     const near = model.children.find((c) => c.userData.detail) ?? model;
@@ -219,11 +229,27 @@ export class TrafficVisuals {
       if (m) return m;
       m = original.clone();
       materials.set(original, m);
+      // The kit uses a thin shell and a palette atlas painted for its outside.
+      // Light the reverse faces with inward normals and a separate cabin finish.
+      if (!/^(driver-|specialty-|registration$|front-|rear-)/.test(m.name)) {
+        const glass = m.name === 'windscreen';
+        m.side = THREE.DoubleSide;
+        m.forceSinglePass = true;
+        m.customProgramCacheKey = () => glass ? 'traffic-window' : 'traffic-lining';
+        m.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+            #include <color_fragment>
+            if (!gl_FrontFacing) {
+              ${glass ? '' : 'diffuseColor.rgb = vec3(0.085, 0.094, 0.099);'}
+            }`);
+        };
+      }
       if (m.name === 'registration') {
         const fleet = { post: 'POST', bakery: 'EAP', records: 'AMP', express: 'CAPE' };
         const prefix = car.service.livery ? fleet[car.service.livery] : 'BI';
         const number = String(this.traffic.vehicles.indexOf(car) + 1).padStart(2, '0');
-        const plate = registration(prefix + ' ' + number);
+        const customs = { starfall: 'STAR 01', lawnmageddon: 'MOW 06', sundae: 'SCOOP', royal: 'BAA VIP', bass: 'BASS 11' };
+        const plate = registration(car.service.specialty ? customs[car.service.specialty] : prefix + ' ' + number);
         m.map = plate ?? null;
         if (plate) this.plates.push(plate);
         m.roughness = 0.52;
@@ -246,23 +272,39 @@ export class TrafficVisuals {
       return m;
     };
     let hatch: THREE.Object3D | undefined, arm: THREE.Object3D | undefined;
+    const motions: Rig['motions'] = [];
+    const mounts: { node: THREE.Object3D; centre: THREE.Vector3; radius: number; front: boolean }[] = [];
     model.traverse((node) => {
       const part = String(node.userData.part ?? node.name);
-      if (/^wheel-(front|back)-(left|right)$/.test(part)) {
+      let ancestor: THREE.Object3D | null = node;
+      if (/^wheel-(front|middle|back)-(left|right)$/.test(part)) {
+        while (ancestor && ancestor !== near) ancestor = ancestor.parent;
+      }
+      // Distant wheels are static silhouettes; only the detail rig owns
+      // suspension pivots and tire contact shadows.
+      if (ancestor === near && /^wheel-(front|middle|back)-(left|right)$/.test(part)) {
         const wheelMesh =
           node instanceof THREE.Mesh ? node : node.children.find((child) => child instanceof THREE.Mesh);
         if (wheelMesh instanceof THREE.Mesh) {
           wheelMesh.geometry.computeBoundingBox();
           const box = wheelMesh.geometry.boundingBox!;
-          wheels.push({
+          mounts.push({
             node,
+            centre: box.getCenter(new THREE.Vector3()),
             radius: (box.max.y - box.min.y) * 0.5 * car.scale,
             front: part.startsWith('wheel-front'),
           });
         }
       }
-      if (part === 'door') hatch = node;
+      if (part === 'door' && car.service.specialty !== 'bass') hatch = node;
       if (part === 'arm') arm = node;
+      if (node.userData.specialtyMotion) {
+        const axis: 'x' | 'y' | 'z' = node.userData.specialtyAxis === 'x' || node.userData.specialtyAxis === 'z'
+          ? node.userData.specialtyAxis : 'y';
+        motions.push({ node, kind: String(node.userData.specialtyMotion), axis,
+          rate: Number(node.userData.specialtyRate ?? 1), phase: Number(node.userData.specialtyPhase ?? 0),
+          rotation: node.rotation[axis], scale: node.scale.clone(), position: node.position.clone() });
+      }
       if (node instanceof THREE.Mesh) {
         node.receiveShadow = true;
         node.material = Array.isArray(node.material)
@@ -270,6 +312,16 @@ export class TrafficVisuals {
           : finish(node.material);
       }
     });
+    // The donor's wheel origin is on the inner sidewall. Steer at the centre
+    // of the tread while preserving the original mesh and its shared geometry.
+    for (const { node, centre, radius, front } of mounts) {
+      const pivot = new THREE.Group();
+      pivot.position.copy(node.position).add(centre);
+      node.parent!.add(pivot);
+      pivot.add(node);
+      node.position.copy(centre).negate();
+      wheels.push({ node: pivot, hub: pivot.position.clone(), radius, front });
+    }
     if (far !== near)
       far.traverse((node) => {
         if (!(node instanceof THREE.Mesh) || node.material.name !== 'windscreen') return;
@@ -286,8 +338,34 @@ export class TrafficVisuals {
     root.add(model);
     const finishes: THREE.Material[] = [...materials.values()];
     if (distantGlass) finishes.push(distantGlass);
-    const shadow = new THREE.Mesh(this.shadowShape, this.shadowPaint);
-    shadow.scale.set((car.width / car.scale) * 0.52, 1, (car.length / car.scale) * 0.48);
+    const width = car.width / car.scale * 1.25, length = car.length / car.scale * 1.12;
+    const shadowKey = car.service.specialty ?? car.service.model;
+    let shade = this.shadows.get(shadowKey);
+    if (!shade) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d')!;
+      const patch = (x: number, z: number, rx: number, rz: number, opacity: number) => {
+        ctx.save();
+        ctx.translate((.5 + x / width) * canvas.width, (.5 + z / length) * canvas.height);
+        ctx.scale(rx / width * canvas.width, rz / length * canvas.height);
+        const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        gradient.addColorStop(0, 'rgba(32,38,43,' + opacity + ')');
+        gradient.addColorStop(1, 'rgba(32,38,43,0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(-1,-1,2,2);
+        ctx.restore();
+      };
+      patch(0, 0, width * .5, length * .5, .39);
+      for (const {hub, radius} of wheels) patch(hub.x, hub.z, .23, radius / car.scale * .83, .62);
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      shade = new THREE.MeshBasicMaterial({map, transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2});
+      this.shadows.set(shadowKey, shade);
+    }
+    const shadow = new THREE.Mesh(this.shadowShape, shade);
+    shadow.scale.set(width, 1, length);
     shadow.position.y = 0.021;
     root.add(shadow);
     root.scale.setScalar(car.scale);
@@ -306,7 +384,10 @@ export class TrafficVisuals {
     root.visible = false;
     root.name = car.service.name;
     this.root.add(root);
-    const rig = { root, car, near, far, wheels, lamps, finishes, shadow, caster, hatch, arm };
+    const glow = [...materials.values()]
+      .filter(material => material.name.startsWith('specialty-') && material.emissiveIntensity > 0)
+      .map(material => ({ material, intensity: material.emissiveIntensity }));
+    const rig = { root, car, near, far, wheels, lamps, finishes, shadow, caster, hatch, arm, motions, glow };
     this.rigs.push(rig);
     this.paintService(rig);
     car.available = true;
@@ -343,7 +424,7 @@ export class TrafficVisuals {
     const closest =
       night && quality !== 'low'
         ? this.rigs
-            .filter((rig) => distanceSq(rig) < (33 * this.traffic.scale) ** 2)
+            .filter((rig) => rig.car.active && rig.car.available && distanceSq(rig) < (33 * this.traffic.scale) ** 2)
             .sort((a, b) => distanceSq(a) - distanceSq(b))
             .slice(0, 2)
         : [];
@@ -372,13 +453,13 @@ export class TrafficVisuals {
         y = a.y + (p.y - a.y) * alpha,
         z = a.z + (p.z - a.z) * alpha;
       const distance = Math.hypot(camera.x - x, camera.y - y - car.height * 0.5, camera.z - z);
-      root.visible = distance < cutoff;
+      root.visible = car.active && car.available && distance < cutoff;
       if (!root.visible) continue;
-      root.position.set(x, y + 0.008 * unit, z);
+      root.position.set(x, y, z);
       root.rotation.set(
         a.pitch + (p.pitch - a.pitch) * alpha,
         a.yaw + angleDelta(p.yaw - a.yaw) * alpha,
-        0,
+        a.roll + (p.roll - a.roll) * alpha,
         'YXZ'
       );
       const detailed = distance < (quality === 'low' ? 17 : quality === 'medium' ? 28 : 39) * unit;
@@ -386,9 +467,37 @@ export class TrafficVisuals {
         near.visible = detailed;
         far.visible = !detailed;
       }
+      // Each custom keeps its moving silhouette in both LODs. No extra lights
+      // or particle emitters: the existing fleet budget remains bounded.
+      const throttle = Math.min(1, car.speed / (car.service.cruise * unit));
+      const acknowledgement = time - car.answeredAt;
+      for (const motion of rig.motions) {
+        if (motion.kind === 'equalizer') {
+          const level = .3 + .7 * (.5 + .5 * Math.sin(time * 4.2 * motion.rate + motion.phase));
+          motion.node.scale.y = motion.scale.y * level;
+        } else if (motion.kind === 'exhaust') {
+          motion.node.scale[motion.axis] = motion.scale[motion.axis] *
+            (.55 + throttle * .45 + .08 * Math.sin(time * 19 + motion.phase));
+        } else {
+          // Distance-driven revs stay continuous when the car accelerates or
+          // brakes; multiplying elapsed time by current throttle would jump.
+          motion.node.rotation[motion.axis] = motion.rotation + motion.rate *
+            (motion.kind === 'turbine' ? time * 3 + car.odometer / car.scale : time);
+        }
+      }
+      for (const glow of rig.glow) {
+        glow.material.emissiveIntensity = glow.intensity * (night ? 1 : .65) *
+          (acknowledgement >= 0 && acknowledgement < .65 ? 1.4 : 1);
+      }
       if (detailed || near === far) {
         const travelled = car.odometer - car.lastStep * (1 - alpha);
         for (const wheel of rig.wheels) {
+          const foot = this.contact.copy(wheel.hub);
+          foot.y -= wheel.radius / car.scale;
+          foot.multiplyScalar(car.scale).applyQuaternion(root.quaternion).add(root.position);
+          wheel.node.position.y = wheel.hub.y + THREE.MathUtils.clamp(
+            (car.lane.ground(foot.x, foot.z) - foot.y) / (car.scale * Math.cos(root.rotation.x) * Math.cos(root.rotation.z)),
+            -.14, .14);
           const steer = wheel.front
             ? Math.max(-0.43, Math.min(0.43, Math.atan(p.curvature * car.length * 0.62)))
             : 0;
@@ -430,8 +539,13 @@ export class TrafficVisuals {
         Math.max(0, Math.abs(dx * sn + dz * cs) - car.length * 0.5),
         Math.max(0, Math.abs(camera.y - y - car.height * 0.5) - car.height * 0.5)
       );
+      // Restore normal depth writes inside the cabin. Fading the entire rig
+      // from a passenger's viewpoint also erases the driver and dashboard.
+      const inside = Math.min(car.width / 2 - Math.abs(dx * cs - dz * sn),
+        car.length / 2 - Math.abs(dx * sn + dz * cs), camera.y - y, y + car.height - camera.y);
       const opacity =
-        THREE.MathUtils.smoothstep(clearance, 0.08 * unit, 1.1 * unit) *
+        Math.max(THREE.MathUtils.smoothstep(inside, 0, .12 * unit),
+          THREE.MathUtils.smoothstep(clearance, 0.08 * unit, 1.1 * unit)) *
         THREE.MathUtils.smoothstep(cutoff - distance, 0, 13 * unit);
       for (const m of rig.finishes) {
         const value = opacity * (m.userData.trafficOpacity ?? 1);
@@ -454,7 +568,10 @@ export class TrafficVisuals {
     this.atlas?.dispose();
     for (const plate of this.plates) plate.dispose();
     this.shadowShape.dispose();
-    this.shadowPaint.dispose();
+    for (const shade of this.shadows.values()) {
+      shade.map?.dispose();
+      shade.dispose();
+    }
     for (const asset of this.assets) releaseScene(asset);
     this.rigs.length = 0;
     this.root.clear();

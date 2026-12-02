@@ -40,9 +40,12 @@ export class Postmaster {
     }
     if (this.collider?.isEnabled()) return;
     // A returning player can already be standing on her spot when the model streams in.
-    if (Math.abs(player.y - p.y) < 2.4 * k && Math.hypot(player.x - p.x, player.z - p.z) < 1.45 * k) return;
+    if (Math.abs(player.y - p.y) < 2.4 * k && Math.hypot(player.x - p.x, player.z - p.z) < 1.45 * k) {
+      this.onDuty = false;
+      return;
+    }
     if (this.collider) this.collider.setEnabled(true);
-    else this.collider = this.physics.raw.createCollider(RAPIER.ColliderDesc.cylinder(.62 * k, .33 * k)
+    else this.collider = this.physics.raw.createCollider(RAPIER.ColliderDesc.capsule(.29 * k, .33 * k)
       .setTranslation(p.x, p.y + .63 * k, p.z).setCollisionGroups(collisionGroups('terrain', 'goat')));
   }
 

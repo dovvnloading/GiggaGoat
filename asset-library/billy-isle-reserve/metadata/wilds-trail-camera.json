@@ -1,0 +1,52 @@
+{
+  "id": "wilds-trail-camera",
+  "name": "Wildlife camera post",
+  "family": "wilds",
+  "description": "Green weatherproof trail camera with deep lens hood, sensor window, solar cap and strapped post.",
+  "tags": [
+    "whispering-pines",
+    "wildlife",
+    "camera"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-trail-camera.glb",
+  "thumbnail": "previews/wilds/wilds-trail-camera.jpg",
+  "triangles": 1552,
+  "vertices": 804,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 32848,
+  "dimensions_m": [
+    0.56,
+    1.7091,
+    0.584
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Camera post",
+    "Trail camera body",
+    "Camera lens hood",
+    "Camera lens",
+    "Motion sensor",
+    "IR lamp",
+    "IR lamp.001",
+    "Post strap",
+    "Post strap.001",
+    "Solar sun cap",
+    "Solar panel cell",
+    "Solar panel cell.001",
+    "Solar panel cell.002",
+    "Post footing"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

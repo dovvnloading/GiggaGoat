@@ -37,6 +37,8 @@ export function makeSpawns(island: IslandData): SpawnPoint[] {
 export function makeRelics(island: IslandData, rng: SeededRandom): RelicSpot[] {
   const relics: RelicSpot[] = [];
   const scale = island.size / 600;
+  const separated = (p: Vec3) => relics.every(({ position: q }) =>
+    Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > 3 * scale);
   for (const [id, count] of COUNTS) {
     const poi = island.pois.find(p => p.id === id)!;
     const roofs = island.props.filter(p => p.poiId === id &&
@@ -102,12 +104,24 @@ export function makeRelics(island: IslandData, rng: SeededRandom): RelicSpot[] {
         category = 'platform';
         hint = 'Above the obvious route';
       }
-      // A nearby taller solid can invalidate a roof/ledge: use searched ground alternatives.
+      // Short roof and ledge lists can wrap back to an earlier treasure.
+      const crowded = position !== undefined && !separated(position);
+      if (crowded) {
+        const supports = category === 'rooftop' ? roofs : ledges;
+        position = undefined;
+        for (const prop of supports) {
+          const p = prop.transform.position;
+          const candidate = { x: p.x, y: p.y + prop.size.y / 2 + 1.05 * scale, z: p.z };
+          if (separated(candidate) && clearPosition(island, candidate)) { position = candidate; break; }
+        }
+      }
+      // Keep the existing seeded sequence when moving a duplicate to the ground.
       if (!position || !clearPosition(island, position)) {
+        const search = crowded ? new SeededRandom(island.seed + '/relic/' + id + '/' + i) : rng;
         position = undefined;
         for (let attempt = 0; attempt < 260; attempt++) {
-          const angle = rng.range(0, Math.PI * 2);
-          const radius = rng.range(8, poi.radius * 1.38);
+          const angle = search.range(0, Math.PI * 2);
+          const radius = search.range(8, poi.radius * 1.38);
           const x = poi.center.x + radius * Math.cos(angle);
           const z = poi.center.z + radius * Math.sin(angle);
           const y = gridSample(island, x, z) + 1.1 * scale;

@@ -18,7 +18,11 @@ it.each([
     const start = section[0]!;
     const shelves = game.island.props.filter(prop => prop.kind === 'ledge' && prop.poiId === 'mt-gigga');
     expect(shelves).toHaveLength(49);
-    const tracked = new Set(shelves.map(prop => game.colliders.props.get(prop.id)!.handle));
+    const tracked = new Set(shelves.flatMap(prop => {
+      const root = game.colliders.props.get(prop.id + '-bedrock');
+      const shelf = game.colliders.props.get(prop.id)!.handle;
+      return root ? [shelf, root.handle] : [shelf];
+    }));
     const support = new Set([game.colliders.terrain.handle, ...game.colliders.paths.map(path => path.handle)]);
     game.step();
     const floor = game.physics.raycast({ ...start, y: start.y + 3 }, { x: 0, y: -1, z: 0 }, 10, {

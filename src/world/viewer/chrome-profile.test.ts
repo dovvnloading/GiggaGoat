@@ -223,6 +223,14 @@ describe.skipIf(!process.env['CI'])('world viewer real-Chrome frame profiling', 
       expect(library.pending).toBe(0);
       expect(library.loaded).toBeGreaterThan(50);
       expect(library.failed).toBe(0);
+      const coastalFrame = await send('Runtime.evaluate', {
+        expression: 'window.__worldProfile.lighthouseRoadPixels()', returnByValue: true,
+      });
+      const pixels = coastalFrame.result.value as Array<[number, number, number]>;
+      expect(pixels).toHaveLength(20);
+      // The original broken frame returned grass at all twenty locations.
+      expect(pixels.filter(([r, g, b]) => g > r + 15 && g > b + 30)).toHaveLength(0);
+      expect(pixels.filter(([r, g, b]) => r > 30 && b >= g - 4 && g >= r - 4)).toHaveLength(20);
       console.log('WORLD_PROP_LIBRARY ' + JSON.stringify(library));
       await send('Runtime.evaluate', {
         expression: '(() => { const menu = document.getElementById("bookmark"); ' +
@@ -235,7 +243,10 @@ describe.skipIf(!process.env['CI'])('world viewer real-Chrome frame profiling', 
           returnByValue: true,
         });
         const state = result.result?.value;
-        return state?.maps === 4 && state.mix > .95 ? state : null;
+        // Streaming the layers and linking the renderer's material variants
+        // complete independently on a fresh browser or a recovering GPU context.
+        return state?.maps === 4 && state.mix > .95 && state.programs > 0 &&
+          state.linked === state.programs ? state : null;
       }, 30000);
       expect(ground.programs).toBeGreaterThan(0);
       expect(ground.linked).toBe(ground.programs);

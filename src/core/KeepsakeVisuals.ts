@@ -9,6 +9,9 @@ import { WEARABLES, type ItemId, type Keepsakes, type Slot, type WearableId } fr
 
 // Offsets from the neutral rig's accessory mounts. The sockets rotate with their bones.
 const pose: Record<WearableId,[number,number,number]> = {
+  'sneeze-tank':[0,.011,.065], 'burp-helmet':[0,.115,.032],
+  'plunger-crown':[0,.115,.032], 'egg-beret':[0,.115,.032], 'pickle-crown':[0,.115,.032],
+  'pants-medal':[0,-.085,-.11], 'whoopee-pack':[0,.011,.065], 'laundry-monster':[0,.011,.065],
   'ufo-claw':[0,.02,.05],'ghost-sheet':[0,.01,.04],'wreck-a-rex':[0,.01,.04],'slime-sling':[0,.01,.04],
   'land-shark':[0,.011,.065], 'chalk-saddle':[0,.011,.065],
   'crane-winch':[0,.011,.065],
@@ -23,6 +26,9 @@ const pose: Record<WearableId,[number,number,number]> = {
 
 // Bone origins in the skinned model differ from the procedural fallback sockets.
 const fitted: Record<WearableId,[number,number,number,number]> = {
+  'sneeze-tank':[0,-.34,.07,.92], 'burp-helmet':[0,-.10,.475,.93],
+  'plunger-crown':[0,-.075,.49,.95], 'egg-beret':[0,-.081,.48,.99], 'pickle-crown':[0,-.078,.50,.94],
+  'pants-medal':[.14,-.23,.15,1.02], 'whoopee-pack':[0,-.34,.07,.92], 'laundry-monster':[0,-.34,.07,.92],
   'ufo-claw':[0,-.34,.07,.92],'ghost-sheet':[0,-.34,.07,.92],'wreck-a-rex':[0,-.34,.07,.92],'slime-sling':[0,-.34,.07,.92],
   'land-shark':[0,-.34,.07,.92], 'chalk-saddle':[0,-.34,.07,.92],
   'crane-winch':[0,-.34,.07,.92],
@@ -109,6 +115,10 @@ export class KeepsakeVisuals {
           if(this.rigged){
             const [x,y,z,s]=fitted[item.id];mesh.position.set(x,y,z);mesh.scale.setScalar(s);
             if(item.slot==='back')mesh.scale.set(1.04,.86,s);
+            // Follow the brow up toward the horn roots. The beret sits cocked on one side.
+            if (item.id==='egg-beret') mesh.rotation.set(-.18,0,-.14);
+            if (item.id==='burp-helmet' || item.id==='pickle-crown') mesh.rotation.x=-.16;
+            if (item.id==='plunger-crown') mesh.rotation.set(-.13,0,.08);
           }else{
             mesh.position.set(...pose[item.id]);mesh.scale.setScalar(1);mesh.rotation.set(0,0,0);
           }
@@ -152,14 +162,19 @@ export class KeepsakeVisuals {
     if(!roam)return;
     for(const site of this.collection.sites){
       const p=site.position;
-      const visible=!this.collection.found.has(site.id) && (p.x-camera.x)**2+(p.z-camera.z)**2 < (53*this.scale)**2;
+      const distanceSquared=(p.x-camera.x)**2+(p.z-camera.z)**2;
+      const visible=!this.collection.found.has(site.id) && distanceSquared < (53*this.scale)**2;
       let mesh=this.pickups.get(site.id);
       if(visible && !mesh){
         mesh=this.mesh(site.id);mesh.scale.setScalar(this.scale*1.29);
         mesh.position.set(p.x,p.y-mesh.geometry.boundingBox!.min.y*mesh.scale.y,p.z);mesh.rotation.y=site.yaw;
         this.pickups.set(site.id,mesh);this.root.add(mesh);
       }
-      if(mesh)mesh.visible=visible;
+      if(mesh){
+        mesh.visible=visible;
+        // A tabletop-sized pickup casts a readable contact shadow only close to the player.
+        mesh.castShadow=distanceSquared < (14*this.scale)**2;
+      }
     }
   }
   dispose(): void {

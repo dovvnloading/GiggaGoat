@@ -217,7 +217,7 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
   }
   for (const [x, z, yaw] of [
     [-35, 28, 0], [-28, 31, 0], [-18, 31, 0], [2, 31, 0],
-    [10, 31, 0], [33, 33, Math.PI / 2], [34, -1, Math.PI / 2],
+    [10.8, 29.15, 0], [33, 33, Math.PI / 2], [34, -2.65, Math.PI / 2],
     [-34, -13, Math.PI / 2],
   ] as const) {
     put('site-barrier', x, z, 4.3, 1.65, 0.9,

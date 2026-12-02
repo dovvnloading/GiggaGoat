@@ -6,13 +6,22 @@ import { downtownPublicSpaceAt, downtownPublicSpaces } from './downtown-public-s
 import { HOOFINGTON_FIELD_ENTRANCES, HOOFINGTON_YARD_ENTRANCES } from './hoofington-entrances';
 import { LIGHTHOUSE_FOOTPATH } from './lighthouse-access';
 import { makeLocalStreets } from './roads';
-import { gridSample, riverAt, segmentProjection, zoneAt } from './terrain';
+import { gridSample, riverAt, segmentProjection, terrainFaceHeight, zoneAt } from './terrain';
+import { axleFooting } from './vehicle-footing';
+import { downtownFrontageData } from './downtown-verge';
+import { pavementAt } from './road-ribbons';
 import { isInsideDowntownInfillFootprint } from './visual-downtown';
 import type { IslandData, PoiId, PropColliderDescriptor, Vec2, Vec3 } from './types';
 
 export type DistrictModel = keyof typeof models;
 export { models as districtModels };
-export interface SetPiece { model: DistrictModel; bottom: Vec3; yaw: number; length: number }
+export interface SetPiece { model: DistrictModel; bottom: Vec3; yaw: number; length: number; pitch?: number; roll?: number }
+// Contact widths and axle/keel stations in the normalized district meshes.
+const parkedSupports: Partial<Record<DistrictModel, readonly [number, number, number]>> = {
+  tractor: [.22, -.26, .29], loader: [.22, -.22, .16], truck: [.18, -.25, .28],
+  delivery: [.14, -.18, .31], harvestCart: [.29, -.3, .13], farmWagon: [.28, -.3, .09],
+  canoe: [.05, -.28, .28], skiff: [.14, -.25, .16],
+};
 export interface DistrictApproach { from: Vec2; to: Vec2; landmark: string }
 export interface DistrictSet { name: string; district: PoiId; pieces: SetPiece[]; approach: DistrictApproach }
 type Item = [model: DistrictModel, x: number, z: number, length: number, degrees?: number];
@@ -38,7 +47,7 @@ const layouts: Layout[] = [
   {
     district: 'baa-ardwalk', name: 'Lemonade terrace', x: -15.471, z: 7.76, degrees: 35, items: [
       ['drinks', 0, 0, 5.1], ['iceTable', 3.6, 1.5, 1.7], ['cafeChair', 2.65, 2.5, 1.15, 140],
-      ['cafeChair', 4.65, 1.5, 1.15, -80], ['picnicBench', -3.2, 1.2, 2.3, -35]]
+      ['cafeChair', 5.16, 1.5, 1.15, -80], ['picnicBench', -3.2, 1.2, 2.3, -35]]
   },
   {
     district: 'baa-ardwalk', name: 'Beach snack counter', x: 18.719, z: 2.851, degrees: -45, items: [
@@ -60,7 +69,7 @@ const layouts: Layout[] = [
   {
     district: 'downtown-bleatsville', name: 'Cafe delivery', x: 16.657, z: -50.114, degrees: -85, items: [
       ['delivery', 0, 0, 5.25], ['iceTable', 3.7, -.7, 1.6], ['cafeChair', 4.8, -.55, 1.15, -95],
-      ['cafeChair', 2.7, -1.25, 1.15, 55], ['bottles', .9, 3.3, 1.15, 7]]
+      ['cafeChair', 2.32, -1.72, 1.15, 55], ['bottles', .9, 3.3, 1.15, 7]]
   },
   {
     district: 'mt-gigga', name: 'Expedition bivouac', x: -10.974, z: 0.72, degrees: 35, items: [
@@ -73,7 +82,7 @@ const layouts: Layout[] = [
   },
   {
     district: 'whispering-pines', name: 'Creekside rest stop', x: 0.5, z: -18, degrees: 55, items: [
-      ['picnicBench', 0, 0, 3.3], ['fieldBox', 1.95, .5, 1.1, 12], ['logs', -2.6, .5, 2.1, 32],
+      ['picnicBench', 0, 0, 3.3], ['fieldBox', 2.48, .62, 1.1, 12], ['logs', -2.6, .5, 2.1, 32],
       ['bucket', -2.35, -1.3, .71]]
   },
   {
@@ -106,7 +115,7 @@ const layouts: Layout[] = [
   },
   {
     district: 'crane-yard', name: 'Aggregate loading line', x: 12.3292, z: -3.9085, degrees: 90, items: [
-      ['conveyor', 0, 0, 4.8], ['oreBin', 3.9, .35, 2.65], ['pallet', -2.4, 2, 1.5, 10]]
+      ['conveyor', 0, 0, 4.8], ['oreBin', 3.9, .35, 2.65], ['pallet', -2.95, 2.45, 1.5, 10]]
   },
   {
     district: 'downtown-bleatsville', name: 'Delivery alley', x: -23, z: -49, degrees: -90, items: [
@@ -148,11 +157,11 @@ const layouts: Layout[] = [
   },
   {
     district: 'whispering-pines', name: 'Timber landing', x: -5.892, z: 33.4977, degrees: 53, items: [
-      ['splitStump', 0, 0, 2.3], ['logs', 3.7, .4, 3.8, -8], ['logs', 4.1, 2.3, 2.7, 7]]
+      ['splitStump', 0, 0, 2.3], ['logs', 3.7, .4, 3.8, -8], ['logs', 4.1, 4.45, 2.7, 7]]
   },
   {
     district: 'the-dam', name: 'Penstock stores', x: 14.2712, z: -22.6047, degrees: 180, items: [
-      ['pipeStock', 0, 0, 3.4], ['pipeStock', 2.15, 0, 3.4], ['valve', 4.4, .4, 1.9, 30]]
+      ['pipeStock', 0, 0, 3.4], ['pipeStock', 3.67, 0, 3.4], ['valve', 6.8, .4, 1.9, 30]]
   },
   {
     district: 'old-lighthouse', name: 'Buoy servicing rack', x: -6.1898, z: 7.8458, degrees: 40, items: [
@@ -161,12 +170,12 @@ const layouts: Layout[] = [
   {
     district: 'hoofington', name: 'Orchard packing yard', x: 34, z: 8, degrees: 72, items: [
       ['farmWagon', 0, 0, 3.1, -10], ['pottingBench', 2.9, .4, 2.2],
-      ['orchardCrate', 3.8, 1.45, .96], ['orchardCrate', 2.7, 1.6, 1.12],
+      ['orchardCrate', 4, 2.2, .96], ['orchardCrate', 2.65, 2.3, 1.12],
       ['pumpkin', -1.4, 1.8, .66], ['seedSack', -2.1, 1.1, .8]]
   },
   {
     district: 'baa-ardwalk', name: 'Paddle club', x: 25, z: 2, degrees: 28, items: [
-      ['sandShelter', 0, 0, 3.8], ['canoe', 3.15, -.25, 4.25, 80],
+      ['sandShelter', 0, 0, 3.8], ['canoe', 3.9, -.25, 4.25, 80],
       ['oar', 2.65, 2.2, 1.7, -65], ['netFloat', -2.25, .8, 1.3],
       ['fishBasket', -2.3, -.65, .9]]
   },
@@ -178,7 +187,7 @@ const layouts: Layout[] = [
   {
     district: 'crane-yard', name: 'Depot inspection lane', x: -24, z: -16, degrees: -5, items: [
       ['siteFence', 0, 0, 3.25], ['trafficStand', 2.15, .5, 1.5, -18],
-      ['fieldRepair', -2.7, .55, 2.3, 5], ['fieldBox', -2.15, 2.2, 1.4],
+      ['fieldRepair', -2.7, .55, 2.3, 5], ['fieldBox', -2.15, 2.9, 1.4],
       ['cableDrum', 2.3, 2.55, 1.2]]
   },
   {
@@ -192,7 +201,7 @@ const layouts: Layout[] = [
   },
   {
     district: 'mt-gigga', name: 'Trail crew shelter', x: 10, z: -7, degrees: 155, items: [
-      ['openTent', 0, 0, 2.45], ['openChest', 1.52, .35, .9], ['bedroll', -1.46, -.3, .85]]
+      ['openTent', 0, 0, 2.45], ['openChest', 1.52, .35, .9], ['bedroll', -1.92, -.3, .85]]
   },
   {
     district: 'whispering-pines', name: 'Ranger bivouac', x: 24, z: -10, degrees: -42, items: [
@@ -215,15 +224,27 @@ function footprint(piece: SetPiece): Footprint {
   const [sx, , sz] = collision[piece.model].span;
   return { ...piece.bottom, halfX: sx! * piece.length / 2, halfZ: sz! * piece.length / 2, yaw: piece.yaw };
 }
-function clearance(block: Footprint, x: number, z: number): number {
-  const dx = x - block.x, dz = z - block.z, c = Math.cos(block.yaw), s = Math.sin(block.yaw);
-  return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - block.halfX),
-    Math.max(0, Math.abs(dx * s + dz * c) - block.halfZ));
+function withinClearance(block: Footprint, x: number, z: number, gap: number): boolean {
+  const dx = x - block.x, dz = z - block.z;
+  const reach = block.halfX + block.halfZ + gap;
+  if (Math.abs(dx) >= reach || Math.abs(dz) >= reach) return false;
+  const c = Math.cos(block.yaw), s = Math.sin(block.yaw);
+  const ex = Math.max(0, Math.abs(dx * c - dz * s) - block.halfX);
+  const ez = Math.max(0, Math.abs(dx * s + dz * c) - block.halfZ);
+  return ex * ex + ez * ez < gap * gap;
+}
+
+function withinCorridor(point: Vec2, start: Vec2, end: Vec2, gap: number): boolean {
+  if (point.x < Math.min(start.x, end.x) - gap || point.x > Math.max(start.x, end.x) + gap ||
+    point.z < Math.min(start.z, end.z) - gap || point.z > Math.max(start.z, end.z) + gap) return false;
+  return segmentProjection(point, start, end).distance < gap;
 }
 
 export function districtSets(island: IslandData): DistrictSet[] {
   const scale = island.size / 600;
   const roads = [...island.roads, ...makeLocalStreets(island)];
+  const cityStreet = roads.find(r => r.id === 'downtown-bleatsville-main-street');
+  const shopSlabs = cityStreet && downtownFrontageData(island, cityStreet);
   const corridors = roads.flatMap(road => road.points.slice(1).map((end, i) =>
     ({ road: road.id, start: road.points[i]!, end, buffer: road.width * .5 + (road.type === 'road' ? 2.65 : 1.0) * scale })));
   const damLanes = (island.damCarriageways ?? []).flatMap(road => road.points.slice(1).flatMap((end, i) => {
@@ -259,7 +280,7 @@ export function districtSets(island: IslandData): DistrictSet[] {
         localRoads.push({ road: 'Crane Yard gate', start, end, buffer: 3.3 * scale });
       }
     }
-    const localBlocks = fixed.filter(b => clearance(b, centre.x, centre.z) < 110 * scale);
+    const localBlocks = fixed.filter(b => withinClearance(b, centre.x, centre.z, 110 * scale));
     const landmarks: { x: number; z: number; name: string }[] = [];
     if (site.district === 'hoofington') {
       for (const gate of [...HOOFINGTON_FIELD_ENTRANCES, ...HOOFINGTON_YARD_ENTRANCES])
@@ -315,7 +336,7 @@ export function districtSets(island: IslandData): DistrictSet[] {
           }
           if (y < island.seaLevel + .5 * scale || wet(x, z, y, 0) ||
             zoneAt(island, x, z) !== site.district ||
-            blocks.some(b => b.top > y + .2 * scale && b.bottom < y + 2 * scale && clearance(b, x, z) < .95 * scale)) {
+            blocks.some(b => b.top > y + .2 * scale && b.bottom < y + 2 * scale && withinClearance(b, x, z, .95 * scale))) {
             clear = false; break;
           }
           // Check both sides of the corridor as well as forward grade. A level
@@ -341,7 +362,7 @@ export function districtSets(island: IslandData): DistrictSet[] {
       for (const [model, dx, dz, span, yaw = 0] of site.items) {
         const px = x + (dx * c + dz * s) * scale, pz = z + (dz * c - dx * s) * scale;
         const y = gridSample(island, px, pz), bottom = { x: px, y, z: pz };
-        const p = { model, bottom, length: span * scale, yaw: angle + yaw * Math.PI / 180 };
+        const p: SetPiece = { model, bottom, length: span * scale, yaw: angle + yaw * Math.PI / 180 };
         const f = footprint(p), radius = Math.hypot(f.halfX, f.halfZ);
         // Reserve the south mowing lawn, western hay-towing lane, stack pad
         // and demolition tower, including room to turn with a crate attached.
@@ -353,13 +374,13 @@ export function districtSets(island: IslandData): DistrictSet[] {
         if (addedCraneDressing && localX + margin > 6 && localX - margin < 25 &&
           localZ + margin > -33 && localZ - margin < -16) return;
         if (zoneAt(island, px, pz) !== site.district || y < island.seaLevel + .38 * scale ||
-          localBlocks.some(b => y < b.top + .35 * scale && y + span * scale > b.bottom - .35 * scale && clearance(b, px, pz) < radius + .35 * scale) ||
+          localBlocks.some(b => y < b.top + .35 * scale && y + span * scale > b.bottom - .35 * scale && withinClearance(b, px, pz, radius + .35 * scale)) ||
           safe.some(q => Math.hypot(q.x - px, q.z - pz) < radius + 2.5 * scale) ||
-          localRoads.some(r => segmentProjection(bottom, r.start, r.end).distance < r.buffer + radius) ||
+          localRoads.some(r => withinCorridor(bottom, r.start, r.end, r.buffer + radius)) ||
           (site.district === 'the-dam' && damLanes.some(r =>
-            segmentProjection(bottom, r.start, r.end).distance < r.clearance + radius)) ||
-          result.some(set => segmentProjection(bottom, set.approach.from, set.approach.to).distance < radius + 1.3 * scale)) return;
-        if (wet(px, pz, y, radius) || landmarks.some(l => clearance(f, l.x, l.z) < 1.8 * scale)) return;
+            withinCorridor(bottom, r.start, r.end, r.clearance + radius))) ||
+          result.some(set => withinCorridor(bottom, set.approach.from, set.approach.to, radius + 1.3 * scale))) return;
+        if (wet(px, pz, y, radius) || landmarks.some(l => withinClearance(f, l.x, l.z, 1.8 * scale))) return;
         const cos = Math.cos(p.yaw), sin = Math.sin(p.yaw);
         let min = y, max = y;
         for (const vx of [-f.halfX, f.halfX]) for (const vz of [-f.halfZ, f.halfZ]) {
@@ -372,6 +393,24 @@ export function districtSets(island: IslandData): DistrictSet[] {
         }
         if (max - min > Math.min(.46 * scale, .13 * radius + .12 * scale)) return;
         bottom.y = (min + max) / 2 - Math.min(.045 * scale, (max - min) / 3);
+        const supports = parkedSupports[model];
+        if (supports) {
+          const [track, rear, front] = supports;
+          const support = (x: number, z: number) => {
+            const terrain = terrainFaceHeight(island,x,z);
+            if (site.district === 'crane-yard' && Math.abs(x - centre.x) <= 40 * scale && Math.abs(z - centre.z) <= 36 * scale)
+              return terrain + .075 * scale;
+            const tiled = ['downtown-bleatsville','baa-ardwalk','the-dam'].includes(site.district);
+            const tile = terrain + (tiled ? .037 * scale : 0);
+            return site.district === 'downtown-bleatsville' && shopSlabs
+              ? Math.max(tile, pavementAt(shopSlabs.positions, shopSlabs.indices, x,z)) : tile;
+          };
+          const fit = axleFooting(support, px,pz,p.yaw,
+            track * p.length, rear * p.length, front * p.length);
+          bottom.y = fit.y;
+          p.pitch = fit.pitch;
+          p.roll = fit.roll;
+        }
         // Keep the working side of the scenery well back from scarps. Check
         // beyond the footprint too, where the goat and chase camera can stand.
         for (const [vx, vz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
@@ -432,7 +471,7 @@ export function districtSetColliders(sets: DistrictSet[]): PropColliderDescripto
     const model = collision[p.model], length = p.length;
     return {
       id: 'kit-' + set.district + '-' + set.name + '-' + i, shape: 'trimesh' as const, surface: surfaces[p.model],
-      transform: { position: p.bottom, rotationY: p.yaw }, body: { type: 'static' as const },
+      transform: { position: p.bottom, rotationY: p.yaw, rotationX: p.pitch, rotationZ: p.roll }, body: { type: 'static' as const },
       size: { x: model.span[0]! * length, y: model.span[1]! * length, z: model.span[2]! * length },
       vertices: Float32Array.from(model.vertices, n => n * length / 4096), indices: Uint32Array.from(model.indices)
     };

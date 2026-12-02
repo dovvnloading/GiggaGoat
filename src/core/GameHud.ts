@@ -1,6 +1,8 @@
+import { isMidway } from './MidwayRides';
 import { RIDES } from './IslandTravel';
 import type { HappeningMessage } from './IslandHappenings';
 import type { Game } from './Game';
+import { waypointBearing } from './IslandExploration';
 import type { PlacementFailure, Validation } from '../gameplay';
 import type { Vec3 } from '../world';
 import { HUD_PIECES, deriveHudState, projectHudMap } from './GameHudState';
@@ -13,6 +15,7 @@ import { HUD_SPRITES, hudSpriteImage, hudSpriteVariables } from './HudSprites';
 import { carryStaminaForHud, derivePartyHudState } from './PartyHudState';
 
 const CSS = `
+.gg-discovery-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .gg-ui{position:absolute;inset:0;z-index:4;pointer-events:none;user-select:none;overflow:hidden;color:#fff9df;font-family:"Trebuchet MS","Arial Rounded MT Bold","Arial Black",system-ui,sans-serif;font-weight:900;text-shadow:1px 2px 1px #493049,0 3px 3px #38253b9a;-webkit-font-smoothing:antialiased}
 .gg-ui *{box-sizing:border-box}
 .gg-ui [hidden]{display:none!important}
@@ -205,6 +208,7 @@ const CSS = `
 .gg-slot{position:relative;min-width:0;min-height:0;border:11px solid transparent;border-image:var(--gg-hotbarSlot) 44 fill / 11px / 0 stretch}
 .gg-slot.is-selected{border-image-source:var(--gg-hotbarSlotSelected);z-index:1;filter:drop-shadow(0 0 4px #ffe450)}
 .gg-slot.is-empty .gg-piece-art{opacity:.55}
+.gg-slot.is-selected.is-empty{filter:none}
 .gg-slot-key{position:absolute;z-index:4;left:-14%;top:-16%;width:clamp(23px,2vw,34px);height:clamp(24px,2.1vw,36px);display:grid;place-items:center;border:8px solid transparent;border-image:var(--gg-keyBadge) 32 fill / 8px / 0 stretch;color:#633c26;font-size:clamp(11px,.94vw,16px);line-height:1;text-shadow:none}
 .gg-piece-art{position:absolute;width:74%;height:76%;left:13%;top:9%;filter:drop-shadow(0 3px 2px #3d2528a0)}
 .gg-slot-count{position:absolute;right:3%;bottom:0;z-index:3;font-size:clamp(12px,1.04vw,18px);line-height:1;color:#fff7da;text-shadow:2px 2px #33243e}
@@ -492,6 +496,32 @@ const CSS = `
 .gg-hotbar[data-active="false"]{width:max-content;height:auto;aspect-ratio:auto;background:none}
 .gg-hotbar[data-active="false"] .gg-build-controls{position:static;transform:none;max-width:none}
 .gg-hotbar[data-active="false"] :is(.gg-hotbar-header,.gg-hotbar-slots,.gg-hotbar-charge){display:none}
+.gg-gig-card[data-guide-face]{
+  display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;
+  align-items:center;align-content:center;gap:8px 12px;height:auto;min-height:0;padding:12px 14px;
+  border:1px solid #d0ba80;border-left:4px solid #ffd36c;border-radius:8px;
+  background:linear-gradient(110deg,#1c4142f7,#162e32f5);box-shadow:0 3px 12px #10272e60;color:#fff5db;text-shadow:none}
+.gg-gig-card[data-guide-face]::before{
+  content:"";display:block;position:static;inset:auto;width:clamp(28px,3.1vw,45px);aspect-ratio:1;
+  background:var(--gg-mapPin) center/contain no-repeat;filter:none}
+.gg-gig-card[data-guide-face="find"]::before{background-image:var(--gg-goatBilly);filter:sepia(.8) saturate(1.7)}
+.gg-gig-card[data-guide-face] :is(.gg-gig-checkbox-mask,.gg-gig-header){display:none}
+.gg-gig-card[data-guide-face] .gg-gig-paper{
+  position:static;min-height:0;display:grid;gap:3px;padding:0;color:#fff5db}
+.gg-gig-card[data-guide-face] .gg-gig-title{font-size:clamp(9px,.75vw,12px)!important;color:#ffdd8a;letter-spacing:.7px}
+.gg-gig-card[data-guide-face] .gg-gig-task{font:bold clamp(15px,1.5vw,23px)/1.06 Georgia,serif!important}
+.gg-gig-card[data-guide-face] .gg-gig-detail{font-size:clamp(10px,.91vw,14px)!important;color:#c6e7d8}
+.gg-gig-card[data-guide-face] .gg-gig-footer{position:static;grid-column:1/-1;
+  margin:0;padding:5px 0 0;height:auto;min-height:0;border:0;border-top:1px solid #55746d;
+  color:#d7dfca;background:transparent;font-size:clamp(8px,.75vw,11px)!important}
+@media(max-width:700px){
+  .gg-gig-card[data-guide-face]{grid-template-columns:1fr;gap:4px;padding:6px 8px}
+  .gg-gig-card[data-guide-face]::before{display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  .gg-gig-card[data-guide-face="find"]{animation:gg-find-in .28s ease-out}
+  @keyframes gg-find-in{from{transform:translateY(5px);border-color:#fff3be}to{transform:translateY(0)}}
+}
 `;
 
 /** Sampled from renderer.info after a submitted frame (renderMs is CPU submit time). */
@@ -509,6 +539,18 @@ export interface FramePerformance {
 }
 
 import toyIcons from './assets/toybox.webp?url';
+
+const CART_HUD_CSS = `
+.gg-cart-dash{display:none}
+.gg-driving-cart .gg-meter,.gg-driving-cart .gg-combo,.gg-driving-cart .gg-gig-card,.gg-driving-cart .gg-stamina,.gg-driving-cart .gg-hotbar{display:none}
+.gg-driving-cart .gg-map-panel{width:clamp(92px,12vw,151px)}
+.gg-driving-cart .gg-cart-dash{position:absolute;left:max(13px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;max-width:calc(100% - 26px);box-sizing:border-box;padding:10px 15px;color:#fff0cd;background:rgba(14,43,43,.94);border:1px solid #aaad88;border-left:5px solid #f4ab52;border-radius:6px 13px 6px 6px;text-shadow:none;box-shadow:0 3px 8px #14202245;font:600 13px/1.25 system-ui,sans-serif}
+.gg-cart-speed{display:flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums}
+.gg-cart-speed b{font-size:clamp(24px,3vw,37px);font-weight:800;line-height:1;color:#ffe7a5}
+.gg-cart-speed small{font-size:11px;font-weight:650}
+.gg-cart-load{font-size:clamp(12px,1.25vw,18px);line-height:1.16}
+.gg-cart-keys{grid-column:1/-1;color:#c1dcd1;font-size:clamp(10px,1vw,13px);letter-spacing:.015em;font-weight:500}
+`;
 
 export class GameHud {
   private readonly root = document.createElement('div');
@@ -536,6 +578,7 @@ export class GameHud {
   private playerArrow: SVGElement | null = null;
   private mapSceneryClearance: SVGElement | null = null;
   private mapObjectives: SVGGElement | null = null;
+  private mapWaypoint: SVGElement | null = null;
   private mapOrigin: { x: number; z: number } | null = null;
   private mapZone = '';
   private hayMapMarker: SVGGElement | null = null;
@@ -564,8 +607,12 @@ export class GameHud {
   private inputDevice: InputDevice = 'keyboard-mouse';
   private readonly debug: HTMLElement;
   private readonly wallet: HTMLElement;
+  private readonly cartSpeed:HTMLElement;
+  private readonly cartLoad:HTMLElement;
+  private readonly cartKeys:HTMLElement;
   private readonly gigHeader: HTMLElement;
   private readonly gigCard: HTMLElement;
+  private readonly discoveryStatus: HTMLElement;
   private readonly gigCheckbox: HTMLElement;
   private gigLayoutKey = '';
   private readonly gigTitle: HTMLElement;
@@ -573,10 +620,11 @@ export class GameHud {
   private readonly gigDetail: HTMLElement;
   private readonly board: HTMLElement;
   private readonly boardKey: HTMLElement;
+  private readonly boardCopy: HTMLElement;
   private readonly hotbar: HTMLElement;
 
   constructor(host: HTMLElement) {
-    this.styles.textContent = CSS + '\n.gg-ui{' + hudSpriteVariables() + '}';
+    this.styles.textContent = CSS + CART_HUD_CSS + '\n.gg-ui{' + hudSpriteVariables() + '}';
     document.head.appendChild(this.styles);
     this.root.className = 'gg-ui';
     this.root.setAttribute('role', 'group');
@@ -625,6 +673,8 @@ export class GameHud {
       '<div class="gg-map-north" aria-label="North">' +
       hudSpriteImage(HUD_SPRITES.compassN, 'gg-compass') + '</div>' +
       '<div class="gg-map-location"><strong data-place>HOOFINGTON</strong></div></section>' +
+      '<section class="gg-cart-dash" aria-label="Driving instruments"><span class="gg-cart-speed"><b data-cart-speed></b><small>km/h</small></span>' +
+      '<strong class="gg-cart-load" data-cart-load></strong><span class="gg-cart-keys" data-cart-keys></span></section>' +
       '<section class="gg-gig-card" data-sprite="' + HUD_SPRITES.gigCard +
       '" data-gig-card aria-label="Current gig">' +
       '<div class="gg-gig-header" data-gig-header>CURRENT GIG</div>' +
@@ -658,12 +708,13 @@ export class GameHud {
       '<div class="gg-hotbar-charge"><div data-charge></div></div></section>' +
       '<div class="gg-prompts"><div class="gg-board-hint" data-sprite="' + HUD_SPRITES.promptPill +
       '" data-board-hint hidden><span class="gg-prompt-key" data-board-key data-sprite="' +
-      HUD_SPRITES.keyBadge + '">E</span><span class="gg-prompt-copy">GOAT GIGS</span></div>' +
+      HUD_SPRITES.keyBadge + '">E</span><span class="gg-prompt-copy" data-board-copy>GOAT GIGS</span></div>' +
       '<div class="gg-hint" data-sprite="' + HUD_SPRITES.promptPill +
       '" data-hint><span class="gg-prompt-key gg-prompt-mouse" data-hint-key data-sprite="' +
       HUD_SPRITES.keyBadge + '" aria-hidden="true">🖱</span>' +
       '<span class="gg-prompt-copy" data-hint-copy>MOUSE / IJKL LOOK · C CAPTURE MOUSE</span></div></div>' +
       '<div class="gg-keepsake-receipt" data-keepsake-receipt role="status" hidden></div>' +
+      '<div class="gg-discovery-status" role="status" data-discovery-status></div>' +
       '<div class="gg-debug" data-debug hidden></div>';
     host.appendChild(this.root);
     const get = (name: string): HTMLElement => {
@@ -673,6 +724,7 @@ export class GameHud {
     };
     this.receipt = get('keepsake-receipt');
     this.fill = get('fill'); this.meterText = get('meter');
+    this.discoveryStatus = get('discovery-status');
     this.stages = Array.from(this.root.querySelectorAll<HTMLElement>('[data-stage]'));
     this.stageLabels = Array.from(this.root.querySelectorAll<HTMLElement>('[data-stage-label]'));
     this.stageElements = this.stages.concat(this.stageLabels);
@@ -702,9 +754,10 @@ export class GameHud {
     this.hint = get('hint'); this.hintKey = get('hint-key'); this.hintCopy = get('hint-copy');
     this.debug = get('debug'); this.wallet = get('wallet');
     this.gigHeader = get('gig-header');
+    this.cartSpeed=get('cart-speed');this.cartLoad=get('cart-load');this.cartKeys=get('cart-keys');
     this.gigCard = get('gig-card'); this.gigCheckbox = get('gig-checkbox');
     this.gigTitle = get('gig-title'); this.gigTask = get('gig-task');
-    this.gigDetail = get('gig-detail'); this.board = get('board-hint'); this.boardKey = get('board-key');
+    this.gigDetail = get('gig-detail'); this.board = get('board-hint'); this.boardKey = get('board-key'); this.boardCopy = get('board-copy');
     this.hotbar = get('hotbar');
   }
 
@@ -727,6 +780,7 @@ export class GameHud {
       this.playerArrow = this.mapCanvas.querySelector('[data-player]');
       this.mapSceneryClearance = this.mapCanvas.querySelector('[data-map-player-clearance]');
       this.mapObjectives = this.mapCanvas.querySelector('[data-map-objectives]');
+      this.mapWaypoint = this.mapObjectives?.querySelector('[data-map-waypoint]') ?? null;
     }
     const point = projectHudMap(position, this.mapOrigin);
     const degrees = game.goat.locomotion.heading * 180 / Math.PI;
@@ -736,6 +790,14 @@ export class GameHud {
       this.mapSceneryClearance.setAttribute('transform', translate);
     }
     const match = game.party.match;
+    if (this.mapWaypoint) {
+      const destination = game.exploring && game.exploration.destination;
+      this.mapWaypoint.setAttribute('visibility', destination ? 'visible' : 'hidden');
+      if (destination) {
+        const { x, y } = gigMapPoint(destination.position, this.mapOrigin);
+        this.mapWaypoint.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
+      }
+    }
     this.updateHayMap(match ? hayHeistGuidance(match, position, 'player') : hayHaul, point);
     const run = game.gigs.active;
     const contractTarget = !match && run?.status === 'running' && run.objective.kind === 'summit'
@@ -826,7 +888,7 @@ export class GameHud {
   update(game: Game, fps: number, stepMilliseconds: number, debugVisible: boolean,
     pointerLocked: boolean, perf?: FramePerformance, hayHaul: HayHaulGuidance | null = null,
     device: InputDevice = 'keyboard-mouse', pointerLockUnavailable = false, tideTarget?: Vec3,
-    lookHintNeeded = true): void {
+    lookHintNeeded = true, cameraYaw = 0): void {
     const rules = game.rules;
     const toys = game.toys;
     this.toyInfo.hidden = !toys?.available || game.buildMode || !!game.travel?.active;
@@ -859,14 +921,32 @@ export class GameHud {
     const instruments = ride ? game.travel.instruments() : '';
     const route = ride ? game.travel.trials?.message(instruments) ?? { title: RIDES[ride].name,
       task: game.travel.controls(device === 'gamepad', game.physics.time), detail: instruments } : undefined;
+    const cart=game.cart?.ridden ? game.cart : undefined;
+    const midway=ride && isMidway(ride) ? ride : undefined;
+    this.root.classList.toggle('gg-driving-cart',!!cart || !!midway);
+    if (midway) {
+      const [reading,status]=instruments.split(' · ');
+      const speed=reading?.split(' ')[0]??'0';
+      const load=[RIDES[midway].name,status].filter(Boolean).join(' · ');
+      const keys=game.travel.controls(device==='gamepad',game.physics.time)+' · '+(device==='gamepad'?'X':'E')+' exit';
+      if(this.cartSpeed.textContent!==speed)this.cartSpeed.textContent=speed;
+      if(this.cartLoad.textContent!==load)this.cartLoad.textContent=load;
+      if(this.cartKeys.textContent!==keys)this.cartKeys.textContent=keys;
+    } else if (cart) {
+      const speed=String(Math.round(cart.speed*3.6));
+      const load=cart.result || cart.cargoLabel;
+      const keys=device==='gamepad' ? 'Stick drive   ·   LB load   ·   L3 toss   ·   A bail   ·   B retry   ·   X exit' :
+        'WASD drive   ·   R load   ·   F toss   ·   Space bail   ·   Q retry   ·   E exit';
+      if(this.cartSpeed.textContent!==speed)this.cartSpeed.textContent=speed;
+      if(this.cartLoad.textContent!==load)this.cartLoad.textContent=load;
+      if(this.cartKeys.textContent!==keys)this.cartKeys.textContent=keys;
+    }
     const happening: HappeningMessage | undefined = route ?? game.happeningMessage;
     const receipt=!game.party.match && game.keepsakes?.notice(game.physics.time);
     const announcement=receipt ? receipt.title+' · '+receipt.detail : '';
     this.receipt.hidden=!receipt;
     if(this.receipt.textContent!==announcement)this.receipt.textContent=announcement;
     const postal = happening?.source === 'island-post';
-    this.gigHeader.textContent = ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' : happening?.source === 'town' ? 'TOWN RUMOURS' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : 'CURRENT GIG';
-    this.gigCard.setAttribute('aria-label', ride ? 'Travel instruments' : postal ? 'Island Post dispatch' : happening?.source === 'town' ? 'Town rumours' : happening?.source === 'keepsakes' ? 'Keepsakes' : 'Current gig');
     const state = deriveHudState({
       tier: rules.style.tier, meter: rules.style.meter, score: rules.style.score,
       combo: rules.style.combo, stamina: carryStamina ?? rules.abilities.stamina,
@@ -928,32 +1008,53 @@ export class GameHud {
     for (const material of ['hay', 'wood', 'scrap'] as const) {
       this.supplies[material].textContent = String(inventory[material]);
     }
-    this.gigTitle.textContent = state.gig.title;
-    this.gigTask.textContent = hayHaul?.task ?? state.gig.task;
-    this.gigDetail.textContent = state.gig.detail;
+    const guide = game.exploring && !cart && !ride && !happening ? game.exploration : null;
+    const destination = guide?.destination;
+    const notice = guide?.notice && guide.notice.until > game.physics.time ? guide.notice : null;
+    const guideKey = (device === 'gamepad' ? 'VIEW' : 'M') + ' · FIELD GUIDE';
+    const face = notice ? 'find' : destination ? 'route' : undefined;
+    if (this.gigCard.dataset.guideFace !== face) {
+      if (face) this.gigCard.dataset.guideFace = face;
+      else delete this.gigCard.dataset.guideFace;
+    }
+    const header = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' :
+      happening?.source === 'town' ? 'TOWN RUMOURS' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : face ? 'FIELD GUIDE' : 'CURRENT GIG';
+    const cardLabel = cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' :
+      happening?.source === 'town' ? 'Town rumours' : happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
+    if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
+    if (cardLabel !== this.gigCard.getAttribute('aria-label')) this.gigCard.setAttribute('aria-label', cardLabel);
+    this.gigTitle.textContent = notice?.heading ?? (destination ?
+      (guide?.waypoint?.kind === 'relic' ? 'Tracked relic' : 'District waypoint') : state.gig.title);
+    this.gigTask.textContent = notice?.title ?? destination?.district.name ?? hayHaul?.task ?? state.gig.task;
+    this.gigDetail.textContent = notice?.detail ?? (destination
+      ? waypointBearing(game.goat.torso.translation(), destination.position, cameraYaw)
+      : guide && !boardInRange ? guideKey : state.gig.detail);
+    const discovery = notice ? notice.heading + '. ' + notice.title + '. ' + notice.detail : '';
+    if (discovery !== this.discoveryStatus.textContent) this.discoveryStatus.textContent = discovery;
     const runningGig = run?.status === 'running' && !game.party.match;
     this.gigCheckbox.hidden = !runningGig;
     this.updatePartyScoreboard(game);
     // Refit only when copy or dimensions change, not every simulation frame.
-    const gigLayoutKey = [this.gigTitle.textContent, this.gigTask.textContent,
+    const gigLayoutKey = face || [this.gigTitle.textContent, this.gigTask.textContent,
       this.gigDetail.textContent, this.wallet.textContent, this.mode.textContent,
       this.gigCard.clientWidth, this.gigCard.clientHeight].join('|');
     if (gigLayoutKey !== this.gigLayoutKey) {
-      fitGigCardText(this.gigCard);
+      if (!face) fitGigCardText(this.gigCard);
       this.gigLayoutKey = gigLayoutKey;
     }
+    const dinner = !boardInRange && game.atDinnerCounter;
     const canStepOut = ride && game.travel.canDisembark(game.water.seaLevel);
     const driver=!ride && !station && !mailbox && !boardInRange && !bleatAtCounter && game.ambientLifeEnabled &&
       game.traffic?.driverNear(game.goat.torso.translation(),7*game.traffic.scale);
     const prize=this.gamePrizePrompt(game);
     const sharkStand=game.atSharkStand && !game.landShark.trial;
-    this.board.hidden = !(prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver);
-    const prompt=this.board.querySelector('.gg-prompt-copy');
+    const town = !boardInRange && !bleatAtCounter && game.townPrompt;
+    this.board.hidden = !!cart || !!midway || !(game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
     const label=ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
-      driver?'BLEAT AT DRIVER':'GOAT GIGS';
-    if(prompt && prompt.textContent!==label)prompt.textContent=label;
-    this.setPointerLockHint(pointerLocked, boardInRange, device, pointerLockUnavailable, runningGig, lookHintNeeded && !ride && !game.prizes?.active);
+      game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
+    if (this.boardCopy.textContent !== label) this.boardCopy.textContent = label;
+    this.setPointerLockHint(pointerLocked, boardInRange || dinner, device, pointerLockUnavailable, runningGig, lookHintNeeded && !cart && !ride && !game.prizes?.active);
     this.debug.hidden = !debugVisible;
     if (debugVisible) this.debug.textContent = 'F3 · PERFORMANCE\n' +
       'FPS: ' + (perf?.fps ?? fps).toFixed(0) + '\n' +
@@ -969,13 +1070,14 @@ export class GameHud {
   }
 
   private gamePrizePrompt(game:Game):string|undefined {
+    if (game.cartPrompt) return game.cartPrompt;
     const site=game.prizes?.booth;
     if(site && game.prizes.trial!==site)return 'TRY '+({'ufo-claw':'UFO CLAW','ghost-sheet':'GHOST SHEET','wreck-a-rex':'WRECK-A-REX','slime-sling':'SLIME SLING'} as const)[site.id];
   }
 
-  setBuildPreview(validation: Validation | null, device: InputDevice): void {
+  setBuildPreview(validation: Validation | null, device: InputDevice, missing = ''): void {
     const state = validation === null ? 'idle' : validation.valid ? 'ready' : validation.reason;
-    const key = state + ':' + device;
+    const key = state + ':' + device + ':' + missing;
     if (key === this.buildControlsKey) return;
     this.buildControlsKey = key;
 
@@ -996,7 +1098,7 @@ export class GameHud {
       'invalid-rotation': 'INVALID ROTATION',
       overlap: 'SPACE OCCUPIED',
       'no-support': 'NEEDS SUPPORT',
-      cost: 'NEED MATERIALS',
+      cost: missing ? 'NEED ' + missing : 'NEED MATERIALS',
     };
     this.buildPlacement.textContent = validation.valid ? 'READY' : reasons[validation.reason];
   }

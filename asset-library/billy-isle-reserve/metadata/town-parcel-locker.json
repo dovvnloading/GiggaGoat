@@ -1,0 +1,60 @@
+{
+  "id": "town-parcel-locker",
+  "name": "Neighbourhood parcel locker",
+  "family": "downtown",
+  "description": "Cream and teal six-door locker, central keypad and deep rain canopy.",
+  "tags": [
+    "delivery",
+    "civic"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-parcel-locker.glb",
+  "thumbnail": "previews/downtown/town-parcel-locker.jpg",
+  "triangles": 2484,
+  "vertices": 4968,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 139216,
+  "dimensions_m": [
+    1.68,
+    2.04,
+    0.76
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "locker_shell",
+    "base",
+    "rain_cap",
+    "locker_door",
+    "door_latch",
+    "locker_door.001",
+    "door_latch.001",
+    "locker_door.002",
+    "door_latch.002",
+    "locker_door.003",
+    "door_latch.003",
+    "locker_door.004",
+    "door_latch.004",
+    "locker_door.005",
+    "door_latch.005",
+    "terminal",
+    "screen",
+    "key",
+    "key.001",
+    "key.002",
+    "key.003",
+    "key.004",
+    "key.005"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

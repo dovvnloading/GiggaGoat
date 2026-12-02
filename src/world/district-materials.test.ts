@@ -24,6 +24,32 @@ it('ships a distinct base, three alternatives and a shoulder for each district',
   expect(hashes.size).toBe(40);
 });
 
+it('decodes WebGL tiles in the original orientation and releases each bitmap on departure', async () => {
+  vi.stubGlobal('document', { createElementNS: () => ({}) });
+  const tile = () => new THREE.Texture({ width: 768, height: 768 } as HTMLImageElement);
+  vi.spyOn(THREE.TextureLoader.prototype, 'load').mockReturnValue(tile());
+  vi.spyOn(THREE.TextureLoader.prototype, 'loadAsync').mockImplementation(async () => tile());
+  const bitmaps: Array<{ close: ReturnType<typeof vi.fn> }> = [];
+  const decode = vi.fn(async () => {
+    const bitmap = { close: vi.fn() };
+    bitmaps.push(bitmap);
+    return bitmap;
+  });
+  vi.stubGlobal('createImageBitmap', decode);
+  const library = districtMaterials(true), material = new THREE.MeshBasicMaterial();
+  try {
+    library.applyMap(material, 'the-dam');
+    const layers = groundLayers.get(material.map!)!;
+    library.distance('the-dam', 20); library.update();
+    await vi.waitFor(() => expect(layers.maps).toHaveLength(4));
+    expect(decode).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ imageOrientation: 'flipY' }));
+    expect(layers.maps!.map(texture => texture.image)).toEqual(bitmaps);
+    expect(layers.maps!.every(texture => !texture.flipY)).toBe(true);
+    library.distance('the-dam', 160);
+    expect(bitmaps.every(bitmap => bitmap.close.mock.calls.length === 1)).toBe(true);
+  } finally { library.dispose(); material.dispose(); }
+});
+
 it('publishes a complete set together, fades it in, and releases it outside the district', async () => {
   vi.stubGlobal('document', { createElementNS: () => ({}) });
   vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation(() => new THREE.Texture({ width: 1 } as HTMLImageElement));

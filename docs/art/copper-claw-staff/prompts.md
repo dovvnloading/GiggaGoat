@@ -1,0 +1,11 @@
+# Copper Claw staff references
+
+Generated with the built-in GPT image tool for Meshy image-to-3D.
+
+## Chef
+
+Stylized-concept game character reference for Meshy image-to-3D. Square studio render, one complete character, exactly front orthographic facing camera, full body centered with generous margin around extremities. Precise rigging T-pose with both arms straight and level at shoulder height, palms down, legs straight with clear separation between boots, symmetrical neutral posture. Rounded-facet low-poly sculpt, hand-painted matte color blocks, charming expressive well-defined face in a cozy seaside town game. Soft even light, plain pale gray backdrop, no lettering, props, floor, outlines, extra views or accessories held in hands. The Copper Claw head chef is a stocky adult sea otter with walnut brown fur, little round ears, cream muzzle and brows, dark nose and subtle smile. Modest ivory pleated chef toque showing ears, off-white double-breasted chef jacket with six dark brass buttons, brick-red tied neckerchief, short deep petrol-teal waist apron with a small copper lobster-claw embroidery, slate trousers, brown waterproof clogs. Four-headed proportions; short broad tail behind body.
+
+## Courier
+
+Stylized-concept game character reference for Meshy image-to-3D. Square studio render, one complete character, exactly front orthographic facing camera, full body centered with generous margin around extremities. Precise rigging T-pose with both arms straight and level at shoulder height, palms down, legs straight with clear separation between boots, symmetrical neutral posture. Rounded-facet low-poly sculpt, hand-painted matte color blocks, charming expressive well-defined face in a cozy seaside town game. Soft even light, plain pale gray backdrop, no lettering, props, floor, outlines, extra views or accessories held in hands. The Copper Claw delivery driver is a lean adult marmalade tabby cat with alert triangular ears, golden orange fur, clear chestnut stripes, ivory cheeks and muzzle, friendly amber eyes. Petrol-teal short-brim work cap between ears with a small copper claw patch, matching teal work jacket with cream yoke and copper piping, small brick-red bandana, navy work trousers, brown ankle boots. Four-headed proportions. Slim curved tail tucked close behind one leg, readable clean silhouette.

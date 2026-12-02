@@ -76,6 +76,32 @@ export function clearPavedRoadScenery(island: IslandData): void {
   const stops = roadsideStops(island);
   const solid = island.props.filter(prop => prop.collidable);
   const buildings = buildingFootprints(island.props);
+  // A later road cap can round toward a generic shoulder lantern. Keep the
+  // entire pole plus a small mirror allowance outside the final pavement.
+  // Search locally so authored sidewalks, district lamps and scenery stay put.
+  for (const lamp of solid) {
+    if (lamp.kind !== 'lamp' || lamp.poiId || !lamp.id.startsWith('scenery-')) continue;
+    const position = lamp.transform.position, radius = cylinderRadius(lamp);
+    if (!overlapsRoad(position, radius + .15 * scale)) continue;
+    const foot = position.y - lamp.size.y / 2;
+    let placed = false;
+    for (let step = 1; step <= 48 && !placed; step++) {
+      const distance = step * .05 * scale;
+      for (let direction = 0; direction < 24; direction++) {
+        const angle = direction * Math.PI / 12;
+        const point = { x: position.x + Math.cos(angle) * distance,
+          z: position.z + Math.sin(angle) * distance };
+        const y = gridSample(island, point.x, point.z);
+        if (y < island.seaLevel + .5 * scale || Math.abs(y - foot) > .3 * scale ||
+          overlapsRoad(point, radius + .15 * scale)) continue;
+        const blocker = solid.find(other => other !== lamp && propClearance(other, point) < radius + .12 * scale);
+        if (blocker) continue;
+        Object.assign(position, point, { y: y + lamp.size.y / 2 });
+        placed = true;
+        break;
+      }
+    }
+  }
   const scatter = solid.filter(prop => (prop.id.startsWith('detail-island-') || prop.id.startsWith('detail-the-dam-')) &&
     prop.body.type === 'static' && prop.shape === 'cylinder' && SCATTER_KINDS.has(prop.kind));
   for (const prop of scatter) {

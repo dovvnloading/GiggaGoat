@@ -1,0 +1,15 @@
+SPDX-License-Identifier: CC0-1.0
+
+Billy Isle Reserve — Volume 01
+Original geometry, modelling source, catalogue, metadata and review renders.
+
+To the extent possible under law, the contributors have waived all copyright
+and related or neighbouring rights to the original contents of this collection
+under CC0 1.0 Universal.
+
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+Legal code: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+The materials are supplied without warranties. This dedication does not apply
+to Blender, Three.js, Python, Pillow, the rest of GiggaGoat or other separately
+licensed software. No third-party model or texture is bundled here.

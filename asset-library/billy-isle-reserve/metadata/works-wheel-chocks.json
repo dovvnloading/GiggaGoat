@@ -1,0 +1,49 @@
+{
+  "id": "works-wheel-chocks",
+  "name": "Linked wheel chocks",
+  "family": "works",
+  "description": "Two hollow-profile wheel wedges linked by a carry cord, with chunky tread ribs.",
+  "tags": [
+    "crane-yard",
+    "safety",
+    "small"
+  ],
+  "tier": "small",
+  "path": "models/works/works-wheel-chocks.glb",
+  "thumbnail": "previews/works/works-wheel-chocks.jpg",
+  "triangles": 1192,
+  "vertices": 618,
+  "materials": 2,
+  "primitives": 2,
+  "bytes": 23964,
+  "dimensions_m": [
+    1.14,
+    0.3541,
+    0.7295
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Wheel wedge",
+    "Chock tread",
+    "Chock tread.001",
+    "Chock tread.002",
+    "Chock tread.003",
+    "Wheel wedge.001",
+    "Chock tread.004",
+    "Chock tread.005",
+    "Chock tread.006",
+    "Chock tread.007",
+    "Chock carry rope"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

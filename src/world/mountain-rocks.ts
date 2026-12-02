@@ -1,7 +1,7 @@
 import { Box3, Triangle, Vector3 } from 'three';
 import { roadRibbonData } from './road-ribbons';
 import { makeGradedBridgeColliders } from './roads';
-import { gridSample } from './terrain';
+import { gridSample, terrainSurfaceHeight } from './terrain';
 import type { IslandData, PropDescriptor, Vec2, Vec3 } from './types';
 
 interface TrailFace {
@@ -9,6 +9,8 @@ interface TrailFace {
   bounds: Box3;
 }
 
+const FOOTPRINT = [[0, 0], [.38, 0], [-.38, 0], [0, .38], [0, -.38],
+  [.27, .27], [-.27, .27], [.27, -.27], [-.27, -.27]] as const;
 const SEARCH_RADIUS = 15.4;
 const STEP = .35;
 const OFFSET_LIMIT = Math.round(SEARCH_RADIUS / STEP);
@@ -152,5 +154,53 @@ export function clearMountainRocks(island: IslandData): void {
       bestScore = score;
     }
     if (best) rock.transform.position = best;
+  }
+}
+
+export function groundMountainRocks(island: IslandData): void {
+  const scale = island.size / 600;
+  const faces = mountainTrailFaces(island);
+  const solids = island.props.filter(prop => prop.collidable && prop.body.type === 'static');
+  const foliage = solids.filter(prop => prop.poiId === 'mt-gigga' &&
+    (prop.kind === 'tree-pine' || prop.kind === 'bush')).map(prop => prop.transform.position);
+  // A centre sample can land on the uphill triangle while the entire downhill
+  // face hangs over a switchback cut. Check the rotated base on the final terrain mesh.
+  for (const rock of solids) {
+    const origin = rock.transform.position;
+    if (rock.kind !== 'rock' || Math.hypot(origin.x, origin.z) > 107 * scale) continue;
+    const samples = FOOTPRINT.map(([u, v]) =>
+      toWorld({ x: 0, y: 0, z: 0 }, rock.transform.rotationY, u * rock.size.x, v * rock.size.z));
+    function seat(x: number, z: number) {
+      const heights = samples.map(p => terrainSurfaceHeight(island, x + p.x, z + p.z));
+      return { low: Math.min(...heights), high: Math.max(...heights) };
+    }
+    const current = seat(origin.x, origin.z);
+    if (origin.y - rock.size.y / 2 <= current.low &&
+      current.high - current.low < rock.size.y * .65) continue;
+    const range = 18 * scale;
+    const nearby = faces.filter(({ bounds }) => bounds.min.x < origin.x + range && bounds.max.x > origin.x - range &&
+      bounds.min.z < origin.z + range && bounds.max.z > origin.z - range);
+    let best: Vec3 | undefined;
+    let score = Infinity;
+    for (let ring = 0; ring <= 14; ring++) {
+      if (ring * scale > score) break;
+      const count = Math.max(1, ring * 6);
+      for (let i = 0; i < count; i++) {
+        const angle = i * Math.PI * 2 / count + ring * .41;
+        const x = origin.x + ring * scale * Math.cos(angle), z = origin.z + ring * scale * Math.sin(angle);
+        const { low, high } = ring ? seat(x, z) : current;
+        const relief = high - low;
+        if (relief > rock.size.y * .65) continue;
+        const position = { x, y: low + rock.size.y * .44, z };
+        const cost = ring * scale + Math.abs(position.y - origin.y) * .4 + relief;
+        if (cost >= score || (ring > 0 && foliage.some(p => Math.hypot(p.x - x, p.z - z) < 5 * scale)) ||
+          crossesTrail(nearby, rock, position, .5 * scale) ||
+          solids.some(other => touchesScenery(rock, position, other, .2 * scale))) continue;
+        best = position;
+        score = cost;
+      }
+    }
+    if (best) rock.transform.position = best;
+    else origin.y = Math.min(origin.y, current.low + rock.size.y * .44);
   }
 }

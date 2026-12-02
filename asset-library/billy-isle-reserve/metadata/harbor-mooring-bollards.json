@@ -1,0 +1,50 @@
+{
+  "id": "harbor-mooring-bollards",
+  "name": "Twin dock mooring bollards",
+  "family": "harbor",
+  "description": "A paired cast bollard set with thick crossheads, painted tops and a short mooring loop.",
+  "tags": [
+    "dock",
+    "utility"
+  ],
+  "tier": "prop",
+  "path": "models/harbor/harbor-mooring-bollards.glb",
+  "thumbnail": "previews/harbor/harbor-mooring-bollards.jpg",
+  "triangles": 2408,
+  "vertices": 4284,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 121596,
+  "dimensions_m": [
+    1.4176,
+    0.845,
+    0.8172
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Shared cast foot",
+    "Bollard stem",
+    "Bollard crosshead",
+    "Bright end cap",
+    "Foot bolt",
+    "Foot bolt.001",
+    "Bollard stem.001",
+    "Bollard crosshead.001",
+    "Bright end cap.001",
+    "Foot bolt.002",
+    "Foot bolt.003",
+    "Loose mooring loop",
+    "Mooring lead"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

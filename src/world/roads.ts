@@ -26,7 +26,7 @@ const LINKS: Link[] = [
     via: [{ x: 145, z: 40 }, { x: 88, z: 28 }, { x: 62, z: 54 }] },
 ];
 
-function catmullRom(controls: Vec2[], step: number): Vec2[] {
+export function catmullRom(controls: Vec2[], step: number): Vec2[] {
   const result: Vec2[] = [];
   for (let segment = 0; segment < controls.length - 1; segment++) {
     const p0 = controls[Math.max(0, segment - 1)]!;
@@ -480,6 +480,7 @@ export function damMountainTrailDirt(island: IslandData, trail: RoadDescriptor):
 }
 
 export const MOUNTAIN_SPIRAL_TRAIL = 'downtown-bleatsville--mt-gigga';
+export const LIGHTHOUSE_BRIDGE_PREFIX = 'bridge-whispering-pines--old-lighthouse-';
 export const MOUNTAIN_SPIRAL_BRIDGE_PREFIX = 'bridge-' + MOUNTAIN_SPIRAL_TRAIL + '-';
 
 /** Sloped decks on the coastal and mountain grades share a cross section at each seam. */

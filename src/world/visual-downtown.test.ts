@@ -91,7 +91,7 @@ describe('Downtown Bleatsville sourced streetscape', () => {
       expect(item.roof).toBeUndefined();
       expect(item.position).toBe(item.source!.transform.position);
     }
-    const shops = linked.filter(p => p.source!.kind === 'shop');
+    const shops = linked.filter(p => p.source!.kind === 'shop' && !p.source!.shopStyle);
     const houses = linked.filter(p => p.source!.kind === 'house');
     expect(shops).toHaveLength(10);
     expect(houses).toHaveLength(6 + DOWNTOWN_INFILL.length);
@@ -155,7 +155,7 @@ describe('Downtown Bleatsville sourced streetscape', () => {
       const scale = island.size / 600;
       const centre = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
       const plan = makeDowntownPlacements(island);
-      const shops = plan.filter(p => p.source?.kind === 'shop');
+      const shops = plan.filter(p => p.source?.kind === 'shop' && !p.source.shopStyle);
       const houses = plan.filter(p => p.source?.kind === 'house' &&
         Math.abs(p.position.x - centre.x) >= 30 * scale);
       const infills = plan.filter(p => p.source?.kind === 'house' &&

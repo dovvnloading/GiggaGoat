@@ -1,0 +1,56 @@
+{
+  "id": "harbor-capstan-winch",
+  "name": "Hand-cranked dock capstan",
+  "family": "harbor",
+  "description": "A waisted rope drum and four-spoke handwheel on a bolted triangular dock base.",
+  "tags": [
+    "dock",
+    "machine"
+  ],
+  "tier": "prop",
+  "path": "models/harbor/harbor-capstan-winch.glb",
+  "thumbnail": "previews/harbor/harbor-capstan-winch.jpg",
+  "triangles": 4172,
+  "vertices": 6016,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 174536,
+  "dimensions_m": [
+    1.33,
+    1.2191,
+    1.33
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Capstan base",
+    "Drum lower flange",
+    "Rope drum",
+    "Rope winding",
+    "Rope winding.001",
+    "Rope winding.002",
+    "Rope winding.003",
+    "Rope winding.004",
+    "Drum top flange",
+    "Axle cap",
+    "Handwheel spoke",
+    "Handwheel spoke.001",
+    "Handwheel spoke.002",
+    "Handwheel spoke.003",
+    "Handwheel",
+    "Base bolt",
+    "Base bolt.001",
+    "Base bolt.002",
+    "Base bolt.003"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

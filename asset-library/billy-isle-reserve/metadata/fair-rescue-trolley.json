@@ -1,0 +1,51 @@
+{
+  "id": "fair-rescue-trolley",
+  "name": "Shore rescue trolley",
+  "family": "boardwalk",
+  "description": "A wheeled rescue board with big beach tyres, a throw bag and a rolled blanket.",
+  "tags": [
+    "beach",
+    "equipment"
+  ],
+  "tier": "prop",
+  "path": "models/boardwalk/fair-rescue-trolley.glb",
+  "thumbnail": "previews/boardwalk/fair-rescue-trolley.jpg",
+  "triangles": 2416,
+  "vertices": 4676,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 131824,
+  "dimensions_m": [
+    1.22,
+    0.9989,
+    2.4726
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Rescue board",
+    "Board strap",
+    "Board strap.001",
+    "Rubber wheel",
+    "Painted hub",
+    "Rubber wheel.001",
+    "Painted hub.001",
+    "Pull handle left",
+    "Pull handle right",
+    "Pull handle grip",
+    "Rolled rescue blanket",
+    "Throw rope bag",
+    "Medical stripe",
+    "Medical upright"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

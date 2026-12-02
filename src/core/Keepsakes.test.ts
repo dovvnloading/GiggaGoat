@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import type { GoatCharacter } from '../character/GoatCharacter';
 import { KeepsakeVisuals } from './KeepsakeVisuals';
+import { TOYS } from './Toybox';
 import { Game } from './Game';
 import { ARTIFACTS, KEEPSAKES, Keepsakes, type KeepsakeSave, type RewardEvidence } from './Keepsakes';
 import { makeKeepsakeGeometry } from './KeepsakeModels';
@@ -101,4 +102,35 @@ it('collects all eight in Free Roam, unlocks both discovery milestones, and rest
       expect(loaded.keepsakes.notice(0)).toBeUndefined();
     }finally{loaded.dispose();}
   }finally{game.dispose();}
+},30000);
+
+it('keeps the prank counter reachable and persists each purchase with its actual charge', async () => {
+  const game=await Game.create({seed:'billy-isle', resolution:97});
+  try {
+    const {x,y,z,scale}=game.prankCounter!;
+    game.teleport({x:x+2*scale,y:y+.8,z});
+    expect(game.atPrankCounter).toBe(true);
+    const wallet=game.rules.wallet, book=game.keepsakes;
+    wallet.spend(wallet.coins);
+    expect(book.buy('pickle-crown',wallet)).toBe(false);
+    wallet.credit(100);
+    expect(book.buy('pickle-crown',wallet)).toBe(true);
+    expect(book.buy('pickle-crown',wallet)).toBe(false);
+    expect(wallet.coins).toBe(20);
+    const saved=game.exportProgress();
+    expect(new Keepsakes([],saved.keepsakes,fresh).equipped.head).toBe('pickle-crown');
+    expect(saved.keepsakes?.purchases).toEqual(['pickle-crown']);
+    game.toys.index=4;
+    game.toys.input({useToy:true});
+    expect(game.toys.hops).toBe(5);
+    wallet.credit(400);
+    for (const [id,toy,duration] of [
+      ['laundry-monster','sock',7], ['burp-helmet','brew',10], ['sneeze-tank','glob',1.9],
+    ] as const) {
+      expect(book.buy(id,wallet)).toBe(true);
+      game.toys.index=TOYS.findIndex(item=>item.id===toy);
+      game.toys.input({useToy:true});
+      expect(toy==='sock'?game.toys.magnet:toy==='brew'?game.toys.brew:game.toys.glob?.life).toBe(duration);
+    }
+  } finally {game.dispose();}
 },30000);

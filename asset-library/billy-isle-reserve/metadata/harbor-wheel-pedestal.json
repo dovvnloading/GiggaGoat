@@ -1,0 +1,60 @@
+{
+  "id": "harbor-wheel-pedestal",
+  "name": "Ships wheel display pedestal",
+  "family": "harbor",
+  "description": "An eight-spoke timber helm on a painted pedestal with a brass hub and projecting handgrips.",
+  "tags": [
+    "dock",
+    "heritage"
+  ],
+  "tier": "prop",
+  "path": "models/harbor/harbor-wheel-pedestal.glb",
+  "thumbnail": "previews/harbor/harbor-wheel-pedestal.jpg",
+  "triangles": 5360,
+  "vertices": 6852,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 200948,
+  "dimensions_m": [
+    1.43,
+    1.985,
+    0.812
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Pedestal base",
+    "Pedestal trunk",
+    "Helm axle",
+    "Helm outer ring",
+    "Helm spoke",
+    "Turned handgrip",
+    "Helm spoke.001",
+    "Turned handgrip.001",
+    "Helm spoke.002",
+    "Turned handgrip.002",
+    "Helm spoke.003",
+    "Turned handgrip.003",
+    "Helm spoke.004",
+    "Turned handgrip.004",
+    "Helm spoke.005",
+    "Turned handgrip.005",
+    "Helm spoke.006",
+    "Turned handgrip.006",
+    "Helm spoke.007",
+    "Turned handgrip.007",
+    "Helm brass hub",
+    "Split hoof left",
+    "Split hoof right"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

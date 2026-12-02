@@ -1,0 +1,62 @@
+{
+  "id": "town-espresso-cart",
+  "name": "Corner espresso cart",
+  "family": "downtown",
+  "description": "Mint coffee cart with service panel, espresso machine, grinder and two cups.",
+  "tags": [
+    "cafe",
+    "wheeled"
+  ],
+  "tier": "hero",
+  "path": "models/downtown/town-espresso-cart.glb",
+  "thumbnail": "previews/downtown/town-espresso-cart.jpg",
+  "triangles": 3528,
+  "vertices": 6364,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 179024,
+  "dimensions_m": [
+    1.36,
+    1.68,
+    0.905
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "cart_body",
+    "toe_kick",
+    "worktop",
+    "caster_tire",
+    "caster_hub",
+    "caster_tire.001",
+    "caster_hub.001",
+    "caster_tire.002",
+    "caster_hub.002",
+    "caster_tire.003",
+    "caster_hub.003",
+    "front_panel",
+    "coffee_badge",
+    "espresso_machine",
+    "machine_face",
+    "coffee_spout",
+    "cup",
+    "coffee_spout.001",
+    "cup.001",
+    "steam_gauge_rim",
+    "steam_gauge_dial",
+    "steam_gauge_needle",
+    "grinder",
+    "bean_hopper",
+    "push_handle"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

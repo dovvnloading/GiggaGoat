@@ -27,6 +27,17 @@ const tideLabel = element<HTMLOutputElement>('tide-label');
 const dayInput = element<HTMLInputElement>('day');
 const dayLabel = element<HTMLOutputElement>('day-label');
 const labels = element<HTMLDivElement>('labels');
+const viewSettings = element<HTMLDivElement>('view-settings');
+const settingsToggle = element<HTMLButtonElement>('toggle-view-settings');
+function showViewSettings(open: boolean): void {
+  if (!open && viewSettings.contains(document.activeElement)) settingsToggle.focus();
+  viewSettings.hidden = !open;
+  settingsToggle.setAttribute('aria-expanded', String(open));
+}
+const compactViewer = matchMedia('(max-width: 650px), (max-height: 500px)');
+showViewSettings(!compactViewer.matches);
+compactViewer.addEventListener('change', event => showViewSettings(!event.matches));
+settingsToggle.addEventListener('click', () => showViewSettings(viewSettings.hidden));
 const stats = element<HTMLDivElement>('stats');
 const poiToggle = element<HTMLInputElement>('show-pois');
 const colliderToggle = element<HTMLInputElement>('show-colliders');
@@ -155,10 +166,10 @@ function applyDayNight(phase: number): void {
   syncFogColor();
 }
 // Share the invalidation path with the live viewer and the bookmark exporter.
-function renderWorldFrame(): void {
-  if (worldView.updateCulling(camera)) shadowCache.invalidate();
+function renderWorldFrame(viewCamera = camera): void {
+  if (worldView.updateCulling(viewCamera)) shadowCache.invalidate();
   shadowCache.beforeRender();
-  renderer.render(scene, camera);
+  renderer.render(scene, viewCamera);
 }
 let colliderDebug: THREE.Group | null = null;
 const labelById = new Map<string, HTMLDivElement>();
@@ -475,6 +486,29 @@ if (new URLSearchParams(window.location.search).has('profile')) {
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
   Object.assign(window, {
     __worldProfile: {
+      /** Sample the reported coastal-road frame from shoulder to shoulder.
+       * Coordinates refer to the 1200 by 750 reference shot and scale with FOV. */
+      lighthouseRoadPixels(): number[][] {
+        const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
+        const eye = new THREE.PerspectiveCamera(62, width / height, camera.near, camera.far);
+        eye.position.set(-239, 51, 9.1);
+        eye.lookAt(-239, 0, 9);
+        eye.updateMatrixWorld();
+        try {
+          applyDayNight(.48);
+          renderWorldFrame(eye);
+          const pixel = new Uint8Array(4), samples: number[][] = [];
+          for (const row of [570, 605, 640, 675, 710]) for (const column of [1002, 1021, 1040, 1059]) {
+            const x = width / 2 + (column + (row - 570) * .14 - 600) * height / 750;
+            gl.readPixels(Math.floor(x), height - 1 - Math.floor(row * height / 750), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            samples.push(Array.from(pixel.subarray(0, 3)));
+          }
+          return samples;
+        } finally {
+          applyDayNight(Number(dayInput.value));
+          renderWorldFrame();
+        }
+      },
       pixelRatio(ratio: number): void {
         renderer.setPixelRatio(THREE.MathUtils.clamp(ratio, 0.5, 2));
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -654,11 +688,11 @@ renderer.setAnimationLoop(() => {
       projected.set(poi.center.x, poi.center.y + (poi.id === 'mt-gigga' ? 13 : 10), poi.center.z)
         .project(camera);
       const visible = projected.z >= -1 && projected.z <= 1 &&
-        Math.abs(projected.x) < 1.1 && Math.abs(projected.y) < 1.1;
+        Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1;
       node.style.display = visible ? 'block' : 'none';
       if (visible) {
-        node.style.left = ((projected.x * 0.5 + 0.5) * window.innerWidth).toFixed(1) + 'px';
-        node.style.top = ((-projected.y * 0.5 + 0.5) * window.innerHeight).toFixed(1) + 'px';
+        node.style.setProperty('--poi-x', ((projected.x * 0.5 + 0.5) * window.innerWidth).toFixed(1) + 'px');
+        node.style.setProperty('--poi-y', ((-projected.y * 0.5 + 0.5) * window.innerHeight).toFixed(1) + 'px');
       }
     }
   }

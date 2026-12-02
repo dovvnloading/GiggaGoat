@@ -1,0 +1,60 @@
+{
+  "id": "wilds-rescue-stretcher",
+  "name": "Mountain rescue rack",
+  "family": "wilds",
+  "description": "High-visibility rescue stretcher stored upright on an A-frame, with broad straps and a first-aid case.",
+  "tags": [
+    "mount-gigga",
+    "ranger",
+    "rescue"
+  ],
+  "tier": "hero",
+  "path": "models/wilds/wilds-rescue-stretcher.glb",
+  "thumbnail": "previews/wilds/wilds-rescue-stretcher.jpg",
+  "triangles": 3320,
+  "vertices": 1704,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 61756,
+  "dimensions_m": [
+    1.465,
+    1.926,
+    0.8279
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Rack front leg",
+    "Rack rear leg",
+    "Rack front leg.001",
+    "Rack rear leg.001",
+    "Rack ground shelf",
+    "Stretcher canvas",
+    "Stretcher side pole",
+    "Stretcher hand grip",
+    "Stretcher hand grip.001",
+    "Stretcher side pole.001",
+    "Stretcher hand grip.002",
+    "Stretcher hand grip.003",
+    "Rescue strap",
+    "Strap buckle",
+    "Rescue strap.001",
+    "Strap buckle.001",
+    "Rescue strap.002",
+    "Strap buckle.002",
+    "First aid case",
+    "Medical case handle",
+    "Medical cross upright",
+    "Medical cross bar"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

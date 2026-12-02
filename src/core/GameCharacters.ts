@@ -1,9 +1,24 @@
 import * as THREE from 'three';
 import { createGoatCharacter, type GoatCharacter } from '../character';
 import type { Game, GoatVisualCue } from './Game';
+import { borrowedBook, releaseBook } from '../world/visual-town-activities';
 
 const FEET = ['frontLeft', 'frontRight', 'backLeft', 'backRight'] as const;
 const PLANE_FRONT = new THREE.Vector3(0, 0, 1);
+
+function hoofContactMaterial(): THREE.MeshBasicMaterial {
+  const side = 32;
+  const rgba = new Uint8Array(side * side * 4).fill(255);
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+    const radius = Math.hypot((x + .5) / side - .5, (y + .5) / side - .5);
+    rgba[(y * side + x) * 4 + 3] = Math.round(255 * (1 - THREE.MathUtils.smoothstep(radius, .075, .49)));
+  }
+  const map = new THREE.DataTexture(rgba, side, side);
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return new THREE.MeshBasicMaterial({ map, color: 0x1c140f, opacity: .39, transparent: true,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+}
 
 /**
  * The only goat artwork in the game scene. The character lane owns its sculpt
@@ -21,26 +36,11 @@ export class GameCharacters {
   private readonly hoof = new THREE.Vector3();
   private readonly legRotation = new THREE.Quaternion();
   private readonly groundNormal = new THREE.Vector3();
-  private readonly contacts = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: `
-        varying vec2 vUv;
-        void main() {
-          float shade = 1.0 - smoothstep(0.075, 0.49, length(vUv - 0.5));
-          gl_FragColor = vec4(0.11, 0.08, 0.06, shade * 0.39);
-        }`,
-    }), FEET.length);
+  private readonly contacts = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hoofContactMaterial(), FEET.length);
   private readonly offCue: () => void;
+  private readonly bookMaterial = new THREE.MeshLambertMaterial({ vertexColors:true });
+  private book?: THREE.Group;
+  private bookId?: string;
 
   constructor(private readonly scene: THREE.Scene, private readonly game: Game) {
     this.player = createGoatCharacter(game.goat);
@@ -76,6 +76,17 @@ export class GameCharacters {
     }
     this.pendingCues.length = 0;
     this.player.update(dt, alpha);
+    const id = this.game.townActivities?.carrying;
+    if (id !== this.bookId) {
+      if (this.book) releaseBook(this.book);
+      this.bookId = id;
+      this.book = id ? borrowedBook(this.game.townActivities.volumes.get(id)![1], this.bookMaterial) : undefined;
+      if (this.book) this.player.mounts.back.add(this.book);
+    }
+    if (this.book) {
+      this.book.visible = this.player.isReady && this.game.ambientLifeEnabled && !this.game.keepsakes.equipped.back;
+      if (this.book.visible) this.player.fitWearables(this.book, undefined);
+    }
     this.updateContacts(alpha);
     for (const character of this.bots.values()) {
       let visible = true;
@@ -97,7 +108,7 @@ export class GameCharacters {
     const goat = this.game.goat;
     const ground = goat.locomotion.groundHit;
     this.contacts.count = 0;
-    if (this.game.landShark.diving || !ground || ground.normal.y < .65 || !goat.locomotion.grounded ||
+    if (!goat.torso.isEnabled() || this.game.landShark.diving || !ground || ground.normal.y < .65 || !goat.locomotion.grounded ||
         goat.pose !== 'stand' || goat.isRagdoll) return;
     const { size } = goat;
     const { point, normal } = ground;
@@ -125,11 +136,15 @@ export class GameCharacters {
 
   /** Release art/event subscriptions before Game tears down its Rapier world. */
   dispose(): void {
+    if (this.book) releaseBook(this.book);
+    this.bookMaterial.dispose();
     this.offCue();
     this.pendingCues.length = 0;
     this.contacts.removeFromParent();
     this.contacts.geometry.dispose();
+    this.contacts.material.map?.dispose();
     this.contacts.material.dispose();
+    this.contacts.dispose();
     this.player.dispose();
     for (const character of this.bots.values()) character.dispose();
     this.bots.clear();

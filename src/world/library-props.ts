@@ -263,7 +263,7 @@ function bakeLibraryGeometry(root: THREE.Object3D, authored: boolean,
 }
 
 /** Release transient GLTF resources once their colour and geometry are baked. */
-function disposeLoadedModel(root: THREE.Object3D): void {
+export function disposeLoadedModel(root: THREE.Object3D): void {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();

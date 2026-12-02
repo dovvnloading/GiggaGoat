@@ -47,7 +47,11 @@ export function terrainFaceHeight(island: IslandData, x: number, z: number): num
   return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
 }
 
-export function makeTerrain(seed: string | number, size: number, resolution: number): Float32Array {
+export { terrainFaceHeight as terrainSurfaceHeight };
+
+export interface BeachGrade { index: number; surveyed: number; finished: number }
+
+export function makeTerrain(seed: string | number, size: number, resolution: number, deferredBeach?: BeachGrade[]): Float32Array {
   const noise = new GradientNoise(hashString(String(seed)));
   const heights = new Float32Array(resolution * resolution);
   const scale = size / 600;
@@ -63,10 +67,9 @@ export function makeTerrain(seed: string | number, size: number, resolution: num
       const coast = 272 + 11 * Math.sin(angle * 3 + 0.4)
         + 6 * Math.cos(angle * 5 - 0.6)
         + 10 * noise.fractal(u / 90, v / 90, 3) - radius - 78 * westChannel;
-      const sandShelf = Math.max(0, coast);
-      let h = coast < 0 ? -1.6 + coast * 0.17
-        : 0.3 + Math.min(sandShelf, 33) * 0.14 +
-          Math.min(Math.max(sandShelf - 33, 0), 130) * 0.027;
+      // This survey is the reference for seeded pier footings, road grades and relics.
+      let h = coast < 0 ? -1.6 + coast * .17
+        : .3 + Math.min(coast, 33) * .14 + Math.min(Math.max(coast - 33, 0), 130) * .027;
       if (coast > 0) {
         h += smoothstep(7, 38, coast) * noise.fractal(u / 34, v / 34, 4) * 1.65;
         // Rounded grassy benches between deliberately steep, climbable stone bands.
@@ -99,10 +102,54 @@ export function makeTerrain(seed: string | number, size: number, resolution: num
         h = h + (Math.min(h, -3.2) - h) * channel;
       }
 
-      heights[gridIndex(resolution, ix, iz)] = h * scale;
+      const index = gridIndex(resolution, ix, iz);
+      heights[index] = h * scale;
+      let beachHeight = h;
+      if (coast < 0 && coast > -14 && isletRadius > 37) {
+        // Continue the dry sand grade underwater, then ease into the original
+        // offshore shelf. Both grades and their slopes meet at either end.
+        const weight = (1 - smoothstep(0, 14, -coast)) * smoothstep(37, 45, isletRadius);
+        beachHeight = lerp(h, .3 + coast * .14, weight);
+      }
+      if (isletRadius >= 37 && isletRadius < 54 && beachHeight < -5) {
+        // Carry the submerged rock shelf past the cape's sculpted footprint.
+        // Its outer rim would otherwise step straight down into deep water.
+        const rockShelf = -7 + 1.43 * noise.fractal(u / 9, v / 9, 3);
+        beachHeight = lerp(Math.max(beachHeight, rockShelf), beachHeight, smoothstep(37, 54, isletRadius));
+      }
+      if (beachHeight !== h) {
+        const finished = beachHeight * scale;
+        if (deferredBeach) deferredBeach.push({ index, surveyed: heights[index]!, finished });
+        else heights[index] = finished;
+      }
     }
   }
   return heights;
+}
+
+/** Finish natural beaches after placement. Engineered cuts have their own
+ * heights and retain their clearance under the pier, bridge and cave. */
+export function finishBeaches(island: IslandData, beach: BeachGrade[]): void {
+  const ocean = BIOMES.indexOf('ocean'), sand = BIOMES.indexOf('beach');
+  const pier = island.props.find(p => p.poiId === 'baa-ardwalk' && p.kind === 'pier');
+  const scale = island.size / 600;
+  const cell = island.size / (island.resolution - 1);
+  for (const { index, surveyed, finished } of beach) {
+    if (island.heights[index] !== surveyed) continue;
+    let height = finished;
+    if (pier) {
+      // Preserve the approach and fade the grade beneath the outer planks,
+      // so the exposed beach is already smooth when it emerges from the pier.
+      const x = gridCoordinate(island.size, island.resolution, index % island.resolution);
+      const z = gridCoordinate(island.size, island.resolution, Math.floor(index / island.resolution));
+      const fromDeck = Math.max(Math.abs(x - pier.transform.position.x) - pier.size.x / 2,
+        Math.abs(z - pier.transform.position.z) - pier.size.z / 2 - 8 * scale);
+      const edge = Math.max(0, cell + 6 * scale - pier.size.x / 2);
+      height = lerp(surveyed, finished, smoothstep(edge - 6 * scale, edge, fromDeck));
+    }
+    island.heights[index] = height;
+    if (island.biomeMap[index] === ocean && height >= island.seaLevel - .5) island.biomeMap[index] = sand;
+  }
 }
 
 function visitDisc(

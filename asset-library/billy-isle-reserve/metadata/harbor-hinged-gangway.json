@@ -1,0 +1,61 @@
+{
+  "id": "harbor-hinged-gangway",
+  "name": "Hinged service gangway",
+  "family": "harbor",
+  "description": "A narrow metal-framed dock bridge with hinge barrels and side grab rails; no giant landmark geometry.",
+  "tags": [
+    "dock",
+    "modular"
+  ],
+  "tier": "hero",
+  "path": "models/harbor/harbor-hinged-gangway.glb",
+  "thumbnail": "previews/harbor/harbor-hinged-gangway.jpg",
+  "triangles": 4336,
+  "vertices": 8456,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 233300,
+  "dimensions_m": [
+    1.28,
+    1.1989,
+    2.76
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Deck board",
+    "Deck board.001",
+    "Deck board.002",
+    "Deck board.003",
+    "Deck board.004",
+    "Deck board.005",
+    "Deck board.006",
+    "Deck board.007",
+    "Deck board.008",
+    "Metal edge beam",
+    "Railing stanchion",
+    "Railing stanchion.001",
+    "Railing stanchion.002",
+    "Continuous handrail",
+    "Metal edge beam.001",
+    "Railing stanchion.003",
+    "Railing stanchion.004",
+    "Railing stanchion.005",
+    "Continuous handrail.001",
+    "Hinge knuckle",
+    "Hinge knuckle.001",
+    "Hinge knuckle.002",
+    "Landing roller",
+    "Landing roller.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

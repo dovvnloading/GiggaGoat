@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, type Group, type Material } from 'three';
-import { downtownPublicSpaceAt, downtownPublicSpaces } from './downtown-public-space';
+import { downtownPublicSpaceAt, downtownPublicSpaces, MARKET_CART_COURSE } from './downtown-public-space';
 import { makeDowntownPlacements } from './visual-downtown';
 import { buildStreetDetails } from './visual-streets';
 import { buildGroundDetails } from './visual-ground';
@@ -37,22 +37,27 @@ export interface AmbientNavigation {
 /** Extract the actual rendered pavement triangles once, then release temporary meshes.
  * The retained sampler contains numeric triangles, no GPU resources. This follows
  * the sidewalk grades, frontage slabs and road crossings instead of guessing a lift. */
-function makeSurfaceSampler(island: IslandData): (x: number, z: number) => number {
+const surfaceSamplers=new WeakMap<IslandData,(x:number,z:number)=>number>();
+export function islandDrivingSurface(island: IslandData): (x: number, z: number) => number {
+  const cached=surfaceSamplers.get(island);
+  if(cached)return cached;
   const streets = buildStreetDetails(island), ground = buildGroundDetails(island);
   const geometries: BufferGeometry[] = [];
   const surfaces: { geometry: BufferGeometry; x: number; z: number }[] = [];
   for (const group of [streets, ground]) group.traverse(object => {
     if (object instanceof Mesh && ['paved-village-sidewalks', 'raised-stone-curbs',
-      'ground-detail-city-frontages'].includes(object.name)) {
+      'ground-detail-city-frontages', 'ground-detail-crane-apron'].includes(object.name)) {
       surfaces.push({ geometry: object.geometry, x: object.position.x, z: object.position.z });
     }
   });
-  const ribbons = roadRibbonData(island, 'road');
-  const roads = new BufferGeometry();
-  roads.setAttribute('position', new Float32BufferAttribute(ribbons.positions, 3));
-  roads.setIndex(ribbons.supportIndices);
-  surfaces.push({ geometry: roads, x: 0, z: 0 });
-  geometries.push(roads);
+  for (const type of ['road', 'trail'] as const) {
+    const ribbons = roadRibbonData(island, type);
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(ribbons.positions, 3));
+    geometry.setIndex(ribbons.supportIndices);
+    surfaces.push({ geometry, x: 0, z: 0 });
+    geometries.push(geometry);
+  }
   const pavedHeight = meshSurfaceHeight(surfaces, island.size / 600);
   const dispose = (group: Group): void => {
     const materials = new Set<Material>();
@@ -67,7 +72,8 @@ function makeSurfaceSampler(island: IslandData): (x: number, z: number) => numbe
     group.clear();
   };
   dispose(streets); dispose(ground); geometries.forEach(g => g.dispose());
-  return (x, z) => Math.max(terrainFaceHeight(island, x, z), pavedHeight(x, z));
+  const sample=(x:number,z:number)=>Math.max(terrainFaceHeight(island,x,z),pavedHeight(x,z));
+  surfaceSamplers.set(island,sample);return sample;
 }
 
 function nearDowntown(island: IslandData, x: number, z: number, halfX: number, halfZ: number): boolean {
@@ -190,9 +196,12 @@ export function isAmbientSegmentSafe(nav: AmbientNavigation, a: Vec3, b: Vec3,
 export function createAmbientNavigation(island: IslandData, excluded: readonly Vec2[] = []): AmbientNavigation {
   const scale = island.size / 600, city = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
   const spaces = downtownPublicSpaces(island).filter(s => !s.id.endsWith('lane'));
-  const surfaceAt = makeSurfaceSampler(island);
+  const surfaceAt = islandDrivingSurface(island);
   const contains = (x: number, z: number): boolean => {
     const dx = (x - city.x) / scale, dz = (z - city.z) / scale, ax = Math.abs(dx);
+    // Leave the cart launch and landing strip clear, including the footplate behind the basket.
+    if (dx <= MARKET_CART_COURSE.homeX + 2.4 && dx >= MARKET_CART_COURSE.rampX - 15 &&
+        Math.abs(dz - MARKET_CART_COURSE.z) < MARKET_CART_COURSE.rampHalfWidth / scale) return false;
     if (downtownPublicSpaceAt(spaces, x, z)) return true;
     if (ax >= 4.91 && ax <= 13.74 && Math.abs(dz) <= 43) return true;
     if (ax <= 6.2 && [-27, 7, 29].some(crossing => Math.abs(dz - crossing) <= 1.8)) return true;

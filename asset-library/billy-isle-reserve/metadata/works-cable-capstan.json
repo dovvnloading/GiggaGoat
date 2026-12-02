@@ -1,0 +1,56 @@
+{
+  "id": "works-cable-capstan",
+  "name": "Cable-pull capstan",
+  "family": "works",
+  "description": "Portable cable winch with a wound drum, forked frame and visible crank handle.",
+  "tags": [
+    "crane-yard",
+    "dam",
+    "winch"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-cable-capstan.glb",
+  "thumbnail": "previews/works/works-cable-capstan.jpg",
+  "triangles": 3236,
+  "vertices": 1638,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 63048,
+  "dimensions_m": [
+    1.3,
+    1.01,
+    1.0542
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Winch base",
+    "Fork upright",
+    "Fork upright.001",
+    "Cable drum",
+    "Drum cheek",
+    "Drum cheek.001",
+    "Wound cable",
+    "Wound cable.001",
+    "Wound cable.002",
+    "Wound cable.003",
+    "Wound cable.004",
+    "Wound cable.005",
+    "Wound cable.006",
+    "Crank shaft",
+    "Crank arm",
+    "Crank grip",
+    "Leading cable",
+    "Cable eye"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

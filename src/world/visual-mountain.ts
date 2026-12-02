@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { gridIndex, segmentProjection } from './terrain';
+import { terrainSurfaceHeight as terrainTop, segmentProjection } from './terrain';
+import { timberDeckGeometry } from './visual-timber-decks';
 import { MOUNTAIN_SPIRAL_BRIDGE_PREFIX } from './roads';
 import type { IslandData, Vec2, Vec3 } from './types';
 import { TOON_RAMP } from './visual-props';
@@ -88,28 +89,20 @@ export interface MountainCut {
   markers: Footprint[];
 }
 
-/** Exact height of the high-detail terrain's two triangles around the summit. */
-function terrainTop(island: IslandData, x: number, z: number): number {
-  const n = island.resolution;
-  const gx = (x / island.size + .5) * (n - 1), gz = (z / island.size + .5) * (n - 1);
-  const ix = Math.floor(gx), iz = Math.floor(gz), u = gx - ix, v = gz - iz;
-  const point = (dx: number, dz: number): number =>
-    island.heights[gridIndex(n, ix + dx, iz + dz)]!;
-  const b = point(1, 0), c = point(0, 1);
-  return u + v <= 1
-    ? point(0, 0) * (1 - u - v) + b * u + c * v
-    : b * (1 - v) + c * (1 - u) + point(1, 1) * (u + v - 1);
-}
-
 function mountainClearance(island: IslandData): (point: Vec2, radius: number, height: number) => boolean {
   const scale = island.size / 600;
-  const roads = island.roads.flatMap(road => road.points.slice(1).map((end, i) =>
-    ({ start: road.points[i]!, end, half: road.width / 2 })));
+  const roads = island.roads.flatMap(road => road.points.slice(1).map((end, i) => {
+    const start = road.points[i]!, half = road.width / 2;
+    return { start, end, half, left: Math.min(start.x, end.x) - half, right: Math.max(start.x, end.x) + half,
+      near: Math.min(start.z, end.z) - half, far: Math.max(start.z, end.z) + half };
+  }));
   const closeProps = island.props.filter(prop =>
     Math.hypot(prop.transform.position.x, prop.transform.position.z) < 135 * scale);
   return (point, radius, height): boolean => {
-    if (roads.some(({ start, end, half }) =>
-      segmentProjection(point, start, end).distance < half + radius + .45 * scale)) return false;
+    const margin = radius + .45 * scale;
+    if (roads.some(r => point.x >= r.left - margin && point.x <= r.right + margin &&
+      point.z >= r.near - margin && point.z <= r.far + margin &&
+      segmentProjection(point, r.start, r.end).distance < r.half + margin)) return false;
     const ground = terrainTop(island, point.x, point.z);
     return !closeProps.some(({ kind, transform, size }) => {
       const p = transform.position;
@@ -121,9 +114,9 @@ function mountainClearance(island: IslandData): (point: Vec2, radius: number, he
   };
 }
 
-const NEARBY_OFFSETS = Array.from({ length: 29 * 29 }, (_, i) =>
-  ({ x: i % 29 - 14, z: Math.floor(i / 29) - 14 }))
-  .filter(({ x, z }) => x * x + z * z <= 14 * 14)
+const NEARBY_OFFSETS = Array.from({ length: 45 * 45 }, (_, i) =>
+  ({ x: i % 45 - 22, z: Math.floor(i / 45) - 22 }))
+  .filter(({ x, z }) => x * x + z * z <= 22 * 22)
   .sort((a, b) => a.x * a.x + a.z * a.z - b.x * b.x - b.z * b.z);
 
 function placeTier(island: IslandData, tier: Tier,
@@ -139,6 +132,13 @@ function placeTier(island: IslandData, tier: Tier,
       Math.abs(terrainTop(island, x + dx!, z + dz!) - top) > radius * .95)) continue;
     if (clear({ x, z }, radius, 5 * scale)) return { x, z, radius };
   }
+}
+
+export function mountainTierSites(island: IslandData, clear = mountainClearance(island)) {
+  return TIERS.flatMap(tier => {
+    const foot = placeTier(island, tier, clear);
+    return foot ? [{ tier, foot }] : [];
+  });
 }
 
 export function mountainCuts(island: IslandData,
@@ -234,10 +234,8 @@ export function buildMountainWayfinding(island: IslandData): THREE.Group {
     features[id] = { start, count: vertices - start };
   }
 
-  for (const tier of TIERS) {
-    const foot = placeTier(island, tier, clear);
-    if (foot) add({ id: tier.id, markers: [foot], parts: tier.parts });
-  }
+  for (const { tier, foot } of mountainTierSites(island, clear))
+    add({ id: tier.id, markers: [foot], parts: tier.parts });
   for (const cut of mountainCuts(island, clear)) {
     const yaw = Math.atan2(cut.to.x - cut.from.x, cut.to.z - cut.from.z);
     // Repeated amber tips trace the climb from below, with a taller double band
@@ -250,7 +248,15 @@ export function buildMountainWayfinding(island: IslandData): THREE.Group {
     if (cut.jump) parts.push(['box', 0, .83, 0, .34, .14, .34, 0xe39740, yaw]);
     add({ id: cut.id, markers: cut.markers, parts });
   }
-  const bridgeDecks = mountainSpiralBridgeGeometry(island);
+  // Draw the actual collision triangles so the exposed sides and the hooves agree.
+  const bedrock = mountainBedrockGeometry(island);
+  if (bedrock) {
+    const count = bedrock.getAttribute('position').count;
+    features['shelf-bedrock'] = { start: vertices, count };
+    vertices += count;
+    pieces.push(bedrock);
+  }
+  const bridgeDecks = timberDeckGeometry(island, MOUNTAIN_SPIRAL_BRIDGE_PREFIX);
   if (bridgeDecks) {
     features['mountain-spiral-bridge-decks'] = {
       start: vertices, count: bridgeDecks.getAttribute('position').count,
@@ -272,38 +278,23 @@ export function buildMountainWayfinding(island: IslandData): THREE.Group {
   return group;
 }
 
-function mountainSpiralBridgeGeometry(island: IslandData): THREE.BufferGeometry | undefined {
+function mountainBedrockGeometry(island: IslandData): THREE.BufferGeometry | undefined {
   const positions: number[] = [], colors: number[] = [];
-  const timber = new THREE.Color(0x996841), alternate = new THREE.Color(0xa6744c);
-  const seams = new THREE.Color(0x765135);
-  function quad(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3,
-    color: THREE.Color): void {
-    for (const v of [a, b, c, a, c, d]) {
-      positions.push(v.x, v.y, v.z);
-      colors.push(color.r, color.g, color.b);
-    }
-  }
-  for (const deck of island.colliders) {
-    if (deck.shape !== 'convex' || !deck.vertices || !deck.id.startsWith(MOUNTAIN_SPIRAL_BRIDGE_PREFIX)) continue;
-    const origin = new THREE.Vector3().copy(deck.transform.position);
-    // Lift the timber skin slightly over the dirt ribbon that reaches the abutments.
-    origin.y += 0.018;
-    const vertex = (i: number) => new THREE.Vector3().fromArray(deck.vertices!, i * 3).add(origin);
-    const [left, leftBase, right, rightBase] = [vertex(0), vertex(1), vertex(2), vertex(3)];
-    const [farLeft, farLeftBase, farRight, farRightBase] = [vertex(4), vertex(5), vertex(6), vertex(7)];
-    quad(left, farLeft, farLeftBase, leftBase, seams);
-    quad(right, rightBase, farRightBase, farRight, seams);
-    quad(left, leftBase, rightBase, right, seams);
-    quad(farLeft, farRight, farRightBase, farLeftBase, seams);
-    quad(leftBase, farLeftBase, farRightBase, rightBase, seams);
-    const boards = Math.ceil(deck.size.z / .58);
-    for (let i = 0; i < boards; i++) {
-      const a = i / boards, b = (i + .95) / boards, end = (i + 1) / boards;
-      const span = (from: number, to: number, color: THREE.Color) =>
-        quad(left.clone().lerp(farLeft, from), right.clone().lerp(farRight, from),
-          right.clone().lerp(farRight, to), left.clone().lerp(farLeft, to), color);
-      span(a, b, i % 2 ? alternate : timber);
-      span(b, end, seams);
+  const stone = new THREE.Color();
+  for (const root of island.colliders) {
+    if (root.shape !== 'trimesh' || !root.id.endsWith('-bedrock') || !root.vertices || !root.indices) continue;
+    const { position, rotationY } = root.transform;
+    const c = Math.cos(rotationY), s = Math.sin(rotationY);
+    for (let i = 0; i < root.indices.length; i += 3) {
+      const face = Math.min(...root.indices.subarray(i, i + 3)) / 3;
+      stone.setHex([0x99968d, 0x929088, 0x9e9a91, 0x8c8c88][Math.floor(face) % 4]!);
+      for (const vertex of root.indices.subarray(i, i + 3)) {
+        const at = vertex * 3;
+        const x = root.vertices[at]!, y = root.vertices[at + 1]!, z = root.vertices[at + 2]!;
+        positions.push(position.x + x * c + z * s, position.y + y, position.z - x * s + z * c);
+        const light = [1, .83, .68][vertex % 3]!;
+        colors.push(stone.r * light, stone.g * light, stone.b * light);
+      }
     }
   }
   if (!positions.length) return;

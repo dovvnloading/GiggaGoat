@@ -1,0 +1,51 @@
+{
+  "id": "farm-feed-trough",
+  "name": "Split feeding trough",
+  "family": "hoofington",
+  "description": "Long open wooden trough with splayed trestle legs and three cross dividers.",
+  "tags": [
+    "feeding",
+    "livestock"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-feed-trough.glb",
+  "thumbnail": "previews/hoofington/farm-feed-trough.jpg",
+  "triangles": 952,
+  "vertices": 1848,
+  "materials": 3,
+  "primitives": 3,
+  "bytes": 52808,
+  "dimensions_m": [
+    1.83,
+    0.7716,
+    0.725
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "trough_floor",
+    "sloping_side",
+    "rim",
+    "sloping_side.001",
+    "rim.001",
+    "end",
+    "end.001",
+    "trestle",
+    "trestle.001",
+    "trestle.002",
+    "trestle.003",
+    "divider",
+    "divider.001",
+    "divider.002"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

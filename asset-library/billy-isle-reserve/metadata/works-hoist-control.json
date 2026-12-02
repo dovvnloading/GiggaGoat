@@ -1,0 +1,47 @@
+{
+  "id": "works-hoist-control",
+  "name": "Hoist control perch",
+  "family": "works",
+  "description": "Freestanding mushroom-head emergency-stop control with hanging yellow pendant and cable.",
+  "tags": [
+    "crane-yard",
+    "control",
+    "safety"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-hoist-control.glb",
+  "thumbnail": "previews/works/works-hoist-control.jpg",
+  "triangles": 1536,
+  "vertices": 786,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 33156,
+  "dimensions_m": [
+    0.8975,
+    1.8645,
+    0.53
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Control base",
+    "Control stanchion",
+    "Top control enclosure",
+    "Red emergency mushroom",
+    "Pendant body",
+    "Pendant button",
+    "Pendant button.001",
+    "Pendant button.002",
+    "Pendant cable"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

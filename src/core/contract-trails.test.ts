@@ -5,6 +5,9 @@ import { V } from '../physics';
 import { generateIsland, heightAt } from '../world';
 import { SPLASH_DIVE_BOARD_ID } from '../world/boardwalk';
 import { Game } from './Game';
+import { reuseIslandLayouts } from '../../scripts/tests/island-fixture';
+
+reuseIslandLayouts();
 
 const seed = 'billy-isle';
 

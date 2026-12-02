@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { softwareGeometry } from './software-geometry';
+import { visibleGeometryParts } from '../world/visible-geometry';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { islandWeather } from '../world/island-weather';
 import { SoftwareAtmosphere } from './SoftwareAtmosphere';
 import { softwareSea } from './software-sea';
@@ -15,6 +17,33 @@ function imageData(width: number, height: number): ImageData {
 }
 
 describe('software 3D rendering', () => {
+  it('moves an unskinned mesh on screen when its work pose changes', () => {
+    let frame!: ImageData;
+    const renderer = new SoftwareGameRenderer({} as HTMLCanvasElement, {
+      createImageData: imageData, putImageData(image) { frame = image; },
+    });
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, .1, 20);
+    const quad = new THREE.PlaneGeometry(.48, .48);
+    quad.morphTargetsRelative = true;
+    quad.morphAttributes.position = [new THREE.Float32BufferAttribute([1,0,0, 1,0,0, 1,0,0, 1,0,0], 3)];
+    const material = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+    const mesh = new THREE.Mesh(quad, material);
+    mesh.position.set(-.5, 0, -2.2);
+    scene.add(mesh);
+    scene.background = new THREE.Color(0);
+    renderer.setClearColor(scene.background);
+    const red = (x: number) => frame.data[4 * (32 * 64 + x)]!;
+    try {
+      renderer.setSize(64, 64, false);
+      renderer.render(scene, camera);
+      expect(red(17)).toBeGreaterThan(100);
+      expect(red(47)).toBe(0);
+      mesh.morphTargetInfluences![0] = 1;
+      renderer.render(scene, camera);
+      expect(red(17)).toBe(0);
+      expect(red(47)).toBeGreaterThan(100);
+    } finally { quad.dispose(); material.dispose(); renderer.dispose(); }
+  });
   it('blends sky colours inside each coarse cloud sample', () => {
     const frame = new SoftwareFrame(imageData(157, 73));
     const camera = new THREE.PerspectiveCamera(58, 157 / 73, .1, 600);
@@ -84,6 +113,24 @@ describe('software 3D rendering', () => {
     }
   });
 
+  it('uses each welded LOD’s own indices after culling part of the source mesh', async () => {
+    await MeshoptSimplifier.ready;
+    const source = new THREE.SphereGeometry(2, 24, 16).toNonIndexed();
+    const count = source.getAttribute('position').count;
+    const select = visibleGeometryParts(source, [{ endVertex: count / 2, bounds: 0 }, { endVertex: count, bounds: 1 }]);
+    const welded = mergeVertices(source);
+    try {
+      select(part => part === 1);
+      expect(softwareGeometry(source, 'full').corners.length).toBe(count);
+      const far = softwareGeometry(welded, 'far');
+      expect(far.corners.length).toBeGreaterThan(0);
+      expect(Math.max(...far.sources)).toBeLessThan(welded.getAttribute('position').count);
+    } finally {
+      source.dispose();
+      welded.dispose();
+    }
+  });
+
   it('keeps the shaft of a tall thin prop connected in its distant mesh', async () => {
     await MeshoptSimplifier.ready;
     const geometry = new THREE.CylinderGeometry(.045, .045, 6, 32, 8);
@@ -128,7 +175,7 @@ describe('software 3D rendering', () => {
     expect(frame.pixels.filter(color => color === far)).toHaveLength(128);
   });
 
-  it('blends untextured wake coverage when the software SIMD raster is active', async () => {
+  it('blends vertex and material opacity over solid scenery when the software SIMD raster is active', async () => {
     const bytes = await readFile(new URL('./software-raster.wasm', import.meta.url));
     const memory = new WebAssembly.Memory({ initial: 1 });
     const { instance } = await WebAssembly.instantiate(new Uint8Array(bytes), { env: { memory } });
@@ -159,12 +206,60 @@ describe('software 3D rendering', () => {
       expect(r).toBeCloseTo(127, -1);
       expect(g).toBeCloseTo(127, -1);
       expect(b).toBe(255);
+      geometry.deleteAttribute('color');
+      material.vertexColors = false;
+      material.opacity = .25;
+      const backing = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0xff0000 }));
+      backing.position.z = -4;
+      scene.add(backing); // Collected after the translucent preview in traversal order.
+      renderer.render(scene, camera);
+      expect([...captured.data.subarray(center, center + 3)]).toEqual([255, 63, 63]);
+      backing.material.dispose();
     } finally {
       vi.unstubAllGlobals();
       renderer.dispose();
       geometry.dispose();
       material.dispose();
     }
+  });
+
+  it('clips preview wires to the viewport and respects the occupied cell depth', () => {
+    const frame = new SoftwareFrame(imageData(24, 16));
+    frame.clear(0, 0);
+    const a = new THREE.Vector4(-10, 0, 0, 1), b = new THREE.Vector4(10, 0, 0, 1);
+    frame.depth[8 * 24 + 10] = 2;
+    frame.line(a, b, .1, pixel(0, 255, 0), 1, true, false);
+    expect(frame.pixels[8 * 24]! >>> 8 & 255).toBe(255);
+    expect(frame.pixels[8 * 24 + 23]! >>> 8 & 255).toBe(255);
+    expect(frame.pixels[8 * 24 + 10]! >>> 8 & 255).toBe(0);
+    frame.line(a, b, .1, pixel(255, 0, 0), 1, false, false);
+    expect(frame.pixels[8 * 24 + 10]! & 255).toBe(255);
+    expect(frame.depth[8 * 24 + 10]).toBe(2);
+  });
+
+  it('keeps soft procedural sprite alpha in the fallback frame', () => {
+    let result!: ImageData;
+    const renderer = new SoftwareGameRenderer({} as HTMLCanvasElement, {
+      createImageData: imageData, putImageData(image) { result = image; },
+    });
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, .1, 20);
+    const map = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255, 255, 0, 0, 64]), 2, 1);
+    const material = new THREE.SpriteMaterial({ map, depthWrite: false, opacity: .5 });
+    const sprite = new THREE.Sprite(material);
+    sprite.position.z = -2;
+    scene.add(sprite);
+    scene.background = new THREE.Color(0x0000ff);
+    renderer.setClearColor(scene.background);
+    try {
+      renderer.setSize(64, 64, false);
+      renderer.render(scene, camera);
+      const reds = new Set(Array.from(result.data).filter((_, i) => i % 4 === 0));
+      const levels = [...reds].sort((a, b) => a - b);
+      expect(levels).toHaveLength(3);
+      expect(levels[0]).toBe(0);
+      expect(Math.abs(levels[1]! - 32)).toBeLessThanOrEqual(1);
+      expect(levels[2]).toBe(127);
+    } finally { map.dispose(); material.dispose(); renderer.dispose(); }
   });
 
   it('clips triangles at the camera and resolves crossing surfaces by pixel depth', () => {

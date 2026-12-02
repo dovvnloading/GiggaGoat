@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { skylineGeometry } from './district-lod';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { kitShape } from './kit-preview';
 import { capeSurface } from './lighthouse-access';
@@ -6,9 +8,13 @@ import { groundGrain } from './ground-kit-grain';
 import type { IslandData } from './types';
 import hulls from './district-kit-collision.json';
 import type { DistrictModel, DistrictSet, SetPiece } from './district-sets';
+import type { TerrainFrustum } from './terrain-frustum';
 
 function fitPiece(geometry: THREE.BufferGeometry, piece: SetPiece, anchor: THREE.Vector3, scale: number) {
-  return geometry.scale(scale, scale, scale).rotateY(piece.yaw).translate(
+  geometry.scale(scale, scale, scale);
+  if (piece.roll) geometry.rotateZ(piece.roll);
+  if (piece.pitch) geometry.rotateX(piece.pitch);
+  return geometry.rotateY(piece.yaw).translate(
     piece.bottom.x - anchor.x, piece.bottom.y - anchor.y, piece.bottom.z - anchor.z);
 }
 
@@ -65,9 +71,9 @@ function siteFloor(set: DistrictSet, island: IslandData, anchor: THREE.Vector3):
 }
 
 /** One draw per workshop, market or landing, including on the software renderer. */
-export function districtSetVisuals(sets: DistrictSet[], gameplaySelectsCasters = false, island?: IslandData) {
+export function districtSetVisuals(sets: DistrictSet[], gameplaySelectsCasters = false, island?: IslandData, streetYards = false) {
   const group = new THREE.Group();
-  group.name = 'island-kit-districts';
+  group.name = streetYards ? 'neighborhood-yards' : 'island-kit-districts';
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const sources = new Map<DistrictModel, THREE.BufferGeometry>();
   const entries = sets.map(set => {
@@ -95,28 +101,56 @@ export function districtSetVisuals(sets: DistrictSet[], gameplaySelectsCasters =
     mesh.userData.district = set.district;
     mesh.userData.kitDetail = 'full';
     group.add(mesh);
-    return { mesh, casts };
+    geometry.computeBoundingBox();
+    const bounds = geometry.boundingBox!.clone().translate(anchor);
+    const centre = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
+    const range = streetYards ? Math.max(65, 18 * Math.max(...set.pieces.map(p => p.length))) : 210;
+    return { mesh, geometry, distant: geometry, bounds, casts, range, centre, size, top: bounds.max.y };
   });
   for (const source of sources.values()) source.dispose();
   let disposed = false;
+  const scale = (island?.size ?? 600) / 600;
+  if (MeshoptSimplifier.supported) void MeshoptSimplifier.ready.then(() => {
+    if (disposed) return;
+    for (const entry of entries) {
+      if (entry.geometry.getAttribute('position').count < 900) continue;
+      // Small market wares and yard furniture retain their paint, footprint
+      // and silhouette. Collapse details below a few centimetres across the street.
+      entry.distant = skylineGeometry(entry.geometry, .20, .055 * scale);
+    }
+  });
 
   return {
     group,
-    update(camera: THREE.Vector3) {
+    update(camera: THREE.Vector3, frustum?: TerrainFrustum) {
       if (disposed) return false;
       let shadowChanged = false;
       for (const entry of entries) {
         const distance = entry.mesh.position.distanceToSquared(camera);
         const previouslyCasting = entry.mesh.visible && entry.mesh.castShadow;
-        if (!gameplaySelectsCasters) entry.mesh.castShadow = entry.casts && distance < 32 * 32;
-        entry.mesh.visible = distance < 210 * 210;
+        if (!gameplaySelectsCasters) entry.mesh.castShadow = entry.casts && distance < (streetYards ? 15 : 32) ** 2;
+        // From a rooftop or the World Lab overview, markets and fishing sheds
+        // still read as destinations at the ends of the nearby paths.
+        const aerial = streetYards ? Math.max(0, camera.y - entry.top - 32 * (island?.size ?? 600) / 600) : 0;
+        entry.mesh.visible = distance < (entry.range + 1.45 * aerial) ** 2 &&
+          !frustum?.occludes(entry.centre.x, entry.centre.z, entry.size.x / 2, entry.size.z / 2, entry.top);
+        if (entry.mesh.visible) {
+          const far = entry.bounds.distanceToPoint(camera) > (entry.mesh.geometry === entry.geometry ? 37 : 32) * scale;
+          const geometry = far ? entry.distant : entry.geometry;
+          if (entry.mesh.geometry !== geometry && entry.mesh.castShadow) shadowChanged = true;
+          entry.mesh.geometry = geometry;
+          entry.mesh.userData.kitDetail = geometry === entry.geometry ? 'full' : 'distant';
+        }
         if (previouslyCasting !== (entry.mesh.visible && entry.mesh.castShadow)) shadowChanged = true;
       }
       return shadowChanged;
     },
     dispose() {
       disposed = true;
-      for (const { mesh } of entries) mesh.geometry.dispose();
+      for (const { geometry, distant } of entries) {
+        geometry.dispose();
+        if (distant !== geometry) distant.dispose();
+      }
       group.removeFromParent();
       material.dispose();
     },

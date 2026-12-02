@@ -130,9 +130,12 @@ outcrop(4.0, 4.46, .78, 2.36, -.23, 2.87, (126,126,116))
 # A gravel fan carries the eye from sunlight to the back. Keep the playable
 # floor flush with the surrounding landing and clear of tall loose geometry.
 previous = None
-for z, width, height, rgb in [(3.43,3.90,.0,(132,120,101)), (2.15,3.3,.09,(124,113,97)),
-                             (.65,3.05,.10,(102,96,88)),(-.9,3.0,.10,(78,79,77)),(-3.02,3.2,.09,(57,61,65))]:
-    row = [np.array([width * x, height + .012 * (1 - abs(x)), z + .08 * math.sin(x*3)]) for x in [-1,-.55,0,.43,1]]
+# The lowest stone in the rear wall sets the fitted model's ground datum.
+# Seat the gravel on that datum so the leading edge cannot catch a moving hoof.
+datum = min(p[1] for p in vertices)
+for z, width, height, rgb in [(3.43,3.90,.0,(132,120,101)), (2.15,3.3,.020,(124,113,97)),
+                             (.65,3.05,.035,(102,96,88)),(-.9,3.0,.035,(78,79,77)),(-3.02,3.2,.030,(57,61,65))]:
+    row = [np.array([width * x, datum + height * (1 + .08 * (1 - abs(x))), z + .08 * math.sin(x*3)]) for x in [-1,-.55,0,.43,1]]
     if previous:
         for i in range(4):
             triangle(previous[i],previous[i+1],row[i],[0,1,0],rgb)

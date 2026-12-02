@@ -1,0 +1,51 @@
+{
+  "id": "works-site-radio",
+  "name": "Hard-hat site radio",
+  "family": "works",
+  "description": "Blue twin-speaker worksite radio inside a yellow shock frame; shaped handle and bent aerial.",
+  "tags": [
+    "crane-yard",
+    "sound",
+    "small"
+  ],
+  "tier": "small",
+  "path": "models/works/works-site-radio.glb",
+  "thumbnail": "previews/works/works-site-radio.jpg",
+  "triangles": 1488,
+  "vertices": 770,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 30872,
+  "dimensions_m": [
+    1.09,
+    1.1903,
+    0.479
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Radio housing",
+    "Speaker surround",
+    "Speaker cone",
+    "Speaker surround.001",
+    "Speaker cone.001",
+    "Tuning display",
+    "Volume knob",
+    "Shock cage",
+    "Rubber foot",
+    "Shock cage.001",
+    "Rubber foot.001",
+    "Radio handle",
+    "Aerial"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

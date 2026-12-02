@@ -20,16 +20,16 @@ const SEARCH_ARC = 42;
 const MOUNTAIN_DRESSING = 'detail-mt-gigga-';
 
 function trailFaces(island: IslandData): TrailFace[] {
-  const { positions, indices } = roadRibbonData(island, 'trail');
+  const { positions, indices, skirtVertices, trailCuts } = roadRibbonData(island, 'trail');
+  const banks = new Set([...skirtVertices, ...(trailCuts?.banks.map(([index]) => index) ?? [])]);
   const vertex = (index: number) => new Vector3(
     positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!,
   );
   const faces: TrailFace[] = [];
   for (let i = 0; i < indices.length; i += 3) {
     const [a, b, c] = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
-    // The first two vertices per ribbon section are the top. This includes
-    // the bridge surfaces, which have a separate physics deck.
-    if (a % 6 > 1 || b % 6 > 1 || c % 6 > 1) continue;
+    // Includes timber decks as well as the irregular summit and junction faces.
+    if (banks.has(a) || banks.has(b) || banks.has(c)) continue;
     const triangle = new Triangle(vertex(a), vertex(b), vertex(c));
     faces.push({ triangle, bounds: new Box3().setFromPoints([triangle.a, triangle.b, triangle.c]) });
   }
@@ -67,8 +67,13 @@ function footprint(prop: PropDescriptor): Vec3 {
 }
 
 function overlapsProp(other: PropDescriptor, position: Vec3, yaw: number, size: Vec3, gap: number): boolean {
-  const at = other.transform.position, bounds = footprint(other);
+  const at = other.transform.position;
   const dx = at.x - position.x, dz = at.z - position.z;
+  // The sum of horizontal extents encloses either rotated box. Reject distant
+  // scenery before calculating trunk bounds and the exact separating axes.
+  const reach = (other.size.x + other.size.z + size.x + size.z) / 2 + gap;
+  if (Math.abs(dx) > reach || Math.abs(dz) > reach) return false;
+  const bounds = footprint(other);
   if (Math.abs(at.y - position.y) >= (bounds.y + size.y) / 2 ||
     Math.hypot(dx, dz) >= (Math.hypot(bounds.x, bounds.z) + Math.hypot(size.x, size.z)) / 2 + gap) return false;
   const otherYaw = other.transform.rotationY;
@@ -136,21 +141,34 @@ export function clearMountainLedges(island: IslandData): Record<string, Vec3> {
   const solids = island.props.filter(prop => prop.collidable &&
     Math.hypot(prop.transform.position.x - summit.x, prop.transform.position.z - summit.z) < 115 * scale + 20);
   const blocked = solids.filter(ledge => ledge.poiId === 'mt-gigga' && ledge.kind === 'ledge' &&
-    crossesTrail(faces, ledge.transform.position, ledge.transform.rotationY, ledge.size, LEDGE_MARGIN));
+    (crossesTrail(faces, ledge.transform.position, ledge.transform.rotationY, ledge.size, LEDGE_MARGIN) ||
+      (ledge.id.startsWith(MOUNTAIN_DRESSING) && solids.some(other => other.kind === 'ledge' &&
+        !other.id.startsWith(MOUNTAIN_DRESSING) && overlapsProp(other, ledge.transform.position, ledge.transform.rotationY, ledge.size, .20)))));
   const planted = solids.filter(prop => prop.id.startsWith(MOUNTAIN_DRESSING + 'tree-pine-') ||
     prop.id.startsWith(MOUNTAIN_DRESSING + 'bush-'));
+  const plantingClearanceSq = (5 * scale) ** 2;
   const fitsOtherProps = (ledge: PropDescriptor, site: LedgeSite) => planted.every(({ transform: { position } }) =>
-    Math.hypot(site.position.x - position.x, site.position.z - position.z) >= 5 * scale) &&
+    (site.position.x - position.x) ** 2 + (site.position.z - position.z) ** 2 >= plantingClearanceSq) &&
     solids.every(other => other === ledge || !overlapsProp(other, site.position, site.yaw, ledge.size, .20));
   const range = (SEARCH_ARC + 14) * scale;
   const plans = blocked.map(ledge => {
     const { x, z } = ledge.transform.position;
     const nearby = faces.filter(({ bounds }) => bounds.min.x <= x + range && bounds.max.x >= x - range &&
       bounds.min.z <= z + range && bounds.max.z >= z - range);
+    const cellSize=8*scale,grid=new Map<string,TrailFace[]>();
+    const reach=Math.hypot(ledge.size.x/2+LEDGE_MARGIN,ledge.size.z/2+LEDGE_MARGIN);
+    for(const face of nearby){
+      for(let x=Math.floor((face.bounds.min.x-reach)/cellSize);x<=Math.floor((face.bounds.max.x+reach)/cellSize);x++)
+        for(let z=Math.floor((face.bounds.min.z-reach)/cellSize);z<=Math.floor((face.bounds.max.z+reach)/cellSize);z++){
+          const key=x+','+z,list=grid.get(key);
+          if(list)list.push(face);else grid.set(key,[face]);
+        }
+    }
     return {
-      ledge,
-      sites: nearbySites(island, summit, ledge).filter(site =>
-        !crossesTrail(nearby, site.position, site.yaw, ledge.size, LEDGE_MARGIN) && fitsOtherProps(ledge, site)),
+      ledge, sites: nearbySites(island,summit,ledge).filter(site=>{
+        const faces=grid.get(Math.floor(site.position.x/cellSize)+','+Math.floor(site.position.z/cellSize))??[];
+        return !crossesTrail(faces,site.position,site.yaw,ledge.size,LEDGE_MARGIN) && fitsOtherProps(ledge,site);
+      }),
     };
   }).sort((a, b) => a.sites.length - b.sites.length);
   for (const { ledge, sites } of plans) {

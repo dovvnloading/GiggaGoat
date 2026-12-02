@@ -1,5 +1,5 @@
 import type { IslandData, PropColliderDescriptor, PropDescriptor, Vec3 } from './types';
-import { gridIndex, gridSample } from './terrain';
+import { terrainSurfaceHeight as capeSurface, gridSample } from './terrain';
 import { clamp } from './random';
 import { accessGuard, sectionCenter, type AccessSection } from './access-path';
 
@@ -129,21 +129,7 @@ export function lighthouseFoundationDepth(island: IslandData, tower: PropDescrip
   return Math.max(0, originalBottom - Math.min(...nearby)) + 1.25 * island.size / 600;
 }
 
-/** Match the native terrain triangles where the cliff props meet the slope. */
-export function capeSurface(island: IslandData, x: number, z: number): number {
-  const { resolution, size, heights } = island;
-  const gx = clamp((x / size + 0.5) * (resolution - 1), 0, resolution - 1);
-  const gz = clamp((z / size + 0.5) * (resolution - 1), 0, resolution - 1);
-  const ix = Math.min(Math.floor(gx), resolution - 2);
-  const iz = Math.min(Math.floor(gz), resolution - 2);
-  const tx = gx - ix, tz = gz - iz;
-  const a = heights[gridIndex(resolution, ix, iz)]!;
-  const b = heights[gridIndex(resolution, ix + 1, iz)]!;
-  const c = heights[gridIndex(resolution, ix, iz + 1)]!;
-  const d = heights[gridIndex(resolution, ix + 1, iz + 1)]!;
-  return tx + tz <= 1 ? a + (b - a) * tx + (c - a) * tz
-    : d + (c - d) * (1 - tx) + (b - d) * (1 - tz);
-}
+export { capeSurface };
 
 interface KeeperCottagePier {
   id: string;

@@ -1,8 +1,12 @@
+import { shopSite } from './SnotShop';
 import { SnowGoats } from './SnowGoats';
 import { RoadsideBreaks } from './RoadsideBreaks';
 import { IslandPost } from './IslandPost';
 import { Keepsakes, placeArtifacts } from './Keepsakes';
 import type { HappeningId } from './IslandHappenings';
+import { islandDrivingSurface } from '../world/ambient-navigation';
+import { NpcCapsules } from './NpcCapsules';
+import { isMidway, rideRotation } from './MidwayRides';
 import { IslandTravel, type Ride } from './IslandTravel';
 import type { TrialId } from './TravelTrials';
 import { TownFixtures } from './TownFixtures';
@@ -11,11 +15,14 @@ import { placeTownSecrets } from './TownSites';
 import { PrizeArcade } from './PrizeArcade';
 import { LandShark } from './LandShark';
 import { StuntGear, type StuntSound } from './StuntGear';
+import { diningFloor, dinnerInReach } from '../world/copper-claw';
+import { SeafoodDelivery } from './SeafoodDelivery';
 import { Toybox } from './Toybox';
+import { IslandExploration } from './IslandExploration';
 import type { RigidBody, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
 import {
   PhysicsWorld, GoatRagdoll, RAPIER, V, forward, add, sub, mul, rotate, collisionGroups,
-  type Vec3, type GoatSize, type MovementInput, type PhysicsEvent, type RayHit,
+  type Vec3, type Quat, type GoatSize, type MovementInput, type PhysicsEvent, type RayHit,
 } from '../physics';
 import {
   generateIsland, buildRapierColliders, heightAt, zoneAt,
@@ -50,9 +57,11 @@ import { IslandLifeDirector } from './IslandLifeDirector';
 import { IslandTraffic } from './IslandTraffic';
 import { IslandCrew } from './IslandCrew';
 import { Postmaster } from './Postmaster';
+import { MarketCart, type CartCargo } from './MarketCart';
 import { MarketScene, MARKET_CRATE_ID, MARKET_FRUIT_BODY_TAG } from './MarketScene';
 import { PartySession } from './PartySession';
 import type { GameProgress } from './Persistence';
+import { TownActivities } from '../world/town-activities';
 import { findStockBaleSeat, isLegacyStockBale } from './HoofingtonStock';
 
 export const FIXED_DT = 1 / 60;
@@ -157,11 +166,16 @@ function sceneryAudioMaterial(prop: PropDescriptor | undefined): SceneryAudioMat
 export class Game {
   readonly physics: PhysicsWorld;
   readonly island: IslandData;
+  readonly townActivities: TownActivities;
   readonly travel: IslandTravel;
+  readonly midwayBall:RigidBody;
+  private readonly ballRack:Vec3;
   private aboardPose: Array<{ body: RigidBody; offset: Vec3; rotation: ReturnType<RigidBody['rotation']> }> = [];
   private embarkHeading = 0;
+  readonly delivery: SeafoodDelivery;
   readonly colliders: ColliderBuild;
   readonly rules: GameSimulation;
+  readonly exploration: IslandExploration;
   readonly goat: GoatRagdoll;
   readonly toys = new Toybox(this);
   readonly prizes: PrizeArcade;
@@ -181,13 +195,16 @@ export class Game {
   readonly snowGoats: SnowGoats;
   readonly roadsideBreaks: RoadsideBreaks;
   readonly happenings: IslandHappenings;
+  readonly prankCounter: ReturnType<typeof shopSite>;
   readonly keepsakes: Keepsakes;
   private rewardMilestones = -1;
   readonly life: IslandLifeDirector;
+  private readonly residentCapsules: NpcCapsules;
   readonly traffic: IslandTraffic;
   readonly postmaster: Postmaster;
   readonly crew: IslandCrew;
   readonly market: MarketScene;
+  readonly cart: MarketCart;
   private readonly lifeObstacleSources: Array<{ body: RigidBody; radius: number; height: number }> = [];
   private readonly lifeObstacles: Array<{ position: Vec3; radius: number; height: number }> = [];
   private acknowledgedGigAttempt = 0;
@@ -246,11 +263,16 @@ export class Game {
   private constructor(physics: PhysicsWorld, island: IslandData, colliders: ColliderBuild, options: GameOptions) {
     this.roadsideBreaks = new RoadsideBreaks(island);
     this.physics = physics;
+    this.residentCapsules = new NpcCapsules(physics);
     this.island = island;
+    this.townActivities = new TownActivities(island, options.progress?.townActivities);
+    this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps,
+      (type,position)=>this.sendMaterialAudio({type,position:{...position}}),islandDrivingSurface(island),
+      (x,z,r,y)=>this.traffic.roofAt(x,z,r,y));
     this.landShark = new LandShark(island);
     this.snowGoats = new SnowGoats(island, options.progress?.snowGoats);
-    this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps);
     this.colliders = colliders;
+    this.delivery = new SeafoodDelivery(physics, island);
     this.craneCenter = island.pois.find(poi => poi.id === 'crane-yard')!.center;
     const noClimbGuardPrefixes = [DAM_FRONT_GUARD.prefix, DAM_BACK_GUARD.prefix,
       DAM_ACCESS_GUARD_ID, LIGHTHOUSE_ACCESS_GUARD_ID, BOARDWALK_SHORE_GUARD_ID];
@@ -281,6 +303,7 @@ export class Game {
     } catch {
       this.rules = new GameSimulation(1987);
     }
+    this.exploration = new IslandExploration(island, this.rules.wallet, options.progress?.exploration);
     const spawn = island.spawns[0]!;
     const floor = [colliders.terrain, ...colliders.paths];
     const terrainY = heightAt(island, spawn.position.x, spawn.position.z);
@@ -417,18 +440,32 @@ export class Game {
       timber(0,1.48,1.92,1.03,.18);
       for (const side of [-1,1]) timber(side*.76,.91,.15,1.8,.18);
     }
+    this.prankCounter = shopSite(island);
+    if (this.prankCounter) {
+      const {x,y,z,scale} = this.prankCounter;
+      this.physics.createGround(V(.44*scale,.53*scale,1.58*scale), V(x,y+.53*scale,z));
+    }
     this.keepsakes = new Keepsakes(placeArtifacts(island, this.happenings.sites), options.progress?.keepsakes, this.rewardEvidence());
     this.mailboxes = island.props.filter(prop => prop.kind === 'mailbox').map(prop => {
       const { x, y, z } = prop.transform.position;
       return { x, y: y - prop.size.y / 2, z };
     });
     this.life = new IslandLifeDirector(island, this.gigs.boards.map(board => board.position), this.happenings.bakery?.site);
+    const bandit=this.travel.craft.bumper;
+    this.ballRack=add(bandit.home,mul(forward(bandit.heading),3.7));
+    this.ballRack.y=this.travel.terrain(this.ballRack.x,this.ballRack.z)+.59;
+    this.midwayBall=physics.raw.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(this.ballRack.x,this.ballRack.y,this.ballRack.z).setLinearDamping(.38).setAngularDamping(.46).setCcdEnabled(true));
+    physics.raw.createCollider(RAPIER.ColliderDesc.ball(.58).setMass(4).setRestitution(.68).setFriction(.72),this.midwayBall);
+    physics.registerBody(this.midwayBall,{kind:'midway-pinball'});
     this.crew = new IslandCrew(island, this.happenings, this.travel, this.life.plan.navigation.surfaceAt, physics,
       [colliders.terrain, ...colliders.paths]);
     this.postmaster = new Postmaster(island, this.life.plan.navigation.surfaceAt, physics);
     this.traffic = new IslandTraffic(island, this.happenings.sites, physics);
+    this.cart = new MarketCart(physics,island,type => this.sendMaterialAudio({type,position:this.cart.position}),()=>this.cartCargo());
     this.market = new MarketScene(physics, island, colliders, this.budget);
     const town = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
+    this.lifeObstacleSources.push({body:this.cart.body,radius:1.55,height:1.35});
     for (const [id, body] of colliders.bodies) {
       const prop = island.props.find(p => p.id === id);
       if (!prop || prop.body.type !== 'dynamic' ||
@@ -684,7 +721,8 @@ export class Game {
     const boardwalk = this.island.pois.find(p => p.id === 'baa-ardwalk')!;
     addLauncher(boardwalk.center.x + 6, boardwalk.center.z + 12, V(.2, .93, -.3));
     for (const prop of this.island.props) {
-      if (prop.kind !== 'trampoline' || (prop.poiId !== 'hoofington' && prop.poiId !== 'baa-ardwalk')) continue;
+      const district = prop.poiId ?? prop.streetDistrict;
+      if (prop.kind !== 'trampoline' || (district !== 'hoofington' && district !== 'baa-ardwalk')) continue;
       const position = prop.transform.position;
       const halfExtents = V(prop.size.x / 2, prop.size.y / 2, prop.size.z / 2);
       const id = this.surfaces.createTrampoline({
@@ -861,6 +899,7 @@ export class Game {
       throw new RangeError('frameSeconds must be a finite, non-negative number');
     }
     if (this.travel.active && (this.party.match || this.gigs.active?.status === 'running')) this.leaveRide(true);
+    if (this.cart.ridden && !this.travelAvailable) this.leaveCart(false);
     this.intent = intent;
     this.grazePending ||= !!intent.graze;
     // The renderer can sample both edges before physics advances. Keep their
@@ -876,7 +915,7 @@ export class Game {
       }
       state.sampled = pressed;
     }
-    if (this.travel.active) return this.physics.step(seconds);
+    if (this.travel.active || this.cart.ridden) return this.physics.step(seconds);
     if (intent.toggleBuild) this.buildMode = !this.buildMode;
     if (intent.buildPiece) this.buildPiece = intent.buildPiece;
     if (intent.placeBuild && this.buildMode) this.placeBuild();
@@ -901,8 +940,14 @@ export class Game {
   step(intent: PlayerIntent = {}): void { this.advance(FIXED_DT, intent); }
 
   private beforeTick(dt: number): void {
+    this.cart.setAvailable(!this.party.match && this.gigs.active?.status !== 'running');
     const ambientEnabled = this.ambientLifeEnabled;
     this.townFixtures.setEnabled(ambientEnabled);
+    if ((!ambientEnabled || this.cart.ridden) && this.town.site) this.town.reset();
+    for (const resident of this.life.residents) {
+      const height = resident.height * (1 - .25 * (resident.seat?.progress ?? 0));
+      this.residentCapsules.sync(resident.id, resident.position, height, resident.radius);
+    }
     const weather = islandWeather(this.physics.time, this.season);
     this.roadsideBreaks.update(weather, this.water.seaLevel);
     this.snowGoats.syncColliders(this.physics, this.season === 'winter');
@@ -927,6 +972,12 @@ export class Game {
       }
       intent[button] = state.applied;
     }
+    if (this.cart.ridden) {
+      this.rules.update(dt);
+      if (this.cart.drive(dt,intent)) this.leaveCart(true);
+      else this.movePassenger(this.cart.seat(),this.cart.heading,this.cart.body.rotation());
+      return;
+    }
     if (this.travel.active) {
       this.landShark.reset();
       this.stuntGear.reset();
@@ -934,9 +985,34 @@ export class Game {
       this.rules.update(dt);
       const reward = this.travel.tick(dt, intent, this.water.seaLevel, this.physics.time);
       if (reward) this.rules.wallet.credit(reward, 'travel-trial');
-      this.moveRider();
+      const craft=this.travel.craft[this.travel.active];
+      if(craft.kind==='bumper'){
+        const ball=this.midwayBall.translation(),dx=ball.x-craft.position.x,dz=ball.z-craft.position.z,d=Math.hypot(dx,dz);
+        if(d>.01 && d<1.5*(craft.scale??1)+.58 && Math.abs(ball.y-craft.position.y)<1.8){
+          const v=this.midwayBall.linvel(),push=Math.max(0,Math.abs(craft.speed)*.95-(v.x*dx+v.z*dz)/d);
+          if(push)this.midwayBall.applyImpulse(mul(V(dx/d,.06,dz/d),this.midwayBall.mass()*push),true);
+        }
+      }
+      if(craft.kind==='bumper' && this.travel.midway.takeKick()){
+        const nose=add(craft.position,mul(forward(craft.heading),1.4*(craft.scale??1)));
+        nose.y+=.7;
+        const hit=new Set<number>();
+        this.physics.raw.intersectionsWithShape(nose,yawQuaternion(-craft.heading),new RAPIER.Ball(2*(craft.scale??1)),collider=>{
+          const body=collider.parent();if(body)hit.add(body.handle);
+          return true;
+        });
+        // Rapier borrows its body set during the shape query. Apply impulses only after it returns.
+        for(const handle of hit){
+          const body=this.physics.raw.getRigidBody(handle);
+          if(!body?.isDynamic()||!body.isEnabled()||this.goat.ownsBody(body))continue;
+          const pos=body.translation(),dx=pos.x-craft.position.x,dz=pos.z-craft.position.z,len=Math.hypot(dx,dz)||1;
+          body.applyImpulse(mul(V(dx/len*8,5,dz/len*8),Math.min(60,body.mass())),true);
+        }
+      }
+      this.movePassenger(this.travel.seat(),craft.heading,isMidway(craft.kind)?rideRotation(craft):undefined);
       return;
     }
+    this.delivery.step(dt, this.goat.torso.translation(), this.goat.size, !!this.party.match);
     if (this.pendingSize !== null && this.goat.size !== this.pendingSize) {
       this.water.untrack(this.goat.torso);
       const run = this.gigs.active;
@@ -1398,6 +1474,8 @@ export class Game {
 
   /** The authored decking is raised above both the coastline and the offshore rescue boundary. */
   isAbovePierDeck(p: Vec3): boolean {
+    const floor = diningFloor(this.island,p);
+    if (floor !== undefined && p.y >= floor) return true;
     return this.pierDecks.some(deck => {
       const { position, rotationY } = deck.transform;
       if (p.y < position.y) return false;
@@ -1423,9 +1501,12 @@ export class Game {
       p.y < -35 || p.y > 500 || !Number.isFinite(p.y);
     const offshore = heightAt(this.island, Math.max(-this.island.size/2, Math.min(this.island.size/2, p.x)),
       Math.max(-this.island.size/2, Math.min(this.island.size/2, p.z))) < this.water.seaLevel - .3;
-    const swimming = !this.travel.active && offshore && p.y < this.water.seaLevel + 2.1 * g.size;
+    const nearWater = !this.travel.active && offshore && p.y < this.water.seaLevel + 2.1 * g.size;
+    const supperPier = nearWater ? diningFloor(this.island, p) : undefined;
+    const swimming = nearWater && (supperPier === undefined || supperPier <= this.water.seaLevel || p.y < supperPier);
     this.drownSeconds = swimming ? this.drownSeconds + dt : 0;
-    if ((!this.travel.active && out) || (!this.party.match && this.drownSeconds > 2.5)) this.respawn();
+    const rescued = (!this.travel.active && out) || (!this.party.match && this.drownSeconds > 2.5);
+    if (rescued) this.respawn();
     for (const [handle, piece] of this.fallingPieces) {
       if (!this.physics.raw.getRigidBody(handle) || this.physics.time - piece.born > 14 ||
           piece.body.translation().y < -25) {
@@ -1434,6 +1515,7 @@ export class Game {
         this.fallingPieces.delete(handle);
       }
     }
+    if (this.exploring && !rescued) this.exploration.step(p, g.size, this.districtAt(p), this.physics.time);
     if (!this.party.match) this.gigs.tick(tickClimb);
     this.party.afterTick();
     if (this.season === 'winter' && this.ambientLifeEnabled && g.locomotion.grounded && !g.isRagdoll) {
@@ -1559,12 +1641,32 @@ export class Game {
   /** Incremented on every player warp so presentation can reset its own history. */
   get teleportVersion(): number { return this.teleports; }
 
-  get location(): string {
+  get atPrankCounter(): boolean {
+    const site = this.prankCounter;
+    if (!site || !this.exploring || this.buildMode || this.travel?.active) return false;
     const p = this.goat.torso.translation();
+    return p.x >= site.x - .4*site.scale && Math.abs(p.y-site.y) < 3*this.goat.size &&
+      Math.hypot(p.x-site.x,p.z-site.z) < 3.8*site.scale;
+  }
+
+  get atDinnerCounter(): boolean {
+    return this.exploring && dinnerInReach(this.island, this.goat.torso.translation());
+  }
+
+  get exploring(): boolean {
+    return !this.party.match && this.gigs.director.status !== 'running' && !this.hasGigResult;
+  }
+
+  districtAt(p: Vec3) {
     const zone = this.isAbovePierDeck(p) ? 'baa-ardwalk' : zoneAt(this.island, p.x, p.z);
-    const poi = this.island.pois.find(site => site.id === zone) ??
+    return this.island.pois.find(site => site.id === zone) ??
       this.island.pois.find(site => Math.hypot(site.center.x - p.x, site.center.z - p.z) < site.radius * 1.25);
-    return poi?.name ?? 'Billy Isle';
+  }
+
+  get location(): string {
+    const p = this.goat.torso.translation(), floor = diningFloor(this.island,p);
+    if (floor !== undefined && p.y >= floor && p.y < floor + 8) return 'The Copper Claw';
+    return this.districtAt(p)?.name ?? 'Billy Isle';
   }
 
   get travelAvailable(): boolean {
@@ -1575,11 +1677,77 @@ export class Game {
     if (!this.travelAvailable || this.travel.active) return false;
     const feet = this.happeningPosition();
     if (atStation && this.travel.station(feet) !== id) return false;
-    this.travel.board(id, atStation ? feet : undefined);
+    if (this.cart?.ridden) this.leaveCart(false);
+    this.travel.board(id, atStation ? feet : undefined, this.goat.size);
+    if(id==='bumper' && (!atStation || Math.hypot(feet.x-this.ballRack.x,feet.z-this.ballRack.z)<8)){
+      this.midwayBall.setTranslation(this.ballRack,true);this.midwayBall.setLinvel(V(),true);this.midwayBall.setAngvel(V(),true);
+    }
+    this.mountPassenger(this.travel.seat(),this.travel.craft[id].heading);
+    return true;
+  }
+
+  private cartCargo(): CartCargo[] {
+    const candidates: CartCargo[]=[];
+    for (const fruit of this.market.items)
+      if (fruit.body?.isValid() && fruit.body.isEnabled()) candidates.push({name:fruit.model,body:fruit.body});
+    for (const [handle,prop] of this.propByBody) {
+      if (!prop.lickable || prop.body.type!=='dynamic' || Math.max(prop.size.x,prop.size.y,prop.size.z)>1.24) continue;
+      const body=this.physics.raw.getRigidBody(handle);
+      if (body?.isEnabled()) candidates.push({name:prop.kind.replaceAll('-',' '),body});
+    }
+    return candidates;
+  }
+
+  get cartPrompt(): string | undefined {
+    if (!this.travelAvailable || this.travel.active || this.prizes.trial) return;
+    if (this.cart.ridden) return 'STEP OFF CART';
+    const feet=this.goat.torso.translation();
+    if (this.cart.nearby(feet)) return 'RIDE SHOPPING CART';
+    if (this.cart.canRecall(feet)) return 'RETURN SHOPPING CART';
+  }
+
+  private get townSite() {
+    if (!this.travelAvailable || this.travel.active || this.cart.ridden || this.prizes.trial) return;
+    return this.townActivities.nearby(this.happeningPosition());
+  }
+
+  get townPrompt(): string | undefined {
+    const site = this.townSite;
+    if (site) return this.townActivities.prompt(site, this.physics.time);
+  }
+
+  interactWithTown(): boolean {
+    const site = this.townSite;
+    return !!site && this.townActivities.use(site, this.physics.time);
+  }
+
+  interactCart(): boolean {
+    const action=this.cartPrompt;
+    if (!action) return false;
+    if (this.cart.ridden) this.leaveCart(false);
+    else if (this.cart.canRecall(this.goat.torso.translation())) this.cart.recall();
+    else {
+      this.cart.mount(this.intent,this.goat.size);
+      this.mountPassenger(this.cart.seat(),this.cart.heading);
+    }
+    return true;
+  }
+
+  private leaveCart(bail: boolean): void {
+    this.cart.dismount(bail);
+    const seat=this.cart.seat(), heading=this.cart.heading;
+    const side=rotate(yawQuaternion(-heading),V(1.65,bail ? .8 : .15,0));
+    this.releasePassenger(add(seat,side),heading);
+    if (bail) {
+      const velocity=add(this.cart.body.linvel(),V(0,4.8,0));
+      this.goat.flop();
+      for (const body of this.goat.bodies) body.setLinvel(velocity,true);
+    }
+  }
+
+  private mountPassenger(seat: Vec3, heading: number): void {
     this.rules.abilities.cancelActions(this.syncHeldButtons());
-    const heading = this.travel.craft[id].heading;
-    // Align the entire rig once, preserving its joints while the vehicle carries it.
-    this.positionGoat(this.travel.seat(), -heading);
+    this.positionGoat(seat, -heading);
     this.embarkHeading = heading;
     const center = this.goat.torso.translation();
     this.aboardPose = this.goat.bodies.map(body => ({
@@ -1587,7 +1755,6 @@ export class Game {
     }));
     this.water.untrack(this.goat.torso);
     for (const {body} of this.aboardPose) body.setEnabled(false);
-    return true;
   }
 
   startTravelTrial(id: TrialId): boolean {
@@ -1596,12 +1763,10 @@ export class Game {
     return true;
   }
 
-  private moveRider(): void {
-    const id = this.travel.active!;
-    const heading = this.travel.craft[id].heading;
-    const rotation = yawQuaternion(this.embarkHeading-heading);
-    const seat = this.travel.seat();
-    seat.y += .92*this.goat.size;
+  private movePassenger(seat: Vec3, heading: number, vehicleRotation?: Quat): void {
+    const rotation = vehicleRotation ? multiplyRotation(vehicleRotation,yawQuaternion(this.embarkHeading)) : yawQuaternion(this.embarkHeading-heading);
+    const riderHeight=V(0,.92*this.goat.size,0);
+    seat=add(seat,vehicleRotation ? rotate(vehicleRotation,riderHeight) : riderHeight);
     for(const pose of this.aboardPose){
       pose.body.setTranslation(add(seat,rotate(rotation,pose.offset)),false);
       pose.body.setRotation(multiplyRotation(rotation,pose.rotation),false);
@@ -1615,16 +1780,21 @@ export class Game {
     const heading=this.travel.craft[id].heading;
     const exit=this.travel.exit(this.water.seaLevel,this.physics.time,returnHome);
     if(!exit)return false;
+    this.releasePassenger(exit,heading);
+    return true;
+  }
+
+  private releasePassenger(exit: Vec3,heading: number): void {
     this.rules.abilities.cancelActions(this.syncHeldButtons());
     for(const {body} of this.aboardPose)body.setEnabled(true);
     this.aboardPose=[];
     this.positionGoat(exit,-heading);
     this.water.track(this.goat.torso,{buoyancyScale:.7,paddleSpeed:2.6});
-    return true;
   }
 
   /** Reposition a whole linked ragdoll without destroying its joints. Also used by rescue. */
   teleport(position: Vec3, uprightHeading?: number): void {
+    if(this.cart?.ridden)this.leaveCart(false);
     if(this.travel.active)this.leaveRide(true);
     this.positionGoat(position,uprightHeading);
   }
@@ -1775,7 +1945,7 @@ export class Game {
     shark.update(feet,this.physics.time,this.ambientLifeEnabled,this.keepsakes.equipped.back==='land-shark',
       !goat.isRagdoll && !!input.jump,support,()=>{
         const lift=Math.max(0,10.8*Math.sqrt(shark.scale)-goat.torso.linvel().y);
-        for (const body of goat.bodies) body.applyImpulse(V(0,lift*body.mass(),0),true);
+        goat.applyVelocityChange(V(0,lift,0));
         this.sendMaterialAudio({type:'shark-breach',position:feet});
       },()=>this.keepsakes.winLandShark(this.physics.time));
     if (shark.cleared>cleared) this.sendMaterialAudio({type:'shark-ring',position:feet});
@@ -1790,6 +1960,8 @@ export class Game {
   get happeningMessage() {
     if (this.party.match || this.gigs.active?.status === 'running' || this.pendingGigResult || this.buildMode) return;
     const feet = this.happeningPosition(), time = this.physics.time;
+    const streetNotice = this.townActivities.notice(time);
+    if (streetNotice) return streetNotice;
     const prize=this.ambientLifeEnabled && this.prizes.message;
     if(prize && this.prizes.trial)return prize;
     const shark = this.ambientLifeEnabled && this.landShark.message(feet,time,this.keepsakes.earned.has('land-shark'));
@@ -1800,7 +1972,7 @@ export class Game {
       const counter = this.happenings.message(feet, time);
       if (counter) return { ...counter, source: post.source };
     }
-    return post ?? this.town.message ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
+    return post ?? (this.ambientLifeEnabled && !this.cart.ridden ? this.town.message : undefined) ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
       (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
       (this.season === 'winter' && this.ambientLifeEnabled ? this.snowGoats.message(time) : undefined) ?? this.keepsakes.direction(feet);
   }
@@ -1808,6 +1980,8 @@ export class Game {
   exportProgress(): GameProgress {
     const progress: GameProgress = { gameplay: this.rules.toJSON(), gigs: this.gigs.director.toJSON(),
       gigBodies: this.gigs.saveBodies(), acknowledgedGigAttempt: this.acknowledgedGigAttempt,
+      exploration: this.exploration.toJSON(),
+      townActivities: this.townActivities.snapshot(),
       keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
     if (this.town.found.size) progress.townSecrets=this.town.snapshot();
     if (this.snowGoats.sculptures.length) progress.snowGoats = this.snowGoats.sculptures.map(s => ({...s}));
@@ -1822,11 +1996,12 @@ export class Game {
     return progress;
   }
 
-  get pendingGigResult() {
-    const run = this.gigs.active;
-    return (run?.status === 'completed' || run?.status === 'failed') &&
-      run.attemptId > this.acknowledgedGigAttempt ? run : null;
+  private get hasGigResult(): boolean {
+    const { status, attemptId } = this.gigs.director;
+    return (status === 'completed' || status === 'failed') && attemptId > this.acknowledgedGigAttempt;
   }
+
+  get pendingGigResult() { return this.hasGigResult ? this.gigs.active : null; }
 
   acknowledgeGigResult(): void {
     const result = this.pendingGigResult;
@@ -1848,6 +2023,7 @@ export class Game {
     this.vfxCueListeners.clear();
     this.materialAudioListeners.clear();
     this.life.dispose();
+    this.residentCapsules.dispose();
     this.traffic.dispose();
     this.crew.dispose();
     this.postmaster.dispose();

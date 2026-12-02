@@ -71,6 +71,13 @@ type Geometry = {
   checkboxHiddenAttribute: boolean;
 };
 
+// Size the layout viewport independently of the OS window borders and scrollbars.
+function sizedFrame(content: string, width: number, height: number): string {
+  const source = content.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+  return '<!doctype html><meta charset="utf-8"><output id="geometry-result"></output>' +
+    '<iframe style="border:0;width:' + width + 'px;height:' + height + 'px" srcdoc="' + source + '"></iframe>';
+}
+
 function measureHud(width: number, height: number, active: boolean, longCopy: boolean): Geometry {
   const head = new ElementStub();
   vi.stubGlobal('document', { head, createElement: () => new ElementStub() });
@@ -137,22 +144,22 @@ function measureHud(width: number, height: number, active: boolean, longCopy: bo
       checkboxVisible: getComputedStyle(checkbox).display !== 'none',
       checkboxHiddenAttribute: checkbox.hidden
     };
-    document.getElementById('geometry-result').textContent = JSON.stringify(result);
+    parent.document.getElementById('geometry-result').textContent = JSON.stringify(result);
   `;
   // Tests measure the actual generated DOM and styles, not a duplicate card fixture.
   // Sprite URLs are omitted: only the paint changes, never the geometric boxes.
-  const html = '<!doctype html><meta charset="utf-8"><style>html,body{margin:0}' +
+  const html = sizedFrame('<!doctype html><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden}' +
     css.replace(/url\("[^"]*"\)/g, 'none') + '</style>' +
     '<div class="gg-ui" style="position:relative;width:' + width + 'px;height:' + height + 'px">' +
     markup.replace(/src="[^"]*"/g, 'src=""') + '</div>' +
-    '<output id="geometry-result"></output><script>' + js + '</script>';
+    '<script>' + js + '</script>', width, height);
   const dir = mkdtempSync(join(tmpdir(), 'gig-card-dom-'));
   try {
     const file = join(dir, 'fixture.html');
     writeFileSync(file, html);
     const stdout = dumpChromeDom(pathToFileURL(file).href, {
       width, height, timeoutMs: 35000,
-      expectedOutput: '<output id="geometry-result">',
+      expectedOutput: '<output id="geometry-result">{',
     });
     const raw = stdout.match(/<output id="geometry-result">([^<]+)<\/output>/)?.[1];
     if (!raw) throw new Error('Chrome did not return geometry: ' + stdout.slice(-800));
@@ -183,6 +190,7 @@ function measurePartyResults(width: number, height: number): PartyGeometry {
   const placements = players.map(({ id }, index) =>
     ({ playerId: id, rank: index === 2 ? 2 : index + 1 }));
   const game = {
+    exploration: { revision: 0, collected: new Set<string>() }, island: { relics: [] },
     rules: { unlocks: { isUnlocked: () => false }, wallet: { coins: 0 } }, gigs: { director: { ownedCosmetics: [] } },
     party: { title: 'Rising Tide', match: { tideLevel: 12, toJSON: () => ({
       mode: 'rising-tide', players, placements, tick: 3500, playTicks: 3330,
@@ -217,13 +225,8 @@ function measurePartyResults(width: number, height: number): PartyGeometry {
       finalRowReachable: last.top >= box.top - 1 && last.bottom <= box.bottom + 1
     });
   `;
-  // A sized frame has the requested media-query and dvh dimensions even if
-  // desktop Chromium imposes a minimum top-level browser window width.
-  const frame = ('<!doctype html><meta charset="utf-8"><style>html,body{margin:0}' + css +
-    '</style><div class="gg-shell">' + markup + '</div><script>' + js + '</script>')
-    .replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-  const html = '<!doctype html><meta charset="utf-8"><output id="geometry-result"></output>' +
-    '<iframe style="border:0;width:' + width + 'px;height:' + height + 'px" srcdoc="' + frame + '"></iframe>';
+  const html = sizedFrame('<!doctype html><meta charset="utf-8"><style>html,body{margin:0}' + css +
+    '</style><div class="gg-shell">' + markup + '</div><script>' + js + '</script>', width, height);
   const directory = mkdtempSync(join(tmpdir(), 'party-results-dom-'));
   try {
     const file = join(directory, 'fixture.html');

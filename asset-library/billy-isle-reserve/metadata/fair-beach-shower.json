@@ -1,0 +1,52 @@
+{
+  "id": "fair-beach-shower",
+  "name": "Sandy-hooves rinse station",
+  "family": "boardwalk",
+  "description": "A curved shower pipe, broad water-saving head, hoof tap and duckboard.",
+  "tags": [
+    "beach",
+    "utility"
+  ],
+  "tier": "prop",
+  "path": "models/boardwalk/fair-beach-shower.glb",
+  "thumbnail": "previews/boardwalk/fair-beach-shower.jpg",
+  "triangles": 2584,
+  "vertices": 4712,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 133700,
+  "dimensions_m": [
+    1.032,
+    2.4986,
+    1.195
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Duckboard",
+    "Duckboard.001",
+    "Duckboard.002",
+    "Duckboard.003",
+    "Duckboard.004",
+    "Duckboard.005",
+    "Duckboard.006",
+    "Riser",
+    "Shower arch",
+    "Shower neck",
+    "Broad shower head",
+    "Shower underside",
+    "Foot wash spout",
+    "Turn valve",
+    "Tap plate"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

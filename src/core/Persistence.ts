@@ -4,6 +4,7 @@ import type { GigSnapshot } from '../gigs';
 import type { GigBodySave } from './GigSession';
 import type { Game } from './Game';
 import type { Vec3 } from '../physics';
+import type { ExplorationSave } from './IslandExploration';
 
 export interface RooftopPose {
   position: Vec3;
@@ -16,15 +17,18 @@ export interface GigPlayerPose extends RooftopPose {
 
 export interface GameProgress {
   gameplay: GameSnapshot;
+  exploration?: ExplorationSave;
   gigs: GigSnapshot;
   gigBodies: GigBodySave[];
   acknowledgedGigAttempt?: number;
   post?: import('./IslandPost').PostSave;
+  townActivities?: import('../world/town-activities').TownActivitySave;
   keepsakes?: import('./Keepsakes').KeepsakeSave;
   snowGoats?: import('./SnowGoats').SnowSculpture[];
   trialBests?: import('./TravelTrials').TrialBests;
-  /** Stable IDs of one-time local discoveries; absent in older saves. */
+  /** Stable IDs of discovered town rumours; absent in older saves. */
   townSecrets?: import('./TownSites').TownId[];
+  /** Stable IDs of one-time local discoveries; absent in older saves. */
   happenings?: import('./IslandHappenings').HappeningId[];
   gigPlayerPose?: GigPlayerPose;
   /** Saves made before remote gigs kept the player's position. */

@@ -40,18 +40,12 @@ it('seats the real Hoofington, Downtown and Pines tree soles against their terra
     else expect(clearance).toBeCloseTo(-.10, 4);
     const gaps = foot.filter(p => p.y <= bottom + .03).map(p => p.y - terrain(p.x, p.z));
     expect(gaps.length).toBeGreaterThan(0);
-    expect(Math.max(...gaps)).toBeLessThan(.02);
+    expect(Math.max(...gaps), 'root contact at ' + x + ', ' + z).toBeLessThan(.02);
   };
   // The blue-house grove and the trees by the Pines track in the low sweep.
-  const treeSites = [
-    ['tree-oak', -96.881, 128.876], ['tree-oak', -101.565, 111.133],
-    ['tree-oak', -80.276, 123.713], ['tree-pine', -104.944, -126.346],
-    ['tree-pine', -123.845, -139.252], ['tree-pine', -109.994, -141.368],
-  ] as const;
-  const props = treeSites.map(([kind, x, z]) => island.props.find(prop => {
-    const at = prop.transform.position;
-    return prop.kind === kind && Math.hypot(at.x - x, at.z - z) < .1;
-  })!);
+  const treeIds = ['detail-island-tree-oak-432','detail-island-tree-oak-815','detail-island-tree-oak-723',
+    'detail-whispering-pines-tree-pine-796','whispering-pines-tree-pine-186','whispering-pines-tree-pine-177'];
+  const props=treeIds.map(id=>island.props.find(prop=>prop.id===id)!);
   const load = async (path: string): Promise<THREE.Group> => {
     const bytes = Uint8Array.from(readFileSync('public/' + path)).buffer;
     return (await new GLTFLoader().parseAsync(bytes, '')).scene;

@@ -1,0 +1,55 @@
+{
+  "id": "works-pump-skid",
+  "name": "Bluewater pump skid",
+  "family": "works",
+  "description": "Open skid containing a round centrifugal pump, ribbed motor and oversized red isolator.",
+  "tags": [
+    "dam",
+    "pump",
+    "machine"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-pump-skid.glb",
+  "thumbnail": "previews/works/works-pump-skid.jpg",
+  "triangles": 2008,
+  "vertices": 1030,
+  "materials": 4,
+  "primitives": 4,
+  "bytes": 40272,
+  "dimensions_m": [
+    1.75,
+    1.4603,
+    0.96
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Skid runner",
+    "Skid runner.001",
+    "Pump mounting bed",
+    "Centrifugal housing",
+    "Pump inlet",
+    "Inlet flange",
+    "Electric motor",
+    "Motor cooling rib",
+    "Motor cooling rib.001",
+    "Motor cooling rib.002",
+    "Motor cooling rib.003",
+    "Motor cooling rib.004",
+    "Terminal box",
+    "Outlet elbow",
+    "Outlet collar",
+    "Isolation handle",
+    "Handle bar"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

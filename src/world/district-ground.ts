@@ -57,13 +57,30 @@ export function groundUV(geometry: THREE.BufferGeometry, tile: number): void {
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
-export function buildDistrictGround(island: IslandData) {
+export function buildDistrictGround(island: IslandData, bitmapGroundTextures = false) {
   const group = new THREE.Group();
   group.name = 'district-ground-finishes';
-  const materials = districtMaterials();
+  const materials = districtMaterials(bitmapGroundTextures);
   const { applyMap } = materials;
   const scale = island.size / 600, n = island.resolution, step = island.size / (n - 1);
   const pavedCells = new Set<number>();
+  const streetCells = new Set<number>();
+  function reserve(x: number, z: number, radius: number): void {
+    const cx = Math.round((x / island.size + .5) * (n - 1)), cz = Math.round((z / island.size + .5) * (n - 1));
+    const r = Math.ceil(radius / step);
+    for (let iz = cz - r; iz <= cz + r; iz++) for (let ix = cx - r; ix <= cx + r; ix++)
+      if (Math.hypot(gridCoordinate(island.size, n, ix) - x, gridCoordinate(island.size, n, iz) - z) < radius + step * .65)
+        streetCells.add(gridIndex(n, ix, iz));
+  }
+  for (const street of island.streets ?? []) {
+    for (const p of street.points) reserve(p.x, p.z, street.width / 2 + street.sidewalk);
+    for (const { from, to, width } of street.walks) {
+      const count = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / step));
+      for (let i = 0; i <= count; i++)
+        reserve(from.x + (to.x - from.x) * i / count, from.z + (to.z - from.z) * i / count, width / 2);
+    }
+    for (const court of street.courts) for (const p of court.pieces) reserve(p.bottom.x, p.bottom.z, p.length * .66);
+  }
   for (const poi of island.pois) {
     const finish = finishes[poi.id];
     const patches = finish.swaths.map(([x, z, length, width, degrees]) => ({
@@ -174,8 +191,9 @@ export function buildDistrictGround(island: IslandData) {
 
   return {
     group, applyMap,
-    pavedAt(x: number, z: number) {
-      return pavedCells.has(gridIndex(n, Math.round((x + island.size / 2) / step), Math.round((z + island.size / 2) / step)));
+    pavedAt(x: number, z: number, includeStreets = true) {
+      const cell = gridIndex(n, Math.round((x + island.size / 2) / step), Math.round((z + island.size / 2) / step));
+      return pavedCells.has(cell) || (includeStreets && streetCells.has(cell));
     },
     update(camera: THREE.Vector3) {
       for (const mesh of group.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>[]) {

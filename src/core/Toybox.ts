@@ -74,7 +74,7 @@ export class Toybox {
         if (this.gas < 25) { this.say('Run to build pressure · 25% to vent'); return; }
         const power = this.gas / 100;
         this.gas = 0;
-        const hits = this.moveProps(p, 4 + power * 5, power, false);
+        const hits = this.moveProps(p, (4 + power * 5) * (g.keepsakes.equipped.back === 'whoopee-pack' ? 1.5 : 1), power, false);
         this.kick(V(facing.x * 3 * power, 3 + 4 * power, facing.z * 3 * power));
         this.emit(id, p, power);
         this.say(hits ? 'Blast! Props punted: ' + hits : 'Blast! Run to refill');
@@ -84,20 +84,20 @@ export class Toybox {
         if (this.glob) return;
         const pitch = intent.cameraPitch ?? 0;
         const direction = V(facing.x * Math.cos(pitch), -Math.sin(pitch), facing.z * Math.cos(pitch));
-        this.glob = { position: { ...goat.head.translation() }, direction, life: .95, stuck: false };
+        this.glob = { position: { ...goat.head.translation() }, direction, life: g.keepsakes.equipped.back === 'sneeze-tank' ? 1.9 : .95, stuck: false };
         this.say('Snot rocket away'); cooldown = 1.65;
         break;
       }
       case 'brew':
-        this.brew = 7; cooldown = 16;
+        this.brew = g.keepsakes.equipped.head === 'burp-helmet' ? 10 : 7; cooldown = 16;
         this.kick(V(facing.x * 5, 5.8, facing.z * 5));
         this.say('Turbo fizz! Hold jump to climb'); break;
       case 'sock':
-        this.magnet = 4; this.nextPull = now; cooldown = 9;
+        this.magnet = g.keepsakes.equipped.back === 'laundry-monster' ? 7 : 4; this.nextPull = now; cooldown = 9;
         this.say('Laundry vortex · get close to loose props'); break;
       case 'pogo':
-        this.hops = 3; this.nextHop = now; cooldown = 8;
-        this.say('Three hops armed · steer between landings'); break;
+        this.hops = g.keepsakes.equipped.head === 'pickle-crown' ? 5 : 3; this.nextHop = now; cooldown = 8;
+        this.say(this.hops + ' hops armed · steer between landings'); break;
       case 'duck': {
         if (this.duck) {
           const anchor = this.duck;
@@ -129,7 +129,7 @@ export class Toybox {
   }
 
   private kick(delta: Vec3): void {
-    for (const b of this.game.goat.bodies) b.applyImpulse(mul(delta, b.mass()), true);
+    this.game.goat.applyVelocityChange(delta);
   }
 
   private moveProps(center: Vec3, radius: number, power: number, pull: boolean): number {
@@ -178,7 +178,7 @@ export class Toybox {
       }
     }
     if (this.hops && !goat.isRagdoll && goat.locomotion.grounded && v.y < 1 && now >= this.nextHop) {
-      this.kick(V(0, 8 + (3 - this.hops) * 1.6 - v.y, 0));
+      this.kick(V(0, 8 + Math.max(0, 3 - this.hops) * 1.6 - v.y, 0));
       this.hops--; this.nextHop = now + .45;
       this.emit('pogo', goat.torso.translation(), 1.2);
     }
