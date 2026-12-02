@@ -7,6 +7,7 @@ export type StuntSound = 'jet-burst' | 'bubble-blow' | 'bubble-pop' | 'winch-zip
 /** Transient effects of worn gear. All forces run on the fixed physics clock. */
 export class StuntGear {
   jetAt = -Infinity;
+  sneezeAt = -Infinity;
   blowingAt = -Infinity;
   windmilling = false;
   bubble?: { handle: number; radius: number; position: Vec3; until: number };
@@ -26,7 +27,7 @@ export class StuntGear {
     this.diving=false;
     this.beacon=this.impact=this.scratch=undefined;
     this.prints.length=0; this.stride=0;
-    this.jetAt = this.blowingAt = -Infinity;
+    this.jetAt = this.blowingAt = this.sneezeAt = -Infinity;
   }
 
   step(input: PlayerIntent, commands: AbilityCommands, dt: number): void {
@@ -40,6 +41,7 @@ export class StuntGear {
       return;
     }
     const v = goat.torso.linvel();
+    if (worn.back === 'sneeze-tank' && commands.bleat) this.sneezeAt = now;
     this.windmilling = worn.head === 'pinwheel-cap' && !!input.jump && !goat.locomotion.grounded &&
       !goat.locomotion.isClinging && v.y < -.45 && g.water.sample(goat.torso).fraction === 0;
     if (worn.back === 'soda-jumper' && commands.jump?.kind === 'flip') {

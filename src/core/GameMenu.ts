@@ -27,7 +27,7 @@ import postcardSheet from './assets/island-post/postcards.webp?url';
 import postmasterPortrait from './assets/island-post/marnie.webp?url';
 
 import { KEEPSAKES, type ItemId } from './Keepsakes';
-import { drawKeepsake } from './KeepsakeVisuals';
+import { exhibitView } from './KeepsakeVisuals';
 import './keepsakes.css';
 
 type Screen = 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
@@ -351,7 +351,7 @@ export class GameMenu {
   private lastSavedTick = 0;
   private savedKeepsakesRevision = 0;
   private selectedKeepsake: ItemId = 'soda-jumper';
-  private keepsakeAngle = -1.08;
+  private keepsakeAngle = exhibitView(this.selectedKeepsake)[0];
   private padDirection = 0;
   private padHorizontal = 0;
   private padAccept = false;
@@ -1073,7 +1073,7 @@ export class GameMenu {
     if (this.game.prizes?.trial) return false;
     if (this.game.atPrankCounter) {
       this.selectedKeepsake = SHOP_STOCK[0].id;
-      this.keepsakeAngle = 2.78;
+      this.keepsakeAngle = exhibitView(this.selectedKeepsake)[0];
       this.setScreen('shop', '[data-action="browse-' + this.selectedKeepsake + '"]');
       return true;
     }
@@ -1501,8 +1501,7 @@ export class GameMenu {
   }
   private paintKeepsake(): void {
     const canvas=this.root.querySelector<HTMLCanvasElement>('canvas[data-keepsake]');
-    if(canvas) drawKeepsake(canvas,this.view.keepsakeVisuals.geometry(this.selectedKeepsake),this.keepsakeAngle,
-      this.selectedKeepsake==='downhill-compass' ? 1.03 : .28);
+    if(canvas)this.view.keepsakeVisuals.paint(canvas,this.selectedKeepsake,this.keepsakeAngle,exhibitView(this.selectedKeepsake)[1]);
   }
   private collectionItems(shelf = shelfFor(this.selectedKeepsake)): readonly (typeof KEEPSAKES[number])[] {
     if (this.screen === 'shop') return SHOP_STOCK;
@@ -1512,8 +1511,7 @@ export class GameMenu {
   }
   private browseKeepsake(id: ItemId, focus: string): void {
     this.selectedKeepsake = id;
-    const shelf = shelfFor(id);
-    this.keepsakeAngle = shelf === 'artifacts' ? -.34 : shelf === 'back' ? -1.08 : 2.78;
+    this.keepsakeAngle = exhibitView(id)[0];
     this.audio?.playMenuCue('ui-click');
     this.render(focus);
   }
