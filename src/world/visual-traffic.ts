@@ -4,6 +4,7 @@ import type { GraphicsQuality } from '../core/GraphicsQuality';
 import type { IslandTraffic, TrafficVehicle } from '../core/IslandTraffic';
 import { angleDelta } from './traffic-lanes';
 import { publicAssetUrl } from './public-assets';
+import { createSpecialtyVehicle } from './specialty-vehicle-models';
 
 const BRANDS = {
   post: { tile: 0, paint: 0x12646b },
@@ -52,6 +53,17 @@ interface Rig {
   caster?: THREE.Object3D;
   hatch?: THREE.Object3D;
   arm?: THREE.Object3D;
+  motions: {
+    node: THREE.Object3D;
+    kind: string;
+    axis: 'x' | 'y' | 'z';
+    rate: number;
+    phase: number;
+    rotation: number;
+    scale: THREE.Vector3;
+    position: THREE.Vector3;
+  }[];
+  glow: { material: Finish; intensity: number }[];
 }
 
 /** The print follows the donor vehicle's sheet metal, including the shuttle's inclined rear quarter. */
@@ -199,6 +211,10 @@ export class TrafficVisuals {
     if (!this.disposed) this.root.userData.ready = true;
   }
   private install(car: TrafficVehicle, template: THREE.Object3D): void {
+    if (car.service.specialty) {
+      template = createSpecialtyVehicle(template, car.service.specialty);
+      this.assets.push(template);
+    }
     const root = new THREE.Group(),
       model = template.clone(true);
     const near = model.children.find((c) => c.userData.detail) ?? model;
@@ -215,7 +231,7 @@ export class TrafficVisuals {
       materials.set(original, m);
       // The kit uses a thin shell and a palette atlas painted for its outside.
       // Light the reverse faces with inward normals and a separate cabin finish.
-      if (!/^(driver-|registration$|front-|rear-)/.test(m.name)) {
+      if (!/^(driver-|specialty-|registration$|front-|rear-)/.test(m.name)) {
         const glass = m.name === 'windscreen';
         m.side = THREE.DoubleSide;
         m.forceSinglePass = true;
@@ -232,7 +248,8 @@ export class TrafficVisuals {
         const fleet = { post: 'POST', bakery: 'EAP', records: 'AMP', express: 'CAPE' };
         const prefix = car.service.livery ? fleet[car.service.livery] : 'BI';
         const number = String(this.traffic.vehicles.indexOf(car) + 1).padStart(2, '0');
-        const plate = registration(prefix + ' ' + number);
+        const customs = { starfall: 'STAR 01', lawnmageddon: 'MOW 06', sundae: 'SCOOP', royal: 'BAA VIP', bass: 'BASS 11' };
+        const plate = registration(car.service.specialty ? customs[car.service.specialty] : prefix + ' ' + number);
         m.map = plate ?? null;
         if (plate) this.plates.push(plate);
         m.roughness = 0.52;
@@ -255,10 +272,17 @@ export class TrafficVisuals {
       return m;
     };
     let hatch: THREE.Object3D | undefined, arm: THREE.Object3D | undefined;
+    const motions: Rig['motions'] = [];
     const mounts: { node: THREE.Object3D; centre: THREE.Vector3; radius: number; front: boolean }[] = [];
     model.traverse((node) => {
       const part = String(node.userData.part ?? node.name);
-      if (/^wheel-(front|back)-(left|right)$/.test(part)) {
+      let ancestor: THREE.Object3D | null = node;
+      if (/^wheel-(front|middle|back)-(left|right)$/.test(part)) {
+        while (ancestor && ancestor !== near) ancestor = ancestor.parent;
+      }
+      // Distant wheels are static silhouettes; only the detail rig owns
+      // suspension pivots and tire contact shadows.
+      if (ancestor === near && /^wheel-(front|middle|back)-(left|right)$/.test(part)) {
         const wheelMesh =
           node instanceof THREE.Mesh ? node : node.children.find((child) => child instanceof THREE.Mesh);
         if (wheelMesh instanceof THREE.Mesh) {
@@ -272,8 +296,15 @@ export class TrafficVisuals {
           });
         }
       }
-      if (part === 'door') hatch = node;
+      if (part === 'door' && car.service.specialty !== 'bass') hatch = node;
       if (part === 'arm') arm = node;
+      if (node.userData.specialtyMotion) {
+        const axis: 'x' | 'y' | 'z' = node.userData.specialtyAxis === 'x' || node.userData.specialtyAxis === 'z'
+          ? node.userData.specialtyAxis : 'y';
+        motions.push({ node, kind: String(node.userData.specialtyMotion), axis,
+          rate: Number(node.userData.specialtyRate ?? 1), phase: Number(node.userData.specialtyPhase ?? 0),
+          rotation: node.rotation[axis], scale: node.scale.clone(), position: node.position.clone() });
+      }
       if (node instanceof THREE.Mesh) {
         node.receiveShadow = true;
         node.material = Array.isArray(node.material)
@@ -308,7 +339,8 @@ export class TrafficVisuals {
     const finishes: THREE.Material[] = [...materials.values()];
     if (distantGlass) finishes.push(distantGlass);
     const width = car.width / car.scale * 1.25, length = car.length / car.scale * 1.12;
-    let shade = this.shadows.get(car.service.model);
+    const shadowKey = car.service.specialty ?? car.service.model;
+    let shade = this.shadows.get(shadowKey);
     if (!shade) {
       const canvas = document.createElement('canvas');
       canvas.width = 64;
@@ -330,7 +362,7 @@ export class TrafficVisuals {
       const map = new THREE.CanvasTexture(canvas);
       map.colorSpace = THREE.SRGBColorSpace;
       shade = new THREE.MeshBasicMaterial({map, transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2});
-      this.shadows.set(car.service.model, shade);
+      this.shadows.set(shadowKey, shade);
     }
     const shadow = new THREE.Mesh(this.shadowShape, shade);
     shadow.scale.set(width, 1, length);
@@ -352,7 +384,10 @@ export class TrafficVisuals {
     root.visible = false;
     root.name = car.service.name;
     this.root.add(root);
-    const rig = { root, car, near, far, wheels, lamps, finishes, shadow, caster, hatch, arm };
+    const glow = [...materials.values()]
+      .filter(material => material.name.startsWith('specialty-') && material.emissiveIntensity > 0)
+      .map(material => ({ material, intensity: material.emissiveIntensity }));
+    const rig = { root, car, near, far, wheels, lamps, finishes, shadow, caster, hatch, arm, motions, glow };
     this.rigs.push(rig);
     this.paintService(rig);
     car.available = true;
@@ -389,7 +424,7 @@ export class TrafficVisuals {
     const closest =
       night && quality !== 'low'
         ? this.rigs
-            .filter((rig) => distanceSq(rig) < (33 * this.traffic.scale) ** 2)
+            .filter((rig) => rig.car.active && rig.car.available && distanceSq(rig) < (33 * this.traffic.scale) ** 2)
             .sort((a, b) => distanceSq(a) - distanceSq(b))
             .slice(0, 2)
         : [];
@@ -418,7 +453,7 @@ export class TrafficVisuals {
         y = a.y + (p.y - a.y) * alpha,
         z = a.z + (p.z - a.z) * alpha;
       const distance = Math.hypot(camera.x - x, camera.y - y - car.height * 0.5, camera.z - z);
-      root.visible = distance < cutoff;
+      root.visible = car.active && car.available && distance < cutoff;
       if (!root.visible) continue;
       root.position.set(x, y, z);
       root.rotation.set(
@@ -431,6 +466,28 @@ export class TrafficVisuals {
       if (near !== far) {
         near.visible = detailed;
         far.visible = !detailed;
+      }
+      // Each custom keeps its moving silhouette in both LODs. No extra lights
+      // or particle emitters: the existing fleet budget remains bounded.
+      const throttle = Math.min(1, car.speed / (car.service.cruise * unit));
+      const acknowledgement = time - car.answeredAt;
+      for (const motion of rig.motions) {
+        if (motion.kind === 'equalizer') {
+          const level = .3 + .7 * (.5 + .5 * Math.sin(time * 4.2 * motion.rate + motion.phase));
+          motion.node.scale.y = motion.scale.y * level;
+        } else if (motion.kind === 'exhaust') {
+          motion.node.scale[motion.axis] = motion.scale[motion.axis] *
+            (.55 + throttle * .45 + .08 * Math.sin(time * 19 + motion.phase));
+        } else {
+          // Distance-driven revs stay continuous when the car accelerates or
+          // brakes; multiplying elapsed time by current throttle would jump.
+          motion.node.rotation[motion.axis] = motion.rotation + motion.rate *
+            (motion.kind === 'turbine' ? time * 3 + car.odometer / car.scale : time);
+        }
+      }
+      for (const glow of rig.glow) {
+        glow.material.emissiveIntensity = glow.intensity * (night ? 1 : .65) *
+          (acknowledgement >= 0 && acknowledgement < .65 ? 1.4 : 1);
       }
       if (detailed || near === far) {
         const travelled = car.odometer - car.lastStep * (1 - alpha);

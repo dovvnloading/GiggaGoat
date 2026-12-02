@@ -16,6 +16,14 @@ Trees, grass, fabric, café steam and harbor motion share a seeded wind field. R
 Implementation scope, reproducible captures and remaining acceptance work are documented in
 [the Downtown pilot review](docs/art/qa/living-world-pilot.md).
 
+## Extraordinary traffic
+
+Five rare local customs now join Billy Isle's ordinary traffic: the horned, twin-turbine **Starfall GT** near the Dam; the six-wheel **Lawnmageddon** around Hoofington; **Sundae Afterburner**, a rocket ice cream van from the boardwalk; **The Royal Baa**, a crown-topped limousine with a rear spa in Downtown; and **Bass Cathedral**, a rolling speaker stack from the record shop district. Bleat near Bass Cathedral for a brief musical acknowledgement.
+
+Their first appearance opportunity occurs after roughly a minute of free roam, with further opportunities about every three to four minutes. At most two are active, and a sighting stays around while you follow it. Appearances wait for a clear home road outside your view; active gigs, party modes and other traffic-disabled modes pause the schedule.
+
+The [specialty vehicle review](docs/art/qa/specialty-vehicle-review.md) records the visual critiques, corrections and mechanical checks. For a closer look during development, open `/src/core/specialty-lab/` after starting the game server.
+
 ## Living Billy Isle roadmap
 
 Track the living-world work, district backlog, milestone acceptance criteria and adversarial quality gates in

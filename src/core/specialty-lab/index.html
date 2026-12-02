@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#102b32" />
+  <title>Specialty fleet review · Gigga-Goat</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <aside id="review" aria-label="Specialty vehicle review controls">
+    <header><span class="eyebrow">BILLY ISLE / VEHICLE ART</span><h1>The extraordinary fleet</h1><p>Review the real vehicles in the playable island.</p></header>
+    <fieldset id="controls" disabled>
+      <label for="vehicle">Vehicle</label>
+      <select id="vehicle"><option value="starfall">Starfall GT</option><option value="lawnmageddon">Lawnmageddon</option><option value="sundae">Sundae Afterburner</option><option value="royal">The Royal Baa</option><option value="bass">Bass Cathedral</option><option value="standard">Ordinary fleet reference</option></select>
+      <div class="two">
+        <div><label for="angle">Camera</label><select id="angle"><option value="front">Front three-quarter</option><option value="rear">Rear three-quarter</option><option value="left">Left profile</option><option value="right">Right profile</option><option value="top">Raised view</option></select></div>
+        <div><label for="distance">Distance</label><select id="distance"><option value="close">Close detail</option><option value="street">Street view</option><option value="far">Distant LOD</option></select></div>
+      </div>
+      <div class="two">
+        <div><label for="lighting">Lighting</label><select id="lighting"><option value="day">Daylight</option><option value="dusk">Golden hour</option><option value="night">Night</option><option value="natural">Island clock</option></select></div>
+        <div><label for="quality">Quality</label><select id="quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></div>
+      </div>
+      <label class="check"><input id="motion" type="checkbox" /> Run traffic and physics</label>
+      <label class="check"><input id="hud" type="checkbox" /> Show gameplay HUD</label>
+      <div class="two buttons"><button id="home" type="button">Home road</button><button id="inspect" type="button">Inspect vehicle</button><button id="play" type="button">Play beside it</button><button id="crossing" type="button">Stand in its lane</button></div>
+      <button id="natural" class="wide secondary" type="button">Resume natural appearances</button>
+      <button id="tyres" class="wide secondary" type="button" disabled>Check tyre contact</button>
+      <div class="two buttons"><button id="capture" type="button">Save game frame</button><button id="report" type="button">Export review</button></div>
+    </fieldset>
+    <section class="diagnostics" aria-label="Live review diagnostics">
+      <div class="section-heading">LIVE CHECKS <span id="mode">Loading</span></div>
+      <dl><div><dt>Player</dt><dd id="hero">Waiting for animated hero</dd></div><div><dt>Goat support</dt><dd id="ground">Waiting for road support</dd></div><div><dt>Vehicle</dt><dd id="model">Waiting for fleet</dd></div><div><dt>Road speed</dt><dd id="speed">—</dd></div><div><dt>Specialties</dt><dd id="active">—</dd></div><div><dt>Geometry</dt><dd id="triangles">—</dd></div><div><dt>Draw calls</dt><dd id="calls">—</dd></div><div><dt>Renderer</dt><dd id="renderer">—</dd></div><div><dt>Tyres</dt><dd id="tyre-result">Waiting for all assets</dd></div><div><dt>Errors</dt><dd id="errors">0</dd></div></dl>
+    </section>
+    <details><summary>Tyre measurement details</summary><pre id="tyre-details">No measurement yet.</pre></details>
+    <details><summary>Review notes</summary><label for="notes" class="sr-only">Visual critique and follow-up notes</label><textarea id="notes" rows="5" placeholder="Silhouette, material finish, tire contact, clipping, LOD, motion…"></textarea><p>Selections are explicitly forced for visual review. Use natural appearances to inspect the production schedule.</p></details>
+    <p class="footnote">Camera and lighting overrides are confined to this lab. Traffic, art, physics and the animated goat use the production game.</p>
+  </aside>
+  <main id="app" aria-label="Gigga-Goat playable specialty vehicle review"><div class="gg-boot" data-boot role="status">Loading the playable island…</div></main>
+  <div id="caption" aria-live="polite"><b id="title">Preparing Billy Isle</b><span id="subtitle">The production scene is loading.</span></div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

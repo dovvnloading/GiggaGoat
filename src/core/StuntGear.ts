@@ -106,7 +106,7 @@ export class StuntGear {
   }
 
   private kick(delta: Vec3): void {
-    for (const body of this.game.goat.bodies) body.applyImpulse(mul(delta, body.mass()), true);
+    this.game.goat.applyVelocityChange(delta);
   }
 
   private stampTrail(bleat:boolean):void {

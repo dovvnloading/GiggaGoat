@@ -103,7 +103,7 @@ export class PrizeArcade {
     this.note={text:'Prize won! Equipped for Free Roam.',until:this.g.physics.time+5};
   }
   private kick(delta:Vec3):void{
-    for(const b of this.g.goat.bodies)b.applyImpulse(mul(delta,b.mass()),true);
+    this.g.goat.applyVelocityChange(delta);
   }
   private fly(input:PlayerIntent,wish:Vec3,dt:number):void{
     const g=this.g,p=g.goat.torso.translation(),v=g.goat.torso.linvel(),size=g.goat.size;
