@@ -260,13 +260,13 @@ export class GameView {
     this.marketVisuals = buildMarketFruitVisuals(game.market.items);
     this.scene.add(this.residents.root, this.marketVisuals.root);
     this.characters = new GameCharacters(this.scene, game);
-    this.keepsakeVisuals = new KeepsakeVisuals(game.keepsakes, this.characters.player, game.island.size/600);
+    this.keepsakeVisuals = new KeepsakeVisuals(game.keepsakes, this.characters.player, game.island.size/600,game);
     if (game.prankCounter) {
       this.snotCounter = buildSnotCounter(game.prankCounter,this.keepsakeVisuals);
       this.scene.add(this.snotCounter.root);
     }
     this.sharkVisuals = new LandSharkVisuals(game.landShark);
-    this.prizeVisuals=new PrizeVisuals(game,game.prizes);
+    this.prizeVisuals=new PrizeVisuals(game,game.prizes,this.keepsakeVisuals.material);
     this.scene.add(this.keepsakeVisuals.root,this.sharkVisuals.root,this.prizeVisuals.root);
     this.vfx = new GameVfx(this.scene, game,
       this.characters.player.root, this.characters.player.mounts.neck);
@@ -1169,10 +1169,10 @@ export class GameView {
     this.cartVisuals.update(this.game.physics,this.game.physics.alpha,this.camera.position);
     this.updateCameraFraming(sceneDt);
     this.snotCounter?.update(this.camera);
-    this.keepsakeVisuals.update(this.camera.position, !match && !this.titleCamera && this.game.ambientLifeEnabled,
-      this.game.stuntGear,this.game.physics.time,this.game.prizes.trial?.id || (this.game.landShark.loan && 'land-shark'));
     const sharkRoam=!match && !this.titleCamera && this.game.ambientLifeEnabled;
     this.characters.player.root.visible=!(sharkRoam && (this.game.landShark.diving || (this.game.prizes.active==='ghost-sheet' && !!this.game.prizes.cargo.held)));
+    this.keepsakeVisuals.update(this.camera.position,sharkRoam,this.game.stuntGear,this.game.physics.time,
+      this.game.prizes.trial?.id || (this.game.landShark.loan && 'land-shark'),this.currentSettings.graphics==='low' || software);
     this.prizeVisuals.update(this.camera.position,sharkRoam,alpha);
     this.sharkVisuals.update(sharkRoam,this.game.physics.getInterpolatedTransform(goat.torso,alpha).translation,
       goat.locomotion.heading,goat.size,this.game.physics.time,this.camera.position);
