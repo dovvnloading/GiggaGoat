@@ -9,6 +9,9 @@ import { NpcCapsules } from './NpcCapsules';
 import { isMidway, rideRotation } from './MidwayRides';
 import { IslandTravel, type Ride } from './IslandTravel';
 import type { TrialId } from './TravelTrials';
+import { TownFixtures } from './TownFixtures';
+import { TownSecrets } from './TownSecrets';
+import { placeTownSecrets } from './TownSites';
 import { PrizeArcade } from './PrizeArcade';
 import { LandShark } from './LandShark';
 import { StuntGear, type StuntSound } from './StuntGear';
@@ -131,6 +134,7 @@ export type MaterialAudioContact =
   | { type: 'break'; event: DestructionEvent; material: SceneryAudioMaterial; position: Vec3 }
   | { type: 'gnome-break'; position: Vec3 }
   | { type: StuntSound; position: Vec3 }
+  | {type:'town-secret';id:import('./TownSites').TownId;kind:'work'|'miss'|'win';pitch?:number;position:Vec3}
   | {type:'prize-grab'|'prize-drop'|'prize-sling'|'prize-win'|'prize-stomp';position:Vec3}
   | { type: 'shark-breach' | 'shark-ring'; position: Vec3 }
   | { type: 'eat-roll'; position: Vec3 }
@@ -176,6 +180,8 @@ export class Game {
   readonly goat: GoatRagdoll;
   readonly toys = new Toybox(this);
   readonly prizes: PrizeArcade;
+  readonly town: TownSecrets;
+  private readonly townFixtures: TownFixtures;
   readonly landShark: LandShark;
   readonly stuntGear = new StuntGear(this, (type, position) => this.sendMaterialAudio({type,position}));
   readonly playgrounds: FreeRoamPlaygrounds;
@@ -423,6 +429,11 @@ export class Game {
     this.happenings = new IslandHappenings(placeIslandHappenings(island,
       this.gigs.boards.map(board => board.position)), options.progress?.happenings, (x, z) => heightAt(island, x, z));
     this.prizes=new PrizeArcade(this,(type,position)=>this.sendMaterialAudio({type,position}));
+    const townClearance = [...this.gigs.boards.map(b=>b.position), ...this.happenings.sites.map(s=>s.position), ...this.prizes.sites.map(s=>s.at)];
+    this.town = new TownSecrets(placeTownSecrets(island,this.happenings.sites,townClearance),options.progress?.townSecrets,
+      ()=>this.rules.wallet.credit(15,'town-secret'),
+      (site,kind,pitch)=>this.sendMaterialAudio({type:'town-secret',id:site.entry[0],kind,pitch,position:site.at}));
+    this.townFixtures=new TownFixtures(physics,island,this.town.sites);
     this.post = new IslandPost(this.happenings.sites, options.progress?.post);
     const sign=this.landShark.station, s=this.landShark.scale;
     if (sign) {
@@ -935,6 +946,8 @@ export class Game {
   private beforeTick(dt: number): void {
     this.cart.setAvailable(!this.party.match && this.gigs.active?.status !== 'running');
     const ambientEnabled = this.ambientLifeEnabled;
+    this.townFixtures.setEnabled(ambientEnabled);
+    if ((!ambientEnabled || this.cart.ridden) && this.town.site) this.town.reset();
     for (const resident of this.life.residents) {
       const height = resident.height * (1 - .25 * (resident.seat?.progress ?? 0));
       this.residentCapsules.sync(resident.id, resident.position, height, resident.radius);
@@ -1022,10 +1035,42 @@ export class Game {
       this.lastY = this.goat.torso.translation().y;
       this.pendingSize = null;
     }
-    const movement=this.prizes.step(intent,dt);
+    this.stepTown(intent, dt);
+    const movement=this.prizes.step(this.town.usingHandle?{...intent,tongue:false,reelTongue:false,flingTongue:false}:intent,dt);
     this.driveGoat(this.goat, movement, this.rules, true, dt);
     this.toys.tick(dt, intent);
     this.party.beforeTick(intent);
+  }
+
+  private stepTown(input:PlayerIntent, dt:number):void {
+    if(!this.ambientLifeEnabled || this.prizes.trial || this.landShark.trial){
+      if(this.town.site)this.town.reset();
+      return;
+    }
+    const feet=this.happeningPosition(), site=this.town.locate(feet.x,feet.y,feet.z);
+    if(!site){if(this.town.site)this.town.reset();return;}
+    const c=Math.cos(site.yaw), n=Math.sin(site.yaw), dx=(feet.x-site.at.x)/site.scale, dz=(feet.z-site.at.z)/site.scale;
+    const yaw=input.cameraYaw??this.goat.locomotion.heading, velocity=this.goat.torso.linvel();
+    let mouth:Vec3|undefined;
+    if(site.entry[0]==='egg'){
+      const head=this.goat.head.translation(),face=forward(this.goat.locomotion.heading);
+      const hx=(head.x+.66*this.goat.size*face.x-site.at.x)/site.scale,hz=(head.z+.66*this.goat.size*face.z-site.at.z)/site.scale;
+      mouth=V(c*hx-n*hz,(head.y-.10*this.goat.size-site.at.y)/site.scale,n*hx+c*hz);
+    }
+    this.town.tick(site,{mouth,x:c*dx-n*dz,z:n*dx+c*dz,y:(feet.y-site.at.y)/site.scale,
+      lookX:Math.sin(yaw+site.yaw),lookZ:-Math.cos(yaw+site.yaw),speed:Math.hypot(velocity.x,velocity.z),
+      grounded:this.goat.locomotion.grounded,sprint:!!input.sprint,jump:!!input.jump,ram:!!input.chargeHeadbutt,
+      baa:!!input.bleat,lick:!!input.tongue},dt);
+    const lift=this.town.impulse;
+    if(lift){
+      const zip=site.entry[0]==='zip',gain=zip?Math.min(1,dt*23):1;
+      const x=(c*lift.x+n*lift.z)*site.scale,z=(c*lift.z-n*lift.x)*site.scale;
+      for(const b of this.goat.bodies){
+        const mass=b.mass()*gain;
+        b.applyImpulse(V(zip?(x-velocity.x)*mass:0,(lift.y*site.scale-velocity.y+(zip ? .65 : 0))*mass,
+          zip?(z-velocity.z)*mass:0),true);
+      }
+    }
   }
 
   /** Shared player/bot gameplay intent -> ability rules -> physical ragdoll route. */
@@ -1768,6 +1813,7 @@ export class Game {
   }
 
   private positionGoat(position: Vec3, uprightHeading?: number): void {
+    this.town?.reset();
     this.prizes?.reset(); // Saved gigs can restore the goat before the prize sites are created.
     this.landShark.reset();
     this.stuntGear.reset();
@@ -1940,7 +1986,7 @@ export class Game {
       const counter = this.happenings.message(feet, time);
       if (counter) return { ...counter, source: post.source };
     }
-    return this.playgrounds?.message(feet) ?? post ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
+    return this.playgrounds?.message(feet) ?? post ?? (this.ambientLifeEnabled && !this.cart.ridden ? this.town.message : undefined) ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
       (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
       (this.season === 'winter' && this.ambientLifeEnabled ? this.snowGoats.message(time) : undefined) ?? this.keepsakes.direction(feet);
   }
@@ -1952,6 +1998,7 @@ export class Game {
       townActivities: this.townActivities.snapshot(),
       keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
     if (this.playgrounds) progress.playgroundBests = this.playgrounds.snapshot();
+    if (this.town.found.size) progress.townSecrets=this.town.snapshot();
     if (this.snowGoats.sculptures.length) progress.snowGoats = this.snowGoats.sculptures.map(s => ({...s}));
     const run = this.gigs.active;
     if (run?.status === 'running') {

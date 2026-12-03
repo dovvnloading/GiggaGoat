@@ -116,7 +116,7 @@
   text-shadow: 0 2px #25132f; font-size: 14px; text-align: left;
 }
 .gg-utility>button:hover { color: var(--gold); text-decoration: underline; text-underline-offset: 4px; }
-.gg-shell:is([data-screen="travel"],[data-screen="post"],[data-screen="bindings"],[data-screen="keepsakes"],[data-screen="shop"],[data-screen="toybox"],[data-screen="trials"]) .gg-island-panel {
+.gg-shell:is([data-screen="travel"],[data-screen="post"],[data-screen="bindings"],[data-screen="keepsakes"],[data-screen="town-book"],[data-screen="shop"],[data-screen="toybox"],[data-screen="trials"]) .gg-island-panel {
   display: flex; flex-direction: column; overflow: hidden; width: min(870px,100%);
   height: min(100%,var(--gg-catalog-height,clamp(584px,72vh,672px)));
 }

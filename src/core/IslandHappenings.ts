@@ -42,7 +42,7 @@ export interface HappeningMessage {
   title: string;
   task: string;
   detail: string;
-  source?: 'island-post' | 'keepsakes' | 'playground';
+  source?: 'island-post' | 'keepsakes' | 'playground' | 'town';
 }
 export const HAPPENING_REACH = 5;
 const RESPONSE_SECONDS = 5;

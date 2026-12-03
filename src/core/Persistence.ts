@@ -27,6 +27,8 @@ export interface GameProgress {
   snowGoats?: import('./SnowGoats').SnowSculpture[];
   trialBests?: import('./TravelTrials').TrialBests;
   playgroundBests?: import('./FreeRoamPlaygrounds').PlaygroundBests;
+  /** Stable IDs of discovered town rumours; absent in older saves. */
+  townSecrets?: import('./TownSites').TownId[];
   /** Stable IDs of one-time local discoveries; absent in older saves. */
   happenings?: import('./IslandHappenings').HappeningId[];
   gigPlayerPose?: GigPlayerPose;

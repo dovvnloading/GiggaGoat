@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TownVisuals } from './TownVisuals';
 import { NpcCapsules } from './NpcCapsules';
 import { PrizeVisuals } from './PrizeVisuals';
 import { LandSharkVisuals } from './LandSharkVisuals';
@@ -88,6 +89,7 @@ export class GameView {
   private readonly postmaster: PostmasterVisual;
   private readonly crew: IslandCrewVisual;
   private framedClawDepth=0;
+  readonly townVisuals: TownVisuals;
   readonly prizeVisuals: PrizeVisuals;
   readonly sharkVisuals: LandSharkVisuals;
   private readonly snotCounter?: ReturnType<typeof buildSnotCounter>;
@@ -271,6 +273,8 @@ export class GameView {
     }
     this.sharkVisuals = new LandSharkVisuals(game.landShark);
     this.prizeVisuals=new PrizeVisuals(game,game.prizes,this.keepsakeVisuals.material);
+    this.townVisuals=new TownVisuals(game.island,game.town);
+    this.scene.add(this.townVisuals.root);
     this.scene.add(this.keepsakeVisuals.root,this.sharkVisuals.root,this.prizeVisuals.root);
     this.vfx = new GameVfx(this.scene, game,
       this.characters.player.root, this.characters.player.mounts.neck);
@@ -1245,6 +1249,8 @@ export class GameView {
     this.characters.player.root.visible=!(sharkRoam && (this.game.landShark.diving || (this.game.prizes.active==='ghost-sheet' && !!this.game.prizes.cargo.held)));
     this.keepsakeVisuals.update(this.camera.position,sharkRoam,this.game.stuntGear,this.game.physics.time,
       this.game.prizes.trial?.id || (this.game.landShark.loan && 'land-shark'),this.currentSettings.graphics==='low' || software);
+    this.townVisuals.update(this.camera.position, playerPosition, sharkRoam, this.game.physics.time,
+      this.perfStats.triangles > triangleBudget * .88);
     this.prizeVisuals.update(this.camera.position,sharkRoam,alpha);
     this.sharkVisuals.update(sharkRoam,this.game.physics.getInterpolatedTransform(goat.torso,alpha).translation,
       goat.locomotion.heading,goat.size,this.game.physics.time,this.camera.position);
@@ -1336,6 +1342,7 @@ export class GameView {
     this.traffic.dispose();
     this.crew.dispose();
     this.postmaster.dispose();
+    this.townVisuals.dispose();
     this.prizeVisuals.dispose();
     this.sharkVisuals.dispose();
     this.snotCounter?.dispose();

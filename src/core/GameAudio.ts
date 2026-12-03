@@ -157,6 +157,15 @@ export class GameAudio {
 
   private readonly onMaterialContact = (contact: MaterialAudioContact): void => {
     const { position } = contact;
+    if(contact.type==='town-secret'){
+      const voices:Record<typeof contact.id,SoundId>={pumpkin:'domino',sock:'toy-sock',tractor:'build-snap',egg:'market-rustle',sunflower:'splash',
+        scarecrow:'footstep-grass',striker:'footstep-metal',churn:'toy-brew',apple:'footstep-wood',regatta:'splash',
+        echo:'bleat',pedals:'combo',biscuit:'build-place',photo:'build-snap',hydrant:'splash',magnet:'footstep-metal',
+        saturn:'checkpoint',foley:'prop-break',zip:'tongue-reel',ducks:'toy-duck'};
+      const sound=contact.kind==='miss'?'ragdoll-flop':voices[contact.id];
+      this.queueCue({sound,position,intensity:contact.kind==='win'?.86:.60,pitch:contact.pitch ?? (contact.kind==='win'?1.22:1)});
+      return;
+    }
     if(contact.type==='prize-grab' || contact.type==='prize-drop' || contact.type==='prize-sling' || contact.type==='prize-win' || contact.type==='prize-stomp'){
       const cue={'prize-grab':'build-snap','prize-drop':'soda-pop','prize-sling':'launch-pad','prize-win':'checkpoint','prize-stomp':'landing'} as const;
       this.queueCue({sound:cue[contact.type],position,intensity:.76});return;

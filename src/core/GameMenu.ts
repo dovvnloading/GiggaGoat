@@ -29,8 +29,9 @@ import postmasterPortrait from './assets/island-post/marnie.webp?url';
 import { KEEPSAKES, type ItemId } from './Keepsakes';
 import { exhibitView } from './KeepsakeVisuals';
 import './keepsakes.css';
+import { TOWN_SECRETS, type TownId } from './TownSites';
 
-type Screen = 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
+type Screen = 'town-book' | 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
   'board' | 'gig-results' | 'party-results' | 'exit-confirm' | 'bindings';
 const CSS = `
 /* Paint each frame as one texture. Fractional desktop scales reveal gaps between CSS border-image tiles. */
@@ -350,6 +351,7 @@ export class GameMenu {
   private lastSavedTick = 0;
   private savedKeepsakesRevision = 0;
   private selectedKeepsake: ItemId = 'soda-jumper';
+  private selectedRumour: TownId = 'pumpkin';
   private keepsakeAngle = exhibitView(this.selectedKeepsake)[0];
   private padDirection = 0;
   private padHorizontal = 0;
@@ -596,6 +598,11 @@ export class GameMenu {
     if (key === 'keepsakes' && this.screen === 'pause') {
       this.setScreen('keepsakes','[data-action="browse-' + this.selectedKeepsake + '"]'); return;
     }
+    if(key==='town-book' && this.screen==='keepsakes'){this.setScreen('town-book','[data-action="rumour-'+this.selectedRumour+'"]');return;}
+    if(this.screen==='town-book' && key.startsWith('rumour-')){
+      const entry=TOWN_SECRETS.find(e=>'rumour-'+e[0]===key);
+      if(entry){this.selectedRumour=entry[0];this.render('[data-action="'+key+'"]');}return;
+    }
     if (this.screen === 'shop' && key === 'buy-stock') {
       const item = shopItem(this.selectedKeepsake);
       if (item && this.game.atPrankCounter && this.game.keepsakes.buy(item.id,this.game.rules.wallet)) {
@@ -816,6 +823,7 @@ export class GameMenu {
     if (this.screen === 'exit-confirm') { this.setScreen('pause', `[data-action="${this.exitAction}"]`); return; }
     if (this.screen === 'bindings') { this.setScreen('settings', '[data-action="gameplay-controls"]'); return; }
     if (this.screen === 'toybox' && this.toyReturn === 'pause') { this.setScreen('pause', '[data-action="toybox"]'); return; }
+    if (this.screen === 'town-book') { this.setScreen('keepsakes', '[data-action="town-book"]'); return; }
     if (this.screen === 'keepsakes') { this.setScreen('pause','[data-action="keepsakes"]'); return; }
     if (this.screen === 'trials') { this.setScreen('travel','[data-action="trials"]'); return; }
     if (this.screen === 'post') {
@@ -1180,7 +1188,7 @@ export class GameMenu {
       this.save();
       this.setScreen('gig-results');
     }
-    const revision=this.game.keepsakes?.revision ?? 0;
+    const revision=(this.game.keepsakes?.revision ?? 0)+(this.game.town?.found.size ?? 0);
     if (revision !== this.savedKeepsakesRevision || (this.game.exploration?.revision ?? 0) !== this.savedExplorationRevision || this.game.physics.stepCount - this.lastSavedTick >= 600) {
       this.savedKeepsakesRevision=revision;
       this.lastSavedTick = this.game.physics.stepCount;
@@ -1514,6 +1522,20 @@ export class GameMenu {
     this.audio?.playMenuCue('ui-click');
     this.render(focus);
   }
+  private townBookBody():string {
+    const town=this.game.town, entry=TOWN_SECRETS.find(e=>e[0]===this.selectedRumour)!;
+    const s=town.sites.find(s=>s.entry===entry), goat=this.game.goat.torso.translation();
+    let direction='';
+    if(s){const dx=s.at.x-goat.x,dz=s.at.z-goat.z;
+      const bearing=['N','NE','E','SE','S','SW','W','NW'][(Math.round(Math.atan2(dx,-dz)*4/Math.PI)+8)%8];
+      direction=Math.round(Math.hypot(dx,dz))+' m '+bearing;}
+    const list=(district:string,entries:readonly (typeof TOWN_SECRETS[number])[])=>'<section><h3>'+district+'</h3>'+entries.map(e=>
+      '<button data-action="rumour-'+e[0]+'" aria-pressed="'+(e===entry)+'"><span>'+esc(e[1])+'</span><small>'+(town.found.has(e[0])?'Solved':'')+'</small></button>').join('')+'</section>';
+    return panelHead('Town rumours · ' + town.found.size + '/' + TOWN_SECRETS.length, 'Back to wardrobe') +
+      '<div class="gg-keepsake-layout gg-catalog-body"><article class="gg-keepsake-exhibit"><small>'+esc(direction)+'</small><h3>'+esc(entry[1])+'</h3><p>'+esc(entry[2])+'</p><p>'+
+      esc(town.found.has(entry[0])?entry[4]:'')+'</p></article><nav class="gg-keepsake-list" aria-label="Town rumours">'+
+      list('Hoofington',TOWN_SECRETS.slice(0,10))+list('Downtown Bleatsville',TOWN_SECRETS.slice(10))+'</nav></div>';
+  }
   private keepsakesBody(): string {
     const book=this.game.keepsakes, item=KEEPSAKES.find(i=>i.id===this.selectedKeepsake)!;
     const shopping = this.screen === 'shop';
@@ -1540,7 +1562,7 @@ export class GameMenu {
       '<nav aria-label="Items" class="gg-keepsake-list">'+list+'</nav>'+pager('shelf',page,Math.ceil(items.length/PAGE_SIZE))+'</div>'+
       '<article class="gg-keepsake-exhibit"><div class="gg-keepsake-stage"><canvas data-keepsake width="480" height="290" role="img" aria-label="'+esc(item.name)+'"></canvas><div><button data-action="turn-left" aria-label="Turn item left">↶</button><button data-action="turn-right" aria-label="Turn item right">↷</button></div></div>'+
       '<small>'+(wearable?'WEARABLE · '+item.slot.toUpperCase():'ISLAND ARTIFACT')+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(owned || shopping ? item.note : item.clue)+'</p>'+
-      (stock && !owned ? (balance >= stock.price ? menuButton('buy-stock','Buy &amp; wear · '+stock.price+' Cud Coins',true) : '<p>Need '+(stock.price-balance)+' more Cud Coins</p>') : action?menuButton('use-keepsake',action,true):'')+'</article></div>';
+      (stock && !owned ? (balance >= stock.price ? menuButton('buy-stock','Buy &amp; wear · '+stock.price+' Cud Coins',true) : '<p>Need '+(stock.price-balance)+' more Cud Coins</p>') : action?menuButton('use-keepsake',action,true):'') + (shopping ? '' : menuButton('town-book', 'Town rumours · ' + (this.game.town?.found.size ?? 0) + '/' + TOWN_SECRETS.length)) + '</article></div>';
   }
   private screenBody(): string {
     switch (this.screen) {
@@ -1550,6 +1572,7 @@ export class GameMenu {
       case 'travel': return travelBody(this.game, this.travelTab, this.travelPage, this.travelReturn);
       case 'post': return this.postBody();
       case 'shop': case 'keepsakes': return this.keepsakesBody();
+      case 'town-book': return this.townBookBody();
       case 'settings': return this.settingsBody();
       case 'bindings': return this.bindingsBody();
       case 'toybox': return toyBody(this.game.toys.index, this.toyReturn === 'pause' ? 'pause' : 'free roam', this.view.input.device === 'gamepad');
@@ -1580,7 +1603,7 @@ export class GameMenu {
     const body = this.screenBody();
     const partyResults = this.screen === 'party-results';
     const special = { title: 'gg-title-panel', guide: 'gg-guide-panel', keepsakes: 'gg-keepsake-panel',
-      shop: 'gg-keepsake-panel', pause: 'gg-pause-panel', toybox: 'gg-toy-panel', 'party-results': 'gg-party-results-panel' };
+      shop: 'gg-keepsake-panel', 'town-book': 'gg-keepsake-panel', pause: 'gg-pause-panel', toybox: 'gg-toy-panel', 'party-results': 'gg-party-results-panel' };
     const shell = this.screen === 'title' || this.screen === 'guide' ? '' : ' gg-island-panel';
     const panel = 'gg-shell-panel ' + (special[this.screen as keyof typeof special] ?? '') + shell;
     const heading = { guide: 'gg-guide-title', settings: 'gg-settings-title', dinner: 'gg-dinner-title',
