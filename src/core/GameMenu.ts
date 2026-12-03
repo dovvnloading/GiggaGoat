@@ -91,7 +91,7 @@ const CSS = `
   color:#fff9e4;text-align:left;font-size:clamp(13px,1.45vw,17px);letter-spacing:.3px;
   text-shadow:1px 2px 0 #493277;transition:transform .09s}
 .gg-shell .gg-art-button.gg-primary{color:#432d28;text-shadow:0 1px #fff1b7}
-.gg-shell .gg-art-button:active{transform:translateY(2px) scale(.99)}
+.gg-shell .gg-art-button:active{filter:brightness(.94)}
 .gg-shell button:focus-visible,.gg-shell select:focus-visible,
 .gg-shell input:focus-visible{outline:3px solid #ffe44b;outline-offset:2px}
 .gg-shell .gg-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 18px}
@@ -126,11 +126,10 @@ const CSS = `
 .gg-shell .gg-board-offers{display:grid;gap:7px;margin:0 0 10px}
 .gg-shell .gg-board-choice{
   position:relative;display:grid;grid-template-columns:39px minmax(0,1fr);align-items:center;gap:9px;
-  width:100%;min-height:58px;padding:5px 8px;border:10px solid transparent;
+  width:100%;height:68px;padding:5px 29px 5px 8px;border:10px solid transparent;
   border-radius:11px;background:var(--gg-sprite) var(--gg-frame-fit);color:#fff1d7;text-align:left
 }
 .gg-shell .gg-board-choice:hover{filter:brightness(1.12)}
-.gg-shell .gg-board-choice[aria-pressed="true"]{padding-right:29px}
 .gg-shell .gg-board-choice[aria-pressed="true"]::after{
   content:"✓";position:absolute;right:5px;top:50%;transform:translateY(-50%);
   color:#ffe260;font:bold 20px/1 "Segoe UI Symbol",sans-serif;pointer-events:none
@@ -141,7 +140,7 @@ const CSS = `
 .gg-shell .gg-board-meta{display:flex;flex-wrap:wrap;gap:1px 10px;margin-top:4px;line-height:1.2;font-size:clamp(10px,1.4vw,12px)}
 .gg-shell .gg-board-difficulty{color:#c8e4fb}
 .gg-shell .gg-board-coins{color:#ffedaf}
-.gg-shell .gg-board-note{margin:0 0 8px;padding:4px 8px;border-left:2px solid #ffc962;font-size:12px}
+.gg-shell .gg-board-note{min-height:3.8em;margin:0 0 8px;padding:4px 8px;border-left:2px solid #ffc962;font-size:12px}
 .gg-shell .gg-board-refresh{margin:7px 0 0;font-size:11px;color:#e6d6ec}
 .gg-shell .gg-board-actions{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 .gg-shell .gg-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:18px 0}
@@ -177,7 +176,7 @@ const CSS = `
 .gg-shell .gg-party-outcome span{font-size:clamp(11px,1.4vw,14px);color:#f0ddeb}
 .gg-shell footer{margin-top:14px;color:#e0cfea;font-size:clamp(10px,1.15vw,12px);line-height:1.5}
 .gg-shell .gg-party-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-.gg-shell .gg-party-brief{min-width:0;padding:8px 10px;border-left:2px solid #ffc962;background:#151b3870;border-radius:0 6px 6px 0}
+.gg-shell .gg-party-brief{min-width:0;min-height:85px;padding:8px 10px;border-left:2px solid #ffc962;background:#151b3870;border-radius:0 6px 6px 0}
 .gg-shell .gg-party-brief strong{display:block;color:#ffe092;font-size:13px}
 .gg-shell .gg-party-brief p{margin:4px 0 0;font-size:13px;line-height:1.28}
 .gg-shell .gg-control-jump{display:flex;align-items:center;justify-content:space-between;
@@ -1338,8 +1337,8 @@ export class GameMenu {
       ` aria-label="Back to ${backTarget}" ${menuSkin(MENU_SPRITES.back)}>Back</button></div>` +
       `<nav class="gg-settings-tabs" role="tablist" aria-label="Settings sections">${tabs}</nav>` +
       `<div class="gg-settings-content" role="tabpanel" id="gg-settings-panel"` +
-      ` aria-labelledby="gg-tab-${this.settingsTab}">${content}` +
-      `<p class="gg-settings-note">Changes apply immediately and save with your game.</p></div>`;
+      ` aria-labelledby="gg-tab-${this.settingsTab}">${content}</div>` +
+      `<p class="gg-settings-note">Changes apply immediately and save with your game.</p>`;
   }
   private selectBoardOffer(choice: HTMLButtonElement): void {
     const offerId = choice.dataset.boardOffer;

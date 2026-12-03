@@ -8,7 +8,6 @@ import type { Vec3 } from '../world';
 import { HUD_PIECES, deriveHudState, projectHudMap } from './GameHudState';
 import { PAD_BUILD_BINDINGS, type InputDevice } from './GameInput';
 import { buildArtwork, goatArtwork, renderHudMinimap } from './HudArtwork';
-import { fitGigCardText } from './GigCardLayout';
 import { createHayMapMarker, gigMapPoint, hayHeistGuidance, separateMapObjective,
   type HayHaulGuidance, type HayMapGuidance } from './GigPresentation';
 import { HUD_SPRITES, hudSpriteImage, hudSpriteVariables } from './HudSprites';
@@ -59,7 +58,7 @@ const CSS = `
 .gg-combo:not([data-combo-active]) > .gg-current-score{
  position:absolute;top:0;left:50%;transform:translateX(-50%);
  display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 7px;
- width:max-content;max-width:100%;padding:3px clamp(6px,.7vw,12px);
+ width:clamp(154px,13vw,208px);max-width:100%;padding:3px clamp(6px,.7vw,12px);
  border:1px solid #ac895a;border-radius:12px;background:#302338ed;text-shadow:none;line-height:1.1
 }
 .gg-combo:not([data-combo-active]) .gg-score-caption{
@@ -132,7 +131,6 @@ const CSS = `
 .gg-compass{display:block;width:100%;height:100%;object-fit:contain;clip-path:ellipse(32% 33% at 50% 49%)}
 .gg-map-location{position:absolute;left:12%;right:12%;bottom:5%;height:13%;display:grid;place-items:center;
  text-wrap:balance;text-align:center;line-height:1.02;font-size:clamp(11px,1.25vw,19px);color:#fff5d4;letter-spacing:.1px}
-@media(min-width:1101px){.gg-map-location [data-long-label="true"]{font-size:.82em}}
 .gg-gig-card{position:absolute;right:clamp(10px,1.2vw,23px);top:clamp(234px,19vw,316px);width:clamp(280px,23.5vw,390px);height:clamp(150px,12.4vw,208px)}
 /* Shadow only the illustrated panel: filtering the card itself rasterizes its
    live copy and makes the tiny footer glyphs look blurred. */
@@ -158,7 +156,7 @@ const CSS = `
  .gg-ui{
   --gg-desktop-panel-gap:12px;
   --gg-desktop-map-top:clamp(6px,.7vw,12px);
-  --gg-desktop-gig-height:clamp(150px,12.4vw,208px);
+  --gg-desktop-gig-height:clamp(220px,16.8vw,270px);
   --gg-desktop-map-height:min(
    calc(clamp(190px,17vw,290px) * 337 / 311),
    max(110px,calc(100vh - var(--gg-desktop-map-top) - var(--gg-desktop-gig-height) - 2 * var(--gg-desktop-panel-gap)))
@@ -170,8 +168,10 @@ const CSS = `
  }
  .gg-gig-card{
   top:calc(var(--gg-desktop-map-top) + var(--gg-desktop-map-height) + var(--gg-desktop-panel-gap));
-  height:var(--gg-desktop-gig-height)
+  width:clamp(372px,29.5vw,468px);height:var(--gg-desktop-gig-height)
  }
+ .gg-map-location{font-size:clamp(12px,1.04vw,16px)}
+ .gg-gig-task{font-size:clamp(11px,.85vw,14px)}
  .gg-gig-paper{bottom:24.5%}
  .gg-gig-footer{
   --gg-coin-size:clamp(12px,.86vw,16px);
@@ -229,6 +229,10 @@ const CSS = `
 .gg-hint{order:-1}
 .gg-prompt-key{display:grid;place-items:center;flex:0 0 auto;min-width:28px;height:26px;padding:0 5px;border:7px solid transparent;background:var(--gg-keyBadge) center/100% 100% no-repeat border-box;color:#603827;text-shadow:none}
 .gg-prompt-copy{flex:0 0 auto;white-space:nowrap}
+@media(min-width:1101px) {
+ .gg-board-hint,.gg-hint{width:clamp(340px,31vw,460px);height:54px}
+ .gg-prompt-copy{min-width:0;flex:0 1 auto;white-space:normal}
+}
 .gg-prompt-mouse{font-family:"Segoe UI Symbol","Apple Color Emoji",system-ui,sans-serif;font-size:13px;line-height:1}
 .gg-debug{position:absolute;left:20px;top:230px;background:#192542e8;border:2px solid #b7dfbc;border-radius:12px;padding:10px;font:12px/1.5 monospace;white-space:pre;color:#d7ffc9;text-shadow:none}
 @media(max-width:1380px){
@@ -502,6 +506,7 @@ const CSS = `
   align-items:center;align-content:center;gap:8px 12px;height:auto;min-height:0;padding:12px 14px;
   border:2px solid transparent;border-radius:8px;
   background:url('${statFrame}') center/100% 100% no-repeat border-box;color:#fff5db;text-shadow:none}
+@media(min-width:1101px){.gg-gig-card[data-guide-face]{height:clamp(132px,10vw,166px)}}
 .gg-gig-card[data-guide-face]::before{
   content:"";display:block;position:static;inset:auto;width:clamp(28px,3.1vw,45px);aspect-ratio:1;
   background:var(--gg-mapPin) center/contain no-repeat;filter:none}
@@ -616,7 +621,6 @@ export class GameHud {
   private readonly gigCard: HTMLElement;
   private readonly discoveryStatus: HTMLElement;
   private readonly gigCheckbox: HTMLElement;
-  private gigLayoutKey = '';
   private readonly gigTitle: HTMLElement;
   private readonly gigTask: HTMLElement;
   private readonly gigDetail: HTMLElement;
@@ -978,7 +982,6 @@ export class GameHud {
       '+' + state.comboPoints + ' COMBO POINTS · STYLE SCORE' : 'STYLE SCORE';
     this.score.textContent = state.score;
     this.place.textContent = state.location;
-    this.place.dataset.longLabel = String(state.location.length > 18);
     this.wallet.textContent = state.coins + ' CUD COINS';
     this.updateMap(game, state.location, hayHaul, tideTarget);
 
@@ -1035,14 +1038,6 @@ export class GameHud {
     const runningGig = run?.status === 'running' && !game.party.match;
     this.gigCheckbox.hidden = !runningGig;
     this.updatePartyScoreboard(game);
-    // Refit only when copy or dimensions change, not every simulation frame.
-    const gigLayoutKey = face || [this.gigTitle.textContent, this.gigTask.textContent,
-      this.gigDetail.textContent, this.wallet.textContent, this.mode.textContent,
-      this.gigCard.clientWidth, this.gigCard.clientHeight].join('|');
-    if (gigLayoutKey !== this.gigLayoutKey) {
-      if (!face && !this.gigCard.hidden) fitGigCardText(this.gigCard);
-      this.gigLayoutKey = gigLayoutKey;
-    }
     const dinner = !boardInRange && game.atDinnerCounter;
     const canStepOut = ride && game.travel.canDisembark(game.water.seaLevel);
     const driver=!ride && !station && !mailbox && !boardInRange && !bleatAtCounter && game.ambientLifeEnabled &&
