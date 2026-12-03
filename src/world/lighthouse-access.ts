@@ -7,6 +7,7 @@ import { accessGuard, sectionCenter, type AccessSection } from './access-path';
 export const LIGHTHOUSE_FOOTPATH = [
   [-17, 4], [-15, 8], [-12, 10], [-8, 12], [-3, 10], [-3, 6], [-2, 2],
 ] as const;
+export const LIGHTHOUSE_FISH_LANDING = { x: 6.5, z: 9.2 } as const;
 
 
 export const LIGHTHOUSE_ACCESS_ID = 'lighthouse-access-';
@@ -215,18 +216,23 @@ export function onLighthouseDockRoute(island: IslandData, at: { x: number; z: nu
 
 export function clearLighthouseDockRocks(island: IslandData): void {
   const scale = island.size / 600;
+  const { center } = island.pois.find(poi => poi.id === 'old-lighthouse')!;
+  const fishLanding = { x: center.x + LIGHTHOUSE_FISH_LANDING.x * scale,
+    z: center.z + LIGHTHOUSE_FISH_LANDING.z * scale };
+  const blocksLanding = (point: Vec3, radius: number) => onLighthouseDockRoute(island, point, radius) ||
+    Math.hypot(point.x - fishLanding.x, point.z - fishLanding.z) < radius + 4.3 * scale;
   const cape = island.props.filter(prop => prop.poiId === 'old-lighthouse');
   for (const rock of cape) {
     if (rock.kind !== 'rock') continue;
     const at = rock.transform.position, radius = Math.hypot(rock.size.x, rock.size.z) / 2;
-    if (!onLighthouseDockRoute(island, at, radius)) continue;
+    if (!blocksLanding(at, radius)) continue;
     const shoulders = [2, 4, 6, 8].flatMap(reach => Array.from({ length: 8 }, (_, i) => {
       const angle = i * Math.PI / 4;
       const x = at.x + Math.cos(angle) * reach * scale, z = at.z + Math.sin(angle) * reach * scale;
       return { x, z, y: capeSurface(island, x, z) };
     }));
     const shoulder = shoulders.find(point => point.y > island.seaLevel - .7 * scale &&
-      !onLighthouseDockRoute(island, point, radius + .2 * scale) && cape.every(other => other === rock ||
+      !blocksLanding(point, radius + .2 * scale) && cape.every(other => other === rock ||
         Math.hypot(other.transform.position.x - point.x, other.transform.position.z - point.z) >
           (other.size.x + rock.size.x) / 2 + .35 * scale));
     if (shoulder) Object.assign(at, shoulder, { y: shoulder.y + rock.size.y * .26 });

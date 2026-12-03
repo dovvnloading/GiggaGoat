@@ -24,6 +24,7 @@ import siloMesh from './silo-collision.json';
 import mountainCave from './mountain-cave-collision.json';
 import lookoutMesh from './lookout-collision.json';
 import { lookoutFootings } from './lookout-footings';
+import { seaCaveRim } from './sea-cave-rim';
 import { LANTERN_HEIGHT } from './lantern';
 
 function siloCollider(prop: PropDescriptor): PropColliderDescriptor {
@@ -91,11 +92,8 @@ type CaveBlock = readonly [part: string, min: CavePoint, max: CavePoint];
 // Y is measured from the descriptor centre (the renderer starts at its floor).
 const SEA_CAVE_BLOCKS: readonly CaveBlock[] = [
   ['floor', [-.51, -.64, -.55], [.51, -.50, .54]],
-  ['left-jamb', [-.51, -.5, -.535], [-.31, .22, .535]],
-  ['right-jamb', [.31, -.5, -.535], [.51, .22, .535]],
   ['left-liner', [-.335, -.47, -.43], [-.265, .15, .07]],
   ['right-liner', [.265, -.47, -.43], [.335, .15, .07]],
-  ['lintel', [-.54, .18, -.56], [.54, .50, .56]],
 ];
 
 function mountainCaveColliders(prop: PropDescriptor): PropColliderDescriptor[] {
@@ -115,7 +113,7 @@ function seaCaveColliders(prop: PropDescriptor): PropColliderDescriptor[] {
   const { position, rotationY } = prop.transform;
   const { size } = prop;
   const cos = Math.cos(rotationY), sin = Math.sin(rotationY);
-  return SEA_CAVE_BLOCKS.map(([part, min, max]) => {
+  const passage = SEA_CAVE_BLOCKS.map(([part, min, max]): PropColliderDescriptor => {
     const x = (min[0] + max[0]) * size.x / 2;
     const y = (min[1] + max[1]) * size.y / 2;
     const z = (min[2] + max[2]) * size.z / 2;
@@ -130,6 +128,14 @@ function seaCaveColliders(prop: PropDescriptor): PropColliderDescriptor[] {
         z: (max[2] - min[2]) * size.z },
     };
   });
+  const rim = seaCaveRim(size);
+  rim.translate(0, -size.y / 2, 0);
+  const positions = rim.getAttribute('position');
+  const shell: PropColliderDescriptor = { id: prop.id + '-rock-rim', shape: 'trimesh', body: prop.body,
+    transform: prop.transform, size,
+    vertices: new Float32Array(positions.array), indices: Uint32Array.from({ length: positions.count }, (_, i) => i) };
+  rim.dispose();
+  return [...passage, shell];
 }
 
 /** Shared primitive for ordinary scenery, including outer-street lots. */

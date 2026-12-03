@@ -1,11 +1,11 @@
 import models from './district-kit-models.json';
 import { Euler, Vector3 } from 'three';
-import { collision, isReserveModel, native, reserveSurface, type DistrictModel } from './district-kit';
+import { collision, isReserveModel, reserveSurface, type DistrictModel } from './district-kit';
 import { DAM_UPSTREAM_RIVER_END, DAM_FOREST_RIVER_START, isDamHeadwater, getDamOutflow } from './dam-landscape';
 import { CRANE_YARD_PLAN } from './crane-yard';
 import { downtownPublicSpaceAt, downtownPublicSpaces } from './downtown-public-space';
 import { HOOFINGTON_FIELD_ENTRANCES, HOOFINGTON_YARD_ENTRANCES } from './hoofington-entrances';
-import { LIGHTHOUSE_FOOTPATH } from './lighthouse-access';
+import { LIGHTHOUSE_FISH_LANDING, LIGHTHOUSE_FOOTPATH } from './lighthouse-access';
 import { makeLocalStreets } from './roads';
 import { gridSample, riverAt, segmentProjection, terrainFaceHeight, zoneAt } from './terrain';
 import { axleFooting } from './vehicle-footing';
@@ -39,185 +39,185 @@ const layouts: Layout[] = [
   },
   {
     district: 'hoofington', name: 'Harvest stand', x: 20.617, z: -6.523, degrees: 90, items: [
-      ['produceStall', 0, 0, 4.2], native('farm-wheelbarrow', 3.3, .4, 20), ['pumpkin', 2.7, 2.1, .72],
-      ['pumpkin', 3.46, 2.24, .56], ['pumpkin', 3.15, 2.87, .48], native('farm-milk-churn', -2.4, .2)]
+      ['produceStall', 0, 0, 4.2], ['harvestCart', 3.3, .4, 2.7, 20], ['pumpkin', 2.7, 2.1, .72],
+      ['pumpkin', 3.46, 2.24, .56], ['pumpkin', 3.15, 2.87, .48], ['bottles', -2.4, .2, 1]]
   },
   {
     district: 'hoofington', name: 'Tractor yard', x: 40.161, z: -11.694, degrees: 12, items: [
-      ['tractor', 0, 0, 4.4, -25], native('farm-hen-house', 4.8, -1, 110), native('farm-chicken-feeder', 4.1, 2.8, 78)]
+      ['tractor', 0, 0, 4.4, -25], ['chickenCoop', 4.8, -1, 4.1, 110], ['logs', 4.1, 2.8, 2.4, 78]]
   },
   {
     district: 'baa-ardwalk', name: 'Lemonade terrace', x: -15.471, z: 7.76, degrees: 35, items: [
-      native('fair-lemonade-station', 0, 0), native('town-cafe-table', 3.6, 1.5), native('town-cafe-chair', 2.65, 2.5, 140),
-      native('town-cafe-chair', 5.16, 1.5, -80), native('fair-icebox-trike', -3.2, 1.2, -35)]
+      ['drinks', 0, 0, 5.1], ['iceTable', 3.6, 1.5, 1.7], ['cafeChair', 2.65, 2.5, 1.15, 140],
+      ['cafeChair', 5.16, 1.5, 1.15, -80], ['picnicBench', -3.2, 1.2, 2.3, -35]]
   },
   {
     district: 'baa-ardwalk', name: 'Beach snack counter', x: 18.719, z: 2.851, degrees: -45, items: [
-      ['snack', 0, 0, 4.8], ['picnicBench', 3.6, 1.3, 2.4, 85], native('fair-popcorn-trolley', 3.6, -1.5, 95)]
+      ['snack', 0, 0, 4.8], ['picnicBench', 3.6, 1.3, 2.4, 85], ['picnicBench', 3.6, -1.5, 2.4, 95]]
   },
   {
     district: 'crane-yard', name: 'Loader apron', x: 16.581, z: 17.121, degrees: 15, items: [
-      ['loader', 0, 0, 5.6, -20], ['timber', 4, 1.1, 3.9, 8], native('works-lifting-spreader', 4.25, -1.7, -5)]
+      ['loader', 0, 0, 5.6, -20], ['timber', 4, 1.1, 3.9, 8], ['pallet', 3.7, -1.6, 1.9, -5]]
   },
   {
     district: 'crane-yard', name: 'Haulage staging', x: 3.107, z: -20.63, degrees: -45, items: [
-      ['truck', 0, 0, 6.4], native('works-service-jack', 3, -1.4, 10), native('works-wheel-chocks', 3, 1.2, -10)]
+      ['truck', 0, 0, 6.4], ['fieldBox', 3, -1.4, 2.1, 10], ['fieldBox', 3, 1.2, 1.8, -10]]
   },
   {
     district: 'downtown-bleatsville', name: 'Street market', x: -12.782, z: 48.372, degrees: 85, items: [
-      ['market', 0, 0, 4.2], native('town-bakery-display', 4.4, -.25, 10), native('town-newspaper-stand', -2.35, .7),
-      native('town-florist-trolley', 6.9, 1.3, 25), ['pumpkin', 2.1, 1.8, .68]]
+      ['market', 0, 0, 4.2], ['produceStall', 4.4, -.25, 3.8, 10], ['bottles', -2.35, .7, 1.1],
+      ['harvestCart', 6.9, 1.3, 2.5, 25], ['pumpkin', 2.1, 1.8, .68]]
   },
   {
     district: 'downtown-bleatsville', name: 'Cafe delivery', x: 16.657, z: -50.114, degrees: -85, items: [
-      ['delivery', 0, 0, 5.25], native('town-cafe-table', 3.7, -.7), native('town-cafe-chair', 4.8, -.55, -95),
-      native('town-cafe-chair', 2.32, -1.72, 55), native('town-espresso-cart', .9, 3.3, 7)]
+      ['delivery', 0, 0, 5.25], ['iceTable', 3.7, -.7, 1.6], ['cafeChair', 4.8, -.55, 1.15, -95],
+      ['cafeChair', 2.32, -1.72, 1.15, 55], ['bottles', .9, 3.3, 1.15, 7]]
   },
   {
     district: 'mt-gigga', name: 'Expedition bivouac', x: -10.974, z: 0.72, degrees: 35, items: [
-      ['expedition', 0, 0, 3.3], ['bedroll', 1.9, .32, 1.1, -80], native('wilds-trail-backpack', 1.95, -.82, 18),
-      native('wilds-storm-lantern', -1.98, .53, 22)]
+      ['expedition', 0, 0, 3.3], ['bedroll', 1.9, .32, 1.1, -80], ['pack', 1.95, -.82, .73, 18],
+      ['radio', -1.98, .53, .7, 22]]
   },
   {
-    district: 'mt-gigga', name: 'Survey cache', x: -56, z: 43, degrees: 47, items: [
-      native('works-survey-tripod', 0, 0, 10), native('wilds-ridge-weather-mast', 1.55, .25, -15), native('wilds-hiking-poles', -.95, .85, 28)]
+    district: 'mt-gigga', name: 'Survey cache', x: -56, z: 39, degrees: 16, items: [
+      ['fieldBox', 0, 0, 2.1, 10], ['fieldBox', 1.45, .25, 1.35, -15], ['pack', -.65, 1.65, 1.05, 28]]
   },
   {
     district: 'whispering-pines', name: 'Creekside rest stop', x: 0.5, z: -18, degrees: 55, items: [
-      ['picnicBench', 0, 0, 3.3], native('wilds-folding-chair', 2.48, .62, 12), ['logs', -2.6, .5, 2.1, 32],
-      native('wilds-boot-brush', -2.35, -1.3)]
+      ['picnicBench', 0, 0, 3.3], ['fieldBox', 2.48, .62, 1.1, 12], ['logs', -2.6, .5, 2.1, 32],
+      ['bucket', -2.35, -1.3, .71]]
   },
   {
     district: 'whispering-pines', name: 'Trail camp', x: -23.419, z: 5.121, degrees: -25, items: [
-      ['expedition', 0, 0, 3.2], ['fire', 2.2, 1.8, 1.55], ['bedroll', .5, 2.4, 1.55, -30], native('wilds-camp-stove', -2, .4)]
+      ['expedition', 0, 0, 3.2], ['fire', 2.2, 1.8, 1.55], ['bedroll', .5, 2.4, 1.55, -30], ['pack', -2, .4, .88]]
   },
   {
-    district: 'the-dam', name: 'Pump station', x: 21, z: -15.88, degrees: 4, items: [
-      ['mill', 0, 0, 5.7], native('works-pump-skid', 4, .1), native('works-hose-cart', 3.6, 2.6), native('works-water-sampler', 5.1, 2.7)]
+    district: 'the-dam', name: 'Pump station', x: 20.132, z: -17.222, degrees: 4, items: [
+      ['mill', 0, 0, 5.7], ['pump', 4, .1, 2.8], ['barrel', 3.6, 2.6, 1.3], ['barrel', 5.1, 2.7, 1.3]]
   },
   {
-    district: 'the-dam', name: 'Turbine service bay', x: 7.17, z: -10.99, degrees: 80, items: [
-      ['grinder', 0, 0, 2.2], native('works-air-compressor', 2.9, .25, 90), native('works-welding-trolley', .3, 1.9, 80)]
+    district: 'the-dam', name: 'Turbine service bay', x: 6.156, z: -11.641, degrees: 80, items: [
+      ['grinder', 0, 0, 2.2], ['pump', 2.9, .25, 2.5, 90], ['fieldBox', .3, 1.9, 1.5, 80]]
   },
   {
     district: 'old-lighthouse', name: 'Keeper’s boatyard', x: -12.255, z: 0.618, degrees: 47, items: [
-      ['skiff', 0, 0, 4.4, 12], native('harbor-dock-pump', 2.9, .2), native('harbor-lobster-pot', 3.75, 1.9), native('harbor-lens-service-stand', -3.25, 1.1)]
+      ['skiff', 0, 0, 4.4, 12], ['barrel', 2.9, .2, 1.4], ['bottles', 3.2, 1.8, 1.05], ['bucket', -2.6, 1.1, .9]]
   },
   {
-    district: 'old-lighthouse', name: 'Fish landing', x: 7.42, z: 11.093, degrees: -38, items: [
-      native('harbor-bait-table', 0, 0), native('harbor-fish-scale', 2.25, .7), ['bucket', 1.7, -.8, .7], native('harbor-fish-drying-rack', -2.6, -.2)]
+    district: 'old-lighthouse', name: 'Fish landing', ...LIGHTHOUSE_FISH_LANDING, degrees: -38, items: [
+      ['fishStand', 0, 0, 2.8], ['fishBasket', 2.25, .7, 1.35], ['bucket', 1.7, -.8, .7], ['bottles', -1.8, -.2, .9]]
   },
   {
     district: 'hoofington', name: 'Seed packing bench', x: -23.2817, z: 3.0987, degrees: -30, items: [
-      native('farm-potting-bench', 0, 0), native('farm-seed-spreader', 1.7, .42), native('farm-watering-can', 1.85, -1.3)]
+      ['pottingBench', 0, 0, 2.45], ['seedSack', 1.7, .42, .86], ['seedSack', 1.85, -.53, .72]]
   },
   {
     district: 'baa-ardwalk', name: 'Promenade parasols', x: 9, z: -17, degrees: 25, items: [
-      ['parasol', 0, 0, 3.25], native('fair-deckchair', -2.05, .22, -65), native('fair-deckchair', 2.1, -.12, 75)]
+      ['parasol', 0, 0, 3.25], ['cafeChair', -2.05, .22, 1.16, -65], ['cafeChair', 2.1, -.12, 1.16, 75]]
   },
   {
     district: 'crane-yard', name: 'Aggregate loading line', x: 12.3292, z: -3.9085, degrees: 90, items: [
-      ['conveyor', 0, 0, 4.8], ['oreBin', 3.9, .35, 2.65], native('works-concrete-test-bench', -2.95, 2.45, 10)]
+      ['conveyor', 0, 0, 4.8], ['oreBin', 3.9, .35, 2.65], ['pallet', -2.95, 2.45, 1.5, 10]]
   },
   {
     district: 'downtown-bleatsville', name: 'Delivery alley', x: -23, z: -49, degrees: -90, items: [
-      native('town-recycling-station', 0, 0), native('town-hand-truck', 1.9, .1, -8), native('town-parcel-locker', 1.92, 2.2, 14)]
+      ['serviceBin', 0, 0, 2.25], ['pallet', 1.9, .1, 1.55, -8], ['openChest', 1.92, 1.65, 1.18, 14]]
   },
   {
-    district: 'mt-gigga', name: 'Climbers rest', x: -62.70745, z: 23.54581, degrees: 53, items: [
-      ['campCot', 0, 0, 1.85], native('wilds-rope-rack', 1.65, .1)]
+    district: 'mt-gigga', name: 'Climbers rest', x: -62.6592, z: 22.1191, degrees: -40, items: [
+      ['campCot', 0, 0, 1.85], ['pack', 1.1, .1, .65]]
   },
   {
     district: 'whispering-pines', name: 'Woodcutters bench', x: 17.0439, z: 16.5579, degrees: 15, items: [
-      ['pottingBench', 0, 0, 2.55], ['logs', 2.85, -.45, 2.45, 10], native('wilds-ranger-cabinet', -2.08, -.05)]
+      ['pottingBench', 0, 0, 2.55], ['logs', 2.85, -.45, 2.45, 10], ['openChest', -2.08, -.05, 1.35]]
   },
   {
     district: 'the-dam', name: 'Valve inspection bay', x: 11.3418, z: -15.1857, degrees: 89, items: [
-      native('works-pipe-valve', 0, 0), native('works-dam-gauge', 2.94, .16, -12), native('works-hoist-control', 2.7, 2.14, 5)]
+      ['valve', 0, 0, 3.45], ['controls', 2.94, .16, 1.93, -12], ['fieldBox', 2.7, 2.14, 1.4, 5]]
   },
 
   {
     district: 'hoofington', name: 'Orchard picking row', x: 41.9867, z: 19.5158, degrees: 45, items: [
-      ['harvestCart', 0, 0, 2.8, 12], native('farm-apple-press', 3.4, -.4, 14), ['orchardCrate', 5.15, -.1, 1.15, -8],
-      native('farm-harvest-basket', -.8, 1.8)]
+      ['harvestCart', 0, 0, 2.8, 12], ['orchardCrate', 3.4, -.4, 1.25, 14], ['orchardCrate', 5.15, -.1, 1.15, -8],
+      ['seedSack', -.8, 1.8, .95]]
   },
   {
     district: 'baa-ardwalk', name: 'Beach hire hut', x: -20, z: -15, degrees: 18, items: [
-      ['shoreOffice', 0, 0, 4.8, 180], ['canoe', 4.3, .6, 4.5, 12], native('fair-surfboard-rack', -3.9, 1.4, 80)]
+      ['shoreOffice', 0, 0, 4.8, 180], ['canoe', 4.3, .6, 4.5, 12], ['picnicBench', -3.9, 1.4, 2.3, 80]]
   },
   {
     district: 'crane-yard', name: 'Cable laydown bay', x: 8.2966, z: -1.5332, degrees: 74, items: [
-      ['cableDrum', 0, 0, 2.05], native('works-cable-capstan', 2.25, .2)]
+      ['cableDrum', 0, 0, 2.05], ['cableDrum', 2.25, .2, 1.5]]
   },
   {
     district: 'downtown-bleatsville', name: 'Pocket garden', x: -11.4709, z: 57.7605, degrees: 88, items: [
-      ['planter', 0, 0, 1.85], ['picnicBench', 2.25, -.1, 1.9, 85], native('town-bike-rack', 4.3, -.1)]
+      ['planter', 0, 0, 1.85], ['picnicBench', 2.25, -.1, 1.9, 85], ['planter', 4.3, -.1, 1.5]]
   },
   {
     district: 'mt-gigga', name: 'Switchback trailhead', x: 8.3447, z: 6.7588, degrees: -30, items: [
-      ['summitPost', 0, 0, 1.95, 75], native('wilds-summit-register', 1.3, .38)]
+      ['summitPost', 0, 0, 1.95, 75], ['pack', 1.3, .38, .87]]
   },
   {
     district: 'whispering-pines', name: 'Timber landing', x: -5.892, z: 33.4977, degrees: 53, items: [
-      native('wilds-gnawed-stump', 0, 0), ['logs', 3.7, .4, 3.8, -8], ['logs', 4.1, 4.45, 2.7, 7]]
+      ['splitStump', 0, 0, 2.3], ['logs', 3.7, .4, 3.8, -8], ['logs', 4.1, 4.45, 2.7, 7]]
   },
   {
     district: 'the-dam', name: 'Penstock stores', x: 14.2712, z: -22.6047, degrees: 180, items: [
-      ['pipeStock', 0, 0, 3.4], ['pipeStock', 3.67, 0, 3.4], native('works-stoplog-rack', 8.2, .4, 30)]
+      ['pipeStock', 0, 0, 3.4], ['pipeStock', 3.67, 0, 3.4], ['valve', 6.8, .4, 1.9, 30]]
   },
   {
-    district: 'old-lighthouse', name: 'Buoy servicing rack', x: -4, z: 8, degrees: 71, items: [
-      native('harbor-buoy-rack', 0, 0), native('harbor-mooring-bollards', 1.4, .29, 75)]
+    district: 'old-lighthouse', name: 'Buoy servicing rack', x: -6.1898, z: 7.8458, degrees: 40, items: [
+      ['netFloat', 0, 0, 1.65], ['fishBasket', .93, .08, .72]]
   },
   {
     district: 'hoofington', name: 'Orchard packing yard', x: 34, z: 8, degrees: 72, items: [
-      ['farmWagon', 0, 0, 3.1, -10], native('farm-tool-rack', 2.9, .4),
+      ['farmWagon', 0, 0, 3.1, -10], ['pottingBench', 2.9, .4, 2.2],
       ['orchardCrate', 4, 2.2, .96], ['orchardCrate', 2.65, 2.3, 1.12],
-      ['pumpkin', -1.4, 1.8, .66], native('farm-rain-barrel', -2.1, 1.1)]
+      ['pumpkin', -1.4, 1.8, .66], ['seedSack', -2.1, 1.1, .8]]
   },
   {
     district: 'baa-ardwalk', name: 'Paddle club', x: 25, z: 2, degrees: 28, items: [
       ['sandShelter', 0, 0, 3.8], ['canoe', 3.9, -.25, 4.25, 80],
-      ['oar', 2.65, 2.2, 1.7, -65], native('fair-beach-shower', -2.9, 1.15),
-      native('fair-rescue-trolley', -3.1, -2.1)]
+      ['oar', 2.65, 2.2, 1.7, -65], ['netFloat', -2.25, .8, 1.3],
+      ['fishBasket', -2.3, -.65, .9]]
   },
   {
     district: 'baa-ardwalk', name: 'Seaside picnic', x: -9, z: -24, degrees: -32, items: [
       ['parasol', 0, 0, 3.15], ['picnicBench', 2.6, .4, 2.4, 110],
-      ['picnicBench', -2.5, .78, 2.3, 75], native('fair-candyfloss-cart', .95, 2.28)]
+      ['picnicBench', -2.5, .78, 2.3, 75], ['barrel', .95, 2.28, .95]]
   },
   {
     district: 'crane-yard', name: 'Depot inspection lane', x: -24, z: -16, degrees: -5, items: [
       ['siteFence', 0, 0, 3.25], ['trafficStand', 2.15, .5, 1.5, -18],
-      native('works-generator-trailer', -2.7, .55, 5), native('works-site-radio', -2.15, 2.9),
+      ['fieldRepair', -2.7, .55, 2.3, 5], ['fieldBox', -2.15, 2.9, 1.4],
       ['cableDrum', 2.3, 2.55, 1.2]]
   },
   {
     district: 'downtown-bleatsville', name: 'Town square seating', x: -19, z: 50, degrees: 83, items: [
-      ['parkBench', 0, 0, 2.1], native('town-post-box', -1.85, -.35), native('town-fire-hydrant', 1.85, -.35)]
+      ['parkBench', 0, 0, 2.1], ['planter', -1.85, -.35, 1.15], ['planter', 1.85, -.35, 1.15]]
   },
   {
     district: 'downtown-bleatsville', name: 'Market service court', x: 26, z: -31, degrees: 12, items: [
-      ['delivery', 0, 0, 4.8, 85], native('town-ticket-machine', 1.65, 2.75),
-      ['orchardCrate', 3.05, 1.7, 1.06], native('town-vending-machine', 3.34, .65)]
+      ['delivery', 0, 0, 4.8, 85], ['pallet', 1.65, 2.75, 1.6],
+      ['orchardCrate', 3.05, 1.7, 1.06], ['bottles', 3.34, .65, .96]]
   },
   {
     district: 'mt-gigga', name: 'Trail crew shelter', x: 10, z: -7, degrees: 155, items: [
-      ['openTent', 0, 0, 2.45], native('wilds-food-locker', 2.12, .35), ['bedroll', -1.92, -.3, .85]]
+      ['openTent', 0, 0, 2.45], ['openChest', 1.52, .35, .9], ['bedroll', -1.92, -.3, .85]]
   },
   {
     district: 'whispering-pines', name: 'Ranger bivouac', x: 24, z: -10, degrees: -42, items: [
       ['openTent', 0, 0, 3.9, 165], ['logs', 2.9, -.2, 1.85],
-      ['fire', 2.05, 2.12, 1.3], ['campCot', -2.38, .95, 1.67], native('wilds-rain-collector', -2.32, -.78)]
+      ['fire', 2.05, 2.12, 1.3], ['campCot', -2.38, .95, 1.67], ['openChest', -2.32, -.78, 1.22]]
   },
   {
     district: 'whispering-pines', name: 'Trail tool station', x: -21, z: 31, degrees: 47, items: [
-      native('wilds-map-table', 0, 0), ['splitStump', 1.9, -.76, 1.15],
-      native('wilds-bird-feeder', 1.4, 1.2), ['logs', -2.35, .45, 2.2, 88]]
+      ['fieldRepair', 0, 0, 2.35], ['splitStump', 1.9, -.76, 1.15],
+      ['bucket', 1.4, 1.2, .65], ['logs', -2.35, .45, 2.2, 88]]
   },
   {
     district: 'the-dam', name: 'Gate maintenance post', x: 22, z: -22, degrees: 92, items: [
-      native('works-spillway-actuator', 0, 0), ['trafficStand', -1.65, .3, 1.1], ['fieldBox', 1.8, .37, 1.05]]
+      ['headGate', 0, 0, 2.35], ['trafficStand', -1.65, .3, 1.1], ['fieldBox', 1.8, .37, 1.05]]
   },
 ];
 
@@ -441,7 +441,8 @@ export function districtSets(island: IslandData): DistrictSet[] {
       const count = Math.max(1, ring * 7);
       for (let j = 0; j < count; j++) {
         const a = (j / count) * Math.PI * 2 + ring * .63;
-        const pieces = trySite(ax + Math.cos(a) * ring * 2.5 * scale, az + Math.sin(a) * ring * 2.5 * scale);
+        const reach = ring * 2.5 * scale;
+        const pieces = trySite(ax + Math.cos(a) * reach, az + Math.sin(a) * reach);
         if (!pieces) continue;
         const approach = approachTo(pieces);
         if (!approach) continue;

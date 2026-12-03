@@ -225,6 +225,8 @@ export class SkinnedLegPose {
     const speed = Math.hypot(velocity.x, velocity.z);
     const stride = goat.pose === 'walk' || goat.pose === 'gallop';
     const floor = loco.groundHit;
+    // A large standing goat can span more than one terrain triangle.
+    const idleSlope = loco.grounded && size > 1 && floor && floor.normal.y < .985;
     if (flight) {
       this.airWeight = Math.min(1, this.airWeight + dt * 16);
       this.fallSpeed = Math.max(this.fallSpeed, -velocity.y / Math.sqrt(size));
@@ -237,7 +239,7 @@ export class SkinnedLegPose {
     this.landingTime += dt;
     const t = Math.min(1, this.landingTime / .24);
     const compress = this.landing * Math.sin(Math.PI * t) * (1 - t);
-    if (!flight && (!floor || floor.normal.y < .65 || (!stride && compress < .001))) {
+    if (!flight && (!floor || floor.normal.y < .65 || (!stride && compress < .001 && !idleSlope))) {
       this.groundedGait = false;
       return;
     }

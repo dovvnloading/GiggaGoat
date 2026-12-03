@@ -6,7 +6,7 @@ export { biomeAt, zoneAt } from './terrain';
 import { hashString, SeededRandom } from './random';
 import {
   assignBiomes, carveWater, clearTerrainUnderBridge, finishBeaches, finishRiverMouth, gridCoordinate, gridIndex, gridSample, makeTerrain, type BeachGrade,
-  preserveLighthouseChannel, sculptLighthouseSeaCave, sculptMountainCaveLanding, sculptWreckReef, stampPlot,
+  preserveLighthouseChannel, sculptLighthouseSeaCave, sculptMountainCaveLanding, sculptWreckReef, stampPlot, stampRoad,
 } from './terrain';
 import { districtSets, districtSetColliders, seatReservePieces } from './district-sets';
 import { clearDamTrafficApproach, fitPinesBridgeApproach, makeRoads, makeBridgeDecks, MOUNTAIN_BRIDGE_PREFIXES, separateLighthouseFork } from './roads';
@@ -16,7 +16,7 @@ import { expandNeighborhoods, placeTownSites } from './neighborhoods';
 import { townColliders } from './town-details';
 import { spaceLooseScenery } from './scenery-spacing';
 import { fitSceneryFootings } from './scenery-footing';
-import { clearLighthouseDockRocks, gradeLighthouseDockLanding, lighthouseBridgePiers } from './lighthouse-access';
+import { clearLighthouseDockRocks, gradeLighthouseDockLanding, LIGHTHOUSE_FISH_LANDING, lighthouseBridgePiers } from './lighthouse-access';
 import { clearPavedRoadScenery } from './road-scenery';
 import { PINES_ROAD_BRIDGE_GUARD, pinesRoadBridge, uncoverPavedLanes } from './road-ribbons';
 import { fitDowntownServiceRamps, populateProps, seatDowntownStock } from './layouts';
@@ -212,6 +212,14 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
     clearTerrainUnderBridge(island, lighthouseRoad, lighthouseRoad.width + 1);
   }
   gradeLighthouseDockLanding(island);
+  const fishLanding = { x: lighthouse.center.x + LIGHTHOUSE_FISH_LANDING.x * scale,
+    z: lighthouse.center.z + LIGHTHOUSE_FISH_LANDING.z * scale };
+  const fishApproach = { x: lighthouse.center.x - 3 * scale, z: lighthouse.center.z + 10 * scale };
+  const fishGrade = gridSample(island, fishLanding.x, fishLanding.z);
+  stampRoad(island, { ...fishApproach, y: gridSample(island, fishApproach.x, fishApproach.z) },
+    { ...fishLanding, y: fishGrade }, 3.2 * scale, []);
+  stampPlot(island, { poiId: 'old-lighthouse', center: fishLanding,
+    elevation: fishGrade, radius: 6.9 * scale, flat: true }, 4.6 * scale);
   // The channel is carved after scenery placement. Drop any newly unsupported
   // ground dressing (rather than moving it) without consuming further RNG draws.
   const groundKinds = new Set<PropDescriptor['kind']>([
@@ -223,7 +231,10 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
     const position = prop.transform.position;
     const ground = gridSample(island, position.x, position.z);
     const capeGround = capeRockGround.get(prop);
-    if (capeGround === undefined) return position.y - prop.size.y / 2 - ground <= 0.5;
+    if (capeGround === undefined) {
+      const tier = /^detail-mt-gigga-(tree-pine|bush)-/.test(prop.id);
+      return tier || position.y - prop.size.y / 2 - ground <= 0.5;
+    }
     // Retain the channel's original culling, then keep surviving rocks seated
     // at their authored offset on the newly graded terrain.
     if (position.y - prop.size.y / 2 - capeGround > 0.5) return false;
@@ -282,6 +293,15 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   island.props = island.props.filter(prop => !wetScenery.has(prop.id));
   island.colliders = island.colliders.filter(collider => !('id' in collider && wetScenery.has(collider.id)));
   clearTerraceWaterPlants(island);
+  for (const prop of island.props) {
+    const { position } = prop.transform;
+    const ground = gridSample(island, position.x, position.z);
+    const loosePines = /^whispering-pines-(rock|log)-\d+$/.test(prop.id) ||
+      prop.id.startsWith('whispering-pines-glade-lip-');
+    if (loosePines || (groundKinds.has(prop.kind) && position.y - prop.size.y / 2 > ground + .5)) {
+      position.y = ground + prop.size.y / 2;
+    }
+  }
   fitSceneryFootings(island);
   island.colliders.push(...lighthouseBridgePiers(island));
   for (const [index, side] of pinesRoadBridge(island).guards.entries()) {

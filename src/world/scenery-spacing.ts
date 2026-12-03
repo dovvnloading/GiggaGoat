@@ -337,19 +337,19 @@ export function spaceLooseScenery(island: IslandData) {
       gap = 0.09 * scale,
       box = { ...original, sx: original.sx + gap, sz: original.sz + gap };
     const radius = Math.hypot(box.sx, box.sz) / 2;
+    const onTier = tierPlant(prop);
     const needsSoil = isIslandTree(prop);
     const lowPlant = !needsSoil && plants.has(prop.kind);
     const surfaceBlocked = (site: Space) => onCourt(site.x, site.z, radius) ||
       (needsSoil && !!trunkOnPaving(site)) ||
       (lowPlant && Math.abs(site.bottom - ground(site)) < .5 * scale && onPaving(site, radius)) ||
       ((needsSoil || prop.kind === 'bush') && foliageHitsBuilding(site, buildings, .15 * scale));
-    if (!occupied(box) && !surfaceBlocked(box)) {
+    if (!occupied(box) && !surfaceBlocked(box) && (!onTier || tierSite(box.x, box.z))) {
       reserve(original);
       continue;
     }
     const originGround = ground(original);
     const lift = original.bottom - gridSample(island, original.x, original.z);
-    const onTier = tierPlant(prop);
     const maxGrade = tree(prop) ? 0.54 : 0.42,
       step = Math.max(0.42 * scale, Math.min(1.5 * scale, radius * 0.56));
     if (onTier) {

@@ -54,7 +54,7 @@ export function treeSole(geometry: BufferGeometry): Vec3[] {
   const samples = new Map<string, Vec3>();
   for (let index = 0; index < vertices.count; index++) {
     const y = vertices.getY(index);
-    if (y > lowest + .003) continue;
+    if (y > lowest + .008) continue;
     const x = vertices.getX(index), z = vertices.getZ(index);
     const key = x.toFixed(4) + ',' + z.toFixed(4);
     if (!samples.has(key) || y < samples.get(key)!.y) samples.set(key, { x, y, z });

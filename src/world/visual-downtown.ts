@@ -115,7 +115,7 @@ export const DOWNTOWN_ROOF_MOUNTS: Record<Exclude<DowntownBuildingModel, 'highri
   boutique: { ac: { x: -1.75, y: 5.950, z: 0 }, tank: { x: .25, y: 5.950, z: -1.75 } },
   arcade: { ac: { x: 0, y: 3.689, z: -1.81 } },
   townhouse: { ac: { x: 0, y: 6.825, z: -1.81 } },
-  brickHouse: { ac: { x: 0, y: 6.491, z: -4.41 } },
+  brickHouse: { ac: { x: 0, y: 6.5, z: -4.41 } },
   kayHouse: { ac: { x: 0, y: 5.950, z: 1.5 }, tank: { x: 0, y: 5.950, z: -1.5 } },
 };
 

@@ -90,7 +90,7 @@ describe('The Dam downstream scenery', () => {
         expect(hit!.point.z).toBeCloseTo(position.z + impactZ * scale, 4);
       }
       expect(material.fragmentShader).toContain('vChannel.y - 3.1 * uTime');
-      expect(material.fragmentShader).toContain('impact * (0.17 + 0.74 * clumps)');
+      expect(material.fragmentShader).toContain('impact * (0.30 + 0.68 * clumps)');
       expect(material.fragmentShader).toContain('trail * 0.26 * threads');
       expect(material.fragmentShader).toContain('fwidth(vChannel.y)');
       for (const [layer, near, far] of [['impact', 1.8, 9.5], ['trail', 7, 34]] as const) {
@@ -163,7 +163,7 @@ describe('The Dam downstream scenery', () => {
       expect(light.toArray()).toEqual([1, 1, 1]);
       expect(pool.material.uniforms['uLight']!.value).toBe(sea.material.uniforms['uLight']!.value);
       expect(pool.material.fragmentShader).toContain('uTide - vHeight');
-      expect(pool.material.fragmentShader).toContain('mix(0.42, 1.0,');
+      expect(pool.material.fragmentShader).toContain('max(uLight, vec3(0.58, 0.66, 0.75))');
       expect(pool.material.fragmentShader).toContain('0.98 * exposed');
       expect(pool.material.fragmentShader).toContain('vec4(color * uLight,');
 

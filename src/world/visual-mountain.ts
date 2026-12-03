@@ -72,7 +72,7 @@ const CUTS = [
   { id: 'northwest-cut', from: { x: -56.33448, z: -74.69189 },
     to: { x: -44.19078, z: -65.70339 }, jump: true },
   { id: 'summit-cut', from: { x: 25.53048, z: -4.13793 },
-    to: { x: 12.11668, z: -2.71978 }, jump: false },
+    to: { x: 12.8, z: -.25 }, jump: false },
 ] as const;
 
 interface Footprint extends Vec2 { radius: number }

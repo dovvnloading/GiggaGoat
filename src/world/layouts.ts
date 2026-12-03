@@ -108,8 +108,8 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
   for (const [x, z, length, yaw] of pickets) {
     site(farm, 'fence', x, z, length, 1.85, .35, { yaw, breakable: true });
   }
-  for (const [x, z] of [[-8.65, 1.3], [8.8, 21.5], [-8.35, 30.2]] as const) {
-    site(farm, 'bench', x, z, 2.1, .95, .84, {
+  for (const [x, z] of [[-8.65, 1.3], [8.8, 21.5], [-11, 30.2]] as const) {
+    site(farm, 'bench', x, z, 2, .95, .75, {
       id: 'hoofington-verge-seating-' + z, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, color: 0xa27a58,
     });
     for (const end of [-1, 1]) site(farm, 'planter', x + Math.sign(x) * .3, z + end * 1.56, 1.2, .94, 1.2, {
@@ -462,7 +462,7 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
       { yaw: a, shape: 'convex', lickable: false });
   }
   // The pennant marks the cliff path above the timber jetty.
-  site(cape, 'flag', 9, 12, 2.8, 9, 0.4);
+  site(cape, 'flag', 14.5, 7.5, 2.8, 9, 0.4);
 
   // Roads have lamp posts / obstacles along the shoulders, not in driving lanes.
   // Exclude both the Dam plot and the wider 60 × 7.4 m solid walkway.

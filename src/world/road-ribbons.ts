@@ -522,6 +522,7 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
   const junctionFaces: number[] = [];
   const junctionCuts: [number, number][] = [];
   const junctionAnchors: { x: number; z: number }[] = [];
+  let mainlandEntry: { start: number; end: number } | undefined;
 
   // Give adjoining regional runs the same corner at a district boundary.
   // Their graph endpoints can coincide while independent square caps leave a V.
@@ -543,6 +544,9 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
     const { points, width, widths, squareNorthStart, squareSouthEnd } = run;
     const side = summitSide.get(run);
     const firstVertex = positions.length / 3;
+    if (run.id === 'lighthouse-mainland-entry') {
+      mainlandEntry = { start: firstVertex, end: firstVertex + run.points.length * 6 };
+    }
     const visualStart=indices.length, floorStart=supportIndices.length;
     let station = 0;
     const directions = points.slice(1).map((b, i) => {
@@ -566,8 +570,9 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
       tangent.normalize();
       const seam = seamTangents.get(point);
       if (seam) tangent.copy(seam);
-      const squareCap = (!!squareNorthStart && i === 0) || (!!squareSouthEnd && i === points.length - 1);
-      if (squareCap) tangent.set(0, -1);
+      const cityCap = run.id === 'downtown-bleatsville-main-street' && (i === 0 || i === points.length - 1);
+      const squareCap = cityCap || (!!squareNorthStart && i === 0) || (!!squareSouthEnd && i === points.length - 1);
+      if (squareCap) tangent.set(0, cityCap ? 1 : -1);
 
       const perp = new THREE.Vector2(-tangent.y, tangent.x);
       const perpIn = new THREE.Vector2(-incoming.y, incoming.x);
@@ -742,7 +747,15 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
       });
       adjoining.push({ positions, supportIndices: [0, 2, 1, 1, 2, 3] });
     }
-    const cuts=fitTrailJunctions(result,asphalt,skirtVertices,scale,adjoining);
+    const spur = mainlandEntry;
+    const primary = spur && {
+      positions,
+      supportIndices: supportIndices.filter((part, i) => {
+        const a = supportIndices[i - i % 3]!;
+        return a < spur.start || a >= spur.end;
+      }),
+    };
+    const cuts=fitTrailJunctions(result,asphalt,skirtVertices,scale,adjoining,spur && primary ? { ...spur, primary } : undefined);
     return {...result,trailCuts:cuts};
   }
   return result;

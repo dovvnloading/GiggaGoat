@@ -653,7 +653,11 @@ export function buildCopperClaw(
     covers.add(batch);
   }
   group.add(covers);
-  const galley = startGalley(group, chef, lobster, meals, paint);
+  const galleyDetails = new THREE.Group();
+  galleyDetails.name = 'copper-claw-galley-details';
+  group.add(galleyDetails);
+  galleyDetails.add(lobster);
+  const galley = startGalley(galleyDetails, chef, lobster, meals, paint);
   return {
     group,
     covers,
@@ -662,6 +666,7 @@ export function buildCopperClaw(
       const detailed = distance < 63 * scale;
       covers.visible = detailed;
       chef.group.visible = detailed;
+      galleyDetails.visible = detailed;
       house.geometry = detailed ? closeHouse : farHouse;
     },
     serve: galley.serve,

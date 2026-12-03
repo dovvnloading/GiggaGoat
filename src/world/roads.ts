@@ -295,7 +295,6 @@ export function makeRoads(island: IslandData, rng: SeededRandom): RoadDescriptor
       if (start) {
         const end = { ...entry, y: gridSample(island, entry.x, entry.z), bridge: false };
         route.points.splice(startIndex + 1, route.points.length, end);
-        stampRoad(island, start, end, route.width, []);
       }
     }
   }

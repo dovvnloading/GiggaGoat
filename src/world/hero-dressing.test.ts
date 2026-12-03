@@ -14,7 +14,7 @@ const HERO_KINDS = [
 // Lily pads are decorative water detail, not collidable hero obstacles.
 const HERO_SET = new Set<PropKind>(HERO_KINDS.filter(kind => kind !== 'lily-pads'));
 const dressings = [
-  ['floodlight', [[-37, 14, 0.9], [6, 29.5, -2.6]], [1.6, 7, 1.6]],
+  ['floodlight', [[-37, 14, 0.9], [6, 29.5, 1.08]], [1.6, 7, 1.6]],
   ['cable-spool', [[27, -16, 0.3], [-6, 22, 1.2]], [2, 1.6, 1.6]],
   ['pallet-stack', [[21, 30, 0.2], [-33, 20, 1.4], [30, -12, 0.7]], [1.4, 0.8, 1.2]],
 ] as const;

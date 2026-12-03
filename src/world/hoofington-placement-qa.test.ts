@@ -4,7 +4,7 @@ import { HOOFINGTON_HAUL_CONNECTOR } from './hoofington-entrances';
 import type { PropDescriptor, Vec3 } from './types';
 import { generateIsland } from './island';
 import { makeLocalStreets } from './roads';
-import { gridSample } from './terrain';
+import { gridSample, terrainFaceHeight } from './terrain';
 import { makeHoofingtonPlacements } from './visual-hoofington';
 
 interface Placed {
@@ -13,12 +13,13 @@ interface Placed {
   position: Vec3;
   size: Vec3;
   yaw: number;
+  roll?: number;
 }
 
 function asPlaced(prop: PropDescriptor): Placed {
   return {
     id: prop.id, kind: prop.kind, position: prop.transform.position,
-    size: prop.size, yaw: prop.transform.rotationY,
+    size: prop.size, yaw: prop.transform.rotationY, roll: prop.transform.rotationZ,
   };
 }
 
@@ -76,7 +77,7 @@ it('keeps all Hoofington buildings and garden art grounded, separate and off the
       p.model === 'pine' ? 'tree-pine' :
       p.model.startsWith('flower') ? 'flower' :
       p.model.startsWith('bush') ? 'bush' : p.model),
-    position: p.position, size: p.size, yaw: p.yaw,
+    position: p.position, size: p.size, yaw: p.yaw, roll: p.source?.transform.rotationZ,
   }));
   for (const p of island.props) {
     if (p.poiId !== 'hoofington' || represented.has(p.id)) continue;
@@ -114,6 +115,27 @@ it('keeps all Hoofington buildings and garden art grounded, separate and off the
   const failures: string[] = [];
 
   for (const p of placed) {
+    const scale = island.size / 600;
+    if (p.kind === 'fence' && p.roll !== undefined) {
+      const c = Math.cos(p.roll), s = Math.sin(p.roll);
+      for (const side of [-1, 1]) {
+        const x = side * p.size.x / 2 * c + p.size.y / 2 * s;
+        const y = p.position.y + side * p.size.x / 2 * s - p.size.y / 2 * c;
+        const ground = terrainFaceHeight(island, p.position.x + x * Math.cos(p.yaw),
+          p.position.z - x * Math.sin(p.yaw));
+        expect(y - ground, label(p)).toBeCloseTo(-.13 * scale, 4);
+      }
+      continue;
+    }
+    if (p.kind === 'sign' && p.id === 'hoofington-sign-39') {
+      for (const side of [-1, 1]) for (const depth of [-1, 1]) {
+        const x = side * p.size.x * .47, z = depth * p.size.z * .31;
+        const y = terrainFaceHeight(island, p.position.x + x * Math.cos(p.yaw) + z * Math.sin(p.yaw),
+          p.position.z - x * Math.sin(p.yaw) + z * Math.cos(p.yaw));
+        expect(p.position.y - p.size.y * .49 - y, label(p)).toBeLessThan(.05 * scale);
+      }
+      continue;
+    }
     const base = p.position.y - p.size.y / 2;
     const ground = gridSample(island, p.position.x, p.position.z);
     const delta = base - ground;

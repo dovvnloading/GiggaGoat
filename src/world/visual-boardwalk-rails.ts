@@ -232,11 +232,12 @@ export function buildBoardwalkRailVisuals(island: IslandData) {
     trimMesh.setColorAt(deckTrim.length, new Color(0xb45d4c));
   } else trimMesh.count--;
   trimMesh.computeBoundingSphere();
-  const berths = boardwalkBerths(island).map(berth => accessPathVisual('baa-ardwalk-boarding-dock-' + berth.side,
-    [berth.sections], berth.guards, .32 * scale, scale, 0x9a6d4a, 0xcfd9cf,
-    berth.piles.map(({ size, transform: { position } }) => ({
+  const boarding = boardwalkBerths(island);
+  const berths = boarding.length ? [accessPathVisual('baa-ardwalk-boarding-docks',
+    boarding.map(berth => berth.sections), boarding.flatMap(berth => berth.guards), .32 * scale, scale, 0x9a6d4a, 0xcfd9cf,
+    boarding.flatMap(berth => berth.piles.map(({ size, transform: { position } }) => ({
       geometry: new BoxGeometry(size.x, size.y, size.z).translate(position.x, position.y, position.z), color: 0x79533a,
-    }))));
+    }))))] : [];
   const wheel = island.props.find(prop => isBoardwalk(prop) && prop.kind === 'ferris-wheel');
   let wheelLights: InstancedMesh | undefined;
   if (wheel) {

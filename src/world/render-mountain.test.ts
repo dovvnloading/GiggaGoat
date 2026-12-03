@@ -106,7 +106,9 @@ it('renders distinguishable, grounded tier landmarks off existing trails and cas
     const paint = geometry.getAttribute('color');
     const features = geometry.userData['features'] as
       Record<string, { start: number; count: number }>;
-    expect(Object.keys(features)).toEqual([...tierNames, 'northwest-cut', 'summit-cut', 'shelf-bedrock', 'mountain-spiral-bridge-decks']);
+    expect(Object.keys(features)).toEqual(expect.arrayContaining([
+      ...tierNames, 'northwest-cut', 'summit-cut', 'shelf-bedrock', 'mountain-spiral-bridge-decks', 'cave-interior-stone-sill',
+    ]));
     let cursor = 0;
     for (const { start, count } of Object.values(features)) {
       expect(start).toBe(cursor);

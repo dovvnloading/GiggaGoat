@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { winterSurface } from './winter-surfaces';
 import { LANTERN_HEIGHT } from './lantern';
-import { isTerrainTreeAnchor, roundOakArtCenterY, treeArtCenterOnSole, treeSole } from './visual-tree-grounding';
+import { roundOakArtCenterY, treeArtCenterOnSole, treeSole } from './visual-tree-grounding';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { fitPlantGeometry, plantKitBatches } from './plant-palette';
 import { loadGroundedKitGeometry, loadLibraryPropGeometry, PROP_LIBRARY_MODELS } from './library-props';
@@ -258,11 +258,7 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
         geometry = appendPinesLogEntries(geometry, island, entries[0]!);
       // A small local embed also seats the kit trees while the GLBs
       // load. Keep stable source matrices for the renderer's prop bindings.
-      if (island && (kind === 'tree-oak' || kind === 'tree-pine') &&
-        entries.every(prop => prop.body.type === 'static' &&
-          isTerrainTreeAnchor(island, prop.transform.position, prop.size.y))) {
-        geometry.translate(0, -.02, 0);
-      }
+      if (island && (kind === 'tree-oak' || kind === 'tree-pine')) geometry.translate(0, -.024, 0);
       geometries.set(kind, geometry);
       if (sways(kind)) prepareWindGeometry(geometry, kind);
     }

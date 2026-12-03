@@ -584,7 +584,7 @@ describe('Downtown Bleatsville sourced streetscape', () => {
     const scene = createWorldScene(island);
     const root = scene.group.getObjectByName('downtown-library-models');
     expect(root).toBeInstanceOf(THREE.Group);
-    expect(root!.children).toHaveLength(0);
+    expect(root!.children.map(child => child.name)).toEqual(['downtown-fountain-square-arch']);
     for (const kind of ['shop', 'house', 'tower', 'lamp', 'awning']) {
       const mesh = scene.group.getObjectByName('props-' + kind);
       expect(mesh).toBeInstanceOf(THREE.InstancedMesh);

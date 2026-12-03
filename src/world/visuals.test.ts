@@ -60,7 +60,7 @@ describe('Billy Isle hi-fi environment map', () => {
     expect(new Set(independent.map(v => v.toFixed(3))).size).toBeGreaterThan(7);
   });
 
-  it('keeps the pennant poles at their old anchors with 2.8 x 9 x 0.4 boxes', () => {
+  it('seats the mountain and cape pennants with 2.8 x 9 x 0.4 boxes', () => {
     for (const size of [600, 900]) {
       const island = generateIsland({ seed: 'billy-isle', size, resolution: 97 });
       const scale = size / 600;
@@ -69,7 +69,7 @@ describe('Billy Isle hi-fi environment map', () => {
       expect(flags).toHaveLength(2);
       for (const [poiId, dx, dz, poleX] of [
         ['mt-gigga', -5.75, 4, -7],
-        ['old-lighthouse', 27.25, 11, 26],
+        ['old-lighthouse', 14.5, 7.5, 13.25],
       ] as const) {
         const centre = island.pois.find(p => p.id === poiId)!.center;
         const flag = flags.find(p => p.poiId === poiId)!;

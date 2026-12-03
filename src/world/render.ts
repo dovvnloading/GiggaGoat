@@ -248,7 +248,7 @@ function terrainGeometry(
     const mountain = 1 - smoothstep(99, 113, radius);
     if (mountain > 0) {
       const shelf = smoothstep(41, 58, h / scale), peak = smoothstep(80, 96, h / scale);
-      const grassy = COLORS.grass.clone().lerp(COLORS.pine, .10 + .25 * shelf).lerp(COLORS.sand, .24 * peak);
+      const grassy = COLORS.grass.clone().lerp(COLORS.pine, .12 + .045 * shelf).lerp(COLORS.sand, .015 * peak);
       color.copy(grassy).lerp(base, 1 - mountain);
       const caveFloor = 1 - smoothstep(2.7, 5.2, Math.hypot((x - 57 * scale) / scale, (z - 2 * scale) / scale));
       color.lerp(MT_GIGGA_STONE, caveFloor * .88);
@@ -635,6 +635,17 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   })));
   group.add(tideRoutes.mesh);
   const streetDetails = buildStreetDetails(island, finish.applyMap);
+  const streetDecals = ['hoofington-zebra-crossing', 'hoofington-and-city-crosswalks', 'two-lane-edge-stripes']
+    .flatMap<{ mark: THREE.Mesh; bounds: THREE.Sphere }>(name => {
+      const mark = streetDetails.getObjectByName(name);
+      if (!(mark instanceof THREE.Mesh)) return [];
+      if (mark instanceof THREE.InstancedMesh) {
+        mark.computeBoundingSphere();
+        return [{ mark, bounds: mark.boundingSphere! }];
+      }
+      mark.geometry.computeBoundingSphere();
+      return [{ mark, bounds: mark.geometry.boundingSphere! }];
+    });
   group.add(streetDetails);
   const roadLighting = buildRoadLighting(island, !!options.gameplaySelectsCasters);
   for (const surface of [chunks[0]!.mesh, roads, streets.group, finish.group, streetDetails]) roadLighting.illuminate(surface);
@@ -908,6 +919,18 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     props.update(elapsed, rain);
     dam.update(elapsed);
   }
+  const fittedDetails = ([
+    ['pines-road-bridge-guard-and-abutments', 240], ['pines-lookout-embedded-piers-and-ladder-toe', 130],
+    ['dam-headwater-concrete-intake-and-trash-rack', 130], ['downtown-fountain-square-arch', 144],
+    ['baa-ardwalk-pier-seam-and-arrival-trim', 76], ['baa-ardwalk-boarding-docks', 130],
+  ] as const).flatMap(([name, reach]) => {
+    const detail = group.getObjectByName(name);
+    if (!(detail instanceof THREE.Mesh)) return [];
+    detail.updateWorldMatrix(true, false);
+    const bounds = new THREE.Box3().setFromObject(detail);
+    return [{ detail, bounds, reach: reach * island.size / 600 }];
+  });
+
   function updateCulling(camera: THREE.Camera, sightseeing = false, terrainDetailDistance = cullingDistance, detailScale = 1, nearBoost = 1): boolean {
     camera.updateMatrixWorld();
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -916,6 +939,10 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     townDetails.update(pos,elapsed,daylight);
     for(const {mark,bounds} of surfaceMarks)
       mark.visible=bounds.distanceToPoint(pos)<105*island.size/600*detailScale;
+    for (const { mark, bounds } of streetDecals)
+      mark.visible = bounds.distanceToPoint(pos) < 115 * island.size / 600 * detailScale;
+    for (const { detail, bounds, reach } of fittedDetails)
+      detail.visible = bounds.distanceToPoint(pos) < reach * detailScale;
     frustum.setEye(pos, camera instanceof THREE.PerspectiveCamera);
     waterVisuals.updateCulling(frustum);
     streets.updateCulling(frustum);

@@ -1,4 +1,5 @@
 import { makeLocalStreets } from './roads';
+import { roadsideGravelAt, roadsideStops } from './roadside-stops';
 import { riverAt, segmentProjection, terrainSurfaceHeight } from './terrain';
 import type { IslandData, PoiId, PropColliderDescriptor, Vec3 } from './types';
 
@@ -71,8 +72,10 @@ export function planVergeLamps(island: IslandData): VergeLamp[] {
   const water = island.reservoir;
   const existing = island.props.filter((p) => p.kind === 'lamp').map((p) => p.transform.position);
   const lights: VergeLamp[] = [];
+  const stops = roadsideStops(island);
 
   function open(p: Vec3, clearance: number): boolean {
+    if (roadsideGravelAt(stops, p.x, p.z)) return false;
     if (
       existing.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < clearance) ||
       lights.some((q) => Math.hypot(p.x - q.foot.x, p.z - q.foot.z) < clearance)
