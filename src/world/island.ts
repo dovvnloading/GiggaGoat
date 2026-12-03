@@ -17,7 +17,7 @@ import { townColliders } from './town-details';
 import { spaceLooseScenery } from './scenery-spacing';
 import { clearPavedRoadScenery } from './road-scenery';
 import { uncoverPavedLanes } from './road-ribbons';
-import { fitDowntownServiceRamps, populateProps, seatDowntownStock, seatSummitDish } from './layouts';
+import { fitDowntownServiceRamps, populateProps, seatDowntownStock } from './layouts';
 import { dressIsland, makeMountainCascades } from './dressing';
 import { makeRelics, makeSpawns } from './collectibles';
 import { clearMountainLedges } from './mountain-ledges';
@@ -235,7 +235,6 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   clearDamTrafficApproach(island);
   uncoverPavedLanes(island);
   island.legacySummitLedgePositions = clearMountainLedges(island);
-  seatSummitDish(island);
   clearMountainRocks(island);
   assignBiomes(island);
   island.spawns = makeSpawns(island);
@@ -253,12 +252,12 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   island.colliders.push(...districtSetColliders(island.streets!.flatMap(street => street.courts)));
   finishBeaches(island, beach);
   finishPavedBeds(island);
-  // The seated dish shares its position with the collider. Read the finished
-  // grade again after paving so the two remain aligned with the footing.
+  // The summit junction cuts into the original pedestal's plot. Seat the
+  // dish and its shared collider on the finished pad with its authored lift.
   const dish = island.props.find(prop => prop.kind === 'satellite-dish' && prop.poiId === 'mt-gigga');
   if (dish) {
     const foot = dish.transform.position;
-    foot.y = gridSample(island, foot.x, foot.z) + dish.size.y / 2;
+    foot.y = gridSample(island, foot.x, foot.z) + dish.size.y / 2 + 1;
   }
   // Ground scenery after placement of seeded gameplay objects. Scenery colliders
   // share their prop transform and follow the final seated position.

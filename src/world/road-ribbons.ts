@@ -613,7 +613,10 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
         a + 3, b + 3, a + 5, b + 3, b + 5, a + 5,
       );
       const p = points[i]!, q = points[i + 1]!;
-      if (earthWalls && physicalGround && points[0] === summitStart && !joinsSummit &&
+      // Leave the summit crown's lateral paths and party arena open. Only
+      // the exposed banks along the approach below the crown need walls.
+      if (earthWalls && physicalGround && summit && points[0] === summitStart && !joinsSummit &&
+        Math.max(p.y, q.y) < summit.y - 12 * scale &&
         !points[i - 1]?.bridge && !p.bridge && !q.bridge && !points[i + 2]?.bridge) {
         appendSummitBank(earthWalls, positions, a, physicalGround, island.seaLevel, scale);
       }
