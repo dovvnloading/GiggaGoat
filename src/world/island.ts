@@ -5,7 +5,7 @@ import type {
 export { biomeAt, zoneAt } from './terrain';
 import { hashString, SeededRandom } from './random';
 import {
-  assignBiomes, carveWater, clearTerrainUnderBridge, clearTerrainUnderTrailLanding, finishBeaches, gridCoordinate, gridIndex, gridSample, makeTerrain, type BeachGrade,
+  assignBiomes, carveWater, clearTerrainUnderBridge, finishBeaches, gridCoordinate, gridIndex, gridSample, makeTerrain, type BeachGrade,
   preserveLighthouseChannel, sculptLighthouseSeaCave, sculptMountainCaveLanding, stampPlot,
 } from './terrain';
 import { districtSets, districtSetColliders } from './district-sets';
@@ -199,7 +199,6 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
       // approach panel so the lower span keeps the adjacent planted terrace.
       clearTerrainUnderBridge(island, { ...spiral, points: spiral.points.slice(Math.max(last - 1, 0), last + 3) },
         spiral.width + 1);
-      clearTerrainUnderTrailLanding(island, spiral, last + 1);
     }
   }
   // Restore the full water gap after footings have feathered toward the bridge.
@@ -254,12 +253,12 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   island.colliders.push(...districtSetColliders(island.streets!.flatMap(street => street.courts)));
   finishBeaches(island, beach);
   finishPavedBeds(island);
-  // The summit junction cuts into the original pedestal's plot. Seat the
-  // dish and its shared collider on the finished pad with its authored lift.
+  // The seated dish shares its position with the collider. Read the finished
+  // grade again after paving so the two remain aligned with the footing.
   const dish = island.props.find(prop => prop.kind === 'satellite-dish' && prop.poiId === 'mt-gigga');
   if (dish) {
     const foot = dish.transform.position;
-    foot.y = gridSample(island, foot.x, foot.z) + dish.size.y / 2 + 1;
+    foot.y = gridSample(island, foot.x, foot.z) + dish.size.y / 2;
   }
   // Ground scenery after placement of seeded gameplay objects. Scenery colliders
   // share their prop transform and follow the final seated position.

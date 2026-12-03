@@ -164,6 +164,9 @@ export function makeHoofingtonPlacements(island: IslandData): HoofPlacement[] {
   // The painting reads from +Z along the street toward the mountain:
   // large shady trees at the edges, flowers against front windows,
   // and hay behind the white fence.
+  scatter(OAK_VARIANTS[oakIndex++ % OAK_VARIANTS.length]!, -52, 35, 12, 17, 12);
+  scatter(OAK_VARIANTS[oakIndex++ % OAK_VARIANTS.length]!, 53, -10, 12, 18, 12);
+  scatter(OAK_VARIANTS[oakIndex++ % OAK_VARIANTS.length]!, 49, 42, 11, 15, 11);
   scatter(BUSH_VARIANTS[bushIndex++ % BUSH_VARIANTS.length]!, -16, 30, 3, 2, 3);
   scatter(BUSH_VARIANTS[bushIndex++ % BUSH_VARIANTS.length]!, 15.45, 30, 3, 2, 3);
   for (const side of [-1, 1]) {

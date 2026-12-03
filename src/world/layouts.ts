@@ -114,10 +114,7 @@ export function seatSummitDish(island: IslandData): void {
     }
     if (selected.position && selected.position.y >= summit.y - 6 * scale) break;
   }
-  if (!selected.position) {
-    island.props = island.props.filter(prop => prop !== dish);
-    return;
-  }
+  if (!selected.position) return;
   const ground = selected.position;
   dish.transform.position = { ...ground, y: ground.y + dish.size.y / 2 };
   dish.size.x *= selected.width;

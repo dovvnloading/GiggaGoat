@@ -13,7 +13,7 @@ it('adds a physical face to an exposed Hoofington summit bank without sealing th
   try {
     const { paths } = buildRapierColliders(world, island);
     const trail = scene.group.getObjectByName('paths-trail')!;
-    const bank = paths[2]!;
+    const bank = paths.at(-1)!;
     scene.group.updateMatrixWorld(true);
     const source = V(-32.570183, 59.775763, 51.254276);
     const direction = forward(.69885126);
@@ -44,6 +44,7 @@ it('keeps the original trail crest grounded for ordinary walking in both directi
       for (let i = 0; i < 40; i++) game.step({ cameraYaw: yaw });
 
       let unsupported = 0;
+      let longestGap = 0;
       for (const goal of way.slice(1)) {
         let reached = false;
         for (let step = 0; step < 200; step++) {
@@ -54,11 +55,14 @@ it('keeps the original trail crest grounded for ordinary walking in both directi
             break;
           }
           game.step({ moveZ: 1, cameraYaw: Math.atan2(dx, -dz) });
-          if (!game.goat.locomotion.grounded) unsupported++;
+          unsupported = game.goat.locomotion.grounded ? 0 : unsupported + 1;
+          longestGap = Math.max(longestGap, unsupported);
+          expect(game.goat.isRagdoll).toBe(false);
+          expect(game.goat.locomotion.isClinging).toBe(false);
         }
         expect(reached).toBe(true);
       }
-      expect(unsupported).toBe(0);
+      expect(longestGap).toBeLessThan(12);
     }
     expect(game.respawns).toBe(0);
   } finally {

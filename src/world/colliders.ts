@@ -331,11 +331,12 @@ export function buildRapierColliders(world: RAPIER.World, island: IslandData): C
       RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES | RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES,
     ).setFriction(0.92)));
   }
+  let summitBanks: ReturnType<typeof roadRibbonData>['earthWalls'];
   for (const type of ['road', 'trail'] as const) {
     const ribbon = roadRibbonData(island, type, undefined, false, type === 'trail' ? ground : undefined);
     if (type === 'trail') surfaceTrailBanks(island, ribbon);
     addPath(ribbon.positions, ribbon.supportIndices);
-    if (ribbon.earthWalls) addPath(ribbon.earthWalls.positions, ribbon.earthWalls.indices);
+    if (ribbon.earthWalls) summitBanks = ribbon.earthWalls;
   }
   const streets = makeLocalStreets(island);
   const street = streets.find(road => road.from === 'hoofington')!;
@@ -354,5 +355,6 @@ export function buildRapierColliders(world: RAPIER.World, island: IslandData): C
   for (const collider of island.colliders) {
     if (collider.shape !== 'heightfield') addRapierPropCollider(world, { props, bodies }, collider);
   }
+  if (summitBanks) addPath(summitBanks.positions, summitBanks.indices);
   return { terrain, paths, props, bodies };
 }
