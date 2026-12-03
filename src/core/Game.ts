@@ -16,6 +16,7 @@ import { diningFloor, dinnerInReach } from '../world/copper-claw';
 import { SeafoodDelivery } from './SeafoodDelivery';
 import { Toybox } from './Toybox';
 import { IslandExploration } from './IslandExploration';
+import { FreeRoamPlaygrounds } from './FreeRoamPlaygrounds';
 import type { RigidBody, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
 import {
   PhysicsWorld, GoatRagdoll, RAPIER, V, forward, add, sub, mul, rotate, collisionGroups,
@@ -177,6 +178,7 @@ export class Game {
   readonly prizes: PrizeArcade;
   readonly landShark: LandShark;
   readonly stuntGear = new StuntGear(this, (type, position) => this.sendMaterialAudio({type,position}));
+  readonly playgrounds: FreeRoamPlaygrounds;
   readonly water: WaterSystem;
   readonly breakables: BreakableRegistry;
   readonly chains: ChainReactions;
@@ -371,7 +373,7 @@ export class Game {
           size: Math.max(prop.size.x, prop.size.y, prop.size.z) });
       }
       if (prop) this.forgetWorldProp(prop.id);
-      if (this.nearPlayer(event.position, 24) && this.recentChaos()) {
+      if (!this.playgrounds?.owns(event.bodyHandle) && this.nearPlayer(event.position, 24) && this.recentChaos()) {
         this.award('destruction', 1 + Math.min(1, event.mass / 50));
       }
     }));
@@ -381,14 +383,14 @@ export class Game {
         // A full barrel pops first. Its empty shell breaks like ordinary stock.
         this.breakables.register(body, { impulseThreshold: 12, damageThreshold: 30, chunks: 6 });
       }
-      if (!body || !this.nearPlayer(body.translation(), 20) || !this.recentChaos()) return;
+      if (this.playgrounds?.owns(event.bodyHandle) || !body || !this.nearPlayer(body.translation(), 20) || !this.recentChaos()) return;
       if (this.life && this.ambientLifeEnabled)
         this.life.react('chaos', body.translation(), this.physics.time, event.type === 'sodaPop' ? 1.5 : .7);
       if (event.type === 'topple') this.award('topple', Math.min(2, event.tiltRadians));
       else if (event.type === 'sodaPop') this.award('destruction', 1.6);
     }));
     this.off.push(this.water.events.on(event => {
-      if (event.type !== 'splash') return;
+      if (event.type !== 'splash' || this.playgrounds?.owns(event.bodyHandle)) return;
       const body = physics.raw.getRigidBody(event.bodyHandle);
       if (body && (this.goat.ownsBody(body) || this.nearPlayer(body.translation(), 15))) {
         this.award('big-splash', Math.min(2, event.impactSpeed / 6));
@@ -453,6 +455,7 @@ export class Game {
     this.traffic = new IslandTraffic(island, this.happenings.sites, physics);
     this.cart = new MarketCart(physics,island,type => this.sendMaterialAudio({type,position:this.cart.position}),()=>this.cartCargo());
     this.market = new MarketScene(physics, island, colliders, this.budget);
+    this.playgrounds = new FreeRoamPlaygrounds(this, options.progress?.playgroundBests);
     const town = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
     this.lifeObstacleSources.push({body:this.cart.body,radius:1.55,height:1.35});
     for (const [id, body] of colliders.bodies) {
@@ -904,6 +907,7 @@ export class Game {
       }
       state.sampled = pressed;
     }
+    if (!this.ambientLifeEnabled) this.playgrounds?.clear();
     if (this.travel.active || this.cart.ridden) return this.physics.step(seconds);
     if (intent.toggleBuild) this.buildMode = !this.buildMode;
     if (intent.buildPiece) this.buildPiece = intent.buildPiece;
@@ -1328,7 +1332,10 @@ export class Game {
         const struckGoatId = target?.kind === 'goat' ? target.owner : undefined;
         this.party.noteHeadbutt(g.id, facing, struckGoatId ?? null);
       }
-      if (player) this.gigs.noteAbility({ type: 'headbutt', targetId: target?.owner });
+      if (player) {
+        this.playgrounds?.noteHeadbutt(struck?.handle);
+        this.gigs.noteAbility({ type: 'headbutt', targetId: target?.owner });
+      }
       if (this.materialAudioListeners.size && !g.isRagdoll) {
         // Sample the wood/metal role while the body still exists. A stopped
         // headbutt can also reach a solid scenery collider without a knock.
@@ -1380,6 +1387,7 @@ export class Game {
       if (cmd.action === 'attach') {
         if (g.interactions.attachTongue(tongueAim)) {
           if (player) {
+            this.playgrounds?.noteInterference();
             this.lastTongueTime = this.physics.time;
             const body = g.interactions.tongueBody;
             this.gigs.noteAbility({ type: 'tongue', targetId: body ?
@@ -1403,6 +1411,8 @@ export class Game {
     } else g.interactions.setReel(0);
     if (commands.bleat) {
       this.sendVisualCue(g, 'bleat');
+      if (player && this.playgrounds?.interact(this.happeningPosition())) return;
+      if (player) this.playgrounds?.noteInterference();
       if (player) {
         this.lastActionTime = this.physics.time;
         this.gigs.noteAbility({ type: 'bleat' });
@@ -1477,6 +1487,7 @@ export class Game {
       this.snowGoats.walk(this.happeningPosition(), g.locomotion.heading, g.size, this.physics.time, this.snowExposed);
     } else this.snowGoats.stopWalking();
     this.updateIslandLife(dt);
+    this.playgrounds?.tick(this.happeningPosition());
   }
 
   get ambientLifeEnabled(): boolean {
@@ -1551,7 +1562,8 @@ export class Game {
         this.climbRunMetres = 0;
         break;
       case 'tongueAttach':
-        this.marketFruitTether = this.physics.bodyData(event.bodyHandle)?.data === MARKET_FRUIT_BODY_TAG;
+        this.marketFruitTether = this.physics.bodyData(event.bodyHandle)?.data === MARKET_FRUIT_BODY_TAG ||
+          !!this.playgrounds?.owns(event.bodyHandle);
         break;
       case 'tongueDetach': {
         // Remember the attachment classification even if cleanup removed the body
@@ -1567,7 +1579,8 @@ export class Game {
       case 'knockedBody':
         // Physical knock events still reach audio/VFX and retain their impulses.
         // Only the player's progression side effect is excluded for fruit.
-        if (event.impulse > 2.5 && this.physics.bodyData(event.bodyHandle)?.data !== MARKET_FRUIT_BODY_TAG)
+        if (event.impulse > 2.5 && !this.playgrounds?.owns(event.bodyHandle) &&
+          this.physics.bodyData(event.bodyHandle)?.data !== MARKET_FRUIT_BODY_TAG)
           this.award('knockback', Math.min(2, event.impulse / 20));
         break;
       case 'impact': this.rules.abilities.applyImpact(Math.min(24, event.impulse / this.goat.mass * 2)); break;
@@ -1910,6 +1923,7 @@ export class Game {
     const dz=(wish.z/length*speed-velocity.z)*Math.min(1,dt*5);
     for(const body of goat.bodies) body.applyImpulse(V(dx*body.mass(),0,dz*body.mass()),true);
   }
+  get atPlayground(): boolean { return !!this.playgrounds?.near(this.happeningPosition()); }
 
   get happeningMessage() {
     if (this.party.match || this.gigs.active?.status === 'running' || this.pendingGigResult || this.buildMode) return;
@@ -1926,7 +1940,7 @@ export class Game {
       const counter = this.happenings.message(feet, time);
       if (counter) return { ...counter, source: post.source };
     }
-    return post ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
+    return this.playgrounds?.message(feet) ?? post ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
       (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
       (this.season === 'winter' && this.ambientLifeEnabled ? this.snowGoats.message(time) : undefined) ?? this.keepsakes.direction(feet);
   }
@@ -1937,6 +1951,7 @@ export class Game {
       exploration: this.exploration.toJSON(),
       townActivities: this.townActivities.snapshot(),
       keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
+    if (this.playgrounds) progress.playgroundBests = this.playgrounds.snapshot();
     if (this.snowGoats.sculptures.length) progress.snowGoats = this.snowGoats.sculptures.map(s => ({...s}));
     const run = this.gigs.active;
     if (run?.status === 'running') {
@@ -1980,6 +1995,7 @@ export class Game {
     this.traffic.dispose();
     this.crew.dispose();
     this.postmaster.dispose();
+    this.playgrounds?.dispose();
     this.market.dispose();
     this.party.dispose();
     this.gigs.dispose();
