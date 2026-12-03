@@ -121,7 +121,8 @@ def play(page, url, evidence):
     print(report, flush=True)
     assert 1000 < report["peakTriangles"] <= report["budget"], report
     visit_crew(page, evidence)
-    assert 1000 < page.evaluate("peak") <= report["budget"]
+    peak = page.evaluate("peak")
+    assert 1000 < peak <= report["budget"], {"residentTourPeak": peak, "budget": report["budget"]}
     assert not errors, errors
 
 

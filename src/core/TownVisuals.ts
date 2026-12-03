@@ -199,26 +199,34 @@ export class TownVisuals {
     private readonly island: IslandData,
     private readonly town: TownSecrets,
   ) {}
-  update(camera: Vec3, enabled: boolean, time: number): void {
+  update(camera: Vec3, player: Vec3, enabled: boolean, time: number, crowded: boolean): void {
     this.root.visible = enabled;
     if (!enabled) return;
     let nearest: TownSite | undefined,
       best = Infinity;
     for (const site of this.town.sites) {
-      const distance = Math.hypot(camera.x - site.at.x, camera.z - site.at.z) / site.scale;
+      const cameraDistance = Math.hypot(camera.x - site.at.x, camera.z - site.at.z) / site.scale;
+      const playerDistance = Math.hypot(player.x - site.at.x, player.z - site.at.z) / site.scale;
+      const playing = site === this.town.site;
+      // Draw the active puzzle through camera moves. Distant idle street toys
+      // give way to residents, traffic and scenery when a view is crowded.
+      const visible = playing || (cameraDistance < 26 && playerDistance < (crowded ? 8 : 16));
       const model = this.models.get(site);
       if (!model) {
-        if (distance < 30 && distance < best) {
-          best = distance;
+        if ((playing || playerDistance < 19) && playerDistance < best) {
+          best = playing ? -1 : playerDistance;
           nearest = site;
         }
         continue;
       }
-      const visible = distance < 34 || site === this.town.site;
       const wasVisible = model.root.visible;
       model.root.visible = visible;
       if (!visible) continue;
-      const playing = site === this.town.site;
+      const castShadow = playing || playerDistance < 7;
+      if (model.root.userData.castShadow !== castShadow) {
+        model.root.traverse(child => { if (child instanceof T.Mesh) child.castShadow = castShadow; });
+        model.root.userData.castShadow = castShadow;
+      }
       if (playing || !wasVisible || model.root.userData.wasPlaying)
         animateTownModel(model, site, playing ? this.town.play : rest, time);
       model.root.userData.wasPlaying = playing;
@@ -234,6 +242,7 @@ export class TownVisuals {
       model.root.position.set(site.at.x, site.at.y, site.at.z);
       model.root.rotation.y = site.yaw;
       model.root.scale.setScalar(site.scale);
+      model.root.visible = false;
       animateTownModel(model, site, site === this.town.site ? this.town.play : rest, time);
       this.models.set(site, model);
       this.root.add(model.root);

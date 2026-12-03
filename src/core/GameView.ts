@@ -1249,7 +1249,8 @@ export class GameView {
     this.characters.player.root.visible=!(sharkRoam && (this.game.landShark.diving || (this.game.prizes.active==='ghost-sheet' && !!this.game.prizes.cargo.held)));
     this.keepsakeVisuals.update(this.camera.position,sharkRoam,this.game.stuntGear,this.game.physics.time,
       this.game.prizes.trial?.id || (this.game.landShark.loan && 'land-shark'),this.currentSettings.graphics==='low' || software);
-    this.townVisuals.update(this.camera.position,sharkRoam,this.game.physics.time);
+    this.townVisuals.update(this.camera.position, playerPosition, sharkRoam, this.game.physics.time,
+      this.perfStats.triangles > triangleBudget * .88);
     this.prizeVisuals.update(this.camera.position,sharkRoam,alpha);
     this.sharkVisuals.update(sharkRoam,this.game.physics.getInterpolatedTransform(goat.torso,alpha).translation,
       goat.locomotion.heading,goat.size,this.game.physics.time,this.camera.position);
