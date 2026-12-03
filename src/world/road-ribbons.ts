@@ -356,6 +356,40 @@ function fitSummitEarth(
   }
 }
 
+interface SummitBanks { positions: number[]; indices: number[] }
+
+/** Extend exposed sides to the physical terrain while leaving walkable surfaces unchanged. */
+function appendSummitBank(
+  banks: SummitBanks, ribbon: readonly number[], first: number,
+  ground: (x: number, z: number) => number, seaLevel: number, scale: number,
+): void {
+  const { positions, indices } = banks;
+  for (const side of [0, 1]) {
+    const a = (first + side) * 3, b = a + 18;
+    const length = Math.hypot(ribbon[b]! - ribbon[a]!, ribbon[b + 2]! - ribbon[a + 2]!);
+    const steps = Math.max(2, Math.ceil(length / (.30 * scale)));
+    const sample = (t: number) => {
+      const x = THREE.MathUtils.lerp(ribbon[a]!, ribbon[b]!, t);
+      const y = THREE.MathUtils.lerp(ribbon[a + 1]!, ribbon[b + 1]!, t);
+      const z = THREE.MathUtils.lerp(ribbon[a + 2]!, ribbon[b + 2]!, t);
+      const floor = ground(x, z);
+      return { x, y, z, floor, exposed: floor > seaLevel && y - floor >= .48 * scale };
+    };
+    let last = sample(0);
+    for (let step = 1; step <= steps; step++) {
+      const next = sample(step / steps);
+      if (last.exposed && next.exposed) {
+        const v = positions.length / 3;
+        positions.push(last.x, last.y, last.z, last.x, last.floor - .12 * scale, last.z,
+          next.x, next.y, next.z, next.x, next.floor - .12 * scale, next.z);
+        if (side === 0) indices.push(v, v + 1, v + 2, v + 2, v + 1, v + 3);
+        else indices.push(v, v + 2, v + 1, v + 2, v + 3, v + 1);
+      }
+      last = next;
+    }
+  }
+}
+
 /** Solid deck under the exact asphalt surface, including its two shoulders. */
 function pavedBridgeDeck(id: string, p: RoadPoint, q: RoadPoint, width: number,
   positions: readonly number[], corners: readonly number[], scale: number): PropColliderDescriptor {
@@ -387,9 +421,10 @@ function pavedBridgeDeck(id: string, p: RoadPoint, q: RoadPoint, width: number,
  * separate skirt vertices so side normals cannot tilt the asphalt normals.
  */
 export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
-  summitGround?: (x: number, z: number) => number, omitTimber = false): {
+  summitGround?: (x: number, z: number) => number, omitTimber = false,
+  physicalGround?: (x: number, z: number) => number): {
   positions: number[]; indices: number[]; supportIndices: number[]; segments: RibbonSegment[];
-  crossSections: number[]; pavedBridgeDecks: PropColliderDescriptor[]; skirtVertices: number[]; trailCuts?:TrailCuts;
+  crossSections: number[]; pavedBridgeDecks: PropColliderDescriptor[]; skirtVertices: number[]; trailCuts?:TrailCuts; earthWalls?: SummitBanks;
 } {
   const runs = roadRibbonRuns(island, type);
   // A pair of flat caps at an angled district boundary leaves an unpaved wedge in the outside lane.
@@ -438,7 +473,8 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
   const damTrail = type === 'trail' ? island.roads.find(road => road.id === DAM_MOUNTAIN_TRAIL) : undefined;
   const damTrailEnd = damTrail ? damMountainTrailDirt(island, damTrail).at(-1) : undefined;
   const pavement = damTrailEnd ? roadRibbonData(island, 'road') : undefined;
-  const summitStart = summitGround && type === 'trail'
+  const earthWalls: SummitBanks | undefined = physicalGround && type === 'trail' ? { positions: [], indices: [] } : undefined;
+  const summitStart = (summitGround || earthWalls) && type === 'trail'
     ? island.roads.find(road => road.id === SUMMIT_ASCENT_TRAIL)?.points[0] : undefined;
   const summit = type === 'trail' ? island.pois.find(p => p.id === 'mt-gigga')?.center : undefined;
   const joinSegments = SUMMIT_JOIN_SEGMENTS;
@@ -577,6 +613,13 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
         a + 3, b + 3, a + 5, b + 3, b + 5, a + 5,
       );
       const p = points[i]!, q = points[i + 1]!;
+      // Leave the summit crown's lateral paths and party arena open. Only
+      // the exposed banks along the approach below the crown need walls.
+      if (earthWalls && physicalGround && summit && points[0] === summitStart && !joinsSummit &&
+        Math.max(p.y, q.y) < summit.y - 12 * scale &&
+        !points[i - 1]?.bridge && !p.bridge && !q.bridge && !points[i + 2]?.bridge) {
+        appendSummitBank(earthWalls, positions, a, physicalGround, island.seaLevel, scale);
+      }
       const pavedBridge = bridgeSpans.get(p);
       if (joinsSummit) {
         // The union below supplies both the visual top and walkable collider.
@@ -635,7 +678,7 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
     addSummitJunction(positions, indices, supportIndices, skirtVertices, junctionFaces, junctionCuts, junctionAnchors,
       junctionHeight, summitGround, scale);
   }
-  const result={positions,indices,supportIndices,segments,crossSections,pavedBridgeDecks,skirtVertices};
+  const result={positions,indices,supportIndices,segments,crossSections,pavedBridgeDecks,skirtVertices,earthWalls};
   if(type==='trail'){
     const cuts=fitTrailJunctions(result,pavement??roadRibbonData(island,'road'),skirtVertices,scale);
     return {...result,trailCuts:cuts};
