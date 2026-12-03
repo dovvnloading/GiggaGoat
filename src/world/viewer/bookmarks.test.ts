@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { describe, expect, it } from 'vitest';
 import { createWorldScene, generateIsland, heightAt } from '../index';
+import { boardwalkPierDecks } from '../boardwalk';
 import { gridSample, riverAt } from '../terrain';
 import type { PropDescriptor, Vec3 } from '../types';
 import { applyBookmarkCamera, ART_BOOKMARKS, findBookmark } from './bookmarks';
@@ -44,7 +45,7 @@ const OBSTACLES = new Set<PropDescriptor['kind']>([
 ]);
 
 /** Test the complete segment against each yaw-rotated 3D descriptor box. */
-function intersectsBuilding(start: Vec3, end: Vec3, prop: PropDescriptor): boolean {
+function intersectsProp(start: Vec3, end: Vec3, prop: PropDescriptor): boolean {
   const center = prop.transform.position;
   const rotation = new THREE.Matrix4().makeRotationY(-prop.transform.rotationY);
   const local = (point: Vec3): THREE.Vector3 =>
@@ -65,145 +66,110 @@ function intersectsBuilding(start: Vec3, end: Vec3, prop: PropDescriptor): boole
   return hit !== null && a.distanceTo(hit) <= distance;
 }
 
-function isClear07(camera: Vec3, target: Vec3): boolean {
-  return island.props.every(prop => !OBSTACLES.has(prop.kind) ||
-    Math.hypot(camera.x - prop.transform.position.x,
-      camera.z - prop.transform.position.z) >= 8) &&
-    island.props.every(prop => !BUILDINGS.has(prop.kind) ||
-      !intersectsBuilding(camera, target, prop));
-}
-
 describe('painting bookmark recompositions (default billy-isle)', () => {
-  it('07 frames windmill and Mt Gigga summit from clear ground-level farm approach', () => {
-    const bookmark = findBookmark('07')!;
-    // Walk from the original barn-wall camera toward the island centre in
-    // 2 m increments, keeping the eye 3 m above the generated terrain.
-    const start = new THREE.Vector2(-190, 110);
-    const distance = start.length();
-    const direction = start.clone().negate().normalize();
-    let firstClear: Vec3 | undefined;
-    for (let metres = 0; metres <= distance; metres += 2) {
-      const x = start.x + direction.x * metres;
-      const z = start.y + direction.y * metres;
-      const candidate = { x, y: heightAt(island, x, z) + 3, z };
-      if (isClear07(candidate, bookmark.target)) {
-        firstClear = candidate;
-        break;
-      }
-    }
-    expect(firstClear, 'first clear 2 m sample').toBeDefined();
-    expect(bookmark.camera).toEqual(rounded(firstClear!));
-    expect(bookmark.camera).toEqual({ x: -167.5, y: 9, z: 97 });
-    expect(isClear07(bookmark.camera, bookmark.target),
-      'rounded bookmark 07 must stay clear').toBe(true);
-    for (const prop of island.props.filter(p => OBSTACLES.has(p.kind))) {
-      expect(Math.hypot(bookmark.camera.x - prop.transform.position.x,
-        bookmark.camera.z - prop.transform.position.z),
-      `07 clearance from ${prop.id}`).toBeGreaterThanOrEqual(8);
-    }
-    for (const prop of island.props.filter(p => BUILDINGS.has(p.kind))) {
-      expect(intersectsBuilding(bookmark.camera, bookmark.target, prop),
-        `07 sight line vs ${prop.id}`).toBe(false);
-    }
-    expect(bookmark.target).toEqual({ x: 0, y: 40, z: 0 });
-    expect(bookmark.fov).toBe(55);
-    const windmill = props('hoofington', 'windmill')[0]!;
-    const summit = island.pois.find(p => p.id === 'mt-gigga')!.center;
-    projectBookmark('07', {
-      windmill: windmill.transform.position,
-      summit: { x: summit.x, y: heightAt(island, summit.x, summit.z), z: summit.z },
-    });
+  it('18 leaves a margin around the outer end of Baa-ardwalk', () => {
+    const end = boardwalkPierDecks(island).map(deck => ({
+      ...deck.transform.position,
+      z: deck.transform.position.z + deck.size.z / 2,
+    })).sort((a, b) => b.z - a.z)[0]!;
+    projectBookmark('18', { pierEnd: end });
   });
 
-  it('09 frames the first kiosk, wheel and pier entrance from the sand', () => {
+  it('18 keeps the terrain chunks visible at map altitude', () => {
+    const bookmark = findBookmark('18')!;
+    const camera = new THREE.PerspectiveCamera(bookmark.fov, 4 / 3, 0.25, 4000);
+    camera.position.set(bookmark.camera.x, bookmark.camera.y, bookmark.camera.z);
+    camera.lookAt(bookmark.target.x, bookmark.target.y, bookmark.target.z);
+    const world = createWorldScene(island, { chunkSegments: 32 });
+    try {
+      world.updateCulling(camera);
+      expect(world.chunks.filter(chunk => !chunk.visible)).toHaveLength(0);
+    } finally {
+      world.dispose();
+    }
+  });
+
+  it('07 has clear sight lines to the windmill and Mt. Gigga summit', () => {
+    const bookmark = findBookmark('07')!;
+    const windmill = props('hoofington', 'windmill')[0]!;
+    const summit = island.pois.find(p => p.id === 'mt-gigga')!.center;
+    const landmarks = {
+      windmill: windmill.transform.position,
+      sail: { ...windmill.transform.position, y: windmill.transform.position.y + windmill.size.y / 2 },
+      summit: { x: summit.x, y: heightAt(island, summit.x, summit.z), z: summit.z },
+    };
+    projectBookmark('07', landmarks);
+    for (const prop of island.props.filter(p => p !== windmill && OBSTACLES.has(p.kind))) {
+      for (const [name, landmark] of Object.entries(landmarks)) {
+        expect(intersectsProp(bookmark.camera, landmark, prop), `${name} occluded by ${prop.id}`).toBe(false);
+      }
+    }
+  });
+
+  it('09 frames the entrance concession and enlarges the whole wheel', () => {
     const bookmark = findBookmark('09')!;
     const pier = props('baa-ardwalk', 'pier')[0]!;
     const wheel = props('baa-ardwalk', 'ferris-wheel')[0]!;
     const kiosk = props('baa-ardwalk', 'kiosk-icecream')[0]!;
     const landEnd = pier.transform.position.z - pier.size.z / 2;
-    const cameraX = pier.transform.position.x - 6;
-    let shoreZ = landEnd;
-    while (shoreZ > -island.size / 2 &&
-      gridSample(island, cameraX, shoreZ) <= island.seaLevel + 0.6) {
-      shoreZ -= 1;
-    }
-    expect(gridSample(island, cameraX, shoreZ), '09 shore reaches dry sand')
-      .toBeGreaterThan(island.seaLevel + 0.6);
-    const cameraZ = shoreZ - 5;
-    expect(bookmark.camera).toEqual(rounded({
-      x: cameraX, y: gridSample(island, cameraX, cameraZ) + 2.2, z: cameraZ,
-    }));
-    expect(bookmark.target).toEqual(rounded({
-      x: 0.6 * wheel.transform.position.x + 0.4 * pier.transform.position.x,
-      y: wheel.transform.position.y,
-      z: 0.6 * wheel.transform.position.z + 0.4 * landEnd,
-    }));
-    expect(bookmark.camera).toEqual({ x: 50, y: 7, z: 249 });
-    expect(bookmark.target).toEqual({ x: 56.5, y: 19, z: 310 });
-    expect(bookmark.fov).toBe(68);
-    expect(bookmark.day).toBe(0.29);
-
-    const ground = gridSample(island, bookmark.camera.x, bookmark.camera.z);
-    expect(ground, '09 camera stands on dry sand')
-      .toBeGreaterThan(island.seaLevel + 0.6);
-    expect(bookmark.camera.y - ground, '09 goat-eye ground clearance')
-      .toBeGreaterThan(0);
-    expect(bookmark.camera.y - ground, '09 goat-eye ground clearance')
-      .toBeLessThanOrEqual(2.5);
-
-    const landmarks = {
+    const { position } = wheel.transform;
+    const top = { ...position, y: position.y + wheel.size.y / 2 };
+    const bottom = { ...position, y: position.y - wheel.size.y / 2 };
+    expect(Math.abs(bookmark.camera.z - landEnd)).toBeLessThan(2);
+    projectBookmark('09', {
       firstKiosk: kiosk.transform.position,
-      wheelCentre: wheel.transform.position,
-      pierLandEnd: {
-        x: pier.transform.position.x,
-        y: pier.transform.position.y + pier.size.y / 2,
-        z: landEnd,
-      },
-    };
-    const firstFramingFov = [66, 68, 70, 72, 74].find(fov => {
-      const camera = new THREE.PerspectiveCamera(fov, 16 / 9, 0.25, 4000);
-      camera.position.set(bookmark.camera.x, bookmark.camera.y, bookmark.camera.z);
-      camera.lookAt(bookmark.target.x, bookmark.target.y, bookmark.target.z);
-      camera.updateMatrixWorld();
-      return Object.values(landmarks).every(point => {
-        const ndc = new THREE.Vector3(point.x, point.y, point.z).project(camera);
-        return Math.abs(ndc.x) < 0.94 && Math.abs(ndc.y) < 0.94 && ndc.z < 1;
-      });
+      wheelTop: top, wheelBase: bottom,
+      wheelLeft: { ...position, x: position.x - wheel.size.x / 2 },
+      wheelRight: { ...position, x: position.x + wheel.size.x / 2 },
     });
-    expect(bookmark.fov, '09 first FOV framing all landmarks').toBe(firstFramingFov);
-    projectBookmark('09', landmarks);
+    const camera = new THREE.PerspectiveCamera(bookmark.fov, 4 / 3, .25, 4000);
+    camera.position.set(bookmark.camera.x, bookmark.camera.y, bookmark.camera.z);
+    camera.lookAt(bookmark.target.x, bookmark.target.y, bookmark.target.z);
+    camera.updateMatrixWorld();
+    const project = (point: Vec3): THREE.Vector3 => new THREE.Vector3(point.x, point.y, point.z).project(camera);
+    expect(project(top).y - project(bottom).y).toBeGreaterThan(.52);
+    const sign = props('baa-ardwalk', 'kiosk-sign-icecream')[0]!;
+    for (const side of [-1, 1]) {
+      const p = sign.transform.position;
+      expect(Math.abs(project({ ...p, x: p.x + side * sign.size.x / 2 }).x)).toBeLessThan(.96);
+    }
   });
 
-  it('13 frames the log bridge, at least five bank ferns and the lookout upstream', () => {
+  it('13 frames both bridge approaches, the stream and the lookout decks', () => {
     const bookmark = findBookmark('13')!;
     const bridge = props('whispering-pines', 'log-bridge')[0]!;
     const lookout = props('whispering-pines', 'lookout')[0]!;
     expect(bridge).toBeDefined();
     expect(lookout).toBeDefined();
     const at = bridge.transform.position;
+    const angle = bridge.transform.rotationY;
+    const bridgeEnd = (sign: number): Vec3 => ({
+      x: at.x + sign * Math.sin(angle) * bridge.size.z / 2,
+      y: at.y + bridge.size.y / 2,
+      z: at.z + sign * Math.cos(angle) * bridge.size.z / 2,
+    });
     const index = island.river.findIndex(point =>
       Math.hypot(point.x - at.x, point.z - at.z) < 1e-5);
     expect(index).toBeGreaterThan(0);
-    const before = island.river[index - 1]!;
-    const after = island.river[index + 1]!;
-    const upstream = new THREE.Vector2(before.x - after.x, before.z - after.z).normalize();
-    // River-left is defined looking downstream: right of the upstream vector.
-    const riverLeft = new THREE.Vector2(upstream.y, -upstream.x);
-    const waterLevel = riverAt(at, island.river).level;
-    expect(bookmark.camera).toEqual(rounded({
-      x: at.x - upstream.x * 22 + riverLeft.x * 3,
-      y: waterLevel + 3.5,
-      z: at.z - upstream.y * 22 + riverLeft.y * 3,
-    }));
-    expect(bookmark.target).toEqual(rounded({
-      x: at.x + upstream.x * 18, y: waterLevel + 6,
-      z: at.z + upstream.y * 18,
-    }));
-    expect(bookmark.camera).toEqual({ x: -130, y: 6.5, z: -175.5 });
-    expect(bookmark.target).toEqual({ x: -98, y: 9, z: -151 });
-    expect(bookmark.fov).toBe(60);
-    expect(bookmark.day).toBe(0.49);
-    projectBookmark('13', { logBridge: at, lookout: lookout.transform.position });
+    const downstream = island.river[index + 1]!;
+    const stream = { x: THREE.MathUtils.lerp(at.x, downstream.x, .23),
+      z: THREE.MathUtils.lerp(at.z, downstream.z, .23) };
+    const tower = lookout.transform.position;
+    const deckCorners = props('whispering-pines', 'platform').filter(platform =>
+      Math.hypot(platform.transform.position.x - at.x, platform.transform.position.z - at.z) < 25,
+    ).flatMap(platform =>
+      [-1, 1].flatMap(x => [-1, 1].map(z => [platform.id + x + z, {
+        x: platform.transform.position.x + x * platform.size.x / 2,
+        y: platform.transform.position.y + platform.size.y / 2,
+        z: platform.transform.position.z + z * platform.size.z / 2,
+      }] as const)));
+    projectBookmark('13', {
+      nearBank: bridgeEnd(-1), farBank: bridgeEnd(1),
+      stream: { ...stream, y: riverAt(stream, island.river).level },
+      lookoutTop: { ...tower, y: tower.y + lookout.size.y / 2 },
+      lookoutBase: { ...tower, y: tower.y - lookout.size.y / 2 },
+      ...Object.fromEntries(deckCorners),
+    });
     const camera = new THREE.PerspectiveCamera(bookmark.fov, 16 / 9, 0.25, 4000);
     camera.position.set(bookmark.camera.x, bookmark.camera.y, bookmark.camera.z);
     camera.lookAt(bookmark.target.x, bookmark.target.y, bookmark.target.z);
@@ -301,11 +267,13 @@ describe('World Lab bookmark camera constraints', () => {
 
   it.each([
     { id: '08', name: 'Hoofington', blockedStep: 31, lift: 18 },
-    { id: '13', name: 'Whispering Pines', blockedStep: 17, lift: 4 },
+    { id: '13', name: 'Whispering Pines', blockedStep: 17, lift: 4, pose: {
+      camera: { x: -130, y: 6.5, z: -175.5 }, target: { x: -98, y: 9, z: -151 }, fov: 60,
+    } },
   ])('keeps the near plane above the $name ridge during a low orbit', fixture => {
     const world = createWorldScene(island, { chunkSegments: 32 });
     world.group.updateMatrixWorld(true);
-    const bookmark = findBookmark(fixture.id)!;
+    const bookmark = { ...findBookmark(fixture.id)!, ...fixture.pose };
     const orbitCamera = new THREE.PerspectiveCamera(bookmark.fov, 1542 / 883, .25, 4000);
     orbitCamera.position.set(310, 220, 390);
     const camera = orbitCamera.clone();

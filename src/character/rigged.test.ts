@@ -5,7 +5,8 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it, vi } from 'vitest';
 import { forward } from '../physics/math';
 import { GOAT_SIZES } from '../physics/GoatRagdoll';
-import { RAPIER } from '../physics';
+import { collisionGroups, GoatRagdoll, PhysicsWorld, RAPIER } from '../physics';
+import { climbStep } from '../physics/climb-gait';
 import { Game } from '../core/Game';
 import { heightAt } from '../world';
 import { GoatCharacter } from './GoatCharacter';
@@ -21,6 +22,158 @@ async function attachCheckedInRig(art: GoatCharacter): Promise<void> {
   const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   (art as unknown as { attachRig(gltf: GLTF): void }).attachRig(gltf);
 }
+
+it.each(GOAT_VARIANTS)('keeps the pack and collar on the moving %s skin before the next render', async variant => {
+  vi.stubGlobal('self',globalThis);
+  vi.stubGlobal('createImageBitmap',async()=>({width:1,height:1,close(){}}));
+  const art=new GoatCharacter(undefined,{variant});
+  try{
+    await attachCheckedInRig(art);
+    const skin=art.root.getObjectByProperty('isSkinnedMesh',true) as THREE.SkinnedMesh;
+    const pack=new THREE.Group(), badge=new THREE.Group();
+    badge.name='backstage-rosette';badge.scale.setScalar(.85);
+    art.mounts.back.add(pack);art.mounts.neck.add(badge);
+    const [dorsal,pin]={hero:[6668,6436],bandana:[10457,5509],bell:[3061,3091]}[variant] as [number,number];
+    art.setPreview('sprint');
+    for(const time of [.13,.35,.59]){
+      art.seek(time);
+      art.root.position.set(13*time,2,-5*time);
+      art.root.rotation.y=.7+time;
+      art.root.updateWorldMatrix(true,false);
+      art.fitWearables(pack,badge);
+      const contact=pack.position.clone().add(new THREE.Vector3(0,-.026,.145).applyQuaternion(pack.quaternion));
+      expect(art.mounts.back.localToWorld(contact).distanceTo(skin.localToWorld(skin.getVertexPosition(dorsal,new THREE.Vector3())))).toBeLessThan(.0001);
+      const tack=badge.localToWorld(new THREE.Vector3(0,-.075,-.145));
+      expect(tack.distanceTo(skin.localToWorld(skin.getVertexPosition(pin,new THREE.Vector3())))).toBeLessThan(.0001);
+      expect(pack.quaternion.length()).toBeCloseTo(1,5);
+      expect(badge.quaternion.length()).toBeCloseTo(1,5);
+    }
+  }finally{art.dispose();vi.unstubAllGlobals();}
+});
+
+it.each(GOAT_SIZES)('articulates the rendered feet through a complete jump at size %s', async size => {
+  const world = await PhysicsWorld.create();
+  world.createGround();
+  const goat = new GoatRagdoll(world, { size });
+  const art = GOAT_VARIANTS.map(variant => new GoatCharacter(goat, { variant }));
+  try {
+    vi.stubGlobal('self', globalThis);
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }));
+    const fits = await Promise.all(art.map(async character => {
+      await attachCheckedInRig(character);
+      const model = character.root.getObjectByName('rigged goat | ' + character.variant)!;
+      const skin = model.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh;
+      const positions = skin.geometry.getAttribute('position');
+      const feet = [[], [], [], []] as number[][];
+      for (let i = 0; i < positions.count; i++) {
+        if (positions.getY(i) < .022 && Math.abs(positions.getZ(i)) > .12 && Math.abs(positions.getX(i)) > .08)
+          feet[Number(positions.getX(i) > 0) + 2 * Number(positions.getZ(i) > 0)]!.push(i);
+      }
+      const point = new THREE.Vector3();
+      const soles = () => feet.map(vertices => {
+        const centre = new THREE.Vector3();
+        for (const index of vertices) centre.add(skin.getVertexPosition(index, point).applyMatrix4(skin.matrixWorld));
+        return centre.divideScalar(vertices.length);
+      });
+      const heights = () => soles().map(p => model.worldToLocal(p).y);
+      return { character, heights, soles, apex: [] as number[], reached: [] as number[] };
+    }));
+    for (let i = 0; i < 90; i++) world.step(1 / 60);
+    goat.locomotion.requestJump();
+    let airborne = false;
+    for (let i = 0; i < 240; i++) {
+      world.step(1 / 60);
+      const vy = goat.torso.linvel().y / Math.sqrt(size);
+      for (const fit of fits) {
+        fit.character.update(1 / 60, 1);
+        fit.character.root.updateMatrixWorld(true);
+        if (!goat.locomotion.grounded && Math.abs(vy) < .24 && !fit.apex.length) fit.apex = fit.heights();
+        if (!goat.locomotion.grounded && vy < -.3 && fit.apex.length) fit.reached = fit.heights();
+      }
+      if (goat.locomotion.grounded && airborne) break;
+      airborne ||= !goat.locomotion.grounded;
+    }
+    expect(goat.locomotion.grounded).toBe(true);
+    for (const fit of fits) {
+      expect(fit.apex.length).toBe(4);
+      expect(fit.reached.length).toBe(4);
+      for (const [i, y] of fit.apex.entries()) {
+        expect(y, fit.character.variant + ' tucked hoof ' + i).toBeGreaterThan(.27);
+        expect(y - fit.reached[i]!, 'descent reach ' + i).toBeGreaterThan(.12);
+      }
+    }
+    for (const sprint of [false, true]) {
+      goat.locomotion.setInput({ z: 1, cameraYaw: 0, sprint });
+      const contacts = fits.map(() => [0, 0, 0, 0]);
+      const previous = fits.map(fit => fit.soles());
+      for (let i = 0; i < 96; i++) {
+        world.step(1 / 60);
+        for (const [j, fit] of fits.entries()) {
+          fit.character.update(1 / 60, 1);
+          fit.character.root.updateMatrixWorld(true);
+          const feet = fit.soles();
+          for (const [k, foot] of feet.entries()) {
+            if (i > 20 && Math.abs(foot.y) < .07 * size &&
+                foot.distanceTo(previous[j]![k]!) < .018 * size) contacts[j]![k]!++;
+          }
+          previous[j] = feet;
+        }
+      }
+      for (const [j, counts] of contacts.entries())
+        expect(Math.min(...counts), fits[j]!.character.variant + ' planted ' + (sprint ? 'gallop' : 'walk') + ' ' + counts)
+          .toBeGreaterThan(4);
+    }
+    // Accelerate from rest, then turn through two right angles. Check the
+    // rendered soles, including the first frames before full running speed.
+    goat.locomotion.setInput({ x: 0, z: 0, sprint: false, cameraYaw: 0 });
+    for (let i = 0; i < 90; i++) {
+      world.step(1 / 60);
+      for (const fit of fits) fit.character.update(1 / 60, 1);
+    }
+    const lowest = fits.map(() => Infinity);
+    const steps = fits.map(() => [] as number[]);
+    const previous = fits.map(fit => fit.soles());
+    const anchors = fits.map(() => Array.from({ length: 4 }, () => new THREE.Vector3(NaN, NaN, NaN)));
+    for (const [x, z] of [[0, 1], [-1, 0], [0, -1]] as const) {
+      goat.locomotion.setInput({ x, z, sprint: true, cameraYaw: 0 });
+      for (let tick = 0; tick < 40; tick++) {
+        world.step(1 / 60);
+        for (const [j, fit] of fits.entries()) {
+          fit.character.update(1 / 60, 1);
+          fit.character.root.updateMatrixWorld(true);
+          if (goat.locomotion.grounded && goat.pose === 'gallop') {
+            const { rig } = fit.character as unknown as {
+              rig: { legs: { legs: { planted: boolean; foothold: THREE.Vector3 }[] } };
+            };
+            for (const [k, foot] of fit.soles().entries()) {
+              lowest[j] = Math.min(lowest[j]!, foot.y / size);
+              const leg = rig.legs.legs[k]!, anchor = anchors[j]![k]!;
+              if (leg.planted && anchor.equals(leg.foothold)) {
+                steps[j]!.push(foot.distanceTo(previous[j]![k]!) / size);
+              }
+              if (leg.planted) anchor.copy(leg.foothold);
+              else anchor.set(NaN, NaN, NaN);
+              previous[j]![k]!.copy(foot);
+            }
+          } else {
+            for (const anchor of anchors[j]!) anchor.set(NaN, NaN, NaN);
+          }
+        }
+      }
+    }
+    for (const [j, fit] of fits.entries()) {
+      expect(Number.isFinite(lowest[j])).toBe(true);
+      expect(lowest[j], fit.character.variant + ' turning clearance').toBeGreaterThan(-.018);
+      const drift = steps[j]!.sort((a, b) => a - b);
+      expect(drift.length).toBeGreaterThan(40);
+      expect(drift[Math.floor(drift.length * .95)], fit.character.variant + ' stance drift').toBeLessThan(.025);
+    }
+  } finally {
+    for (const c of art) c.dispose();
+    world.dispose();
+    vi.unstubAllGlobals();
+  }
+});
 
 describe('GLB variant selection', () => {
   it('reserves the hero for the player, with an explicit override when requested', () => {
@@ -144,6 +297,87 @@ const FACING_BONES: Record<GoatVariant, { muzzle: string; tail: string }> = {
   bell: { muzzle: 'head_13', tail: 'tail4' },
 };
 
+it.each(GOAT_SIZES)('plants alternating skinned hooves on a real wall at size %s, then releases', async size => {
+  const world = await PhysicsWorld.create();
+  world.createGround();
+  const faceZ = -2.2 * size;
+  world.raw.createCollider(RAPIER.ColliderDesc.cuboid(4 * size, 8 * size, .2 * size)
+    .setTranslation(0, 7.9 * size, faceZ - .2 * size)
+    .setCollisionGroups(collisionGroups('terrain')));
+  const goat = new GoatRagdoll(world, { size });
+  const characters = GOAT_VARIANTS.map(variant => new GoatCharacter(goat, { variant }));
+  try {
+    vi.stubGlobal('self', globalThis);
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }));
+    const rigs = await Promise.all(characters.map(async character => {
+      await attachCheckedInRig(character);
+      let skin: THREE.SkinnedMesh | undefined;
+      character.root.traverse(node => { if (node instanceof THREE.SkinnedMesh) skin = node; });
+      if (!skin) throw new Error('Missing skinned goat');
+      const positions = skin.geometry.getAttribute('position');
+      const feet: number[][] = [[], [], [], []];
+      for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i), z = positions.getZ(i);
+        if (positions.getY(i) < .022 && Math.abs(x) > .08 && Math.abs(z) > .12) {
+          feet[Number(x > 0) + 2 * Number(z > 0)]!.push(i);
+        }
+      }
+      return { character, skin, feet, planted: [0, 0, 0, 0], lifted: [0, 0, 0, 0],
+        held: [0, 0, 0, 0], previous: [NaN, NaN, NaN, NaN] };
+    }));
+    for (let i = 0; i < 60; i++) world.step(1 / 60);
+    goat.locomotion.setInput({ z: 1, cameraYaw: 0 });
+    const vertex = new THREE.Vector3(), sole = new THREE.Vector3();
+    // A full stride is proportional to size, while climb speed scales with its square root.
+    for (let tick = 0; tick < 160 * Math.max(1, Math.sqrt(size)); tick++) {
+      world.step(1 / 60);
+      const torso = goat.torso.translation();
+      for (const rig of rigs) {
+        rig.character.update(1 / 60, 1);
+        if (!goat.locomotion.isClinging || torso.y < 2.1 * size) continue;
+        rig.character.root.updateMatrixWorld(true);
+        const model = rig.character.root.getObjectByName('rigged goat | ' + rig.character.variant)!;
+        expect(new THREE.Vector3(0, 0, -1).applyQuaternion(model.quaternion).y).toBeGreaterThan(.94);
+        const phase = goat.locomotion.climbPhaseAt(torso);
+        for (const [i, indices] of rig.feet.entries()) {
+          sole.set(0, 0, 0);
+          for (const index of indices) sole.add(rig.skin.getVertexPosition(index, vertex).applyMatrix4(rig.skin.matrixWorld));
+          sole.multiplyScalar(1 / indices.length);
+          const gap = (sole.z - faceZ) / size;
+          const { lift } = climbStep(phase, i === 1 || i === 2);
+          if (!lift && Math.abs(gap) < .11) {
+            rig.planted[i]!++;
+            if (Math.abs(rig.previous[i]! - sole.y) < .025 * size) rig.held[i]!++;
+            rig.previous[i] = sole.y;
+          } else {
+            rig.previous[i] = NaN;
+            if (lift > .13 && gap > .10) rig.lifted[i]!++;
+          }
+        }
+      }
+    }
+    expect(goat.torso.translation().y).toBeGreaterThan(3.5 * size);
+    for (const rig of rigs) {
+      expect(Math.min(...rig.planted), rig.character.variant + ' contacts').toBeGreaterThan(15);
+      expect(Math.min(...rig.held), rig.character.variant + ' stationary footholds').toBeGreaterThan(12);
+      expect(Math.min(...rig.lifted), rig.character.variant + ' clear swings').toBeGreaterThan(8);
+    }
+    goat.locomotion.kickOffWall();
+    goat.locomotion.setInput({ z: -1 });
+    for (let i = 0; i < 22; i++) {
+      world.step(1 / 60);
+      for (const character of characters) character.update(1 / 60, 1);
+    }
+    expect(goat.locomotion.climbSurface).toBeNull();
+    expect(characters.every(character => character.action !== 'wall-climb')).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+    for (const character of characters) character.dispose();
+    goat.dispose();
+    world.dispose();
+  }
+});
+
 describe('rigged GLB heading matches physical forward', () => {
   it.each(GOAT_VARIANTS)('%s faces forward with its actual animated muzzle and tail',
     async variant => {
@@ -249,14 +483,17 @@ it('seats all four rendered idle soles and their marks on the live asphalt at ev
     const pose = game.physics.getInterpolatedTransform(game.goat.torso, game.physics.alpha);
     const rotation = new THREE.Quaternion(pose.rotation.x, pose.rotation.y,
       pose.rotation.z, pose.rotation.w);
-    const expected = new THREE.Vector3(0, -.92 * game.goat.size, 0).applyQuaternion(rotation)
-      .add(new THREE.Vector3(pose.translation.x, pose.translation.y, pose.translation.z));
+    const expected = new THREE.Vector3().copy(pose.translation);
     for (const character of art) {
       character.update(1 / 60, game.physics.alpha);
       expect(character.idleSolePosition(0, mark)).toBe(false);
       const model = character.root.getObjectByName('rigged goat | ' + character.variant)!;
-      expect(model.position.distanceTo(expected)).toBeLessThan(1e-6);
-      expect(model.quaternion.angleTo(rotation)).toBeLessThan(.001);
+      expect(model.localToWorld(new THREE.Vector3(0, .92, 0)).distanceTo(expected)).toBeLessThan(1e-6);
+      // Pitch around the physical torso as the forelegs lift.
+      const localLean = rotation.clone().invert().multiply(model.quaternion);
+      expect(localLean.x).toBeGreaterThan(0);
+      expect(Math.abs(localLean.y) + Math.abs(localLean.z)).toBeLessThan(.001);
+      expect(model.quaternion.angleTo(rotation)).toBeLessThanOrEqual(.241);
     }
   } finally {
     for (const character of art) character.dispose();

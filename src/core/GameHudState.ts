@@ -16,6 +16,7 @@ export interface HudInput {
   coins: number;
   ragdoll: boolean;
   boardInRange?: boolean;
+  happening?: import('./IslandHappenings').HappeningMessage;
   partyTitle?: string;
   gig?: {
     title: string;
@@ -129,6 +130,13 @@ function runningGigText(run: NonNullable<HudInput['gig']>): Pick<HudState['gig']
 
 const num = (value: number): string => Math.max(0, Math.floor(value)).toLocaleString('en-US');
 
+export function buildShortfall(piece: PieceType, inventory: HudInput['inventory']): string {
+  const cost = TUNING.build.cost[piece];
+  return (['hay', 'wood', 'scrap'] as const)
+    .filter(material => cost[material] > inventory[material])
+    .map(material => (cost[material] - inventory[material]) + ' ' + material.toUpperCase()).join(' · ');
+}
+
 /** Pixels in a north-up, 280px circular map; world -Z is north. */
 export function projectHudMap(point: { x: number; z: number },
   origin: { x: number; z: number }, pixelsPerMetre = 1.05): { x: number; y: number } {
@@ -166,6 +174,8 @@ export function deriveHudState(input: HudInput): HudState {
         detail: (run.rating ?? 'bronze').toUpperCase() + ' · +' + num(run.payout ?? 0) + ' CUD COINS',
         active: false };
     }
+  } else if (!input.buildMode && input.happening && (!input.boardInRange || input.happening.source === 'island-post')) {
+    gig = { ...input.happening, active: false };
   }
   const stamina = clampHudPercent(input.stamina);
   return {

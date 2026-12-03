@@ -2,6 +2,9 @@ import { Color, Vector2, Vector3, Vector4 } from 'three';
 import type { WebGLProgramParametersWithUniforms } from 'three';
 import type { IslandData } from './types';
 
+/** Town-relative marks for the cart, the launch ramp and its landing lane. */
+export const MARKET_CART_COURSE = { homeX: 21, rampX: 6.2, z: 55, rampHalfWidth: 1.65 } as const;
+
 const DOWNTOWN_PUBLIC_SPACES = [
   { id: 'fountain-square', left: -29.2, right: -9.5, near: -60, far: -45.2,
     corner: 2.2, centre: 0xd6c7b3, border: 0xad9e92 },

@@ -10,6 +10,8 @@ import {
   type CoinPickupSparkle,
 } from '../vfx';
 import type { Game } from './Game';
+import { rotate, V } from '../physics/math';
+import { ISLAND_ART_PATH, publicAssetUrl } from '../world/public-assets';
 
 /** Testable cosmetic sinks. The production factories allocate every bounded pool only once. */
 export interface GameVfxEffects {
@@ -30,13 +32,14 @@ export function createGameVfxEffects(): GameVfxEffects {
     dust: createRunningDustPuffs({ seed: 42, capacity: 128 }),
     landing: createLandingImpactRing({ capacity: 8 }),
     headbutt: createHeadbuttImpactStars({ capacity: 8 }),
-    water: createWaterSplash({ capacity: 8 }),
+    water: createWaterSplash({ capacity: 8, rippleArtUrl: publicAssetUrl(
+      ISLAND_ART_PATH + 'sprites/creek-and-surf-effects/broken-foam-rings.png') }),
     crate: createCrateBreakDebris({ capacity: 6 }),
-    trampoline: createTrampolineBoing({ capacity: 4 }),
-    launch: createLaunchPadBurst({ capacity: 4 }),
+    trampoline: createTrampolineBoing({ capacity: 4, effectsOnly: true }),
+    launch: createLaunchPadBurst({ capacity: 4, effectsOnly: true }),
     combo: createComboPopText({ capacity: 6 }),
     aura: createGiggaGrowthPurpleAura({ capacity: 3 }),
-    coin: createCoinPickupSparkle({ capacity: 6 }),
+    coin: createCoinPickupSparkle({ capacity: 6, visualScale: .40 }),
   };
 }
 
@@ -160,7 +163,7 @@ export class GameVfx {
         const p = marker?.position ?? built!.translation();
         const position = { x: p.x, y: marker ? p.y - marker.halfExtents.y : p.y + .14, z: p.z };
         if (this.onScreen(position)) effects.launch.emit(position,
-          marker?.direction ?? { x: 0, y: 0, z: -1 },
+          marker?.direction ?? rotate(built!.rotation(), V(0, 0, -1)),
           Math.min(4, event.speed / 10));
       }
     }));
@@ -180,9 +183,11 @@ export class GameVfx {
       else effects.aura.setTier(to); // dropping from GIGGA clears the hold
     }));
     this.off.push(game.rules.events.on('coins:changed', event => {
-      if (event.after <= event.before) return; // spending isn't a pickup
+      if (event.after <= event.before || event.reason === 'town-secret') return; // Keep the discovery's own reveal in view.
       const p = game.goat.torso.translation(), size = game.goat.size;
-      const position = {
+      const relic = event.reason.startsWith('relic:') ?
+        game.island.relics.find(spot => spot.id === event.reason.slice(6)) : undefined;
+      const position = relic?.position ?? {
         x: p.x + 1.1 * size, y: p.y + .45 * size, z: p.z + .35 * size,
       };
       if (this.onScreen(position)) effects.coin.emit(position, this.coinTarget);
@@ -193,7 +198,7 @@ export class GameVfx {
   private footfall(): void {
     const goat = this.game.goat;
     const beat = Math.floor(goat.phase / (Math.PI / 2));
-    if (goat.pose === 'gallop' && goat.locomotion.grounded &&
+    if (!this.game.landShark?.diving && goat.pose === 'gallop' && goat.locomotion.grounded &&
         goat.locomotion.input.sprint && beat > this.lastHoofBeat) {
       const velocity = goat.torso.linvel();
       const ground = goat.locomotion.groundHit;

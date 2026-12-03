@@ -1,3 +1,5 @@
+import { RecordDeck } from './RecordDeck';
+import type { RecordPlayback } from '../core/NoniSession';
 import {
   AudioRandom, CULL_DISTANCE, DEFAULT_MUSIC_STATE, distance, distanceGain,
   decideVoice, isBigMoment, settingsFrom, soundPriority, stepLength, clamp,
@@ -8,7 +10,9 @@ import type {
 import { ProceduralSynth } from './synth';
 import type { SfxOptions } from './synth';
 import { AdaptiveMusic, IslandAmbience } from './music';
+import { ZoneAmbience, type EnvironmentMix, type Habitat } from './zone-ambience';
 import { RecordedAudio } from './recordings';
+import { TrafficAudio, type TrafficEmitter } from './TrafficAudio';
 import type { RecordedAssets, RecordedEffect } from './recordings';
 import { mapLaneEvent } from './events';
 import type {
@@ -48,11 +52,16 @@ export interface CameraAudioPose {
 }
 export interface WalkingGoat {
   id: string; position: Vec3; size: number;
-  grounded: boolean; speed: number; surface: Surface;
+  grounded: boolean; speed: number; surface: Surface; gait?: 'walk' | 'gallop' | 'still' | 'climb';
 }
 export interface AudioFrame {
   dt: number;
   camera?: CameraAudioPose;
+  habitat?: Habitat;
+  environment?: EnvironmentMix;
+  record?: RecordPlayback;
+  traffic?: readonly TrafficEmitter[];
+  vehicle?: {kind: 'boat' | 'plane' | 'tram' | 'balloon'; speed: number; lift: number};
   /** Input-only one-shots (charge start, UI or explicit jump) in the same frame call. */
   cues?: readonly AudioCue[];
   /** Partial updates preserve prior music state. Meters are normalized by the adapter. */
@@ -84,6 +93,7 @@ export interface AudioStatus {
 }
 interface Voice {
   ticket: VoiceTicket;
+  recordedEffect?: RecordedEffect;
   gain: GainNode;
   panner: PannerNode | null;
   sources: AudioScheduledSourceNode[];
@@ -94,6 +104,14 @@ interface Voice {
   remaining: number;
   disposed: boolean;
 }
+function audibleDistance(sound: SoundId, metres: number, effect?: RecordedEffect): number {
+  // Close Foley falls away rapidly after the third-person camera's normal follow distance.
+  const scale = sound.startsWith('footstep-') || sound === 'climb' || sound === 'domino' ||
+    (effect && sound.startsWith('ambient-')) || sound === 'ambient-resident' || sound === 'ambient-fountain' || sound === 'market-rustle' ? 7 :
+    sound === 'splash' || sound === 'landing' || sound.startsWith('tongue-') ? 4 : 1;
+  return metres + Math.max(0, metres - 8) * (scale - 1);
+}
+
 export class VoiceManager {
   private readonly voices = new Map<number, Voice>();
   private nextId = 1;
@@ -105,12 +123,17 @@ export class VoiceManager {
   }
   get activeCount(): number { return this.voices.size; }
   get tickets(): readonly VoiceTicket[] { return [...this.voices.values()].map(v => ({ ...v.ticket })); }
+  stopCue(sound: SoundId, effect?: RecordedEffect): void {
+    for (const voice of this.voices.values()) {
+      if (voice.ticket.sound === sound && (!effect || effect === voice.recordedEffect)) this.stop(voice.ticket.id);
+    }
+  }
   setListenerPosition(p: Vec3): void {
     this.listenerPosition = p;
     const now = this.context.currentTime;
     for (const v of this.voices.values()) {
       if (!v.position) continue;
-      const d = distance(p, v.position);
+      const d = audibleDistance(v.ticket.sound, distance(p, v.position), v.recordedEffect);
       if (d >= CULL_DISTANCE) { this.stop(v.ticket.id, .025); continue; }
       v.gain.gain.setTargetAtTime(v.baseGain * distanceGain(d), now, .06);
     }
@@ -118,10 +141,11 @@ export class VoiceManager {
   play(sound: SoundId, opts: PlayOptions = {}): boolean {
     const ctx = this.context;
     if (ctx.state !== 'running') return false;
-    const d = opts.position ? distance(opts.position, this.listenerPosition) : 0;
+    const d = opts.position ? audibleDistance(sound, distance(opts.position, this.listenerPosition), opts.recordedEffect) : 0;
     const spatial = opts.position ? distanceGain(d) : 1;
     const level = clamp(opts.intensity ?? .7, 0, 1);
     const loudness = spatial * (level * .8 + .2);
+    if (spatial <= 0) return false;
     const priority = opts.priority ?? soundPriority(sound);
     const result = decideVoice(this.tickets, sound, priority, loudness, this.maxVoices);
     if (!result.allowed) return false;
@@ -159,6 +183,7 @@ export class VoiceManager {
     }
     const voice: Voice = {
       ticket: { id, sound, priority, loudness, started: ctx.currentTime },
+      recordedEffect: opts.recordedEffect,
       gain: voiceGain, panner, sources: render.sources,
       remaining: render.sources.length, position: opts.position ?? null, baseGain,
       result: opts.result, endsAt: Math.max(ctx.currentTime, opts.when ?? 0) + render.duration,
@@ -231,9 +256,12 @@ export class VoiceManager {
 export class AudioEngine {
   private context: AudioContext | null = null;
   private voiceManager: VoiceManager | null = null;
+  private recordDeck?: RecordDeck;
+  private traffic?: TrafficAudio;
+  private musicBed?: GainNode;
   private musicPlayer: AdaptiveMusic | null = null;
   private recordings: RecordedAudio | null = null;
-  private ambiencePlayer: IslandAmbience | null = null;
+  private ambiencePlayer: ZoneAmbience | IslandAmbience | null = null;
   private synth: ProceduralSynth | null = null;
   private buses: Record<AudioBus, GainNode> | null = null;
   private master: GainNode | null = null;
@@ -254,7 +282,7 @@ export class AudioEngine {
   private currentState: MusicState = { ...DEFAULT_MUSIC_STATE };
   private camera: Vec3 = { x: 0, y: 0, z: 0 };
   private lastDuckAt = -Infinity;
-  private readonly stepPhases = new Map<string, { distance: number; seenAt: number }>();
+  private readonly stepPhases = new Map<string, { distance: number; seenAt: number; soundedAt: number }>();
   private elapsed = 0;
   private readonly lastPlayed = new Map<SoundId, number>();
 
@@ -300,15 +328,29 @@ export class AudioEngine {
   setMenuAudio(enabled: boolean): void {
     if (enabled === this.menuOnly) return;
     this.menuOnly = enabled;
+    if (enabled) { this.stopVehicle(); this.recordDeck?.stop(); this.traffic?.stop(); }
     if (enabled && !this.resultTail) this.voiceManager?.stopWorldVoices();
     this.applySettings();
   }
 
+  stopCue(sound: SoundId, effect?: RecordedEffect): void {
+    this.voiceManager?.stopCue(sound, effect);
+  }
+
+  async playRecordedUi(effect: 'postmark' | 'ui-postmaster', current: () => boolean, intensity: number): Promise<boolean> {
+    if (!current() || this.disposed) return false;
+    if (this.context?.state !== 'running' && !(await this.unlock())) return false;
+    await this.recordings?.uiReady;
+    return current() && this.play('ui-confirm', { recordedEffect: effect, intensity });
+  }
+
   /** Disconnect active one-shots so backgrounding cannot replay them on return. */
-  clearVoices(): void { this.voiceManager?.dispose(); }
+  clearVoices(): void { this.recordDeck?.stop(); this.traffic?.stop(); this.voiceManager?.dispose(); }
 
   /** Let admitted result cues finish without continuing the live scene mix. */
   beginResultAudio(result: ResultAudioKind): number | null {
+    this.recordDeck?.stop();
+    this.traffic?.stop();
     this.resultTail = true;
     this.applySettings();
     return this.context?.state === 'running'
@@ -363,10 +405,16 @@ export class AudioEngine {
     this.master = master; this.limiter = limiter; this.duck = duck;
     this.buses = buses;
     this.synth = new ProceduralSynth(ctx, new AudioRandom('timbre:' + String(this.seed)));
-    this.recordings = this.recordedAssets ? new RecordedAudio(ctx, this.recordedAssets, buses.music) : null;
+    this.musicBed = ctx.createGain();
+    this.musicBed.connect(buses.music);
+    this.recordDeck = new RecordDeck(ctx,buses.music,this.musicBed);
+    this.traffic = new TrafficAudio(ctx,buses.ambience,buses.sfx);
+    this.recordings = this.recordedAssets ? new RecordedAudio(ctx, this.recordedAssets, this.musicBed) : null;
     this.voiceManager = new VoiceManager(ctx, this.synth, buses, this.maxVoices, this.recordings ?? undefined);
-    this.musicPlayer = new AdaptiveMusic(ctx, this.synth, this.recordings?.proceduralOutput ?? buses.music, this.seed);
-    this.ambiencePlayer = new IslandAmbience(ctx, this.synth, buses.ambience, this.seed);
+    this.musicPlayer = new AdaptiveMusic(ctx, this.synth, this.recordings?.proceduralOutput ?? this.musicBed, this.seed);
+    this.ambiencePlayer = this.recordedAssets?.ambience
+      ? new ZoneAmbience(ctx, buses.ambience, this.recordedAssets.ambience)
+      : new IslandAmbience(ctx, this.synth, buses.ambience, this.seed);
     this.applySettings();
   }
 
@@ -404,13 +452,13 @@ export class AudioEngine {
     if (this.disposed || !this.voiceManager) return false;
     if ((this.menuOnly || this.resultTail) && !sound.startsWith('ui-')) return false;
     const now = this.context?.currentTime ?? 0;
-    const cooldown = sound === 'climb' || sound.startsWith('footstep-') ? .085 :
-      sound === 'domino' ? .028 : sound === 'ui-click' ? .035 : 0;
+    const cooldown = sound === 'domino' ? .028 : sound === 'ui-click' ? .035 : 0;
     if (cooldown && now - (this.lastPlayed.get(sound) ?? -Infinity) < cooldown) return false;
     const result = this.voiceManager.play(sound, options);
     if (result) {
       this.lastPlayed.set(sound, now);
-      if (isBigMoment(sound, options.intensity)) {
+      if (isBigMoment(sound, options.intensity) && (!options.position ||
+        distance(options.position, this.camera) < 26)) {
         this.lastDuckAt = now - .05; // start on the plateau; ramp by setTarget is click-free.
         this.duck?.gain.setTargetAtTime(.34, now, .022);
       }
@@ -419,20 +467,64 @@ export class AudioEngine {
   }
 
   /** One invocation per rendering frame, with each lane's drained events since last frame. */
+  private vehicleVoice?: {kind: string; source: OscillatorNode | AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode};
+
+  private stopVehicle(): void {
+    const voice=this.vehicleVoice;
+    if(!voice || !this.context)return;
+    this.vehicleVoice=undefined;
+    const now=this.context.currentTime;
+    voice.gain.gain.setTargetAtTime(0,now,.025);
+    voice.source.onended=()=>{voice.source.disconnect();voice.gain.disconnect();voice.filter.disconnect();};
+    voice.source.stop(now+.14);
+  }
+
+  private soundVehicle(vehicle: AudioFrame['vehicle']): void {
+    if(!vehicle || this.menuOnly || this.resultTail){this.stopVehicle();return;}
+    const ctx=this.context;
+    if(!ctx || !this.buses)return;
+    if(this.vehicleVoice?.kind!==vehicle.kind){
+      this.stopVehicle();
+      const filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+      filter.type='lowpass';gain.gain.value=0;
+      let source: OscillatorNode | AudioBufferSourceNode;
+      if(vehicle.kind==='balloon'){
+        const noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),data=noise.getChannelData(0);
+        let seed=421;
+        for(let i=0;i<data.length;i++){seed=(Math.imul(1664525,seed)+1013904223)>>>0;data[i]=seed/2147483648-1;}
+        const burner=ctx.createBufferSource();burner.buffer=noise;burner.loop=true;source=burner;
+      }else{
+        const engine=ctx.createOscillator();engine.type=vehicle.kind==='tram'?'triangle':'sawtooth';source=engine;
+      }
+      source.connect(filter);filter.connect(gain);gain.connect(this.buses.sfx);source.start();
+      this.vehicleVoice={kind:vehicle.kind,source,gain,filter};
+    }
+    const voice=this.vehicleVoice,now=ctx.currentTime,speed=Math.abs(vehicle.speed);
+    if('frequency' in voice.source)voice.source.frequency.setTargetAtTime(
+      vehicle.kind==='tram'?93:vehicle.kind==='plane'?48+speed*2.8:34+speed*3.3,now,.12);
+    voice.filter.frequency.setTargetAtTime(vehicle.kind==='balloon'?590:180+speed*9,now,.14);
+    const level=vehicle.kind==='balloon'?Math.max(0,vehicle.lift)*.033:vehicle.kind==='tram'?(speed>0?.036:0):.039+speed*.0008;
+    voice.gain.gain.setTargetAtTime(level,now,.10);
+  }
+
   updateFrame(frame: AudioFrame): void {
+    this.soundVehicle(frame.vehicle);
     if (this.disposed) return;
     if (!Number.isFinite(frame.dt) || frame.dt < 0) throw new RangeError('Audio frame dt must be nonnegative');
     this.elapsed += Math.min(frame.dt, .25);
     if (frame.state) this.currentState = { ...this.currentState, ...frame.state };
     if (frame.camera) this.updateListener(frame.camera);
     if (this.menuOnly || this.resultTail || !this.context || this.context.state !== 'running') return;
+    this.recordDeck?.update(frame.record);
+    this.traffic?.update(frame.traffic);
     const audioNow = this.context.currentTime;
     const resolve = (input: AudioCue): PlayOptions => {
       // Physics/mode events carry goat IDs. Keyed gameplay events don't, so the
       // first observed goat is the local player (documented host convention).
       const owner = input.goatId ?? input.playerId;
       const observed = owner ? frame.goats?.find(goat => goat.id === owner) : frame.goats?.[0];
-      const location = input.position ??
+      const screenCue = input.sound.startsWith('ui-') || !!input.result;
+      const location = screenCue ? undefined : input.position ??
         (input.bodyHandle !== undefined ? frame.positionForBody?.(input.bodyHandle) : undefined) ??
         (owner ? frame.positionForGoat?.(owner) : undefined) ??
         observed?.position ?? frame.goatPosition;
@@ -443,14 +535,18 @@ export class AudioEngine {
       );
       return {
         position: location, intensity: input.intensity, pitch: input.pitch,
-        combo: input.combo, result: input.result, recordedEffect,
+        combo: input.combo, result: input.result, recordedEffect, surface: observed?.surface,
         when: input.delay === undefined ? undefined : audioNow + Math.max(0, input.delay),
         size: input.size ??
           (owner ? frame.sizeForGoat?.(owner) : undefined) ?? observed?.size,
       };
     };
     const playLane = (lane: LaneAudioEvent): void => {
-      for (const sound of mapLaneEvent(lane)) this.play(sound.sound, resolve(sound));
+      for (const sound of mapLaneEvent(lane)) {
+        if (sound.bodyHandle !== undefined && !sound.goatId && !sound.position &&
+            frame.positionForBody && !frame.positionForBody(sound.bodyHandle)) continue;
+        this.play(sound.sound, resolve(sound));
+      }
     };
     for (const event of frame.physics ?? []) playLane({ lane: 'physics', event });
     for (const event of frame.gameplay ?? []) playLane({ lane: 'gameplay', event });
@@ -469,51 +565,65 @@ export class AudioEngine {
       (awaitDuckGain(now - this.lastDuckAt)), now, .04);
     this.musicPlayer?.update(this.currentState);
     this.recordings?.updateMusic(this.currentState);
-    this.ambiencePlayer?.update(this.currentState.poi, this.currentState.night);
+    this.ambiencePlayer?.update(this.currentState.poi, this.currentState.night, frame.habitat, frame.environment);
   }
 
   private updateFootsteps(goat: WalkingGoat, dt: number): void {
     let state = this.stepPhases.get(goat.id);
     if (!state) {
-      state = { distance: 0, seenAt: this.elapsed };
+      state = { distance: 0, seenAt: this.elapsed, soundedAt: -Infinity };
       this.stepPhases.set(goat.id, state);
     }
     state.seenAt = this.elapsed;
-    if (!goat.grounded || goat.speed < .65) { state.distance = 0; return; }
-    const step = stepLength(goat.size);
+    const climbing = goat.gait === 'climb';
+    if ((!goat.grounded && !climbing) || goat.gait === 'still' || goat.speed < (climbing ? .18 : .65)) { state.distance = 0; return; }
+    const stride = climbing ? 1.12 : goat.gait === 'gallop' ? 1.95 : 1.5;
+    const step = goat.gait ? stride * goat.size / 2 : stepLength(goat.size);
     state.distance += Math.max(0, goat.speed) * Math.min(dt, .12);
-    let count = 0;
-    while (state.distance >= step && count++ < 2) {
-      state.distance -= step;
-      this.play(('footstep-' + goat.surface) as SoundId, {
+    if (state.distance >= step) {
+      state.distance %= step; // A stalled frame never replays a pile of missed hoof contacts.
+      if (this.elapsed - state.soundedAt < .105) return;
+      state.soundedAt = this.elapsed;
+      this.play(climbing ? 'climb' : ('footstep-' + goat.surface) as SoundId, {
         position: goat.position, size: goat.size,
         intensity: clamp(.23 + goat.speed / 13, .24, .92),
-        pitch: this.rng.range(.94, 1.07),
+        pitch: clamp(Math.pow(goat.size, -.22), .74, 1.15) * this.rng.range(.94, 1.07),
       });
     }
-    if (count > 2) state.distance %= step;
   }
 
   private updateListener(camera: CameraAudioPose): void {
     this.camera = camera.position;
     const ctx = this.context;
     if (!ctx) return;
-    const l = ctx.listener, now = ctx.currentTime;
+    const listener = ctx.listener;
+    const { position } = camera;
     const forward = normal(camera.forward, { x: 0, y: 0, z: -1 });
     const up = normal(camera.up ?? { x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 });
-    l.positionX.setValueAtTime(camera.position.x, now);
-    l.positionY.setValueAtTime(camera.position.y, now);
-    l.positionZ.setValueAtTime(camera.position.z, now);
-    l.forwardX.setValueAtTime(forward.x, now);
-    l.forwardY.setValueAtTime(forward.y, now);
-    l.forwardZ.setValueAtTime(forward.z, now);
-    l.upX.setValueAtTime(up.x, now);
-    l.upY.setValueAtTime(up.y, now);
-    l.upZ.setValueAtTime(up.z, now);
-    this.voiceManager?.setListenerPosition(camera.position);
+    if (listener.positionX) {
+      const now = ctx.currentTime;
+      listener.positionX.setValueAtTime(position.x, now);
+      listener.positionY.setValueAtTime(position.y, now);
+      listener.positionZ.setValueAtTime(position.z, now);
+      listener.forwardX.setValueAtTime(forward.x, now);
+      listener.forwardY.setValueAtTime(forward.y, now);
+      listener.forwardZ.setValueAtTime(forward.z, now);
+      listener.upX.setValueAtTime(up.x, now);
+      listener.upY.setValueAtTime(up.y, now);
+      listener.upZ.setValueAtTime(up.z, now);
+    } else {
+      // Firefox exposes the listener pose through methods.
+      listener.setPosition(position.x, position.y, position.z);
+      listener.setOrientation(forward.x, forward.y, forward.z, up.x, up.y, up.z);
+    }
+    this.voiceManager?.setListenerPosition(position);
   }
 
   dispose(): void {
+    this.stopVehicle();
+    this.recordDeck?.dispose();
+    this.traffic?.dispose();
+    this.musicBed?.disconnect();
     if (this.disposed) return;
     this.disposed = true;
     for (const unbind of [...this.unbinders]) unbind();

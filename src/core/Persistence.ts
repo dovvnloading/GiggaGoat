@@ -1,8 +1,10 @@
 import { GameSimulation, type GameSnapshot } from '../gameplay';
+import { DEFAULT_FIELD_OF_VIEW } from './GraphicsQuality';
 import type { GigSnapshot } from '../gigs';
 import type { GigBodySave } from './GigSession';
 import type { Game } from './Game';
 import type { Vec3 } from '../physics';
+import type { ExplorationSave } from './IslandExploration';
 
 export interface RooftopPose {
   position: Vec3;
@@ -15,9 +17,20 @@ export interface GigPlayerPose extends RooftopPose {
 
 export interface GameProgress {
   gameplay: GameSnapshot;
+  exploration?: ExplorationSave;
   gigs: GigSnapshot;
   gigBodies: GigBodySave[];
   acknowledgedGigAttempt?: number;
+  post?: import('./IslandPost').PostSave;
+  townActivities?: import('../world/town-activities').TownActivitySave;
+  keepsakes?: import('./Keepsakes').KeepsakeSave;
+  snowGoats?: import('./SnowGoats').SnowSculpture[];
+  trialBests?: import('./TravelTrials').TrialBests;
+  playgroundBests?: import('./FreeRoamPlaygrounds').PlaygroundBests;
+  /** Stable IDs of discovered town rumours; absent in older saves. */
+  townSecrets?: import('./TownSites').TownId[];
+  /** Stable IDs of one-time local discoveries; absent in older saves. */
+  happenings?: import('./IslandHappenings').HappeningId[];
   gigPlayerPose?: GigPlayerPose;
   /** Saves made before remote gigs kept the player's position. */
   rooftopPose?: RooftopPose;
@@ -26,6 +39,7 @@ export interface GameSettings {
   mouseSensitivity: number;
   invertY: boolean;
   fov: number;
+  season: import('../world/island-weather').IslandSeason;
   graphics: 'low' | 'medium' | 'high';
   /** Master, music and effects gains are stored with the same versioned game save. */
   volume: number;
@@ -39,8 +53,8 @@ export interface GameSave {
 }
 export const SAVE_KEY = 'gigga-goat/save/v1';
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = Object.freeze({
-  mouseSensitivity: 1, invertY: false, fov: 67, graphics: 'high',
-  volume: .8, musicVolume: .52, effectsVolume: .88,
+  mouseSensitivity: 1, invertY: false, fov: DEFAULT_FIELD_OF_VIEW, graphics: 'high',
+  season: 'summer', volume: .8, musicVolume: .52, effectsVolume: .88,
 });
 
 export function validateSettings(raw: unknown): GameSettings {
@@ -52,6 +66,7 @@ export function validateSettings(raw: unknown): GameSettings {
     mouseSensitivity: between(s.mouseSensitivity, .25, 3, DEFAULT_SETTINGS.mouseSensitivity),
     invertY: typeof s.invertY === 'boolean' ? s.invertY : DEFAULT_SETTINGS.invertY,
     fov: between(s.fov, 55, 95, DEFAULT_SETTINGS.fov),
+    season: s.season === 'winter' ? 'winter' : 'summer',
     graphics: s.graphics === 'low' || s.graphics === 'medium' || s.graphics === 'high'
       ? s.graphics : DEFAULT_SETTINGS.graphics,
     volume: between(s.volume, 0, 1, DEFAULT_SETTINGS.volume),

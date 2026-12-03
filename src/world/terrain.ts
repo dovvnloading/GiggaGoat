@@ -1,10 +1,25 @@
 import type { Biome, IslandData, PlotDescriptor, ReservoirDescriptor, RiverPoint, RoadDescriptor, RoadPoint, Vec2 } from './types';
-import { BIOMES } from './types';
+import { BIOMES, POI_IDS, type PoiId } from './types';
 import { clamp, GradientNoise, hashString, lerp, smoothstep } from './random';
 
 export function gridIndex(resolution: number, ix: number, iz: number): number {
   return iz * resolution + ix;
 }
+function gridLookup(island: IslandData, x: number, z: number): number {
+  const ix = Math.max(0, Math.min(island.resolution - 1,
+    Math.round((x / island.size + 0.5) * (island.resolution - 1))));
+  const iz = Math.max(0, Math.min(island.resolution - 1,
+    Math.round((z / island.size + 0.5) * (island.resolution - 1))));
+  return gridIndex(island.resolution, ix, iz);
+}
+export function biomeAt(island: IslandData, x: number, z: number): Biome {
+  return BIOMES[island.biomeMap[gridLookup(island, x, z)]!]!;
+}
+export function zoneAt(island: IslandData, x: number, z: number): PoiId | null {
+  const code = island.zoneMap[gridLookup(island, x, z)]!;
+  return code ? POI_IDS[code - 1] ?? null : null;
+}
+
 export function gridCoordinate(size: number, resolution: number, i: number): number {
   return (i / (resolution - 1) - 0.5) * size;
 }
@@ -21,7 +36,22 @@ export function gridSample(island: Pick<IslandData, 'heights' | 'resolution' | '
   return lerp(lerp(a, b, u), lerp(c, d, u), v);
 }
 
-export function makeTerrain(seed: string | number, size: number, resolution: number): Float32Array {
+/** Near terrain has triangular faces; bilinear sampling can float a foot. */
+export function terrainFaceHeight(island: IslandData, x: number, z: number): number {
+  const n = island.resolution;
+  const gx = (x / island.size + .5) * (n - 1), gz = (z / island.size + .5) * (n - 1);
+  const ix = Math.max(0, Math.min(n - 2, Math.floor(gx))), iz = Math.max(0, Math.min(n - 2, Math.floor(gz)));
+  const u = Math.max(0, Math.min(1, gx - ix)), v = Math.max(0, Math.min(1, gz - iz));
+  const a = island.heights[gridIndex(n, ix, iz)]!, b = island.heights[gridIndex(n, ix + 1, iz)]!;
+  const c = island.heights[gridIndex(n, ix, iz + 1)]!, d = island.heights[gridIndex(n, ix + 1, iz + 1)]!;
+  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+}
+
+export { terrainFaceHeight as terrainSurfaceHeight };
+
+export interface BeachGrade { index: number; surveyed: number; finished: number }
+
+export function makeTerrain(seed: string | number, size: number, resolution: number, deferredBeach?: BeachGrade[]): Float32Array {
   const noise = new GradientNoise(hashString(String(seed)));
   const heights = new Float32Array(resolution * resolution);
   const scale = size / 600;
@@ -37,10 +67,9 @@ export function makeTerrain(seed: string | number, size: number, resolution: num
       const coast = 272 + 11 * Math.sin(angle * 3 + 0.4)
         + 6 * Math.cos(angle * 5 - 0.6)
         + 10 * noise.fractal(u / 90, v / 90, 3) - radius - 78 * westChannel;
-      const sandShelf = Math.max(0, coast);
-      let h = coast < 0 ? -1.6 + coast * 0.17
-        : 0.3 + Math.min(sandShelf, 33) * 0.14 +
-          Math.min(Math.max(sandShelf - 33, 0), 130) * 0.027;
+      // This survey is the reference for seeded pier footings, road grades and relics.
+      let h = coast < 0 ? -1.6 + coast * .17
+        : .3 + Math.min(coast, 33) * .14 + Math.min(Math.max(coast - 33, 0), 130) * .027;
       if (coast > 0) {
         h += smoothstep(7, 38, coast) * noise.fractal(u / 34, v / 34, 4) * 1.65;
         // Rounded grassy benches between deliberately steep, climbable stone bands.
@@ -73,10 +102,54 @@ export function makeTerrain(seed: string | number, size: number, resolution: num
         h = h + (Math.min(h, -3.2) - h) * channel;
       }
 
-      heights[gridIndex(resolution, ix, iz)] = h * scale;
+      const index = gridIndex(resolution, ix, iz);
+      heights[index] = h * scale;
+      let beachHeight = h;
+      if (coast < 0 && coast > -14 && isletRadius > 37) {
+        // Continue the dry sand grade underwater, then ease into the original
+        // offshore shelf. Both grades and their slopes meet at either end.
+        const weight = (1 - smoothstep(0, 14, -coast)) * smoothstep(37, 45, isletRadius);
+        beachHeight = lerp(h, .3 + coast * .14, weight);
+      }
+      if (isletRadius >= 37 && isletRadius < 54 && beachHeight < -5) {
+        // Carry the submerged rock shelf past the cape's sculpted footprint.
+        // Its outer rim would otherwise step straight down into deep water.
+        const rockShelf = -7 + 1.43 * noise.fractal(u / 9, v / 9, 3);
+        beachHeight = lerp(Math.max(beachHeight, rockShelf), beachHeight, smoothstep(37, 54, isletRadius));
+      }
+      if (beachHeight !== h) {
+        const finished = beachHeight * scale;
+        if (deferredBeach) deferredBeach.push({ index, surveyed: heights[index]!, finished });
+        else heights[index] = finished;
+      }
     }
   }
   return heights;
+}
+
+/** Finish natural beaches after placement. Engineered cuts have their own
+ * heights and retain their clearance under the pier, bridge and cave. */
+export function finishBeaches(island: IslandData, beach: BeachGrade[]): void {
+  const ocean = BIOMES.indexOf('ocean'), sand = BIOMES.indexOf('beach');
+  const pier = island.props.find(p => p.poiId === 'baa-ardwalk' && p.kind === 'pier');
+  const scale = island.size / 600;
+  const cell = island.size / (island.resolution - 1);
+  for (const { index, surveyed, finished } of beach) {
+    if (island.heights[index] !== surveyed) continue;
+    let height = finished;
+    if (pier) {
+      // Preserve the approach and fade the grade beneath the outer planks,
+      // so the exposed beach is already smooth when it emerges from the pier.
+      const x = gridCoordinate(island.size, island.resolution, index % island.resolution);
+      const z = gridCoordinate(island.size, island.resolution, Math.floor(index / island.resolution));
+      const fromDeck = Math.max(Math.abs(x - pier.transform.position.x) - pier.size.x / 2,
+        Math.abs(z - pier.transform.position.z) - pier.size.z / 2 - 8 * scale);
+      const edge = Math.max(0, cell + 6 * scale - pier.size.x / 2);
+      height = lerp(surveyed, finished, smoothstep(edge - 6 * scale, edge, fromDeck));
+    }
+    island.heights[index] = height;
+    if (island.biomeMap[index] === ocean && height >= island.seaLevel - .5) island.biomeMap[index] = sand;
+  }
 }
 
 function visitDisc(
@@ -240,6 +313,31 @@ export function stampRoad(
     }
     const influence = 1 - smoothstep(width / 2 - 0.4, width / 2 + 6, distance);
     return lerp(h, lerp(a.y, b.y, t), influence);
+  });
+}
+
+/** Trim high fill from an existing graded approach without moving its asphalt. */
+export function exposeRoadBed(
+  island: Pick<IslandData, 'heights' | 'resolution' | 'size'>,
+  points: readonly (Vec2 & { y: number })[], width: number,
+): void {
+  if (points.length < 2) return;
+  const cell = island.size / (island.resolution - 1);
+  const cutWidth = width / 2 + cell * Math.SQRT2;
+  const shoulder = cutWidth + cell;
+  const a = points[0]!, b = points.at(-1)!;
+  const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
+  const range = Math.max(...points.map(point => Math.hypot(point.x - cx, point.z - cz))) + shoulder;
+  visitDisc(island, cx, cz, range, (height, x, z) => {
+    let nearest = Infinity, grade = 0;
+    for (let i = 1; i < points.length; i++) {
+      const start = points[i - 1]!, end = points[i]!;
+      const { t, distance } = segmentProjection({ x, z }, start, end);
+      if (distance >= nearest) continue;
+      nearest = distance;
+      grade = lerp(start.y, end.y, t);
+    }
+    return lerp(height, Math.min(height, grade + .025), 1 - smoothstep(cutWidth, shoulder, nearest));
   });
 }
 

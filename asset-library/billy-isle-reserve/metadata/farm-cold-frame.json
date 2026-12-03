@@ -1,0 +1,51 @@
+{
+  "id": "farm-cold-frame",
+  "name": "Garden cold frame",
+  "family": "hoofington",
+  "description": "Low timber propagation box with a blue glazed lid and white framing; greenhouse extension piece.",
+  "tags": [
+    "garden",
+    "glasshouse"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-cold-frame.glb",
+  "thumbnail": "previews/hoofington/farm-cold-frame.jpg",
+  "triangles": 1768,
+  "vertices": 3472,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 98168,
+  "dimensions_m": [
+    1.5,
+    0.768,
+    1.1546
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "soil",
+    "sloped_timber_side",
+    "sloped_timber_side.001",
+    "front_board",
+    "back_board",
+    "glazing",
+    "lid_stile",
+    "lid_stile.001",
+    "lid_stile.002",
+    "lid_rail",
+    "lid_rail.001",
+    "rear_hinge",
+    "rear_hinge.001",
+    "lid_handle"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

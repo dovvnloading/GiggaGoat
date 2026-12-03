@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -84,70 +84,67 @@ describe('Baa-ardwalk approved painting / shore-to-pier regression', () => {
     } finally { visuals.dispose(); world.free(); }
   });
 
-  it('joins sandy land to the sea with overlapping, walkable wooden platforms', () => {
-    for (const seed of ['billy-isle', 'shore-check', 'other-coast']) {
-      for (const size of [400, 600, 850]) {
-        const island = generateIsland({ seed, size, resolution: 97 });
-        const scale = size / 600;
-        const props = island.props.filter(p => p.poiId === 'baa-ardwalk');
-        const pier = props.find(p => p.kind === 'pier')!;
-        const head = props.filter(p => p.kind === 'pier')[1]!;
-        expect(pier, seed).toBeDefined();
-        expect(head, seed).toBeDefined();
-        expect(pier.collidable && pier.climbable).toBe(true);
-        expect(head.collidable && head.climbable).toBe(true);
-        const nearShore = pier.transform.position.z - pier.size.z / 2;
-        const pierEnd = pier.transform.position.z + pier.size.z / 2;
-        const headStart = head.transform.position.z - head.size.z / 2;
-        const farSea = head.transform.position.z + head.size.z / 2;
-        const dryHeight = heightAt(island, pier.transform.position.x, nearShore);
-        expect(topOf(pier) - dryHeight, seed).toBeGreaterThan(0);
-        expect(nearShore, seed).toBeGreaterThanOrEqual(
-          island.pois.find(p => p.id === 'baa-ardwalk')!.center.z - 38 * scale - 0.001);
-        // The sand-to-water crossing is only six metres beyond the first plank.
-        const waterlineHeight = gridSample(island, pier.transform.position.x,
-          nearShore + 6 * scale);
-        if (nearShore > island.pois.find(p => p.id === 'baa-ardwalk')!.center.z -
-            38 * scale + 0.01)
-          expect(waterlineHeight, seed).toBeLessThan(island.seaLevel + 0.3 * scale);
-        expect(heightAt(island, head.transform.position.x, farSea), seed)
-          .toBeLessThan(0);
-        expect(headStart, seed).toBeLessThan(pierEnd);
-        expect(headStart, seed).toBeGreaterThan(nearShore);
-        expect(Math.abs(topOf(head) - topOf(pier)), seed).toBeLessThan(0.08 * scale);
-        expect(farSea - nearShore, seed).toBeGreaterThan(100 * scale);
-        expect(props.filter(p => p.kind === 'pier')).toHaveLength(2);
-        expect(props.filter(p => p.kind === 'deck')).toHaveLength(0);
-        const colliders = new Set(island.colliders
-          .filter(c => c.shape !== 'heightfield').map(c => c.id));
-        expect(colliders.has(pier.id)).toBe(true);
-        expect(colliders.has(head.id)).toBe(true);
-      }
-    }
-  });
+  const shoreVariants = ['billy-isle', 'shore-check', 'other-coast'].flatMap(seed =>
+    [400, 600, 850].map(size => ({ seed, size })));
+  describe.each(shoreVariants)('Boardwalk shore at $size m ($seed)', ({ seed, size }) => {
+    let island: ReturnType<typeof generateIsland>;
+    beforeAll(() => { island = generateIsland({ seed, size, resolution: 97 }); });
 
-  it('keeps procedural scenery vegetation outside both pier/deck footprints', () => {
-    const vegetationKinds = new Set(['tree-pine', 'tree-oak', 'bush', 'flower', 'grass-tuft']);
-    for (const seed of ['billy-isle', 'shore-check', 'other-coast']) {
-      for (const size of [400, 600, 850]) {
-        const island = generateIsland({ seed, size, resolution: 97 });
-        const decks = island.props.filter(p => p.poiId === 'baa-ardwalk' &&
-          (p.kind === 'pier' || p.kind === 'deck'));
-        expect(decks).toHaveLength(2);
-        const plants = island.props.filter(p => p.id.startsWith('detail-') &&
-          vegetationKinds.has(p.kind));
-        expect(plants.length).toBeGreaterThan(100);
-        for (const plant of plants) for (const deck of decks) {
-          const dx = plant.transform.position.x - deck.transform.position.x;
-          const dz = plant.transform.position.z - deck.transform.position.z;
-          const yaw = deck.transform.rotationY;
-          const c = Math.cos(yaw), s = Math.sin(yaw);
-          const inside = Math.abs(dx * c - dz * s) <= deck.size.x / 2 &&
-            Math.abs(dx * s + dz * c) <= deck.size.z / 2;
-          expect(inside, `${seed}, size ${size}: ${plant.id} on ${deck.kind}`).toBe(false);
-        }
+    it('joins sandy land to the sea with overlapping, walkable wooden platforms', () => {
+      const scale = size / 600;
+      const props = island.props.filter(p => p.poiId === 'baa-ardwalk');
+      const pier = props.find(p => p.kind === 'pier')!;
+      const head = props.filter(p => p.kind === 'pier')[1]!;
+      expect(pier, seed).toBeDefined();
+      expect(head, seed).toBeDefined();
+      expect(pier.collidable && pier.climbable).toBe(true);
+      expect(head.collidable && head.climbable).toBe(true);
+      const nearShore = pier.transform.position.z - pier.size.z / 2;
+      const pierEnd = pier.transform.position.z + pier.size.z / 2;
+      const headStart = head.transform.position.z - head.size.z / 2;
+      const farSea = head.transform.position.z + head.size.z / 2;
+      const dryHeight = heightAt(island, pier.transform.position.x, nearShore);
+      expect(topOf(pier) - dryHeight, seed).toBeGreaterThan(0);
+      expect(nearShore, seed).toBeGreaterThanOrEqual(
+        island.pois.find(p => p.id === 'baa-ardwalk')!.center.z - 38 * scale - 0.001);
+      // The sand-to-water crossing is only six metres beyond the first plank.
+      const waterlineHeight = gridSample(island, pier.transform.position.x,
+        nearShore + 6 * scale);
+      if (nearShore > island.pois.find(p => p.id === 'baa-ardwalk')!.center.z -
+          38 * scale + 0.01)
+        expect(waterlineHeight, seed).toBeLessThan(island.seaLevel + 0.3 * scale);
+      expect(heightAt(island, head.transform.position.x, farSea), seed)
+        .toBeLessThan(0);
+      expect(headStart, seed).toBeLessThan(pierEnd);
+      expect(headStart, seed).toBeGreaterThan(nearShore);
+      expect(Math.abs(topOf(head) - topOf(pier)), seed).toBeLessThan(0.08 * scale);
+      expect(farSea - nearShore, seed).toBeGreaterThan(100 * scale);
+      expect(props.filter(p => p.kind === 'pier')).toHaveLength(2);
+      expect(props.filter(p => p.kind === 'deck')).toHaveLength(0);
+      const colliders = new Set(island.colliders
+        .filter(c => c.shape !== 'heightfield').map(c => c.id));
+      expect(colliders.has(pier.id)).toBe(true);
+      expect(colliders.has(head.id)).toBe(true);
+    });
+
+    it('keeps procedural scenery vegetation outside both pier/deck footprints', () => {
+      const vegetationKinds = new Set(['tree-pine', 'tree-oak', 'bush', 'flower', 'grass-tuft']);
+      const decks = island.props.filter(p => p.poiId === 'baa-ardwalk' &&
+        (p.kind === 'pier' || p.kind === 'deck'));
+      expect(decks).toHaveLength(2);
+      const plants = island.props.filter(p => p.id.startsWith('detail-') &&
+        vegetationKinds.has(p.kind));
+      expect(plants.length).toBeGreaterThan(100);
+      for (const plant of plants) for (const deck of decks) {
+        const dx = plant.transform.position.x - deck.transform.position.x;
+        const dz = plant.transform.position.z - deck.transform.position.z;
+        const yaw = deck.transform.rotationY;
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        const inside = Math.abs(dx * c - dz * s) <= deck.size.x / 2 &&
+          Math.abs(dx * s + dz * c) <= deck.size.z / 2;
+        expect(inside, `${seed}, size ${size}: ${plant.id} on ${deck.kind}`).toBe(false);
       }
-    }
+    });
   });
 
   it('supports every themed kiosk and the complete ferris wheel on deck', () => {
@@ -174,12 +171,14 @@ describe('Baa-ardwalk approved painting / shore-to-pier regression', () => {
         Math.abs((p.transform.position.z - centre.z) / (island.size / 600) -
           shift - 55) < 0.001)).toHaveLength(0);
       const sides = [1, -1, 1, -1, 1] as const;
+      const heights = [4.8, 4.95, 4.3, 5.25, 4.4] as const;
+      const depths = [4.5, 4.8, 4.2, 4.65, 4.15] as const;
       for (const [index, stall] of shops.entries()) {
         const side = sides[index]!;
         expect(stall.transform.position.x).toBeCloseTo(
           centre.x + side * 8.55 * island.size / 600, 6);
         expect(stall.size).toEqual({ x: 5 * island.size / 600,
-          y: 4.8 * island.size / 600, z: 4.5 * island.size / 600 });
+          y: heights[index]! * island.size / 600, z: depths[index]! * island.size / 600 });
         expect(stall.color).toBeUndefined();
         expect(stall.body).toEqual({ type: 'static' });
         expect(stall.shape).toBe('cuboid');
@@ -194,24 +193,21 @@ describe('Baa-ardwalk approved painting / shore-to-pier regression', () => {
             stall.transform.position.z) + 0.3);
       }
       const scale = island.size / 600;
-      const kioskSigns = [
-        'kiosk-sign-icecream', 'kiosk-sign-popcorn', 'kiosk-sign-games',
-        'kiosk-sign-prizes', 'kiosk-sign-candy',
-      ] as const;
       const signs = props.filter(p => p.kind.startsWith('kiosk-sign-'));
-      expect(signs.map(p => p.kind)).toEqual(kioskSigns);
-      expect(new Set(signs.map(p => p.kind)).size).toBe(5);
-      expect(props.filter(p => p.kind === 'signboard')).toHaveLength(0);
-      for (const [i, sign] of signs.entries()) {
-        expect(sign.kind).toBe(kioskSigns[i]);
-        expect(sign.transform.position.x).toBeCloseTo(centre.x + sides[i]! * 6 * scale, 6);
-        expect(sign.transform.position.z).toBeCloseTo(shops[i]!.transform.position.z, 6);
-        expect(sign.transform.position.y).toBeCloseTo(topOf(pier) + 4.2 * scale, 6);
-        expect(sign.size).toEqual({ x: 4.6 * scale, y: 1.4 * scale, z: 0.3 * scale });
-        expect(sign.transform.rotationY).toBeCloseTo(-sides[i]! * Math.PI / 2, 6);
-        expect(sign.color).toBe(0xffe3a7);
-        expect(sign.collidable).toBe(false);
+      expect(signs.map(p => p.kind)).toEqual(kioskKinds.map(kind => kind.replace('kiosk-', 'kiosk-sign-')));
+      for (const [index, sign] of signs.entries()) {
+        const stall = shops[index]!;
+        const p = sign.transform.position, q = stall.transform.position;
+        expect(p.x).toBeCloseTo(q.x, 6);
+        const offset = q.z - p.z;
+        expect((offset - sign.size.z / 2) / scale).toBeCloseTo(2.375, 6);
+        expect(offset + sign.size.z / 2).toBeGreaterThan(stall.size.x / 2);
+        expect(p.y - floorOf(stall)).toBeCloseTo(2.43 * stall.size.y / 4.8, 6);
+        expect(sign.transform.rotationY).toBe(Math.PI);
+        expect(sign.collidable || sign.lickable || sign.climbable).toBe(false);
+        expect(island.colliders.some(c => 'id' in c && c.id === sign.id)).toBe(false);
       }
+      expect(props.some(p => p.kind === 'signboard')).toBe(false);
       const promenadeLamps = props.filter(p => p.kind === 'lamp' &&
         Math.abs(p.transform.position.x -
           (centre.x - 11.3 * island.size / 600)) < 0.001);
@@ -245,12 +241,14 @@ describe('Baa-ardwalk approved painting / shore-to-pier regression', () => {
       }
       expect(wheel.transform.position.z).toBeGreaterThan(
         shops[shops.length - 1]!.transform.position.z + 15);
-      for (const kind of [...kioskKinds, 'bunting', 'lamp', 'pier-rail', ...kioskSigns]) {
+      for (const kind of [...kioskKinds, 'bunting', 'lamp', 'pier-rail']) {
         expect(props.some(p => p.kind === kind), kind).toBe(true);
       }
       expect(props.filter(p => p.kind === 'pier-rail').length).toBeGreaterThan(20);
-      expect(props.filter(p => p.kind === 'bunting')
-        .every(p => !p.collidable && floorOf(p) > topOf(pier) + scale)).toBe(true);
+      const bunting = props.filter(p => p.kind === 'bunting');
+      expect(bunting.every(p => !p.collidable && floorOf(p) > topOf(pier) + .5 * scale)).toBe(true);
+      expect(Math.max(...bunting.map(topOf))).toBeCloseTo(topOf(pier) + 4 * scale, 5);
+      expect(Math.min(...bunting.map(topOf))).toBeCloseTo(topOf(pier) + 1.29 * scale, 5);
       expect(props.filter(p => p.kind === 'scaffold')
         .some(p => floorOf(p) < 0 && topOf(p) < topOf(pier) + 8)).toBe(true);
     }
@@ -307,7 +305,7 @@ describe('Baa-ardwalk approved painting / shore-to-pier regression', () => {
     const wheel = props.find(prop => prop.kind === 'ferris-wheel')!;
     const bunting = props.filter(prop => prop.kind === 'bunting');
     const deckTop = topOf(pier);
-    const [atLamps] = bunting.filter(prop => floorOf(prop) > deckTop + 5);
+    const atLamps = bunting.find(prop => topOf(prop) > deckTop + 3.5);
     const atRails = bunting.filter(prop => topOf(prop) < deckTop + 2.65);
     expect(atLamps).toBeDefined();
     expect(atRails).toHaveLength(2);
@@ -315,14 +313,14 @@ describe('Baa-ardwalk approved painting / shore-to-pier regression', () => {
       const { x, z } = atLamps!.transform.position;
       expect(props.some(prop => prop.kind === 'lamp' &&
         Math.abs(prop.transform.position.x - x) < 0.01 &&
-        Math.abs(prop.transform.position.z - z - endpoint * atLamps!.size.x / 2) < 0.01 &&
-        topOf(prop) > topOf(atLamps!))).toBe(true);
+        Math.abs(prop.transform.position.z - z - endpoint * .98 * atLamps!.size.x / 2) < 0.01 &&
+        Math.abs(floorOf(prop) + 4.05 - topOf(atLamps!)) < .08)).toBe(true);
     }
     for (const span of atRails) {
       expect(props.some(prop => prop.kind === 'pier-rail' &&
         Math.abs(prop.transform.position.x - span.transform.position.x) < 0.2 &&
         Math.abs(prop.transform.position.z - span.transform.position.z) < 0.01 &&
-        prop.size.x >= span.size.x && topOf(prop) > topOf(span))).toBe(true);
+        prop.size.x >= span.size.x && Math.abs(floorOf(prop) + 1.25 - topOf(span)) < .08)).toBe(true);
     }
 
     const mark = ART_BOOKMARKS.find(bookmark => bookmark.id === '09')!;
@@ -359,6 +357,7 @@ describe('Baa-ardwalk approved painting / shore-to-pier regression', () => {
       const cargo = [...crates, ...barrels];
       expect(crates).toHaveLength(6);
       expect(barrels).toHaveLength(4);
+      for (const ball of props.filter(p => p.kind === 'bumper')) expect(ball.breakable).toBe(false);
 
       // The main deck starts at local Z=-38 after the seed-dependent shore shift.
       const entrance = deck.transform.position.z - deck.size.z / 2;
@@ -398,9 +397,10 @@ describe('Baa-ardwalk approved painting / shore-to-pier regression', () => {
           Math.abs((box.maxX - centre.x) / scale)), prop.id + ' deck edge')
           .toBeLessThanOrEqual(12.5);
         expect(footprintOnDeck(prop, deck, 0.05), prop.id + ' on deck').toBe(true);
-        expect(prop.shape).toBe('cuboid');
-        expect(prop.body).toEqual({ type: 'static' });
-        expect(prop.collidable && prop.lickable && prop.climbable).toBe(true);
+        expect(prop.shape).toBe(prop.kind === 'barrel' ? 'cylinder' : 'cuboid');
+        expect(prop.body.type).toBe('dynamic');
+        expect(prop.collidable && prop.lickable && prop.breakable).toBe(true);
+        expect(prop.climbable).toBe(false);
         for (const other of props) {
           if (other.id === prop.id) continue;
           // The deck is the floor, and two crates in one stack meet at a

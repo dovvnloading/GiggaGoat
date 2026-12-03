@@ -1,0 +1,50 @@
+{
+  "id": "town-hand-truck",
+  "name": "Delivery hand truck",
+  "family": "downtown",
+  "description": "Blue sack truck, open frame, wide toe plate, rubber wheels and swept-back grips.",
+  "tags": [
+    "delivery",
+    "wheeled"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-hand-truck.glb",
+  "thumbnail": "previews/downtown/town-hand-truck.jpg",
+  "triangles": 1228,
+  "vertices": 2192,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 64296,
+  "dimensions_m": [
+    0.7792,
+    1.434,
+    0.76
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "upright",
+    "rubber_grip",
+    "wheel_tire",
+    "wheel_hub",
+    "upright.001",
+    "rubber_grip.001",
+    "wheel_tire.001",
+    "wheel_hub.001",
+    "crossrail",
+    "crossrail.001",
+    "crossrail.002",
+    "toe_plate",
+    "axle"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

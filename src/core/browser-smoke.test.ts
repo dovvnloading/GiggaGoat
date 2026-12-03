@@ -6,9 +6,11 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
+import { KEEPSAKES } from './Keepsakes';
+import { rideIds } from './IslandTravel';
 import { launchChromeDevTools } from '../test-utils/chrome';
 
-const webglError = /GL_INVALID_|CONTEXT_LOST_WEBGL|WebGL.*(?:error|invalid|failed)|WebGLRenderer.*error/i;
+const webglError = /GL_INVALID_|CONTEXT_LOST_WEBGL|WebGL.*(?:error|invalid|failed)|WebGLRenderer.*error|using legacy sculpt/i;
 const mime: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png',
@@ -170,6 +172,12 @@ class ChromePage {
     }
   }
 
+  async restoreViewport(viewport: { width: number; height: number }): Promise<void> {
+    await this.send('Emulation.clearDeviceMetricsOverride');
+    await this.waitFor('innerWidth === ' + viewport.width + ' && innerHeight === ' + viewport.height,
+      'original viewport before clicking');
+  }
+
   async click(selector: string): Promise<void> {
     const point = await this.evaluate<{ x: number; y: number }>(
       '(() => { const el = document.querySelector(' + JSON.stringify(selector) + ');' +
@@ -188,7 +196,7 @@ class ChromePage {
       KeyW: ['w', 87], KeyA: ['a', 65], KeyS: ['s', 83], KeyD: ['d', 68],
       KeyB: ['b', 66], Digit3: ['3', 51],
       KeyI: ['i', 73], KeyK: ['k', 75],
-      KeyE: ['e', 69], KeyP: ['p', 80], Space: [' ', 32], Escape: ['Escape', 27],
+      KeyE: ['e', 69], KeyP: ['p', 80], KeyM: ['m', 77], Space: [' ', 32], Escape: ['Escape', 27], Tab: ['Tab', 9],
     };
     const [key, virtualKey] = keys[code] ?? [code, 0];
     await this.send('Input.dispatchKeyEvent', {
@@ -291,10 +299,119 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         'loaded PLAY · FREE ROAM menu', 90000);
       await sleep(500);
 
-      page.phase = 'free roam / gig board';
+      const desktopViewports = [[1280, 720], [1440, 900], [1920, 1080]] as const;
+      page.phase = 'title artwork';
+      const viewport = await page.evaluate<{ width: number; height: number }>(
+        '({width: innerWidth, height: innerHeight})');
+      const wordmarkFits = () => {
+        const art = document.querySelector<HTMLImageElement>('.gg-title-art img')!;
+        const box = art.getBoundingClientRect();
+        const [x, y] = getComputedStyle(art).objectPosition.split(' ').map(value => parseFloat(value) / 100);
+        const scale = Math.max(box.width / 1672, box.height / 941);
+        const left = box.left + (box.width - 1672 * scale) * x!;
+        const top = box.top + (box.height - 941 * scale) * y!;
+        // Bounds of the painted lettering on the original cover.
+        return art.naturalWidth > 0 && left + 356 * scale >= box.left + 2 &&
+          left + 1188 * scale <= box.right - 2 && top + 123 * scale >= box.top + 2 &&
+          top + 225 * scale < document.querySelector('.gg-title-options')!.getBoundingClientRect().top;
+      };
+      for (const [width, height] of desktopViewports) {
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await page.waitFor('innerWidth === ' + width + ' && (' + wordmarkFits.toString() + ')()', 'complete title at ' + width);
+      }
+      await page.restoreViewport(viewport);
+
+      page.phase = 'desktop menu navigation';
+      await page.click('.gg-quick-start summary');
+      await page.waitFor('!!document.querySelector(".gg-quick-start[open]")', 'quick start to open');
+      await page.tap('Escape');
+      await page.waitFor('!document.querySelector(".gg-quick-start[open]") && document.activeElement?.tagName === "SUMMARY"', 'close quick start and keep focus');
+      await page.click('[data-action="travel"]');
+      const departureIds = () => page!.evaluate<string[]>('Array.from(document.querySelectorAll(".gg-departures button"), b => b.dataset.action.slice(5))');
+      const departures = await departureIds();
+      expect(departures).toHaveLength(4);
+      await page.waitFor('getComputedStyle(document.querySelector(".gg-ride-portrait")).backgroundImage.includes("ride-portraits")', 'illustrated ride atlas in use');
+      await page.tap('ArrowRight');
+      await page.waitFor('document.activeElement?.dataset.tab === "Midway rides"', 'arrow to the midway tab');
+      departures.push(...await departureIds());
+      await page.click('[data-action="rides-next"]');
+      departures.push(...await departureIds());
+      expect(departures.sort()).toEqual([...rideIds].sort());
+      await page.click('[data-action="post"]');
+      expect(await page.evaluate('document.querySelectorAll("#gg-dispatch option").length')).toBe(8);
+      expect(await page.evaluate('document.querySelectorAll(".gg-post-card").length')).toBe(1);
+      await page.tap('Escape');
+      await page.waitFor('document.activeElement?.dataset.action === "post"', 'dispatch returns to the same travel page');
+      await page.tap('Escape');
+      await page.waitFor('document.activeElement?.dataset.action === "travel"', 'travel returns to title');
+
+      page.phase = 'free roam';
       await page.click('[data-action="play"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.hidden === true', 'free roam to start');
+      await page.tap('KeyT');
+      await page.waitFor('!!document.querySelector(".gg-toy-card[aria-pressed=true]")', 'current toy selected');
+      await page.tap('Escape');
+      await page.waitFor('document.querySelector(".gg-shell")?.hidden === true', 'toy shortcut returns to play');
+      await page.tap('Escape');
+      await page.waitFor(`(() => {
+        const panel = document.querySelector('.gg-pause-panel');
+        const billy = panel?.querySelector('.gg-pause-billy');
+        return billy?.complete && billy.naturalWidth > 0 &&
+          getComputedStyle(panel).borderImageSource === 'none' &&
+          getComputedStyle(panel).backgroundImage.includes('panel_tall') &&
+          getComputedStyle(panel.querySelector('[data-action="resume"]')).backgroundImage.includes('button_yellow') &&
+          getComputedStyle(panel.querySelector('[aria-selected="true"]')).backgroundImage.includes('tab_gold') &&
+          getComputedStyle(panel.querySelector('.gg-choice-sticker')).backgroundImage.includes('pause-objects');
+      })()`, 'Billy and the painted panel, gold resume, hoof tab and illustrated actions');
+      await page.tap('ArrowRight');
+      await page.waitFor('document.activeElement?.dataset.tab === "Island"', 'Resume moves right to the section tabs');
+      await page.tap('ArrowRight');
+      await page.tap('ArrowDown');
+      await page.waitFor('document.activeElement?.dataset.action === "keepsakes"', 'enter the Gear choices');
+      await page.tap('ArrowRight');
+      await page.waitFor('document.activeElement?.dataset.action === "toybox"', 'right moves to the second illustrated choice');
+      await page.click('[data-action="toybox"]');
+      await page.tap('Escape');
+      await page.waitFor('document.activeElement?.dataset.action === "toybox"', 'toy box returns to its pause launcher');
+      await page.tap('Escape');
+      page.phase = 'field guide';
+      await page.tap('KeyM');
+      await page.waitFor('document.querySelectorAll("[data-guide-pin]").length === 8', 'eight mapped districts');
+      await page.click('[data-guide-pin="old-lighthouse"]');
+      await page.waitFor('document.querySelector("#gg-guide-district")?.value === "old-lighthouse"', 'district selection');
+      const guideControlsFit = () => {
+        const body = document.querySelector<HTMLElement>('.gg-guide-body')!;
+        const actions = [...document.querySelectorAll<HTMLElement>('.gg-guide-bar button,.gg-guide-back')];
+        body.scrollTop = body.scrollHeight;
+        const fits = actions.length === 3 && actions.every(button => {
+          const box = button.getBoundingClientRect();
+          return box.height >= 44 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 &&
+            box.bottom <= innerHeight && button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        }) && body.scrollWidth <= body.clientWidth + 1;
+        body.scrollTop = 0;
+        return fits;
+      };
+      for (const [width, height] of desktopViewports) {
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await page.waitFor('innerWidth === ' + width + ' && (' + guideControlsFit.toString() + ')()', 'visible field-guide actions at ' + width);
+      }
+      await page.restoreViewport(viewport);
+      await page.click('[data-action="track-district"]');
+      await page.waitFor('document.querySelector("[data-gig-task]")?.textContent === "Old Lighthouse"', 'waypoint HUD', 20000);
+      await page.tap('KeyM');
+      await page.waitFor('document.querySelector(".gg-shell")?.dataset.screen === "guide"', 'in-game field guide');
+      await page.click('[data-action="untrack"]');
+      await page.click('[data-action="back"]');
+
+      page.phase = 'free roam / gig board';
       await page.waitFor('document.querySelector(".gg-shell")?.hidden === true',
         'free roam to start');
+      await page.waitFor('!document.querySelector("[data-gig-card]")?.hasAttribute("data-guide-face")',
+        'contract HUD to return after clearing the waypoint');
+      await page.waitFor('document.querySelector("[data-gig-card]")?.hidden === true', 'idle HUD clears the objective card');
+      await page.tap('F3');
+      await page.waitFor('document.querySelector("[data-debug]")?.textContent.includes("goat_hero.glb")', 'animated player rig');
+      await page.tap('F3');
       page.phase = 'HUD geometry';
       const meterAndFooterIssues = () => {
         const growth = document.querySelector<HTMLElement>('[data-meter]')!;
@@ -305,6 +422,8 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         const progress = stamina.querySelector('.gg-stamina-progress')!;
         const wallet = document.querySelector<HTMLElement>('[data-wallet]')!;
         const mode = document.querySelector<HTMLElement>('[data-mode]')!;
+        const objectiveCard = document.querySelector<HTMLElement>('[data-gig-card]')!;
+        const wasHidden = objectiveCard.hidden;
         const original = { growth: growth.textContent, value: value.textContent,
           low: stamina.dataset.low, wallet: wallet.textContent, mode: mode.textContent };
         const issues: string[] = [];
@@ -317,6 +436,16 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 &&
           rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
         const wide = innerWidth > 1100;
+        const title = document.querySelector('.gg-meter-label')!.getBoundingClientRect();
+        const portraits = document.querySelectorAll('.gg-meter-stage img');
+        const names = document.querySelectorAll('.gg-meter-stage-labels span');
+        portraits.forEach((portrait, i) => {
+          const art = portrait.getBoundingClientRect(), name = names[i]!.getBoundingClientRect();
+          if (art.top < title.bottom || art.bottom > track.top || track.bottom > name.top + 1 ||
+              Math.abs((art.left + art.right - name.left - name.right) / 2) > 1) {
+            issues.push('growth portrait, track or name misaligned in column ' + i);
+          }
+        });
         try {
           growth.textContent = '100 / 100';
           if (!inside(ink(growth), track) ||
@@ -331,13 +460,20 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
               Number.parseFloat(getComputedStyle(value).fontSize) < (wide ? 13 : 8)) {
               issues.push('stamina reading is small or clipped');
             }
+            const hoof = stamina.querySelector('.gg-hoof')!.getBoundingClientRect();
+            const labelBox = label.getBoundingClientRect(), numberBox = value.getBoundingClientRect();
+            if (hoof.width && (hoof.bottom > labelBox.top + 1 || labelBox.bottom > numberBox.top + 1 ||
+                Math.abs((hoof.left + hoof.right - numberBox.left - numberBox.right) / 2) > 1)) {
+              issues.push('stamina icon and readings overlap or are off centre');
+            }
             const warning = getComputedStyle(label, '::after').content.includes('LOW');
-            const warningColor = getComputedStyle(progress).backgroundImage.includes('255, 146, 111');
+            const warningColor = getComputedStyle(progress).filter.includes('hue-rotate');
             if (warning !== low || warningColor !== low || !inside(label.getBoundingClientRect(), staminaBounds)) {
               issues.push('stamina warning is misplaced or does not follow the low state');
             }
           }
           if (wide) {
+            objectiveCard.hidden = false;
             wallet.textContent = '123,456 CUD COINS';
             mode.textContent = 'KING OF THE PEAK';
             const card = document.querySelector('[data-gig-card]')!.getBoundingClientRect();
@@ -348,11 +484,15 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
             const creamBottom = card.top + card.height * .875;
             if (paper.bottom >= footer.top || !inside(walletInk, footer) || !inside(modeInk, footer) ||
               walletInk.right + 4 > modeInk.left || Math.max(walletInk.bottom, modeInk.bottom) > creamBottom - 2) {
-              issues.push('desktop gig footer exceeds its inset or the labels overlap');
+              issues.push('desktop gig footer exceeds its inset or the labels overlap ' + JSON.stringify({
+                paperBottom: paper.bottom, footer: footer.toJSON(), wallet: walletInk.toJSON(),
+                mode: modeInk.toJSON(), creamBottom,
+              }));
             }
           }
           return issues;
         } finally {
+          objectiveCard.hidden = wasHidden;
           growth.textContent = original.growth;
           value.textContent = original.value;
           wallet.textContent = original.wallet;
@@ -361,7 +501,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           else stamina.dataset.low = original.low;
         }
       };
-      const compactHudIssues = () => {
+      const hudPanelIssues = () => {
         const selectors = {
           meter: '.gg-meter', score: '.gg-combo', map: '.gg-map-panel',
           gig: '.gg-gig-card', stamina: '.gg-stamina',
@@ -371,30 +511,17 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         };
         const look = document.querySelector<HTMLElement>(selectors.look)!;
         const board = document.querySelector<HTMLElement>(selectors.board)!;
+        const objectiveCard = document.querySelector<HTMLElement>(selectors.gig)!;
+        const wasHidden = objectiveCard.hidden;
         const name = document.querySelector<HTMLElement>('[data-place]')!;
-        const stamina = document.querySelector<HTMLElement>(selectors.stamina)!;
-        const portrait = innerHeight > innerWidth;
-        const paper = document.querySelector<HTMLElement>('.gg-gig-paper')!;
-        const portraitCopy = [...document.querySelectorAll<HTMLElement>(
-          '[data-gig-title], [data-gig-task], [data-gig-detail], [data-wallet], [data-mode]',
-        )];
-        const original = { look: look.hidden, board: board.hidden, name: name.textContent,
-          copy: portraitCopy.map(node => node.textContent), low: stamina.dataset.low,
-          fontSize: portraitCopy.slice(0, 3).map(node => node.style.fontSize) };
+        const original = { look: look.hidden, board: board.hidden, name: name.textContent, longLabel: name.dataset.longLabel };
         const inside = (a: DOMRect, b: DOMRect) => a.left >= b.left - 1 &&
           a.top >= b.top - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1;
         try {
           look.hidden = board.hidden = false;
+          objectiveCard.hidden = false;
           name.textContent = 'DOWNTOWN BLEATSVILLE';
-          if (portrait) {
-            const sample = ['KING OF THE PEAK', 'YOUR SCORE 89 · GOAL 90',
-              'PEAK HELD BY NOODLE · CLIMB TO CAPTURE · 135s LEFT',
-              '123,456 CUD COINS', 'KING OF THE PEAK'];
-            portraitCopy.forEach((node, index) => { node.textContent = sample[index]!; });
-            // Simulate sizes retained in the first portrait frame from landscape's compact card.
-            portraitCopy.slice(0, 3).forEach(node => { node.style.fontSize = '8px'; });
-            stamina.dataset.low = 'true';
-          }
+          name.dataset.longLabel = 'true';
           const boxes = Object.entries(selectors).map(([id, selector]) =>
             [id, document.querySelector(selector)!.getBoundingClientRect()] as const);
           const issues: string[] = [];
@@ -432,41 +559,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           const card = document.querySelector(selectors.gig)!.getBoundingClientRect();
           const footer = document.querySelector('.gg-gig-footer')!;
           text.selectNodeContents(footer);
-          if (portrait) {
-            const footerInk = text.getBoundingClientRect();
-            const paperBounds = paper.getBoundingClientRect();
-            if (getComputedStyle(paper).position !== 'static' ||
-                paperBounds.bottom >= footerInk.top ||
-                !inside(footerInk, card) || footerInk.bottom > card.bottom - 3) {
-              issues.push('portrait gig footer lacks its own inset row');
-            }
-
-            let previousBottom = paperBounds.top;
-            for (const node of portraitCopy.slice(0, 3)) {
-              text.selectNodeContents(node);
-              const ink = text.getBoundingClientRect();
-              const font = Number.parseFloat(getComputedStyle(node).fontSize);
-              if (!inside(ink, paperBounds) || ink.top < previousBottom - 1 || font < 10) {
-                issues.push('portrait objective ' + node.className + ' ' + JSON.stringify({
-                  font, withinPaper: inside(ink, paperBounds), rowGap: ink.top - previousBottom,
-                }));
-              }
-              previousBottom = ink.bottom;
-            }
-
-            text.selectNodeContents(document.querySelector('[data-meter]')!);
-            const meterTrack = document.querySelector('.gg-meter-track')!.getBoundingClientRect();
-            if (!text.getBoundingClientRect().height || !inside(text.getBoundingClientRect(), meterTrack)) {
-              issues.push('growth value absent from portrait meter');
-            }
-            const staminaLabel = stamina.querySelector('.gg-stamina-label')!;
-            const staminaValue = stamina.querySelector('[data-stamina-number]')!;
-            if (!getComputedStyle(staminaLabel, '::after').content.includes('LOW') ||
-                staminaLabel.getBoundingClientRect().right > staminaValue.getBoundingClientRect().left ||
-                !inside(staminaValue.getBoundingClientRect(), stamina.getBoundingClientRect())) {
-              issues.push('portrait stamina value or low-state cue clipped');
-            }
-          } else if (text.getBoundingClientRect().bottom > card.top + card.height * .88) {
+          if (text.getBoundingClientRect().bottom > card.top + card.height * .88) {
             // The cream portion of the illustration stops above the bottom rim.
             issues.push('gig footer touches frame art');
           }
@@ -493,14 +586,11 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           return issues;
         } finally {
           look.hidden = original.look;
+          objectiveCard.hidden = wasHidden;
           board.hidden = original.board;
           name.textContent = original.name;
-          if (portrait) {
-            portraitCopy.forEach((node, index) => { node.textContent = original.copy[index] ?? ''; });
-            portraitCopy.slice(0, 3).forEach((node, index) => { node.style.fontSize = original.fontSize[index]!; });
-            if (original.low === undefined) delete stamina.dataset.low;
-            else stamina.dataset.low = original.low;
-          }
+          if (original.longLabel === undefined) delete name.dataset.longLabel;
+          else name.dataset.longLabel = original.longLabel;
         }
       };
       try {
@@ -511,12 +601,12 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           const issues = await page.evaluate<string[]>('(' + meterAndFooterIssues.toString() + ')()');
           if (issues.length) throw Error(width + '×' + height + ': ' + issues.join(', '));
         }
-        for (const [width, height] of [[1024, 576], [540, 360], [390, 844]] as const) {
+        for (const [width, height] of desktopViewports) {
           await page.send('Emulation.setDeviceMetricsOverride',
             { width, height, deviceScaleFactor: 1, mobile: false });
           await page.waitFor(`innerWidth === ${width} && innerHeight === ${height}`,
             `${width}×${height} viewport`);
-          const issues = await page.evaluate<string[]>('(' + compactHudIssues.toString() + ')()');
+          const issues = await page.evaluate<string[]>('(' + hudPanelIssues.toString() + ')()');
           if (issues.length) throw Error(`${width}×${height}: ${issues.join(', ')}`);
           const meterIssues = await page.evaluate<string[]>('(' + meterAndFooterIssues.toString() + ')()');
           if (meterIssues.length) throw Error(width + '×' + height + ': ' + meterIssues.join(', '));
@@ -527,14 +617,14 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           await page.tap('Digit3');
           await page.waitFor('!!document.querySelector(\'[data-slot="ramp"].is-selected\')',
             'keyboard ramp selection');
-          const buildIssues = await page.evaluate<string[]>('(' + compactHudIssues.toString() + ')()');
+          const buildIssues = await page.evaluate<string[]>('(' + hudPanelIssues.toString() + ')()');
           if (buildIssues.length) throw Error(`Build mode at ${width}×${height}: ${buildIssues.join(', ')}`);
           await page.tap('KeyB');
           await page.waitFor(`document.querySelector('.gg-hotbar')?.dataset.active === 'false'`,
             'build controls to collapse');
         }
       } finally {
-        await page.send('Emulation.clearDeviceMetricsOverride');
+        await page.restoreViewport(viewport);
       }
       page.phase = 'free roam / gig board';
       const readHudVisibility = '[".gg-hotbar",".gg-hint",".gg-meter",".gg-combo",".gg-map-panel",' +
@@ -556,11 +646,103 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         .toBe('visible');
       // Spawn is close to Hoofington's board; E must open the real board UI.
       await page.tap('KeyE');
-      await page.waitFor('document.querySelector(".gg-shell h2")?.textContent === "MAKE CUD COINS"',
+      await page.waitFor('document.querySelector(".gg-shell h2")?.textContent === "Goat gigs"',
         'gig board to open');
       await page.tap('Escape');
       await page.waitFor('document.querySelector(".gg-shell")?.hidden === true',
         'gig board to close');
+
+      page.phase = 'active gig pause geometry';
+      const postedOffer = '.gg-shell:not([hidden]) [data-action^="offer:"]';
+      await page.tap('KeyE');
+      await page.waitFor(`!!document.querySelector(${JSON.stringify(postedOffer)})?.getClientRects().length`,
+        'visible Hoofington offer');
+      await page.click(postedOffer);
+      await page.waitFor('document.querySelector(".gg-shell")?.hidden === true', 'contract to start');
+      await page.tap('Escape');
+      await page.waitFor(`!!document.querySelector('.gg-pause-panel [data-action="abandon-gig"]')`,
+        'pause during the contract');
+      const pauseGeometry = () => {
+        const panel = document.querySelector<HTMLElement>('.gg-pause-panel')!;
+        const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button')];
+        const bounds = panel.getBoundingClientRect();
+        const rectangles = buttons.map(button => button.getBoundingClientRect());
+        const inside = (rect: DOMRect, frame: DOMRect) => rect.left >= frame.left - 1 &&
+          rect.top >= frame.top - 1 && rect.right <= frame.right + 1 && rect.bottom <= frame.bottom + 1;
+        const labelsAndTargetsFit = buttons.every((button, index) => {
+          const rect = rectangles[index]!;
+          const label = document.createRange();
+          label.selectNodeContents(button);
+          const text = label.getBoundingClientRect();
+          const otherButtons = rectangles.slice(index + 1);
+          return rect.width >= 44 && rect.height >= 44 && inside(rect, bounds) &&
+            text.width > 0 && text.height > 0 && inside(text, rect) &&
+            otherButtons.every(other => rect.right <= other.left || other.right <= rect.left ||
+              rect.bottom <= other.top || other.bottom <= rect.top);
+        });
+        return {
+          actions: buttons.map(button => button.dataset.action ?? button.dataset.tab),
+          labelsAndTargetsFit,
+          panelFits: inside(bounds, new DOMRect(0, 0, innerWidth, innerHeight)) &&
+            panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
+        };
+      };
+      const pauseActions = ['resume', 'Island', 'Gear', 'Modes', 'guide', 'abandon-gig', 'settings', 'title'];
+      try {
+        for (const [width, height] of desktopViewports) {
+          await page.send('Emulation.setDeviceMetricsOverride',
+            { width, height, deviceScaleFactor: 1, mobile: false });
+          await page.waitFor(`innerWidth === ${width} && innerHeight === ${height}`, 'pause viewport');
+          expect(await page.evaluate('(' + pauseGeometry.toString() + ')()'), `${width}×${height} pause`).toEqual({
+            actions: pauseActions, labelsAndTargetsFit: true, panelFits: true,
+          });
+          for (const action of ['Island', 'guide', 'abandon-gig', 'settings', 'title', 'resume']) {
+            await page.tap('Tab');
+            await page.waitFor(`(document.activeElement?.dataset.action ?? document.activeElement?.dataset.tab) === '${action}'`, `focus on ${action}`);
+          }
+        }
+      } finally {
+        await page.restoreViewport(viewport);
+      }
+      await page.click('[data-tab="Gear"]');
+      await page.click('[data-action="keepsakes"]');
+      const seenItems = new Set<string>();
+      for (const shelf of ['artifacts','back','neck','head']) {
+        await page.evaluate(`(() => { const control = document.querySelector('#gg-shelf');
+          control.value = '${shelf}'; control.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+        for (;;) {
+          const items = await page.evaluate<string[]>('Array.from(document.querySelectorAll(".gg-keepsake-list button"), b => b.dataset.action)');
+          expect(items.length).toBeGreaterThan(0);
+          expect(items.length).toBeLessThanOrEqual(4);
+          for (const id of items) seenItems.add(id);
+          if (!await page.evaluate('!!document.querySelector(\'[data-action="shelf-next"]:not(:disabled)\')')) break;
+          await page.click('[data-action="shelf-next"]');
+        }
+      }
+      expect([...seenItems].sort()).toEqual(KEEPSAKES.map(item => 'browse-' + item.id).sort());
+      while (!await page.evaluate('!!document.querySelector(\'[data-action="browse-saltwind-goggles"]\')')) {
+        expect(await page.evaluate('!!document.querySelector(\'[data-action="shelf-prev"]:not(:disabled)\')')).toBe(true);
+        await page.click('[data-action="shelf-prev"]');
+      }
+      await page.click('[data-action="browse-saltwind-goggles"]');
+      await page.waitFor('document.querySelector(".gg-keepsake-exhibit h3")?.textContent === "Saltwind Goggles"', 'wearable preview');
+      await page.click('[data-action="town-book"]');
+      await page.waitFor('document.querySelectorAll("[data-action^=rumour-]").length === 20','twenty town rumours');
+      await page.evaluate(`document.querySelector('[data-action="rumour-pedals"]').scrollIntoView({block:'nearest'})`);
+      await page.click('[data-action="rumour-pedals"]');
+      await page.waitFor('document.querySelector(".gg-keepsake-exhibit h3")?.textContent === "Noni’s Floor Solo"','read a street rumour');
+      await page.tap('Escape');
+      await page.waitFor('document.activeElement?.dataset.action === "town-book"','return to the rumour book button');
+      await page.tap('Escape');
+      await page.waitFor('document.activeElement?.dataset.action === "keepsakes"', 'return focus to the wardrobe button');
+      await page.click('[data-tab="Island"]');
+      await page.click('[data-action="abandon-gig"]');
+      await page.tap('Escape');
+      await page.waitFor('document.activeElement?.dataset.action === "abandon-gig"', 'cancel preserves gig and focus');
+      await page.click('[data-action="abandon-gig"]');
+      await page.click('[data-action="confirm-exit"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.hidden === true', 'return from pause');
+      page.phase = 'free roam';
 
       // Drive native Chrome input, not Game.advance() or direct game state mutations.
       await page.key('KeyW', 'keyDown');
@@ -577,13 +759,33 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       await page.send('Input.dispatchMouseEvent',
         { type: 'mouseReleased', x: 640, y: 360, button: 'left', clickCount: 1 });
       await page.tap('Escape');
-      await page.waitFor('document.querySelector(".gg-shell h2")?.textContent === "PAUSED"',
+      await page.waitFor('document.querySelector(".gg-shell:not([hidden]) h2")?.textContent === "Paused"',
         'pause menu', 20000);
-      // The software renderer can starve the game's fixed countdown ticks on
-      // crowded rounds. Keep the default graphics checks above and use the
-      // shipped Low preset for the party simulation.
+      // Keep the default graphics checks above and use the shipped Low preset
+      // to exercise crowded rounds on the runner's software WebGL backend.
       await page.click('[data-action="settings"]');
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+      const hit = (selector: string) => {
+        const element = document.querySelector<HTMLElement>(selector)!;
+        const box = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      };
+      await page.waitFor('innerWidth === 1280 && (' + hit.toString() + ')("[data-setting-toggle]")',
+        'camera switch visible at 720p');
+      await page.click('[data-action="gameplay-controls"]');
+      await page.waitFor('document.activeElement?.id === "gg-binding-group" && ' +
+        '["[data-action=back]","#gg-binding-group"].every(' + hit.toString() + ')', 'binding group and Back remain visible');
+      await page.click('[data-action="back"]');
       await page.click('[data-tab="video"]');
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1.25, mobile: false });
+      await page.waitFor(`(() => {
+        const surfaces = ['.gg-island-panel', '#gg-tab-controls', '#gg-tab-video', '#gg-tab-audio', '#gg-setting-graphics'];
+        return surfaces.every(selector => {
+          const style = getComputedStyle(document.querySelector(selector));
+          return style.borderImageSource === 'none' && style.backgroundImage.includes('.webp') && style.backgroundOrigin === 'border-box';
+        });
+      })()`, 'settings panel, tabs and graphics field draw whole textures at fractional desktop scale');
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
       const graphics = await page.evaluate<string>(`(() => {
         const select = document.querySelector('#gg-setting-graphics');
         select.value = 'low';
@@ -592,9 +794,11 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       })()`);
       expect(graphics).toBe('low');
       await page.click('[data-action="back"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.dataset.screen === "pause"', 'return from settings to pause');
       await page.click('[data-action="resume"]');
       await page.waitFor('document.querySelector(".gg-shell")?.hidden === true',
         'resume from pause');
+      await page.restoreViewport(viewport);
 
       const modes = [
         ['rising-tide', 'RISING TIDE', 'Last goat standing', ['GOATS LEFT', 'SEA LEVEL']],
@@ -630,14 +834,10 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           document.querySelector('[data-score]')?.getClientRects().length !== 0) {
           issues.push('free-roam HUD competes with scoreboard');
         }
-        if (innerWidth <= 760 && innerHeight <= 460 && innerWidth > innerHeight) {
-          const meter = document.querySelector('.gg-meter')!.getBoundingClientRect();
-          const map = document.querySelector('.gg-map-panel')!.getBoundingClientRect();
-          const prompts = document.querySelector('.gg-prompts')!.getBoundingClientRect();
-          if (panel.left <= meter.right || panel.right >= map.left ||
-            prompts.top <= Math.max(panel.bottom, meter.bottom)) {
-            issues.push('scoreboard overlaps its neighboring HUD elements');
-          }
+        const meter = document.querySelector('.gg-meter')!.getBoundingClientRect();
+        const map = document.querySelector('.gg-map-panel')!.getBoundingClientRect();
+        if (panel.left < meter.right || panel.right > map.left) {
+          issues.push('scoreboard overlaps the size meter or minimap');
         }
         return issues;
       };
@@ -658,38 +858,93 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         await page.waitFor('document.querySelector("[data-party-scoreboard]")?.hidden === false && ' +
           'document.querySelector("[data-party-title]")?.textContent === ' + JSON.stringify(title),
           mode + ' scoreboard to appear', 20000);
-        // The countdown advances on simulation ticks. Software rendering can
-        // take substantially longer than its three displayed seconds.
         await page.waitFor('document.querySelector("[data-party-clock-label]")?.textContent === "ROUND"',
           mode + ' countdown to finish', 45000);
         try {
-          const viewports: [number, number][] = [[1024, 576], [540, 360], [390, 844]];
-          if (mode === 'king-of-the-peak') viewports.push([420, 300]);
-          for (const [width, height] of viewports) {
+          for (const [width, height] of desktopViewports) {
             await page.send('Emulation.setDeviceMetricsOverride',
               { width, height, deviceScaleFactor: 1, mobile: false });
             await page.waitFor('innerWidth === ' + width + ' && innerHeight === ' + height,
-              mode + ' compact viewport');
+              mode + ' desktop viewport');
             const issues = await page.evaluate<string[]>('(' + partyHudIssues.toString() + ')(...' +
               JSON.stringify([title, goal, metrics]) + ')');
             expect(issues, mode + ' at ' + width + '×' + height + ' · ' + issues.join(', ')).toEqual([]);
           }
         } finally {
-          await page.send('Emulation.clearDeviceMetricsOverride');
+          await page.restoreViewport(viewport);
         }
         await page.tap('Escape');
-        await page.waitFor('document.querySelector(".gg-shell h2")?.textContent === "PAUSED"',
+        await page.waitFor('document.querySelector(".gg-shell h2")?.textContent === "Paused"',
           mode + ' pause');
         const summary = await page.evaluate<string>(
           'document.querySelector(".gg-shell-panel")?.textContent || ""');
         expect(summary).toContain(title);
         await page.click('[data-action="title"]');
+        await page.click('[data-action="confirm-exit"]');
         await page.waitFor('!!document.querySelector(".gg-shell [data-action=play]")',
           'return to title from ' + mode);
       }
 
+      page.phase = 'travel trial return';
+      await page.click('[data-action="travel"]');
+      await page.click('[data-action="trials"]');
+      await page.click('[data-action="trial-boat"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.hidden === true', 'runabout trial starts');
+      await page.tap('Escape');
+      await page.click('[data-action="return-station"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.dataset.screen === "exit-confirm" && document.activeElement?.dataset.action === "back"', 'trial exit defaults to keeping the attempt');
+      await page.tap('Escape');
+      await page.waitFor('document.activeElement?.dataset.action === "return-station"', 'cancel trial exit and restore focus');
+      await page.click('[data-action="return-station"]');
+      await page.click('[data-action="confirm-exit"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.hidden === true', 'return to station');
+
       // Allow any late asset fetches, async work and WebGL driver errors to surface.
       await sleep(700);
+      await page.scanWebgl();
+      faults.push(...await page.evaluate<string[]>('window.__browserSmokeFaults || []'));
+      expect(await page.evaluate<number>('window.__browserSmokeContexts.length')).toBeGreaterThan(0);
+
+      page.phase = 'cold launch and play without WebGL';
+      await page.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `window.__browserSmokeForcesSoftware = true;
+          const originalCanvasContext = HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext = function(kind, ...args) {
+            if (kind.includes('webgl')) return null;
+            return originalCanvasContext.call(this, kind, ...args);
+          };`,
+      });
+      await page.send('Page.reload', { ignoreCache: true });
+      await page.waitFor('window.__browserSmokeForcesSoftware && !!document.querySelector(".gg-shell [data-action=play]")',
+        'software-rendered title screen', 90000);
+      await page.click('[data-action="play"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.hidden === true',
+        'software-rendered free roam');
+      const renderedScene = () => {
+        const canvas = document.querySelector<HTMLCanvasElement>('#app > canvas');
+        const context = canvas?.getContext('2d');
+        if (!canvas || !context) return false;
+        const view = canvas.getBoundingClientRect();
+        // The preceding settings flow saved Low (.8). No second resolution
+        // multiplier may shrink the world behind the full-resolution HUD.
+        const minRatio = Math.min(.8, Math.sqrt(1920 * 1080 / (view.width * view.height)));
+        if (canvas.width + 1 < view.width * minRatio || canvas.height + 1 < view.height * minRatio) return false;
+        // A blank canvas or a sky gradient cannot produce distinct colours across a scanline.
+        const row = context.getImageData(0, Math.floor(canvas.height * .65), canvas.width, 1);
+        return new Set(new Uint32Array(row.data.buffer)).size > 8;
+      };
+      await page.waitFor('(' + renderedScene.toString() + ')()', 'visible island geometry', 20000);
+      await page.waitFor('!!document.querySelector("[data-player]")?.getAttribute("transform")',
+        'live player on the minimap');
+      const marker = 'document.querySelector("[data-player]").getAttribute("transform").split(" rotate")[0]';
+      const before = await page.evaluate<string>(marker);
+      // Software rendering may span a whole synthetic tap on a busy runner.
+      await page.key('KeyW', 'keyDown');
+      try {
+        await page.waitFor(marker + ' !== ' + JSON.stringify(before), 'player movement without WebGL');
+      } finally {
+        await page.key('KeyW', 'keyUp');
+      }
     } catch (error) {
       failure = error;
     } finally {

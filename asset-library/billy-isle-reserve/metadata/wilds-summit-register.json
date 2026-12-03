@@ -1,0 +1,50 @@
+{
+  "id": "wilds-summit-register",
+  "name": "Summit register capsule",
+  "family": "wilds",
+  "description": "Red watertight summit register on a stone plinth with a cream identification band and tiny book shelf.",
+  "tags": [
+    "mount-gigga",
+    "summit",
+    "discovery"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-summit-register.glb",
+  "thumbnail": "previews/wilds/wilds-summit-register.jpg",
+  "triangles": 1536,
+  "vertices": 792,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 32500,
+  "dimensions_m": [
+    0.8985,
+    1.5962,
+    0.9758
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Summit cairn foot",
+    "Summit plinth",
+    "Register capsule",
+    "Register cream band",
+    "Register screw lid",
+    "Capsule handle",
+    "Register shelf",
+    "Visitor log",
+    "Log page edge",
+    "Register tether",
+    "Split hoof insignia",
+    "Split hoof insignia.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

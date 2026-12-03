@@ -1,6 +1,6 @@
 import type { IslandData, PoiId, PropColliderDescriptor, RoadDescriptor, RoadPoint, Vec2 } from './types';
 import { clamp, lerp, SeededRandom, smoothstep } from './random';
-import { gridSample, riverAt, stampRoad } from './terrain';
+import { exposeRoadBed, gridSample, riverAt, stampRoad } from './terrain';
 import { CRANE_YARD_PLAN } from './crane-yard';
 import { getDamPlacement } from './the-dam';
 
@@ -26,7 +26,7 @@ const LINKS: Link[] = [
     via: [{ x: 145, z: 40 }, { x: 88, z: 28 }, { x: 62, z: 54 }] },
 ];
 
-function catmullRom(controls: Vec2[], step: number): Vec2[] {
+export function catmullRom(controls: Vec2[], step: number): Vec2[] {
   const result: Vec2[] = [];
   for (let segment = 0; segment < controls.length - 1; segment++) {
     const p0 = controls[Math.max(0, segment - 1)]!;
@@ -301,7 +301,8 @@ export function makeRoads(island: IslandData, rng: SeededRandom): RoadDescriptor
  * Visual/physical through-streets within city plots, separate from the POI
  * connectivity graph. Rendering uses these same graded centreline segments.
  */
-export function makeLocalStreets(island: IslandData): RoadDescriptor[] {
+export function makeLocalStreets(island: Pick<IslandData, 'size' | 'pois' | 'heights' | 'resolution' | 'localStreets'>): RoadDescriptor[] {
+  if (island.localStreets) return island.localStreets;
   const scale = island.size / 600;
   return (['hoofington', 'downtown-bleatsville'] as const).map(id => {
     const centre = island.pois.find(p => p.id === id)!.center;
@@ -362,6 +363,45 @@ export const DAM_EAST_ROAD = 'downtown-bleatsville--the-dam';
 export const DAM_MOUNTAIN_TRAIL = 'mt-gigga--the-dam';
 export const DAM_PINES_ROAD = 'the-dam--whispering-pines';
 export const DAM_PINES_BRIDGE_PREFIX = 'bridge-' + DAM_PINES_ROAD + '-';
+
+/** Route the through road round the landward foot of the dam stairs. Both
+ * regional roads retain a common junction and the pedestrian approach stays at the board. */
+export function clearDamTrafficApproach(island: IslandData): void {
+  const { position, scale } = getDamPlacement(island);
+  const floor = position.z - 16.3 * scale;
+  island.damCarriageways = island.roads.filter(road => road.id === DAM_PINES_ROAD || road.id === DAM_EAST_ROAD)
+    .map(road => {
+      const points = road.points.map(point => {
+        if (point.bridge || Math.abs(point.z - position.z) > 33 * scale) return point;
+        const x = (point.x - position.x) / scale;
+        if (x < -34 || x > 41) return point;
+        const taper = smoothstep(-34, -9, x) * (1 - smoothstep(14, 32, x));
+        const shift = Math.max(0, point.z - floor) * taper;
+        return shift > 0 ? { ...point, z: point.z - shift, stairApron: shift } : point;
+      });
+      return { ...road, points };
+    });
+}
+
+/** Keep the asphalt visible across the earth handoff on the forest bank. */
+export function fitPinesBridgeApproach(island: IslandData): void {
+  const road = island.roads.find(item => item.id === DAM_PINES_ROAD);
+  if (!road) return;
+  const bank = road.points.lastIndexOf(road.points.filter(point => point.bridge).at(-1)!);
+  if (bank < 0) return;
+  const forest = road.points.at(-1)!;
+  const planted = island.props.flatMap(prop => {
+    // Lily pads follow the river surface when the underlying channel changes.
+    if (prop.kind === 'lily-pads') return [];
+    const position = prop.transform.position;
+    return Math.hypot(position.x - forest.x, position.z - forest.z) < 45 * island.size / 600
+      ? [{ position, ground: gridSample(island, position.x, position.z) }] : [];
+  });
+  exposeRoadBed(island, road.points.slice(bank), road.width);
+  for (const { position, ground } of planted) {
+    position.y += gridSample(island, position.x, position.z) - ground;
+  }
+}
 
 
 /** Fit the dry fork after seeded dressing has used the original terrain and roads. */
@@ -440,6 +480,7 @@ export function damMountainTrailDirt(island: IslandData, trail: RoadDescriptor):
 }
 
 export const MOUNTAIN_SPIRAL_TRAIL = 'downtown-bleatsville--mt-gigga';
+export const LIGHTHOUSE_BRIDGE_PREFIX = 'bridge-whispering-pines--old-lighthouse-';
 export const MOUNTAIN_SPIRAL_BRIDGE_PREFIX = 'bridge-' + MOUNTAIN_SPIRAL_TRAIL + '-';
 
 /** Sloped decks on the coastal and mountain grades share a cross section at each seam. */

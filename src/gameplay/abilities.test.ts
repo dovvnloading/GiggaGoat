@@ -23,6 +23,15 @@ describe('GoatAbilities', () => {
     run(goat, 300, {});
     expect(goat.stamina).toBe(100);
   });
+  it('restores stamina for each honey roll up to the usual maximum', () => {
+    const goat = new GoatAbilities(new EventBus());
+    run(goat, 240, { sprint: true });
+    const before = goat.stamina;
+    goat.eatHoneyRolls(1);
+    expect(goat.stamina).toBeCloseTo(before + 25);
+    goat.eatHoneyRolls(2);
+    expect(goat.stamina).toBe(TUNING.stamina.max);
+  });
   it('climb requires contact, air, stamina, and a climb-capable size', () => {
     const goat = new GoatAbilities(new EventBus());
     expect(goat.update(STEP, { climb: true }, ground).setClimb).toBe(false);
@@ -31,6 +40,14 @@ describe('GoatAbilities', () => {
     run(goat, 400, { climb: true }, wall);
     expect(goat.stamina).toBeLessThan(TUNING.stamina.minStart);
     expect(goat.update(STEP, { climb: true }, wall).setClimb).toBe(false);
+  });
+  it('prioritizes wall kicks and coyote jumps, then buffers instead of flipping near landing', () => {
+    const near = { ...wall, landingSoon: true };
+    const abilities = () => new GoatAbilities(new EventBus());
+    expect(abilities().update(STEP, { jump: true, climb: true }, near).jump?.kind).toBe('wall-kick');
+    expect(abilities().update(STEP, { jump: true }, { ...near, canCoyoteJump: true }).jump?.kind).toBe('jump');
+    expect(abilities().update(STEP, { jump: true, glide: true }, near,
+      { glideUnlocked: true }).jump?.kind).toBe('buffered-jump');
   });
   it('headbutt charge thresholds produce tap, ram and meteor with size scaling', () => {
     const impulse = (durationTicks: number, size: GoatPhysicsFacts['size']) => {
@@ -104,6 +121,23 @@ describe('GoatAbilities', () => {
     expect(goat.update(STEP, { flop: true }, ground).ragdoll).toBeUndefined();
     expect(causes.at(-1)).toBe('flop');
   });
+  it('distinguishes tapping for a flip from holding to deploy after stepping off a ledge', () => {
+    const goat = new GoatAbilities(new EventBus());
+    const unlocked = { glideUnlocked: true };
+    const press = { jump: true, glide: true };
+    expect(goat.update(STEP, press, wall, unlocked)).toMatchObject({ setGlide: false });
+    expect(goat.update(STEP, {}, wall, unlocked).jump?.kind).toBe('flip');
+    goat.update(STEP, {}, ground, unlocked);
+    for (let i = 0; i < 16; i++) {
+      const command = goat.update(STEP, press, wall, unlocked);
+      expect(command.jump).toBeUndefined();
+      if (i >= 10) expect(command.setGlide).toBe(true);
+    }
+    const release = goat.update(STEP, {}, wall, unlocked);
+    expect(release.jump).toBeUndefined();
+    expect(release.setGlide).toBe(false);
+  });
+
   it('only allows one aerial flip, wall kick and glide after unlock', () => {
     const goat = new GoatAbilities(new EventBus());
     expect(goat.update(STEP, { jump: true }, ground).jump?.kind).toBe('jump');

@@ -234,6 +234,10 @@ describe('exhaustive typed lane mapping', () => {
     }
     expect(mapPhysics(physicsFixtures[0]!)[0]?.sound).toBe('landing');
     expect(mapPhysics(physicsFixtures[3]!)[0]?.sound).toBe('jump');
+    expect(mapPhysics({type:'landed', goatId:'player', time:1, airtime:.9,
+      verticalSpeed:.25, approachSpeed:6})[0]?.intensity).toBe(.5);
+    expect(mapPhysics({type:'landed', goatId:'player', time:1, airtime:.09,
+      verticalSpeed:4, approachSpeed:.3})).toEqual([]);
     expect(mapPhysics(physicsFixtures[4]!)).toEqual([]);
     expect(mapChaos(chaosFixtures[2]!)[0]?.sound).toBe('splash');
     expect(mapMode(modeFixtures[4]!)[0]?.sound).toBe('tide-warning');
@@ -540,6 +544,22 @@ describe('mocked WebAudio integration', () => {
     } finally {
       audio.dispose();
     }
+  });
+
+  it('updates the camera pose on listeners that provide setPosition and setOrientation', async () => {
+    const ctx = new MockContext();
+    const listener = { setPosition: vi.fn(), setOrientation: vi.fn() };
+    Object.defineProperty(ctx, 'listener', { value: listener });
+    const audio = new AudioEngine({ contextFactory: () => ctx.asAudioContext() });
+    try {
+      await audio.unlock();
+      audio.updateFrame({
+        dt: 1 / 60,
+        camera: { position: { x: 7, y: 2, z: -4 }, forward: { x: 0, y: 0, z: -3 } },
+      });
+      expect(listener.setPosition).toHaveBeenCalledWith(7, 2, -4);
+      expect(listener.setOrientation).toHaveBeenCalledWith(0, 0, -1, 0, 1, 0);
+    } finally { audio.dispose(); }
   });
 
   it('follows camera orientation, schedules music and accepts typed frame events', async () => {

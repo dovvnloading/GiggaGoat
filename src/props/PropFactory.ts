@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BUILD_RAMP_VERTICES, BUILD_RAMP_TRIANGLES } from '../gameplay';
+import { BUILD_PIECE_SIZES, BUILD_RAMP_VERTICES, BUILD_RAMP_TRIANGLES } from '../gameplay';
 import { PROP_LIBRARY_MODELS, bakeLibraryPropGeometry } from '../world/library-props';
-import { fitLibraryModel, isAuthoredLibraryAsset } from '../world/library-fit';
-import { buildProceduralPropGeometry, TOON_RAMP } from '../world/visual-props';
+import { fitLibraryModel, fitTimberRamp, isAuthoredLibraryAsset } from '../world/library-fit';
+import { kitShape } from '../world/kit-preview';
+import { TOON_RAMP } from '../world/visual-props';
+import { cutLanternSection } from './lantern-section';
 
 /**
  * Visuals only: callers still own their Rapier bodies and update these roots'
@@ -17,24 +19,7 @@ export interface Size3 { x: number; y: number; z: number }
 export type WorldLibraryPropKind =
   'crate' | 'barrel' | 'hay-bale' | 'fence' | 'ramp' | 'trampoline' | 'gnome';
 
-interface WorldArtFit {
-  yaw: number;
-  /** Tread plane elevations at the model's ends, relative to its initial fitted floor and height. */
-  treadElevations: readonly [toe: number, crest: number];
-}
-
-/** Same descriptor colours as the World Lab's procedural loading placeholders. */
-const WORLD_PROP_COLORS: Readonly<Record<WorldLibraryPropKind, number>> = {
-  crate: 0xc4915f, barrel: 0xe67d5d, 'hay-bale': 0xf2c14f,
-  fence: 0xe5c587, ramp: 0xe5b974, trampoline: 0x7960d9, gnome: 0xd84f3d,
-};
-
-export const BUILD_PIECE_SIZES: Readonly<Record<BuildPieceType, Readonly<Size3>>> = {
-  floor: { x: 2, y: .46, z: 2 },
-  wall: { x: .46, y: 2, z: 2 },
-  ramp: { x: 2, y: 1.8, z: 2 },
-  'launch-pad': { x: 2, y: .46, z: 2 },
-};
+export { BUILD_PIECE_SIZES };
 export const SURFACE_HALF_EXTENTS: Readonly<Size3> = { x: 2.1, y: .23, z: 2.1 };
 export const GIG_BOARD_SIZE: Readonly<Size3> = { x: 3.6, y: 4.25, z: .6 };
 export const DEFAULT_CRATE_SIZE: Readonly<Size3> = { x: 1.5, y: 1.5, z: 1.5 };
@@ -115,6 +100,7 @@ export class PropFactory {
   private readonly materials = new Set<THREE.Material>();
   private readonly colors = new Map<ColorName, THREE.MeshToonMaterial>();
   private readonly geometryCache = new Map<string, THREE.BufferGeometry>();
+  private readonly lanternSections = new Map<string, THREE.Group>();
   private readonly worldGeometries = new Map<WorldLibraryPropKind, THREE.BufferGeometry>();
   private readonly worldMaterials = new Map<string, THREE.MeshToonMaterial>();
   private readonly convertedMaterials = new WeakMap<THREE.Material, THREE.Material>();
@@ -259,8 +245,16 @@ export class PropFactory {
     return material;
   }
 
+  private worldPaint(kind: WorldLibraryPropKind, color?: number): THREE.MeshToonMaterial {
+    const tint = new THREE.Color(0xffffff);
+    if (!isAuthoredLibraryAsset(PROP_LIBRARY_MODELS[kind]) && color !== undefined) {
+      tint.setHex(color).lerp(new THREE.Color(0xffffff), .82);
+    }
+    return this.worldMaterial(tint.getHex(), true);
+  }
+
   private fittedWorld(prototype: THREE.Object3D, kind: WorldLibraryPropKind,
-    size: Size3, color: number | undefined, artFit?: WorldArtFit): THREE.Group | null {
+    size: Size3, color: number | undefined): THREE.Group | null {
     let geometry = this.worldGeometries.get(kind);
     if (!geometry) {
       // Use the same multi-mesh/atlas/vertex-colour baker as World Lab.
@@ -272,61 +266,55 @@ export class PropFactory {
     }
     const nativeBounds = geometry.boundingBox;
     if (!nativeBounds || nativeBounds.isEmpty()) return null;
-    const path = PROP_LIBRARY_MODELS[kind];
-    const fit = fitLibraryModel(nativeBounds.getSize(new THREE.Vector3()),
-      new THREE.Vector3(size.x, size.y, size.z), path);
-    // Authored paint is not recoloured. Kenney props use the Lab's subtle
-    // descriptor tint (18% descriptor colour, 82% white).
-    const tint = new THREE.Color(0xffffff);
-    if (!isAuthoredLibraryAsset(path) && color !== undefined) {
-      tint.setHex(color).lerp(new THREE.Color(0xffffff), .82);
-    }
-    const mesh = new THREE.Mesh(geometry, this.worldMaterial(tint.getHex(), true));
+    const mesh = new THREE.Mesh(geometry, this.worldPaint(kind, color));
     mesh.name = 'world-library-model';
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     const fitted = new THREE.Group();
     fitted.name = 'world-library-fitted';
-    fitted.rotation.y = fit.yaw + (artFit?.yaw ?? 0);
-    fitted.scale.copy(fit.scale);
     fitted.add(mesh);
-    fitted.updateMatrixWorld(true);
-    const bounds = new THREE.Box3().setFromObject(fitted);
-    if (bounds.isEmpty()) return null;
+    this.fitWorldSlot(fitted, nativeBounds, kind, size);
+    return fitted;
+  }
+
+  private fitWorldSlot(fitted: THREE.Object3D, source: THREE.Box3, kind: WorldLibraryPropKind,
+    size: Size3): void {
+    if (kind === 'ramp') {
+      // Both the painted mesh and its packed preview are fitted to a unit wedge.
+      fitted.scale.set(size.x, size.y, size.z);
+      fitted.updateMatrixWorld(true);
+      return;
+    }
+    const fit = fitLibraryModel(source.getSize(new THREE.Vector3()),
+      new THREE.Vector3(size.x, size.y, size.z), PROP_LIBRARY_MODELS[kind]);
+    fitted.rotation.y = fit.yaw;
+    fitted.scale.copy(fit.scale);
+    fitted.updateMatrix();
+    const bounds = source.clone().applyMatrix4(fitted.matrix);
     // World roots are collider-centred: centre X/Z, put the lowest point
     // at the collider floor, and leave descriptor yaw on the caller's root.
     fitted.position.set(
       -(bounds.min.x + bounds.max.x) / 2,
       -size.y / 2 - bounds.min.y,
       -(bounds.min.z + bounds.max.z) / 2);
-    if (artFit) {
-      const [toe, crest] = artFit.treadElevations;
-      // Fit the walkable tread from the collider floor to its crest.
-      const verticalScale = 1 / (crest - toe);
-      fitted.scale.y *= verticalScale;
-      fitted.position.y = -size.y / 2 - (bounds.min.y + size.y * toe) * verticalScale;
-    }
-    return fitted;
+    fitted.updateMatrixWorld(true);
   }
 
-  /** Draw one placeholder, then swap in the exact World Lab GLB. */
-  createWorldProp(kind: WorldLibraryPropKind, size: Size3, color: number | undefined,
-    legacyFallback?: () => THREE.Group, artFit?: WorldArtFit): THREE.Group {
+  /** Fit shared kit geometry immediately and keep the slot when native art arrives. */
+  createWorldProp(kind: WorldLibraryPropKind, size: Size3, color: number | undefined): THREE.Group {
     const root = this.root('world-' + kind, size);
     const slot = new THREE.Group();
     slot.name = 'library-slot';
     root.add(slot);
-    const proceduralKind = kind === 'fence' || kind === 'gnome' ? kind : null;
-    const placeholder = proceduralKind
-      ? this.cachedGeometry('world-shape:' + proceduralKind, () => buildProceduralPropGeometry(proceduralKind))
-      : this.cachedGeometry(`box:${size.x}:${size.y}:${size.z}`,
-        () => new THREE.BoxGeometry(size.x, size.y, size.z));
-    const proxy = new THREE.Mesh(placeholder,
-      this.worldMaterial(proceduralKind ? 0xffffff : color ?? WORLD_PROP_COLORS[kind], proceduralKind !== null));
-    if (proceduralKind) {
-      proxy.name = proceduralKind === 'fence' ? 'world-picket-fence' : 'gig-gnome-placeholder';
-      proxy.scale.set(size.x, size.y, size.z);
-    }
+    const preview = this.cachedGeometry('kit-preview:' + kind, () => {
+      const geometry = kitShape(kind);
+      if (kind === 'ramp') fitTimberRamp(geometry);
+      geometry.userData.sourceKit = PROP_LIBRARY_MODELS[kind];
+      return geometry;
+    });
+    const proxy = new THREE.Mesh(preview, this.worldPaint(kind, color));
+    proxy.name = kind === 'fence' ? 'world-picket-fence' : kind === 'gnome' ? 'gig-gnome-placeholder' : 'kit-preview-' + kind;
+    this.fitWorldSlot(proxy, preview.boundingBox!, kind, size);
     proxy.castShadow = true;
     proxy.receiveShadow = true;
     slot.add(proxy);
@@ -336,7 +324,7 @@ export class PropFactory {
       if (this.disposed || !this.instances.has(root)) return;
       let model: THREE.Group | null = null;
       try {
-        if (prototype) model = this.fittedWorld(prototype, kind, size, color, artFit);
+        if (prototype) model = this.fittedWorld(prototype, kind, size, color);
       } catch {
         // A malformed GLB is treated exactly like a failed network request.
       }
@@ -345,24 +333,7 @@ export class PropFactory {
         slot.add(model);
         slot.userData.assetPath = path;
         root.userData.assetStatus = 'ready';
-      } else if (proceduralKind || !legacyFallback) {
-        root.userData.assetStatus = 'fallback';
       } else {
-        // Keep the existing PropFactory toy shape only when the Lab GLB fails.
-        try {
-          const fallback = legacyFallback();
-          slot.clear();
-          slot.add(fallback);
-          // The legacy shape has its own async slots: rebuild its batch if
-          // those requests finish after the failed world-model request.
-          void this.whenReady().then(() => {
-            if (this.instances.has(root)) {
-              root.userData.assetRevision = (root.userData.assetRevision as number) + 1;
-            }
-          });
-        } catch {
-          // The descriptor-coloured box is still safe to draw.
-        }
         root.userData.assetStatus = 'fallback';
       }
       root.userData.assetRevision = (root.userData.assetRevision as number) + 1;
@@ -449,7 +420,32 @@ export class PropFactory {
     return root;
   }
 
-  private springPad(kind: 'trampoline' | 'launch', halfExtents: Size3, artAtGround = false): THREE.Group {
+  createPostSection(radius: number, height: number, index: number, count: number): THREE.Group {
+    const size = { x: 2 * radius, y: height, z: 2 * radius };
+    const root = this.root('post-section', size);
+    this.cylinder(root, radius * .45, radius * .45, height, 'iron', 0, 0, 0, 8);
+    const path = PROP_LIBRARY_MODELS.lamp.replace(/^assets\/library\//, '');
+    void this.request(path).then(model => {
+      if (this.disposed || !this.instances.has(root)) return;
+      if (!model) { root.userData.assetStatus = 'fallback'; return; }
+      const key = count + '/' + index;
+      let section = this.lanternSections.get(key);
+      if (!section) {
+        section = cutLanternSection(model, index, count);
+        for (const part of section.children) this.geometries.add((part as THREE.Mesh).geometry);
+        this.lanternSections.set(key, section);
+      }
+      if (!section.children.length) { root.userData.assetStatus = 'fallback'; return; }
+      root.clear();
+      root.add(section.clone(true));
+      root.userData.assetStatus = 'ready';
+      root.userData.assetPath = path;
+      root.userData.assetRevision++;
+    });
+    return root;
+  }
+
+  private springPad(kind: 'trampoline' | 'launch', halfExtents: Size3, artAtGround = true): THREE.Group {
     const s = getSurfaceFootprint(halfExtents);
     const root = this.root(kind, s, true);
     const y = artAtGround ? -halfExtents.y : halfExtents.y;
@@ -471,11 +467,36 @@ export class PropFactory {
     return root;
   }
 
+  createFarmSpringboard(halfExtents: Size3): THREE.Group {
+    const size = getSurfaceFootprint(halfExtents);
+    const root = this.root('farm-springboard', size, true);
+    const base = -halfExtents.y;
+    // Two oak sleepers seat the sprung deck. The launch edge faces local -Z.
+    for (const side of [-1, 1]) {
+      this.box(root, { x: .22, y: .19, z: size.z }, 'woodDark', side * (halfExtents.x - .25), base + .095, 0);
+      this.box(root, { x: .13, y: .13, z: size.z - .14 }, 'iron',
+        side * (halfExtents.x - .25), base + .235, 0);
+    }
+    const step = size.z / 8;
+    for (let i = 0; i < 8; i++) {
+      const z = (i - 3.5) * step;
+      this.box(root, { x: size.x, y: .18, z: step - .019 },
+        i % 3 === 0 ? 'woodDark' : 'wood', 0, halfExtents.y - .09, z);
+    }
+    for (const side of [-1, 1]) {
+      const stripe = this.box(root, { x: .16, y: .012, z: 1.13 }, 'paper',
+        side * .34, halfExtents.y + .006, -.46);
+      stripe.rotation.y = side * .65;
+    }
+    root.userData.assetStatus = 'ready';
+    return root;
+  }
+
   createTrampoline(halfExtents: Size3 = SURFACE_HALF_EXTENTS): THREE.Group {
     return this.springPad('trampoline', halfExtents);
   }
 
-  createLaunchPad(halfExtents: Size3 = SURFACE_HALF_EXTENTS, artAtGround = false): THREE.Group {
+  createLaunchPad(halfExtents: Size3 = SURFACE_HALF_EXTENTS, artAtGround = true): THREE.Group {
     return this.springPad('launch', halfExtents, artAtGround);
   }
 
@@ -503,6 +524,21 @@ export class PropFactory {
       }
     }, 0, 0, new Map([['twine', this.material(binding)]]));
     return root;
+  }
+
+  /** A wraparound bubble label stays readable as the barrel rolls. */
+  addSodaLabel(root: THREE.Group, size: Size3): void {
+    const band = this.cylinder(root, .504, .504, size.y * .31, 'heistBlue', 0, .04 * size.y);
+    band.scale.set(size.x, 1, size.z);
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      const bubble = this.cylinder(root, .061, .061, .016, 'paper',
+        Math.sin(angle) * .504 * size.x, (.04 + .05 * (i % 2)) * size.y,
+        Math.cos(angle) * .504 * size.z);
+      bubble.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)));
+      bubble.scale.multiplyScalar(Math.min(size.x, size.z));
+    }
   }
 
   /** For GameView's variable-size spawned gig props (hay haul and supplies). */
@@ -578,6 +614,8 @@ export class PropFactory {
         { x: .95, y: .20, z: .95 }, new THREE.Vector3(0, .015, 0), 'spring');
       this.cylinder(root, .82, .82, .08, 'red', 0, .18, 0, 32);
       this.cylinder(root, .70, .70, .012, 'redLight', 0, .224, 0, 32);
+      this.mount(root, root, LIBRARY_MODELS.arrow,
+        { x: .56, y: .018, z: .78 }, new THREE.Vector3(0, .242, 0), 'paper', 0, -Math.PI / 2);
     }
     return root;
   }
@@ -614,6 +652,7 @@ export class PropFactory {
     for (const mat of this.materials) mat.dispose();
     this.cache.clear();
     this.geometryCache.clear();
+    this.lanternSections.clear();
     this.worldGeometries.clear();
     this.worldMaterials.clear();
     this.prototypes.clear();

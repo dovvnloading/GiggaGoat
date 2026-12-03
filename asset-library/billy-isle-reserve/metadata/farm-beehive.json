@@ -1,0 +1,53 @@
+{
+  "id": "farm-beehive",
+  "name": "Orchard beehive",
+  "family": "hoofington",
+  "description": "Stacked cream hive boxes, lifting grips, pitched red lid and dark landing slot.",
+  "tags": [
+    "orchard",
+    "apiary"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-beehive.glb",
+  "thumbnail": "previews/hoofington/farm-beehive.jpg",
+  "triangles": 1656,
+  "vertices": 3300,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 94212,
+  "dimensions_m": [
+    0.8686,
+    1.34,
+    0.995
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "leg",
+    "leg.001",
+    "leg.002",
+    "leg.003",
+    "landing_base",
+    "hive_box",
+    "front_grip",
+    "hive_box.001",
+    "front_grip.001",
+    "hive_box.002",
+    "front_grip.002",
+    "entrance",
+    "landing_board",
+    "hive_lid_slope",
+    "hive_lid_slope.001",
+    "hive_lid_ridge"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

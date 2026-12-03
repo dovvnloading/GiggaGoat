@@ -1,11 +1,15 @@
 import * as THREE from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { IslandData, PropDescriptor, PropKind, Vec3 } from './types';
 import { gridSample } from './terrain';
+import { roundOakArtCenterY } from './visual-tree-grounding';
 import { publicAssetUrl } from './public-assets';
-import { bakeLibraryGeometry, createLanternLampInstances,
+import { bakeLibraryGeometry, createLanternLampInstances, instanceStreetFacades,
   type LanternLampBatch, type HoofPlacement } from './visual-hoofington';
 import { createDistrictLod, type BakedPlacement, type DistrictLod } from './district-lod';
+import { BAKERY_NAME } from './bakery-sign';
+import { buildDowntownStorefronts } from './visual-downtown-storefronts';
 
 /**
  * CC0-only sourced Downtown art. These are library paths, not page-relative
@@ -57,31 +61,21 @@ export const DOWNTOWN_MODELS = {
 export type DowntownModel = keyof typeof DOWNTOWN_MODELS;
 export type DowntownPlacement = HoofPlacement<DowntownModel>;
 
+/** Seat contact on the shipped chair, whose back is on local -Z. The
+ * placement includes the backrest in its bounds; sit just forward of centre. */
+export function downtownChairSeat({ position, size, yaw }: DowntownPlacement): Vec3 {
+  const scale = Math.min(size.x / .75, size.y / 1.2583, size.z / .8451);
+  return { x: position.x + Math.sin(yaw) * .13 * scale,
+    y: position.y - size.y / 2 + .5 * scale,
+    z: position.z + Math.cos(yaw) * .13 * scale };
+}
+
 const FLOWER_VARIANTS = ['flowerPink', 'flowerPurple', 'flowerSunny'] as const;
 const BUSH_VARIANTS = ['bushA', 'bushB'] as const;
 const OAK_VARIANTS = ['oakA', 'oakB', 'oakC'] as const;
 const SCENERY_MODELS = new Set<DowntownModel>([
   ...FLOWER_VARIANTS, ...BUSH_VARIANTS, ...OAK_VARIANTS, 'planter', 'bench',
 ]);
-
-/** Fractions of each Blender model's fitted height, measured from its base. */
-export const DOWNTOWN_SIGN_ANCHORS = {
-  bakery: { centre: 0.318, halfHeight: 0.029 }, // shop-h-pink
-  arcade: { centre: 0.280, halfHeight: 0.026 }, // shop-k-lavender
-  cinema: { centre: 0.318, halfHeight: 0.029 }, // shop-d-mint
-  cafe: { centre: 0.335, halfHeight: 0.030 }, // shop-e-peach
-  market: { centre: 0.243, halfHeight: 0.022 }, // shop-g-yellow
-  boutique: { centre: 0.243, halfHeight: 0.022 }, // shop-j-cream
-  cornerShop: { centre: 0.318, halfHeight: 0.029 }, // shop-b-pink
-  kayShop: { centre: 0.335, halfHeight: 0.030 }, // shop-c-yellow
-  kayHouse: { centre: 0.243, halfHeight: 0.022 }, // shop-f-lavender
-  townhouse: { centre: 0.182, halfHeight: 0.017 }, // shop-l-peach
-  brickHouse: { centre: 0.131, halfHeight: 0.012 }, // shop-m-pink
-  highrise: { centre: 0.182, halfHeight: 0.017 }, // tower has no storefront label
-} as const satisfies Partial<Record<DowntownModel, {
-  centre: number; halfHeight: number;
-}>>;
-type DowntownBuildingModel = keyof typeof DOWNTOWN_SIGN_ANCHORS;
 
 /** DT-4: native Blender dimensions × one shared 8 m per model unit.
  * Highrise uses its separately authored 8 × 27 × 8 m tower box.
@@ -98,11 +92,13 @@ export const DOWNTOWN_BUILDING_SIZES = {
   townhouse: { x: 11.36, y: 18.25, z: 12.71 }, // shop-l-peach
   brickHouse: { x: 9.92, y: 25.29, z: 11.51 }, // shop-m-pink
   kayHouse: { x: 6.72, y: 13.63, z: 9.50 }, // shop-f-lavender
-} as const satisfies Record<Exclude<DowntownBuildingModel, 'highrise'>, Vec3>;
+} as const satisfies Partial<Record<DowntownModel, Vec3>>;
 
 export function downtownRearHouseModel(dz: number): 'townhouse' | 'kayHouse' | 'brickHouse' {
   return dz > 0 ? 'townhouse' : dz < 0 ? 'kayHouse' : 'brickHouse';
 }
+
+type DowntownBuildingModel = keyof typeof DOWNTOWN_BUILDING_SIZES | 'highrise';
 
 /** Contact points on the fitted GLB roof surfaces, in building-local metres. */
 export const DOWNTOWN_ROOF_MOUNTS: Record<Exclude<DowntownBuildingModel, 'highrise'>, {
@@ -112,7 +108,7 @@ export const DOWNTOWN_ROOF_MOUNTS: Record<Exclude<DowntownBuildingModel, 'highri
   cornerShop: { ac: { x: 0, y: 4.382, z: -2.35 } },
   kayShop: { ac: { x: 0, y: 2.818, z: -1.81 } },
   cinema: { ac: { x: 1.08, y: 4.382, z: .35 } },
-  cafe: { ac: { x: 1, y: 2.818, z: -2.5 }, tank: { x: 2.25, y: 2.818, z: 0 } },
+  cafe: { ac: { x: 1, y: 2.818, z: -2.5 }, tank: { x: 3.75, y: 2.818, z: -1.75 } },
   market: { ac: { x: 0, y: 5.950, z: -1.81 } },
   bakery: { ac: { x: -.75, y: 4.382, z: -2.25 }, tank: { x: 1.25, y: 4.382, z: -.5 } },
   boutique: { ac: { x: -1.75, y: 5.950, z: 0 }, tank: { x: .25, y: 5.950, z: -1.75 } },
@@ -122,40 +118,33 @@ export const DOWNTOWN_ROOF_MOUNTS: Record<Exclude<DowntownBuildingModel, 'highri
   kayHouse: { ac: { x: 0, y: 5.950, z: 1.5 }, tank: { x: 0, y: 5.950, z: -1.5 } },
 };
 
-export interface DowntownSign {
-  source: PropDescriptor;
-  model: DowntownBuildingModel;
-  title: string;
-  background: number;
-  ink: number;
-}
-
 export interface DowntownVisuals {
   group: THREE.Group;
   isFallbackHidden(mesh: THREE.InstancedMesh): boolean;
   consumeShadowChange(): boolean;
-  updateCulling(position: THREE.Vector3, frustum: THREE.Frustum): boolean;
+  setShopLighting(baking: boolean, recordGlow: number): void;
+  updateCulling(position: THREE.Vector3, frustum: THREE.Frustum, daylight?: number, sightseeing?: boolean, detailScale?: number, nearBoost?: number): boolean;
   dispose(): void;
 }
 
 export const SHOP_FRONTS: readonly (readonly {
   model: keyof typeof DOWNTOWN_BUILDING_SIZES; title: string;
+  paint: readonly [wall: number, trim: number];
 }[])[] = [
-  // Looking from bookmark 11 toward -Z: pink bakery and purple arcade left.
+  // The shop colours carry from their counters into the street-facing stories.
   [
-    { model: 'cafe', title: 'CAFE' },
-    { model: 'cinema', title: 'GOATFLIX' },
-    { model: 'boutique', title: 'BOUTIQUE' },
-    { model: 'arcade', title: 'KID ARCADE' },
-    { model: 'bakery', title: 'BAAKERY' },
+    { model: 'cafe', title: 'CAFE', paint: [0xd69876, 0xf0d3ac] },
+    { model: 'cinema', title: 'GOATFLIX', paint: [0x567c78, 0xf0c987] },
+    { model: 'boutique', title: 'BOUTIQUE', paint: [0xd6bbad, 0x806f81] },
+    { model: 'arcade', title: 'KID ARCADE', paint: [0x77649f, 0x8acac4] },
+    { model: 'bakery', title: BAKERY_NAME, paint: [0xc76571, 0xffdea2] },
   ],
-  // Warm cream shop, green market and teal cafe along the right pavement.
   [
-    { model: 'cornerShop', title: 'FLOWERS' },
-    { model: 'kayShop', title: 'BOOKS' },
-    { model: 'market', title: 'ICE CREAM' },
-    { model: 'market', title: 'HAY MART' },
-    { model: 'cornerShop', title: 'HOOF & CO' },
+    { model: 'cornerShop', title: 'FLOWERS', paint: [0x819e83, 0xffdfb3] },
+    { model: 'kayShop', title: 'BOOKS', paint: [0x688a99, 0xe6c797] },
+    { model: 'market', title: 'ICE CREAM', paint: [0xe9aebb, 0xffebcf] },
+    { model: 'market', title: 'HAY MART', paint: [0xd9ae67, 0x82967e] },
+    { model: 'cornerShop', title: 'HOOF & CO', paint: [0x66828b, 0xd5bd9a] },
   ],
 ];
 
@@ -217,13 +206,11 @@ export function isInsideDowntownInfillFootprint(
 export function downtownBuildingModel(
   source: PropDescriptor, centre: Vec3, scale: number,
 ): DowntownBuildingModel {
+  if (source.shopStyle) return source.shopStyle;
   const { x, z } = source.transform.position;
   const dz = (z - centre.z) / scale;
   if (source.kind === 'tower') return 'highrise';
-  if (source.kind === 'shop') {
-    const row = Math.max(0, Math.min(4, Math.round(dz / 19 + 2)));
-    return SHOP_FRONTS[x < centre.x ? 0 : 1]![row]!.model;
-  }
+  if (source.kind === 'shop') return downtownShopFront(source, centre, scale).model;
   if (Math.abs(x - centre.x) >= 30 * scale) return downtownRearHouseModel(dz);
   const side = x < centre.x ? -1 : 1;
   const infill = DOWNTOWN_INFILL.find(item => item.side === side && Math.abs(item.z - dz) < .001);
@@ -231,14 +218,33 @@ export function downtownBuildingModel(
   return infill.model;
 }
 
+/** The infill on the east pavement between Ice Cream and Hay Mart. */
+export function noniStorefront(island: IslandData): PropDescriptor | undefined {
+  const city = island.pois.find(p => p.id === 'downtown-bleatsville');
+  const lot = DOWNTOWN_INFILL.find(p => p.side === 1 && p.z > 0 && p.z < 19);
+  if (!city || !lot) return;
+  const k = island.size / 600;
+  const x = city.center.x + (14.3 + DOWNTOWN_BUILDING_SIZES[lot.model].z / 2) * k;
+  return island.props.find(p => p.poiId === city.id && p.kind === 'house' &&
+    Math.abs(p.transform.position.x - x) < .01 * k &&
+    Math.abs(p.transform.position.z - city.center.z - lot.z * k) < .01 * k);
+}
+
+export function downtownShopFront(source: PropDescriptor, centre: Vec3, scale: number) {
+  const { x, z } = source.transform.position;
+  const row = Math.max(0, Math.min(4, Math.round((z - centre.z) / (scale * 19) + 2)));
+  return SHOP_FRONTS[x < centre.x ? 0 : 1]![row]!;
+}
+
 /** Reads authored placements without consuming RNG or mutating descriptors. */
 export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] {
   const centre = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
   const scale = island.size / 600;
+  const recordLot = noniStorefront(island);
   const plan: DowntownPlacement[] = [];
   let flowerIndex = 0, bushIndex = 0, oakIndex = 0;
   for (const source of island.props) {
-    if (source.poiId !== 'downtown-bleatsville' || source.body.type === 'dynamic') continue;
+    if ((source.poiId ?? source.streetDistrict) !== 'downtown-bleatsville' || source.body.type === 'dynamic') continue;
     const { position, rotationY: yaw } = source.transform;
     let model: DowntownModel | undefined;
     switch (source.kind) {
@@ -255,9 +261,12 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
       case 'booth': model = source.id === 'downtown-market-stall-produce' ? 'produceStall' : 'flowerStall'; break;
       default: break;
     }
+    const shop = source.kind === 'shop' && !source.shopStyle ? downtownShopFront(source, centre, scale) : undefined;
     if (model) plan.push({
       model, source, position, size: source.size,
       yaw: source.kind === 'bench' ? yaw + Math.PI : yaw,
+      ...(shop ? { storefront: shop.title, upperPaint: shop.paint } : {}),
+      ...(source === recordLot ? { upperPaint: [0x3a5358, 0xc89674] as const } : {}),
     });
   }
 
@@ -268,36 +277,42 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
     if (SCENERY_MODELS.has(model) &&
         isInsideDowntownInfillFootprint(island, x, z)) return;
     const h = sy * scale;
+    const position = { x, y: y ?? gridSample(island, x, z) + h / 2, z };
+    const size = { x: sx * scale, y: h, z: sz * scale };
     plan.push({
-      model, position: { x, y: y ?? gridSample(island, x, z) + h / 2, z },
-      size: { x: sx * scale, y: h, z: sz * scale },
+      model, position, size,
+      treeCenterY: OAK_VARIANTS.some(variant => model === variant) ? roundOakArtCenterY(island, position, size) : undefined,
       yaw, ...(wall === undefined ? {} : { wall }),
     });
   }
 
   // The north cafe, south bakery and clothes shop display different uses
   // instead of repeating the same cafe tables on both sides of the street.
-  for (const [x, z] of [[-13.4, -25], [-13.3, 4], [-12.9, 26],
-    [13.5, -31], [13.1, -2], [13.2, 22]] as const) {
+  // Keep bins between the authored benches and planters along both sidewalks.
+  for (const [x, z] of [[-13.4, -26.3], [-13.3, 5.9], [-12.9, 26],
+    [13.5, -29.8], [13.1, -2], [13.2, 22]] as const) {
     scatter('trash', x, z, .85, 1.2, .85);
   }
-  scatter('table', -11.8, -40, 1.55, 1.15, 1.55);
-  scatter('chair', -11.7, -41.6, .82, 1.4, .82, .3);
-  scatter('chair', -12.1, -38.3, .82, 1.4, .82, -.3);
-  scatter('table', 16.5, 52.4, 1.55, 1.15, 1.55);
-  scatter('chair', 16.3, 50.85, .82, 1.4, .82, .25);
-  scatter('chair', 16.6, 53.95, .82, 1.4, .82, -.4);
-  for (const [x, z] of [[-13.05,-33], [-12.9, 9.6], [-13.1, 30],
-    [13.2, -33.2], [13, -4.4], [12.9, 32.5]] as const) {
+  for (const { table: [x, z], chairs } of [
+    { table: [-11.8, -40], chairs: [[-11.7, -41.6], [-12.1, -38.3]] },
+    { table: [16.5, 52.4], chairs: [[16.3, 50.85], [16.6, 53.95]] },
+  ] as const) {
+    scatter('table', x, z, 1.55, 1.15, 1.55);
+    for (const [seatX, seatZ] of chairs) {
+      scatter('chair', seatX, seatZ, .82, 1.4, .82, Math.atan2(x - seatX, z - seatZ));
+    }
+  }
+  for (const [x, z] of [[-13.05,-33], [-12.9, 14.2], [-13.1, 30],
+    [12.9, -25.5], [13, -6.3], [12.9, 32.5]] as const) {
     scatter(BUSH_VARIANTS[bushIndex++ % BUSH_VARIANTS.length]!, x, z, 2, 1.55, 1.8);
   }
   for (const side of [-1, 1]) {
     for (const dz of [-25, 9, 28]) {
       scatter(OAK_VARIANTS[oakIndex++ % OAK_VARIANTS.length]!,
-        side * 43, dz, 6.8, 13.5, 6.8);
+        side * (side < 0 && dz === 9 ? 52 : 43), dz, 6.8, 13.5, 6.8);
     }
   }
-  scatter('bread', -12.85, 35.2, 2.7, 2.05, 1.2, Math.PI / 2);
+  scatter('bread', -12.85, 32.8, 2.7, 2.05, 1.2, Math.PI / 2);
   scatter('produce', 20.3, 51.2, 2.2, 1.85, 1.2, -Math.PI / 2);
   scatter('clothes', 12.65, 37.7, 2.2, 2.4, 1.5, -Math.PI / 2);
   for (const dz of [5, 22]) {
@@ -309,90 +324,6 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
     scatter('lights', 0, dz, 27, 1.4, 0.12, 0,
       gridSample(island, centre.x, centre.z + dz * scale) + (8 - 1.4 / 2) * scale);
   return plan;
-}
-
-export function makeDowntownSigns(island: IslandData): DowntownSign[] {
-  const centre = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
-  const scale = island.size / 600;
-  return island.props.filter(p => p.kind === 'shop' &&
-    p.poiId === 'downtown-bleatsville').map(source => {
-    const side = source.transform.position.x < centre.x ? 0 : 1;
-    const row = Math.max(0, Math.min(4,
-      Math.round((source.transform.position.z - centre.z) / scale / 19 + 2)));
-    const facade = SHOP_FRONTS[side]![row]!;
-    return { source, model: facade.model, title: facade.title,
-      background: 0xf6ead2, ink: 0x543b3d };
-  });
-}
-
-/** Sign quads lie just off the GLB's +Z cream boards, never above awnings. */
-export function downtownSignGeometry(signs: readonly DowntownSign[]): THREE.BufferGeometry {
-  const columns = 2, rows = Math.ceil(signs.length / columns);
-  const positions: number[] = [], uv: number[] = [], indices: number[] = [];
-  for (let i = 0; i < signs.length; i++) {
-    const sign = signs[i]!;
-    const p = sign.source;
-    const yaw = p.transform.rotationY;
-    const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
-    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-    const anchor = DOWNTOWN_SIGN_ANCHORS[sign.model];
-    const center = new THREE.Vector3(
-      p.transform.position.x,
-      p.transform.position.y - p.size.y / 2 + anchor.centre * p.size.y,
-      p.transform.position.z,
-    ).addScaledVector(forward, p.size.z / 2 + 0.04);
-    const halfW = p.size.x * 0.40, halfH = p.size.y * anchor.halfHeight;
-    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-      positions.push(center.x + right.x * u * halfW,
-        center.y + v * halfH, center.z + right.z * u * halfW);
-    }
-    const col = i % columns, row = Math.floor(i / columns);
-    const left = col / columns, rightUv = (col + 1) / columns;
-    const top = 1 - row / rows, bottom = 1 - (row + 1) / rows;
-    uv.push(left, bottom, rightUv, bottom, rightUv, top, left, top);
-    const index = i * 4;
-    indices.push(index, index + 1, index + 2, index, index + 2, index + 3);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-function signAtlas(signs: readonly DowntownSign[]): THREE.Mesh | null {
-  if (!signs.length || typeof document === 'undefined') return null;
-  const columns = 2, rows = Math.ceil(signs.length / columns);
-  const cellWidth = 512, cellHeight = 116;
-  const canvas = document.createElement('canvas');
-  canvas.width = columns * cellWidth; canvas.height = rows * cellHeight;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  for (let i = 0; i < signs.length; i++) {
-    const sign = signs[i]!;
-    const col = i % columns, row = Math.floor(i / columns);
-    const x = col * cellWidth, y = row * cellHeight;
-    const background = new THREE.Color(sign.background);
-    ctx.fillStyle = '#' + background.getHexString();
-    ctx.fillRect(x + 3, y + 3, cellWidth - 6, cellHeight - 6);
-    ctx.strokeStyle = '#fff5de'; ctx.lineWidth = 9;
-    ctx.strokeRect(x + 10, y + 10, cellWidth - 20, cellHeight - 20);
-    ctx.fillStyle = '#' + new THREE.Color(sign.ink).getHexString();
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    let fontSize = 64;
-    do { ctx.font = 'bold ' + fontSize + 'px sans-serif'; fontSize -= 2; }
-    while (ctx.measureText(sign.title).width > cellWidth - 46 && fontSize > 24);
-    ctx.fillText(sign.title, x + cellWidth / 2, y + cellHeight / 2 + 3);
-  }
-  const geometry = downtownSignGeometry(signs);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  const mesh = new THREE.Mesh(geometry,
-    new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }));
-  mesh.name = 'downtown-shop-signs';
-  return mesh;
 }
 
 function disposeModels(models: ReadonlyMap<DowntownModel, THREE.Group>): void {
@@ -412,10 +343,24 @@ function disposeModels(models: ReadonlyMap<DowntownModel, THREE.Group>): void {
   textures.forEach(t => t.dispose());
 }
 
+function fallbackChair(): THREE.Group {
+  const chair = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x99684d });
+  const part = (x: number, y: number, z: number, w: number, h: number, d: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood);
+    mesh.position.set(x, y, z);
+    chair.add(mesh);
+  };
+  part(0, .4, 0, .65, .2, .65);
+  for (const x of [-.319, .319]) for (const z of [-.319, .319]) part(x, .16, z, .112, .32, .112);
+  part(0, .825, -.38755, .75, .8666, .1651);
+  return chair;
+}
+
 /** Suppress only loaded replacements; other POIs and failed loads keep fallbacks. */
 function suppressOldArt(island: IslandData, oldProps: THREE.Group,
   replacements: readonly DowntownPlacement[], loaded: ReadonlySet<DowntownModel>,
-  signedShops: ReadonlySet<string>, fullyHidden: Set<PropKind>): void {
+  fullyHidden: Set<PropKind>): void {
   const byKind = new Map<PropKind, Set<string>>();
   function hide(p: PropDescriptor): void {
     const ids = byKind.get(p.kind) ?? new Set<string>();
@@ -425,18 +370,12 @@ function suppressOldArt(island: IslandData, oldProps: THREE.Group,
   const loadedFacades = new Set(replacements.flatMap(p =>
     p.source && (p.source.kind === 'shop' || p.source.kind === 'house') &&
       loaded.has(p.model) ? [p.source.id] : []));
-  for (const overlay of island.props.filter(p =>
-    p.poiId === 'downtown-bleatsville' &&
-    (p.kind === 'awning' || p.kind === 'signboard'))) {
-    // Preserve the legacy overlay only when its corresponding GLB failed.
-    // Shops and houses both have authored awnings; only shops use sign atlases.
-    const building = island.props.find(p =>
-      p.poiId === 'downtown-bleatsville' &&
-      (p.kind === 'shop' || (overlay.kind === 'awning' && p.kind === 'house')) &&
+  for (const overlay of island.props.filter(p => p.poiId === 'downtown-bleatsville' && p.kind === 'awning')) {
+    const building = island.props.find(p => p.poiId === 'downtown-bleatsville' &&
+      (p.kind === 'shop' || p.kind === 'house') &&
       Math.hypot(overlay.transform.position.x - p.transform.position.x,
         overlay.transform.position.z - p.transform.position.z) < 8 * island.size / 600);
-    if (building && (overlay.kind === 'awning'
-      ? loadedFacades.has(building.id) : signedShops.has(building.id))) hide(overlay);
+    if (building && loadedFacades.has(building.id)) hide(overlay);
   }
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   for (const [kind, ids] of byKind) {
@@ -463,26 +402,36 @@ function suppressOldArt(island: IslandData, oldProps: THREE.Group,
   }
 }
 
-/** Browser-only GLTF loading with one static toon batch and two lightweight overlays. */
-export function buildDowntownVisuals(island: IslandData, oldProps: THREE.Group): DowntownVisuals {
+/** Browser-only GLTF loading for the painted storefronts, street props and lanterns. */
+export function buildDowntownVisuals(
+  island: IslandData, oldProps: THREE.Group, destroyedProps?: ReadonlySet<string>, winter?: { value: number }, night?: { value: number },
+): DowntownVisuals {
   const group = new THREE.Group();
   group.name = 'downtown-library-models';
   group.userData['ready'] = typeof document === 'undefined';
   group.userData['loadedModels'] = 0;
-  group.userData['signCount'] = 0;
   const fullyHidden = new Set<PropKind>();
+  const city = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
+  const scale = island.size / 600;
   let disposed = false, shadowChanged = false;
   let districtLod: DistrictLod | undefined;
+  let streetFacades: ReturnType<typeof instanceStreetFacades<DowntownModel>> | undefined;
   let lanterns: LanternLampBatch | null = null;
+  let storefronts: ReturnType<typeof buildDowntownStorefronts> | undefined;
+  let baking = false, recordGlow = 0;
   if (typeof document !== 'undefined') {
     const plan = makeDowntownPlacements(island);
-    const signs = makeDowntownSigns(island);
     const required = new Set(plan.map(p => p.model));
     const loader = new GLTFLoader();
     const load = (id: DowntownModel): Promise<[DowntownModel, THREE.Group]> =>
       new Promise((resolve, reject) => {
         loader.load(publicAssetUrl(DOWNTOWN_MODELS[id]),
-          gltf => resolve([id, gltf.scene]), undefined, reject);
+          gltf => resolve([id, gltf.scene]), undefined, error => {
+            if (id !== 'chair') { reject(error); return; }
+            // Seats retain their measured support if the small library GLTF
+            // cannot load. Both renderers use the same fitted fallback.
+            resolve([id, fallbackChair()]);
+          });
       });
     void Promise.allSettled([...required].map(load)).then(async results => {
       const models = new Map<DowntownModel, THREE.Group>();
@@ -491,35 +440,31 @@ export function buildDowntownVisuals(island: IslandData, oldProps: THREE.Group):
         else if (!disposed) console.warn('Downtown model unavailable:', result.reason);
       }
       try {
+        if (MeshoptSimplifier.supported) await MeshoptSimplifier.ready;
         if (disposed) return;
         const visible = plan.filter(p => models.has(p.model));
-        const staticPlan = visible.filter(p => p.model !== 'lamp');
         const lampModel = models.get('lamp');
         lanterns = lampModel ? await createLanternLampInstances(
-          visible.filter(p => p.model === 'lamp'), lampModel, island.size) : null;
+          visible.filter(p => p.model === 'lamp'), lampModel, island.size, destroyedProps) : null;
         if (disposed) { lanterns?.dispose(); return; }
         if (lanterns) group.add(lanterns.group);
+        streetFacades = instanceStreetFacades(visible, models, group, island.size / 600, DOWNTOWN_MODELS, night);
+        const facades = streetFacades.drawn;
+        const staticPlan = visible.filter(p => p.model !== 'lamp' && !facades.has(p));
         const ranges: BakedPlacement<DowntownModel>[] = [];
         const geometry = bakeLibraryGeometry(staticPlan, models,
           (placement, start, count) => ranges.push({ placement, start, count }),
           DOWNTOWN_MODELS);
-        if (!geometry && !lanterns) return;
+        if (!geometry && !lanterns && !facades.size) return;
         if (geometry) {
           const lod = await createDistrictLod(island, geometry, ranges, group,
-            'downtown-library-batched');
+            'downtown-library-batched', winter);
           if (disposed) { lod.dispose(); return; }
           districtLod = lod;
         }
-        const loadedShops = signs.filter(sign => {
-          const planned = plan.find(p => p.source?.id === sign.source.id);
-          return planned && models.has(planned.model);
-        });
-        const labels = signAtlas(loadedShops);
-        if (labels) group.add(labels);
-        group.userData['signCount'] = loadedShops.length;
-        suppressOldArt(island, oldProps, lanterns ? visible : staticPlan,
-          new Set(models.keys()),
-          new Set(loadedShops.map(s => s.source.id)), fullyHidden);
+        storefronts = buildDowntownStorefronts(staticPlan, models, noniStorefront(island)?.id);
+        group.add(storefronts.group);
+        suppressOldArt(island, oldProps, lanterns ? visible : [...staticPlan, ...facades], new Set(models.keys()), fullyHidden);
         shadowChanged = true;
       } catch (error) {
         if (!disposed) console.error('Could not assemble Downtown library art:', error);
@@ -532,6 +477,7 @@ export function buildDowntownVisuals(island: IslandData, oldProps: THREE.Group):
   }
   return {
     group,
+    setShopLighting(oven, rehearsal) { baking = oven; recordGlow = rehearsal; },
     isFallbackHidden(mesh: THREE.InstancedMesh): boolean {
       const kind = mesh.name.replace(/^(?:props-|architecture-details-|outline-)/, '');
       return fullyHidden.has(kind as PropKind);
@@ -539,9 +485,16 @@ export function buildDowntownVisuals(island: IslandData, oldProps: THREE.Group):
     consumeShadowChange(): boolean {
       const changed = shadowChanged; shadowChanged = false; return changed;
     },
-    updateCulling(position, frustum): boolean {
-      const districtChanged = districtLod?.updateCulling(position, frustum) ?? false;
-      return (lanterns?.updateCulling(position, frustum) ?? false) || districtChanged;
+    updateCulling(position, frustum, daylight = 1, sightseeing = false, detailScale = 1, nearBoost = 1): boolean {
+      if (storefronts) {
+        const distance = Math.hypot(position.x - city.x, position.z - city.z);
+        const limit = (storefronts.group.visible ? 235 : 215) * scale;
+        storefronts.group.visible = distance < limit;
+        if (storefronts.group.visible) storefronts.update(daylight, distance < 105 * scale, baking, recordGlow);
+      }
+      const districtChanged = districtLod?.updateCulling(position, frustum, sightseeing, detailScale, nearBoost) ?? false;
+      const facadesChanged = streetFacades?.updateCulling(position, frustum, detailScale, nearBoost) ?? false;
+      return (lanterns?.updateCulling(position, frustum) ?? false) || districtChanged || facadesChanged;
     },
     dispose(): void {
       disposed = true;
@@ -549,6 +502,7 @@ export function buildDowntownVisuals(island: IslandData, oldProps: THREE.Group):
       lanterns?.dispose();
       group.traverse(node => {
         if (!(node instanceof THREE.Mesh)) return;
+        if (node instanceof THREE.InstancedMesh) node.dispose();
         node.geometry.dispose();
         const materials = Array.isArray(node.material) ? node.material : [node.material];
         for (const material of materials) {

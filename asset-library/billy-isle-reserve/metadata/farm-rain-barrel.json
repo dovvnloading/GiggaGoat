@@ -1,0 +1,55 @@
+{
+  "id": "farm-rain-barrel",
+  "name": "Garden rain collector",
+  "family": "hoofington",
+  "description": "Ribbed green rain barrel on a trestle, with lid, leaf filter and quarter-turn tap.",
+  "tags": [
+    "garden",
+    "water"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-rain-barrel.glb",
+  "thumbnail": "previews/hoofington/farm-rain-barrel.jpg",
+  "triangles": 2152,
+  "vertices": 2728,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 85032,
+  "dimensions_m": [
+    0.72,
+    1.346,
+    0.8743
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "stand_leg",
+    "stand_leg.001",
+    "stand_leg.002",
+    "stand_leg.003",
+    "stand_top",
+    "barrel",
+    "moulded_rib",
+    "moulded_rib.001",
+    "moulded_rib.002",
+    "moulded_rib.003",
+    "lid",
+    "filter_recess",
+    "filter_grille",
+    "filter_grille.001",
+    "filter_grille.002",
+    "tap",
+    "tap_handle",
+    "tap_stem"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

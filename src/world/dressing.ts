@@ -3,19 +3,22 @@ import { SeededRandom } from './random';
 import { downtownPublicSpaceAt, downtownPublicSpaces } from './downtown-public-space';
 import { gridSample, MOUNTAIN_CAVE_ANCHOR, riverAt, segmentProjection, stampPlot } from './terrain';
 import { getDamPlacement } from './the-dam';
-import { HOOFINGTON_FIELD_ENTRANCES, HOOFINGTON_FIELD_RAILS,
+import { HOOFINGTON_FIELD_ENTRANCES, HOOFINGTON_FIELD_RAILS, HOOFINGTON_FRONT_WALKS,
   HOOFINGTON_HAUL_CONNECTOR, HOOFINGTON_HAUL_DROP_APRON, HOOFINGTON_HAUL_LANE,
-  HOOFINGTON_YARD_ENTRANCES } from './hoofington-entrances';
+  HOOFINGTON_WALK_WIDTH, HOOFINGTON_YARD_ENTRANCES, hoofingtonFieldStacks } from './hoofington-entrances';
+import { HOOFINGTON_VERGE_WIDTH } from './hoofington-verge';
 import { roadSideOffset } from './roads';
 import { damChannelAt } from './dam-landscape';
-import { overlapsPinesLogEntry } from './pines-log-access';
+import { overlapsPinesLogEntry, pinesGladePlan } from './pines-log-access';
 import { DOWNTOWN_ROOF_MOUNTS, downtownBuildingModel, isInsideDowntownInfillFootprint } from './visual-downtown';
 import { CASCADE_NATIVE_SIZE, cascadePoolCentre, cascadeWaterLine, waterfallSites } from './visual-water';
+import { boardwalkPierDecks, SPLASH_DIVE_BOARD_ID } from './boardwalk';
+import { buildingFootprints, foliageHitsBuilding, footprintOverlaps, type Footprint } from './footprints';
 
 // Extra art and physical scenery must not intersect the authored shop infills.
 const INFILL_SCENERY_KINDS = new Set<PropKind>([
   'tree-pine', 'tree-oak', 'bush', 'flower', 'grass-tuft',
-  'planter', 'bench', 'sign', 'signboard',
+  'planter', 'bench', 'sign',
 ]);
 
 interface DetailOptions {
@@ -86,20 +89,17 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     { yaw: -Math.PI / 2, color: 0xc0d8ef });
   // Leave an aisle between the east pasture rails and the outdoor play pad.
   at(farm, 'trampoline', 41, 30, 8, 1.1, 7, { color: 0x7960d9 });
-  // Street-level lamps frame the narrow roadway but do not encroach on it.
-  // Their integral pennants also give Hoofington the orange farm banners.
-  for (const side of [-1, 1]) for (const z of [-30, 0, 30]) {
-    // In the middle east row, use the grass strip between the sidewalk and
-    // the yard trampoline so its south corner stays open.
-    const x = side > 0 && z === 0 ? 7.2 : side * 9.8;
+  // Lamps mark junctions and the two verge stops, with a clear walking lane.
+  for (const [x, z] of [[-9.8, -30], [9.1, -23], [-8.1, -2.5],
+    [7.2, 5.2], [-9.8, 28], [8.25, 34.25]] as const) {
     at(farm, 'lamp', x, z, 0.72, 7.8, 0.72,
-      { shape: 'cylinder', yaw: side < 0 ? 0 : Math.PI });
+      { shape: 'cylinder', yaw: x < 0 ? 0 : Math.PI });
   }
-  for (let i = 0; i < 8; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const z = -26 + Math.floor(i / 2) * 17.5;
-    at(farm, 'mailbox', side * 8.1, z, 1.3, 2.2, 1,
-      { yaw: -side * Math.PI / 2, color: i % 3 ? 0xd84f3d : 0x79add7 });
+  const mailboxSites = HOOFINGTON_FRONT_WALKS.map(({ side, entryZ, mailbox: [distance, offset] }) =>
+    [side * distance, entryZ + offset] as const);
+  for (const [x, z] of [...mailboxSites, [-9.2, -25.7], [10.6, -29.2]] as const) {
+    at(farm, 'mailbox', x, z, 1.3, 2.2, 1,
+      { yaw: -Math.sign(x) * (Math.PI / 2 + (Math.abs(x) - 8) * .13) });
   }
   for (let i = 0; i < 13; i++) {
     const side = i % 2 === 0 ? -1 : 1;
@@ -145,29 +145,6 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   // farm. Procedural foliage must not be allowed to grow through either road
   // or the village buildings. Find the first clear nearby spot, without
   // switching sides of the street or consuming additional RNG draws.
-  interface Footprint { x: number; z: number; sx: number; sz: number; yaw: number }
-  function footprintOverlaps(a: Footprint, b: Footprint): boolean {
-    const corners = (f: Footprint): Array<{ x: number; z: number }> => {
-      const c = Math.cos(f.yaw), s = Math.sin(f.yaw);
-      const points: Array<{ x: number; z: number }> = [];
-      for (const x of [-f.sx / 2, f.sx / 2])
-        for (const z of [-f.sz / 2, f.sz / 2])
-          points.push({ x: f.x + c * x + s * z, z: f.z - s * x + c * z });
-      return points;
-    };
-    const ac = corners(a), bc = corners(b);
-    for (const angle of [a.yaw, b.yaw]) {
-      const c = Math.cos(angle), s = Math.sin(angle);
-      for (const axis of [{ x: c, z: -s }, { x: s, z: c }]) {
-        const project = (p: { x: number; z: number }): number =>
-          p.x * axis.x + p.z * axis.z;
-        const av = ac.map(project), bv = bc.map(project);
-        if (Math.max(...av) <= Math.min(...bv) + 1e-5 ||
-            Math.max(...bv) <= Math.min(...av) + 1e-5) return false;
-      }
-    }
-    return true;
-  }
   const farmCenter = sites.get(farm)!;
   const farmPassage = (p: { x: number; z: number; length: number; width: number; towing?: boolean }): Footprint =>
     ({ x: farmCenter.x + p.x * scale, z: farmCenter.z + p.z * scale,
@@ -177,6 +154,18 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   const farmEntrances = [...HOOFINGTON_FIELD_ENTRANCES, ...HOOFINGTON_YARD_ENTRANCES, HOOFINGTON_HAUL_LANE]
     .map(farmPassage);
   farmEntrances.push(haulConnector);
+  for (const { side, entryZ, points } of HOOFINGTON_FRONT_WALKS) {
+    const route = [[3.4 + HOOFINGTON_VERGE_WIDTH, entryZ], ...points] as const;
+    for (let i = 1; i < route.length; i++) {
+      const [aX, aZ] = route[i - 1]!, [bX, bZ] = route[i]!;
+      farmEntrances.push({
+        x: farmCenter.x + side * (aX + bX) / 2 * scale,
+        z: farmCenter.z + (aZ + bZ) / 2 * scale,
+        sx: (bX - aX) * scale, sz: (Math.abs(bZ - aZ) + HOOFINGTON_WALK_WIDTH) * scale,
+        yaw: 0,
+      });
+    }
+  }
   const inFarmEntrance = (x: number, z: number, width: number, yaw: number): boolean =>
     farmEntrances.some(gate => Math.abs(x - gate.x) < gate.sx / 2 + width &&
       Math.abs(z - gate.z) < gate.sz / 2 + width &&
@@ -251,15 +240,50 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   // benches are built by buildBaaardwalk at deck height, never on sand.
   const beach: PoiId = 'baa-ardwalk';
   const surf = sites.get(beach)!;
+  const decks = boardwalkPierDecks(island);
+  const mainPier = decks.find(p => p.kind === 'pier');
+  const diveBoard = decks.find(p => p.id === SPLASH_DIVE_BOARD_ID);
+  if (!mainPier || !diveBoard) throw new Error('Baa-ardwalk needs its pier and dive board before buoy placement');
+  // Recover the actual shoreline shift from the placed main-pier footprint.
+  const shoreShift = mainPier.transform.position.z - mainPier.size.z / 2 - (surf.z - 38 * scale);
+  const supports = [...decks, ...island.props.filter(p => p.poiId === beach && p.kind === 'scaffold')];
+  const placedBuoys: Vec2[] = [];
+  const buoyRadius = .5 * scale;
+  function distanceToSupport(x: number, z: number, prop: PropDescriptor): number {
+    const dx = x - prop.transform.position.x, dz = z - prop.transform.position.z;
+    const c = Math.cos(prop.transform.rotationY), s = Math.sin(prop.transform.rotationY);
+    return Math.hypot(Math.max(0, Math.abs(c * dx - s * dz) - prop.size.x / 2),
+      Math.max(0, Math.abs(s * dx + c * dz) - prop.size.z / 2));
+  }
+  function clearBuoy(x: number, z: number): boolean {
+    const landingX = diveBoard!.transform.position.x + diveBoard!.size.x / 2 + 4;
+    const landingZ = Math.max(0, Math.abs(z - diveBoard!.transform.position.z) - .72 * scale);
+    return gridSample(island, x, z) <= island.seaLevel - .4 * scale &&
+      Math.hypot(x - landingX, landingZ) >= 3.6 + buoyRadius + .2 * scale &&
+      supports.every(prop => distanceToSupport(x, z, prop) >= buoyRadius + .5 * scale) &&
+      placedBuoys.every(other => Math.hypot(x - other.x, z - other.z) >= 5 * scale);
+  }
   for (let i = 0; i < 16; i++) {
     const a = i * Math.PI / 8;
     const x = surf.x + Math.sin(a) * 35 * scale;
-    const z = surf.z + (61 + Math.cos(a) * 27) * scale;
-    place('buoy', x, z, 1.0, 1.8, 1.0, beach,
-      { y: 0.55 * scale, mass: 4, shape: 'cylinder', color: i % 2 ? 0xff891e : 0xf6f2e8 });
+    const z = surf.z + shoreShift + (61 + Math.cos(a) * 27) * scale;
+    let selected: Vec2 | undefined = clearBuoy(x, z) ? { x, z } : undefined;
+    // Keep the closest available water position, preserving the ring's order.
+    for (let step = 1; !selected && step <= 120; step++) {
+      const distance = step * .5 * scale;
+      for (let direction = 0; direction < 32; direction++) {
+        const angle = direction * Math.PI / 16;
+        const candidate = { x: x + Math.cos(angle) * distance, z: z + Math.sin(angle) * distance };
+        if (clearBuoy(candidate.x, candidate.z)) { selected = candidate; break; }
+      }
+    }
+    if (!selected) throw new Error('No clear water for Baa-ardwalk buoy ' + i);
+    placedBuoys.push(selected);
+    place('buoy', selected.x, selected.z, 1.0, 1.8, 1.0, beach,
+      { y: island.seaLevel + 0.55 * scale, mass: 4, shape: 'cylinder', color: i % 2 ? 0xff891e : 0xf6f2e8 });
   }
 
-  // Downtown: storefront trim and signs follow each building's facade normal
+  // Downtown: storefront trim follows each building's facade normal
   // (local +Z), not a fixed world +Z direction. The +/- X-facing rows now
   // display their shop fronts to pedestrians in the central street.
   const city: PoiId = 'downtown-bleatsville';
@@ -285,6 +309,13 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   };
   const rearLavenderRoofs = buildings.filter(building => building.kind === 'house' &&
     downtownBuildingModel(building, cityCenter, scale) === 'kayHouse');
+  const infills = island.props.filter(p => p.poiId === city && p.kind === 'house' &&
+    Math.abs(p.transform.position.x - cityCenter.x) < 30 * scale);
+  const annex = (model: 'kayShop' | 'bakery', west: boolean) => infills.find(p =>
+    (p.transform.position.x < cityCenter.x) === west && downtownBuildingModel(p, cityCenter, scale) === model);
+  // Keep the entire courier deck free. The cinema condenser fits its adjoining
+  // lower roof, and the district tank fits the second bakery roof across the street.
+  const cinemaAnnex = annex('kayShop', true), bakeryAnnex = annex('bakery', false);
   for (let i = 0; i < buildings.length; i++) {
     const building = buildings[i]!;
     const x = building.transform.position.x;
@@ -299,27 +330,25 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
         yaw, y: top - 3.0 * scale,
         color: [0xf2777f, 0xffd866, 0x69c6d8][i % 3],
       });
-    // Rear houses have no parapet advertising; retain shop name boards only.
-    if (building.kind === 'shop') {
-      place('signboard', x + frontX * (facade + 0.35 * scale),
-        z + frontZ * (facade + 0.35 * scale),
-        7, 2.5, 0.45, city, {
-          yaw, y: top - 1.6 * scale, color: 0xffe6a2,
-        });
-    }
+    if (building.kind === 'shop') serial++; // Preserve IDs following the former roof board.
     const roofModel = downtownBuildingModel(building, cityCenter, scale);
     if (roofModel === 'highrise') continue;
     const roofMounts = DOWNTOWN_ROOF_MOUNTS[roofModel];
-    placeRoofEquipment(building, 'ac-unit', roofMounts.ac);
+    if (roofModel === 'cinema' && cinemaAnnex)
+      placeRoofEquipment(cinemaAnnex, 'ac-unit', DOWNTOWN_ROOF_MOUNTS.kayShop.ac);
+    else placeRoofEquipment(building, 'ac-unit', roofMounts.ac);
     if (i % 4 === 0) {
       // The tall pink house's stepped roof cannot support all four tank feet.
       // Its nearest rear neighbour on the same side has a flat timber-tank site.
-      const tankRoof = roofModel === 'brickHouse'
-        ? rearLavenderRoofs.find(roof =>
-          (roof.transform.position.x < cityCenter.x) === (x < cityCenter.x))!
-        : building;
-      const tankMount = roofModel === 'brickHouse' ? DOWNTOWN_ROOF_MOUNTS.kayHouse.tank! : roofMounts.tank!;
-      placeRoofEquipment(tankRoof, 'water-tower', tankMount);
+      let tankRoof = building, tankMount = roofMounts.tank;
+      if (roofModel === 'brickHouse') {
+        tankRoof = rearLavenderRoofs.find(roof =>
+          (roof.transform.position.x < cityCenter.x) === (x < cityCenter.x))!;
+        tankMount = DOWNTOWN_ROOF_MOUNTS.kayHouse.tank;
+      } else if (roofModel === 'bakery' && bakeryAnnex) {
+        tankRoof = bakeryAnnex;
+      }
+      placeRoofEquipment(tankRoof, 'water-tower', tankMount!);
     }
   }
   // The original fountain now anchors a corner court beside the north approach.
@@ -349,38 +378,17 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   // Whispering Pines: logs and stones straddle the river; fungi guide the lookout.
   const forest: PoiId = 'whispering-pines';
   const woods = sites.get(forest)!;
-  const lookoutZ = woods.z - 19 * scale;
-  const clearOfRiver = (dx: number): boolean => {
-    const x = woods.x + dx * scale;
-    const river = riverAt({ x, z: lookoutZ }, island.river);
-    return river.distance > river.width / 2 + 8 * scale &&
-      gridSample(island, x, lookoutZ) > island.seaLevel;
-  };
-  // First search the requested 24..54 m corridor, at 2 m intervals.
-  const requested = Array.from({ length: 16 }, (_, i) => 24 + i * 2);
-  // At several seed sites even 54 m is still within the river margin.
-  // Continue east only if none of the requested offsets is dry and clear.
-  const additional = Array.from({ length: 8 }, (_, i) => 56 + i * 2);
-  // Rare terrain seeds can exhaust the dry search corridor. Keep dressing
-  // best-effort rather than failing the whole island.
-  const lookoutDx = requested.find(clearOfRiver) ?? additional.find(clearOfRiver) ?? 70;
+  const { lookoutDx, crossing, crossingIndex } = pinesGladePlan(island, woods);
   const lookout = at(forest, 'lookout', lookoutDx, -19, 9, 24, 9,
     { color: 0x8c6648 });
   // The 24 m authored lookout GLB already has four supporting legs, X braces
   // and a ladder under its 17.5 m deck. Do not overlap them with deck-stilts.
-  at(forest, 'platform', lookoutDx, -19, 11, 1.1, 11,
-    { lift: 16.4, color: 0xad835d });
+  // This is a collision-only floor under the tower's own visible deck.
+  // Match its footprint and leave room below for the ladder approach.
+  at(forest, 'platform', lookoutDx, -19, 9, .25, 9,
+    { lift: 17.25, color: 0xad835d });
 
-  // Bridge the closest river waypoint clear of the lookout by 15 metres.
   // Local +Z is perpendicular to the flow and spans the two banks.
-  const riverCrossing = island.river
-    .map((point, index) => ({ point, index }))
-    .filter(({ point }) => Math.hypot(
-      point.x - lookout.transform.position.x,
-      point.z - lookout.transform.position.z) >= 15 * scale)
-    .sort((a, b) => Math.hypot(a.point.x - woods.x, a.point.z - woods.z) -
-      Math.hypot(b.point.x - woods.x, b.point.z - woods.z))[0]!;
-  const { point: crossing, index: crossingIndex } = riverCrossing;
   const upstream = island.river[Math.max(0, crossingIndex - 1)]!;
   const downstream = island.river[Math.min(island.river.length - 1, crossingIndex + 1)]!;
   const directionX = downstream.x - upstream.x;
@@ -553,16 +561,17 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     { yaw: 0.28, color: 0x936943 });
   at(light, 'cave-mouth', 2, 23, 9, 5.5, 5,
     { yaw: -0.9, color: 0x8e9299 });
-  for (const [dx, dz] of [[19, 24], [25, 29], [31, 34]] as const) {
-    // Descriptors are the real planked deck collision surfaces; custom meshes
-    // and a library GLB provide the visible boards, piles and lanterns.
-    at(light, 'dock', dx, dz, 8, 1.6, 8,
-      { y: 2.1 * scale, color: 0xa17654 });
+  // Run straight out from the low rock shoulder beside the cave. Each bay
+  // shares its entire end with the next, so the goat can use the full width.
+  const dockX = 16, dockStartZ = 17, bayLength = 8, deckTop = 2.9;
+  for (let bay = 0; bay < 3; bay++) {
+    at(light, 'dock', dockX, dockStartZ + (bay + .5) * bayLength, 6, 1.6, bayLength,
+      { y: (deckTop - .8) * scale, color: 0xa17654 });
   }
-  at(light, 'crate', 33, 33, 1.8, 1.8, 1.8,
-    { y: 3.6 * scale, color: 0xb88b58 });
-  at(light, 'barrel', 27, 29, 1.6, 2, 1.6,
-    { y: 3.7 * scale, color: 0xc08a55 });
+  at(light, 'crate', dockX + 1.85, dockStartZ + 3 * bayLength - 2, 1.8, 1.8, 1.8,
+    { y: (deckTop + .9) * scale, color: 0xb88b58 });
+  at(light, 'barrel', dockX + 1.95, dockStartZ + 2 * bayLength - 1.4, 1.6, 2, 1.6,
+    { y: (deckTop + 1) * scale, color: 0xc08a55 });
   for (let i = 0; i < 13; i++) {
     const a = turn(), r = rand(12, 30);
     const dx = Math.cos(a) * r, dz = Math.sin(a) * r;
@@ -578,9 +587,18 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
       const p = bridge.points[i]!;
       if (!p.bridge) continue;
       const side = roadSideOffset(bridge, i, bridge.width * 0.5 + 0.3 * scale);
+      const cottage = island.props.find(prop => prop.poiId === light && prop.kind === 'cottage');
+      const towardWater = bridge.points[bridge.to === light ? i-1 : i+1] ?? p;
+      let inset = 0;
+      if (cottage) {
+        const wall = { ...cottage.transform.position, sx:cottage.size.x, sz:cottage.size.z, yaw:cottage.transform.rotationY };
+        while (inset < 1 && [-1,1].some(sign => footprintOverlaps(wall,{
+          x:p.x+(towardWater.x-p.x)*inset+sign*side.x,z:p.z+(towardWater.z-p.z)*inset+sign*side.z,
+          sx:.6*scale,sz:.6*scale,yaw:0}))) inset+=.125;
+      }
       for (const sign of [-1, 1]) {
-        place('rope-rail', p.x + sign * side.x, p.z + sign * side.z,
-          0.35, 3, 0.35, light, { y: p.y + 1.1 * scale, color: 0x996b49 });
+        place('rope-rail', p.x+(towardWater.x-p.x)*inset+sign*side.x, p.z+(towardWater.z-p.z)*inset+sign*side.z,
+          0.35, 3, 0.35, light, { y: p.y+(towardWater.y-p.y)*inset+1.1*scale, color: 0x996b49 });
       }
     }
   }
@@ -609,6 +627,7 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   // Seeded hedges, trees, flowers and windblown grass: consistent density, clear paths.
   const vegetationCount = Math.max(160, Math.round(440 * scale));
   const publicGround = downtownPublicSpaces(island);
+  const buildingBounds = buildingFootprints([...island.props, ...result]);
   for (let attempt = 0, accepted = 0; attempt < vegetationCount * 8 &&
       accepted < vegetationCount; attempt++) {
     const angle = turn();
@@ -646,10 +665,14 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
         isInsideDowntownInfillFootprint(island, position.x, position.z)) continue;
     const detail = place(kind, position.x, position.z, width, height, width, near?.id,
       { shape: 'cylinder', yaw });
+    detail.wildPlant = true;
     // Keep public paths open while preserving seeded foliage draws and prop IDs.
     if (result.at(-1) === detail &&
         (downtownPublicSpaceAt(publicGround, position.x, position.z, foliageWidth * .55) ||
-          inFarmEntrance(position.x, position.z, foliageWidth, yaw))) result.pop();
+          inFarmEntrance(position.x, position.z, foliageWidth, yaw) ||
+          (['tree-oak', 'tree-pine', 'bush'].includes(kind) && foliageHitsBuilding({
+            x: position.x, z: position.z, sx: foliageWidth, sz: foliageWidth, yaw,
+          }, buildingBounds, .15 * scale)))) result.pop();
     accepted++;
   }
   const nearbyFoliageSpot = (origin: Vec2, clear: (x: number, z: number) => boolean,
@@ -886,75 +909,16 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     }
   }
 
-  // MG-12: Profile the *chosen* model rather than forcing a long, flat
-  // stepped mesh into a convex cliff. Reject buried water or a trail-side pool.
-  // Site selection retains the complete pre-waterfall dressing snapshot.
-  const trailPoints = island.roads.filter(road => road.type === 'trail')
-    .flatMap(road => road.points);
-  type CascadePlacement = Pick<PropDescriptor, 'size' | 'transform'>;
-  const poolOffTrail = (placement: CascadePlacement): boolean => {
-    const pool = cascadePoolCentre(placement, scale);
-    return trailPoints.every(point => Math.hypot(pool.x - point.x, pool.z - point.z) >=
-      placement.size.x / 2 + 1 * scale);
-  };
-  const exposedWater = (placement: CascadePlacement): boolean =>
-    cascadeWaterLine(placement, scale).every(point =>
-      gridSample(island, point.x, point.z) <= point.y + 0.2 * scale + 1e-6);
-
-  for (const site of waterfallSites({ ...island, props: [...island.props, ...result] })) {
-    const dx = site.bottom.x - site.top.x;
-    const dz = site.bottom.z - site.top.z;
-    const run = Math.hypot(dx, dz);
-    if (run < 1e-6) continue;
-    const drop = site.top.y - gridSample(island, site.bottom.x, site.bottom.z);
-    const kind = drop / run > 1.2 ? 'cascade-tall' : 'cascade';
-    const native = CASCADE_NATIVE_SIZE[kind];
-    const clamp = (wanted: number, axis: 'x' | 'y' | 'z', minimum = 0.77): number =>
-      Math.max(native[axis] * scale * minimum,
-        Math.min(native[axis] * scale * 1.3, wanted));
-    const size = {
-      x: clamp(site.width * 1.6, 'x'),
-      y: clamp(drop + 0.4 * scale, 'y', kind === 'cascade' ? 0.5 : 0.77),
-      z: clamp(run + (kind === 'cascade-tall' ? 4 : 2) * scale, 'z'),
-    };
-    const yaw = Math.atan2(dx, dz);
-    const forwardX = dx / run, forwardZ = dz / run;
-    const initialX = (site.top.x + site.bottom.x) / 2;
-    const initialZ = (site.top.z + site.bottom.z) / 2;
-    for (let step = 0; step <= 8; step++) {
-      const x = initialX + forwardX * step * 0.5 * scale;
-      const z = initialZ + forwardZ * step * 0.5 * scale;
-      // Place the base at the actual *model pool*, not the site's old
-      // bottom or the centre of the descriptor box.
-      const horizontal: CascadePlacement = {
-        size, transform: { position: { x, y: 0, z }, rotationY: yaw },
-      };
-      const pool = cascadePoolCentre(horizontal, scale);
-      const base = gridSample(island, pool.x, pool.z) - 0.2 * scale;
-      horizontal.transform.position.y = base + size.y / 2;
-      if (!exposedWater(horizontal)) continue;
-      if (!poolOffTrail(horizontal)) break;
-      const nearby = island.pois.reduce<{ id: PoiId; distance: number; radius: number } | undefined>(
-        (best, poi) => {
-          const distance = Math.hypot(x - poi.center.x, z - poi.center.z);
-          return !best || distance < best.distance ?
-            { id: poi.id, distance, radius: poi.radius } : best;
-        }, undefined);
-      const prop = place(kind, x, z, size.x / scale, size.y / scale, size.z / scale,
-        nearby && nearby.distance <= nearby.radius * 1.8 ? nearby.id : undefined,
-        { yaw, y: base + size.y / 2 });
-      prop.id = 'waterfall-cascade-' + site.id;
-      break;
-    }
-    // If no shift (up to 4 m scaled) clears all six points, do not create
-    // either a buried cascade or stray foam on the trail.
-  }
+  const cascades = makeMountainCascades({ ...island, props: [...island.props, ...result] });
+  result.push(...cascades);
+  serial += cascades.length;
 
   // WP-4: Search a true six-metre terrain drop, not authored river water
   // levels. The bridge is a river waypoint; distance is measured upstream
   // along the polyline and interpolated across segment boundaries.
   // All clearances are footprint tests against *every* collidable descriptor.
   if (gladeBridge && crossingIndex > 0) {
+    const { poolOffTrail, exposedWater } = cascadePlacementChecks(island, scale);
     interface RiverSample { x: number; z: number; width: number }
     const upstreamAt = (distance: number): RiverSample | undefined => {
       let remaining = distance;
@@ -1074,6 +1038,7 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   // Static breakables become movable in Game, outside Hay Haul's seeded supply.
   const farmObstacles = [...island.props, ...result].filter(prop => prop.collidable &&
     Math.hypot(prop.transform.position.x - farmCenter.x, prop.transform.position.z - farmCenter.z) < 70 * scale);
+  const fixedStacks = hoofingtonFieldStacks(island);
   const baleSpots = [
     [-41, -16, .2], [-39, -14, 1.1], [-42, -13, -.3], [-39, -10, .5], [-37, -14, 1.3],
   ] as const;
@@ -1084,7 +1049,9 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
       if (x > farmCenter.x - 36.5 * scale || z > farmCenter.z - 4 * scale ||
         gridSample(island, x, z) <= island.seaLevel + .6 * scale || inFarmEntrance(x, z, width, yaw)) return false;
       const footprint = { x, z, sx: width, sz: width, yaw };
-      if (hoofRoads.some(road => footprintOverlaps(footprint, road))) return false;
+      if (hoofRoads.some(road => footprintOverlaps(footprint, road)) ||
+        fixedStacks.some(({ position, size, yaw: stackYaw }) => footprintOverlaps(footprint,
+          { x: position.x, z: position.z, sx: size.x, sz: size.z, yaw: stackYaw }))) return false;
       return farmObstacles.every(prop => {
         const at = prop.transform.position;
         const trunk = prop.kind === 'tree-oak' || prop.kind === 'tree-pine'
@@ -1125,6 +1092,81 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     const ground = gridSample(finalGround, p.x, p.z);
     const delta = p.y - prop.size.y / 2 - ground;
     if (delta > 0.05 || delta < -0.15) p.y = ground + prop.size.y / 2;
+  }
+  return result;
+}
+
+type CascadePlacement = Pick<PropDescriptor, 'size' | 'transform'>;
+
+function cascadePlacementChecks(island: IslandData, scale: number) {
+  const trailPoints = island.roads.filter(road => road.type === 'trail')
+    .flatMap(road => road.points);
+  const poolOffTrail = (placement: CascadePlacement): boolean => {
+    const pool = cascadePoolCentre(placement, scale);
+    return trailPoints.every(point => Math.hypot(pool.x - point.x, pool.z - point.z) >=
+      placement.size.x / 2 + 1 * scale);
+  };
+  const exposedWater = (placement: CascadePlacement): boolean =>
+    cascadeWaterLine(placement, scale).every(point =>
+      gridSample(island, point.x, point.z) <= point.y + 0.2 * scale + 1e-6);
+  return { poolOffTrail, exposedWater };
+}
+
+export function makeMountainCascades(island: IslandData): PropDescriptor[] {
+  const scale = island.size / 600, result: PropDescriptor[] = [];
+  // MG-12: Profile the *chosen* model rather than forcing a long, flat
+  // stepped mesh into a convex cliff. Reject buried water or a trail-side pool.
+  const { poolOffTrail, exposedWater } = cascadePlacementChecks(island, scale);
+
+  for (const site of waterfallSites(island)) {
+    const dx = site.bottom.x - site.top.x;
+    const dz = site.bottom.z - site.top.z;
+    const run = Math.hypot(dx, dz);
+    if (run < 1e-6) continue;
+    const drop = site.top.y - gridSample(island, site.bottom.x, site.bottom.z);
+    const kind = drop / run > 1.2 ? 'cascade-tall' : 'cascade';
+    const native = CASCADE_NATIVE_SIZE[kind];
+    const clamp = (wanted: number, axis: 'x' | 'y' | 'z', minimum = 0.77): number =>
+      Math.max(native[axis] * scale * minimum,
+        Math.min(native[axis] * scale * 1.3, wanted));
+    const size = {
+      x: clamp(site.width * 1.6, 'x'),
+      y: clamp(drop + 0.4 * scale, 'y', kind === 'cascade' ? 0.5 : 0.77),
+      z: clamp(run + (kind === 'cascade-tall' ? 4 : 2) * scale, 'z'),
+    };
+    const yaw = Math.atan2(dx, dz);
+    const forwardX = dx / run, forwardZ = dz / run;
+    const initialX = (site.top.x + site.bottom.x) / 2;
+    const initialZ = (site.top.z + site.bottom.z) / 2;
+    for (let step = 0; step <= 8; step++) {
+      const x = initialX + forwardX * step * 0.5 * scale;
+      const z = initialZ + forwardZ * step * 0.5 * scale;
+      // Place the base at the actual *model pool*, not the site's old
+      // bottom or the centre of the descriptor box.
+      const horizontal: CascadePlacement = {
+        size, transform: { position: { x, y: 0, z }, rotationY: yaw },
+      };
+      const pool = cascadePoolCentre(horizontal, scale);
+      const base = gridSample(island, pool.x, pool.z) - 0.2 * scale;
+      horizontal.transform.position.y = base + size.y / 2;
+      if (!exposedWater(horizontal)) continue;
+      if (!poolOffTrail(horizontal)) break;
+      const nearby = island.pois.reduce<{ id: PoiId; distance: number; radius: number } | undefined>(
+        (best, poi) => {
+          const distance = Math.hypot(x - poi.center.x, z - poi.center.z);
+          return !best || distance < best.distance ?
+            { id: poi.id, distance, radius: poi.radius } : best;
+        }, undefined);
+      result.push({
+        id: 'waterfall-cascade-' + site.id, kind, size, transform: horizontal.transform,
+        ...(nearby && nearby.distance <= nearby.radius * 1.8 ? { poiId: nearby.id } : {}),
+        shape: 'cuboid', body: { type: 'static' }, collidable: false, breakable: false,
+        lickable: false, climbable: false,
+      });
+      break;
+    }
+    // If no shift (up to 4 m scaled) clears all six points, do not create
+    // either a buried cascade or stray foam on the trail.
   }
   return result;
 }

@@ -4,13 +4,14 @@ import { FlyControls } from 'three/addons/controls/FlyControls.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import {
   createWorldScene, generateIsland, hashIsland, heightAt, landAreaAtTideLevel,
-  type ColliderDescriptor, type IslandData, type WorldScene,
+  type ColliderDescriptor, type IslandData, type PoiId, type WorldScene,
 } from '../index';
 import { applyBookmarkCamera, ART_BOOKMARKS, findBookmark } from './bookmarks';
 import { updateOrbitCamera } from './orbit-terrain';
 import { paintingAssetUrl } from './reference-art';
 import { createStaticShadowCache } from './shadow-cache';
-import { createAdaptiveViewerResolution } from './adaptive-resolution';
+import { createAdaptiveViewerResolution, MAX_VIEWER_PIXEL_RATIO } from './adaptive-resolution';
+import { groundLayers } from '../district-materials';
 import { SKY_HORIZON_COLOR } from '../visual-sky';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -26,12 +27,24 @@ const tideLabel = element<HTMLOutputElement>('tide-label');
 const dayInput = element<HTMLInputElement>('day');
 const dayLabel = element<HTMLOutputElement>('day-label');
 const labels = element<HTMLDivElement>('labels');
+const viewSettings = element<HTMLDivElement>('view-settings');
+const settingsToggle = element<HTMLButtonElement>('toggle-view-settings');
+function showViewSettings(open: boolean): void {
+  if (!open && viewSettings.contains(document.activeElement)) settingsToggle.focus();
+  viewSettings.hidden = !open;
+  settingsToggle.setAttribute('aria-expanded', String(open));
+}
+const compactViewer = matchMedia('(max-width: 650px), (max-height: 500px)');
+showViewSettings(!compactViewer.matches);
+compactViewer.addEventListener('change', event => showViewSettings(!event.matches));
+settingsToggle.addEventListener('click', () => showViewSettings(viewSettings.hidden));
 const stats = element<HTMLDivElement>('stats');
 const poiToggle = element<HTMLInputElement>('show-pois');
 const colliderToggle = element<HTMLInputElement>('show-colliders');
 const bookmarkInput = element<HTMLSelectElement>('bookmark');
 const compareToggle = element<HTMLInputElement>('compare');
 const presetInput = element<HTMLSelectElement>('preset');
+const resolutionInput = element<HTMLSelectElement>('resolution');
 const reference = element<HTMLElement>('reference');
 const referenceImage = element<HTMLImageElement>('reference-image');
 const referenceCaption = element<HTMLElement>('reference-caption');
@@ -47,7 +60,11 @@ bookmarkInput.value = '07';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 const resolutionBudget = createAdaptiveViewerResolution(window.devicePixelRatio);
-renderer.setPixelRatio(resolutionBudget.ratio);
+function applyRenderResolution(): void {
+  resolutionBudget.reset();
+  renderer.setPixelRatio(resolutionInput.value === 'adaptive' ? resolutionBudget.ratio : MAX_VIEWER_PIXEL_RATIO);
+}
+applyRenderResolution();
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 // These static casters/light need one shadow pass per change, not one every frame.
@@ -130,6 +147,7 @@ scene.add(streetGoat);
 
 let island: IslandData;
 let worldView: WorldScene;
+let bookmarkDistrict: PoiId | undefined;
 function updateCameraControls(delta: number): void {
   if (orbit.enabled) updateOrbitCamera(camera, orbit, island);
   else fly.update(delta);
@@ -148,10 +166,10 @@ function applyDayNight(phase: number): void {
   syncFogColor();
 }
 // Share the invalidation path with the live viewer and the bookmark exporter.
-function renderWorldFrame(): void {
-  if (worldView.updateCulling(camera)) shadowCache.invalidate();
+function renderWorldFrame(viewCamera = camera): void {
+  if (worldView.updateCulling(viewCamera)) shadowCache.invalidate();
   shadowCache.beforeRender();
-  renderer.render(scene, camera);
+  renderer.render(scene, viewCamera);
 }
 let colliderDebug: THREE.Group | null = null;
 const labelById = new Map<string, HTMLDivElement>();
@@ -161,6 +179,7 @@ let elapsed = 0;
 let fps = 60;
 let sampleSeconds = 0;
 let capturing = false;
+let profilingPreview = false;
 
 function makeColliderGeometry(collider: ColliderDescriptor): THREE.BufferGeometry {
   if (collider.shape === 'heightfield') {
@@ -172,6 +191,12 @@ function makeColliderGeometry(collider: ColliderDescriptor): THREE.BufferGeometr
   if (collider.shape === 'cylinder') {
     const radius = Math.max(collider.size.x, collider.size.z) / 2;
     return new THREE.CylinderGeometry(radius, radius, collider.size.y, 8);
+  }
+  if (collider.shape === 'trimesh') {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(collider.vertices!, 3));
+    geometry.setIndex(new THREE.BufferAttribute(collider.indices!, 1));
+    return geometry;
   }
   const points: THREE.Vector3[] = [];
   const vertices = collider.vertices!;
@@ -262,6 +287,7 @@ function regenerate(): void {
 function applyBookmark(id: string): void {
   const mark = findBookmark(id);
   if (!mark || !worldView) return;
+  bookmarkDistrict = mark.district;
   // Bookmark 08 is explicitly a third-person village composition; 11 uses
   // the same foreground scale reference among the downtown shop fronts.
   streetGoat.visible = id === '08' || id === '11';
@@ -292,7 +318,7 @@ function applyBookmark(id: string): void {
   worldView.setTideLevel(mark.tide);
   referenceImage.src = paintingAssetUrl(mark.image);
   referenceImage.alt = mark.label + ' environment concept art';
-  referenceCaption.textContent = mark.label + ' · live view / original painting';
+  referenceCaption.textContent = mark.label + ' · concept art';
   reference.hidden = !compareToggle.checked;
   updateStats();
 }
@@ -305,6 +331,7 @@ async function captureAllBookmarks(): Promise<void> {
   if (capturing) return;
   capturing = true;
   captureButton.disabled = true;
+  resolutionInput.disabled = true;
   const originalLabel = captureButton.textContent;
   const saved = {
     id: bookmarkInput.value,
@@ -396,6 +423,7 @@ async function captureAllBookmarks(): Promise<void> {
     renderer.setSize(window.innerWidth, window.innerHeight);
     capturing = false;
     captureButton.disabled = false;
+    resolutionInput.disabled = false;
     if (captureButton.textContent?.startsWith('Capturing')) {
       captureButton.textContent = originalLabel;
     }
@@ -444,6 +472,7 @@ poiToggle.addEventListener('change', () => {
   labels.style.display = poiToggle.checked ? 'block' : 'none';
 });
 colliderToggle.addEventListener('change', showDebug);
+resolutionInput.addEventListener('change', applyRenderResolution);
 window.addEventListener('resize', () => {
   setCameraAspect(window.innerWidth / window.innerHeight);
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -457,6 +486,29 @@ if (new URLSearchParams(window.location.search).has('profile')) {
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
   Object.assign(window, {
     __worldProfile: {
+      /** Sample the reported coastal-road frame from shoulder to shoulder.
+       * Coordinates refer to the 1200 by 750 reference shot and scale with FOV. */
+      lighthouseRoadPixels(): number[][] {
+        const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
+        const eye = new THREE.PerspectiveCamera(62, width / height, camera.near, camera.far);
+        eye.position.set(-239, 51, 9.1);
+        eye.lookAt(-239, 0, 9);
+        eye.updateMatrixWorld();
+        try {
+          applyDayNight(.48);
+          renderWorldFrame(eye);
+          const pixel = new Uint8Array(4), samples: number[][] = [];
+          for (const row of [570, 605, 640, 675, 710]) for (const column of [1002, 1021, 1040, 1059]) {
+            const x = width / 2 + (column + (row - 570) * .14 - 600) * height / 750;
+            gl.readPixels(Math.floor(x), height - 1 - Math.floor(row * height / 750), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            samples.push(Array.from(pixel.subarray(0, 3)));
+          }
+          return samples;
+        } finally {
+          applyDayNight(Number(dayInput.value));
+          renderWorldFrame();
+        }
+      },
       pixelRatio(ratio: number): void {
         renderer.setPixelRatio(THREE.MathUtils.clamp(ratio, 0.5, 2));
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -518,9 +570,18 @@ if (new URLSearchParams(window.location.search).has('profile')) {
           target: orbit.target.toArray(),
         };
       },
+      groundFinishState(zone: string) {
+        const mesh = worldView.group.getObjectByName('ground-finish-' + zone);
+        const layers = mesh instanceof THREE.Mesh && mesh.material.map ? groundLayers.get(mesh.material.map) : undefined;
+        const programs = (renderer.info.programs ?? []).filter(p => p.cacheKey.includes('-district-ground-v1'));
+        const linked = programs.filter(p => gl.getProgramParameter(p.program as WebGLProgram, gl.LINK_STATUS));
+        const edgeSampler = linked.some(p => gl.getUniformLocation(p.program as WebGLProgram, 'groundEdge') !== null);
+        return { maps: layers?.maps?.length ?? 0, mix: layers?.mix.value ?? 0, edgeSampler,
+          programs: programs.length, linked: linked.length };
+      },
       /** Source-model QA at the painting's bookmark-11 camera. */
       downtownState(): { loaded: boolean; models: number; triangles: number;
-        signs: number; awnings: boolean } {
+        awnings: boolean } {
         const root = worldView.group.getObjectByName('downtown-library-models');
         const batch = root?.getObjectByName('downtown-library-batched');
         return {
@@ -530,7 +591,6 @@ if (new URLSearchParams(window.location.search).has('profile')) {
             node instanceof THREE.Mesh && node.name.startsWith('downtown-library-batched')
               ? count + (node.geometry.index?.count ??
                 node.geometry.getAttribute('position').count) / 3 : count, 0) ?? 0,
-          signs: Number(root?.userData['signCount'] ?? 0),
           awnings: Boolean(root?.getObjectByName('downtown-striped-awnings')),
         };
       },
@@ -557,6 +617,24 @@ if (new URLSearchParams(window.location.search).has('profile')) {
                 node.geometry.getAttribute('position').count) / 3 : count, 0) ?? 0,
         };
       },
+      /** Render one real bookmark frame and let Chrome composite it without
+       * the continuous animation loop competing for the software GPU.
+       * The CI harness captures the page surface after this promise resolves.
+       */
+      async preparePreview(id: string): Promise<string> {
+        if (!findBookmark(id)) throw new Error('Unknown bookmark: ' + id);
+        profilingPreview = true;
+        bookmarkInput.value = id;
+        applyBookmark(id);
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        worldView.update(elapsed);
+        updateCameraControls(1 / 60);
+        renderWorldFrame();
+        // Yield past the rendered frame before asking CDP for the surface.
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        return bookmarkInput.value;
+      },
+      endPreview(): void { profilingPreview = false; },
       measure(frames = 16): {
         frameTimesMs: number[]; drawCalls: number; triangles: number;
         width: number; height: number; pixelRatio: number; gpu: string;
@@ -585,15 +663,14 @@ if (new URLSearchParams(window.location.search).has('profile')) {
   });
 }
 renderer.setAnimationLoop(() => {
-  if (capturing) return;
+  if (capturing || profilingPreview) return;
   const rawDelta = clock.getDelta();
   const delta = Math.min(rawDelta, 0.08);
   // Measure real delivered-frame time, including browser composition. A tab
   // coming back from suspension must never be interpreted as a slow GPU.
-  const nextRatio = document.hidden ? null : resolutionBudget.frame(rawDelta);
-  if (nextRatio !== null) {
-    renderer.setPixelRatio(nextRatio);
-    renderer.setSize(window.innerWidth, window.innerHeight);
+  if (resolutionInput.value === 'adaptive' && !document.hidden) {
+    const nextRatio = resolutionBudget.frame(rawDelta);
+    if (nextRatio !== null) renderer.setPixelRatio(nextRatio);
   }
   elapsed += delta;
   fps = fps * 0.90 + (1 / Math.max(delta, 0.001)) * 0.10;
@@ -601,16 +678,21 @@ renderer.setAnimationLoop(() => {
   worldView.update(elapsed);
   updateCameraControls(delta);
   if (poiToggle.checked) {
+    const district = orbit.enabled ? bookmarkDistrict : undefined;
     for (const poi of island.pois) {
       const node = labelById.get(poi.id)!;
+      if (district && poi.id !== district) {
+        node.style.display = 'none';
+        continue;
+      }
       projected.set(poi.center.x, poi.center.y + (poi.id === 'mt-gigga' ? 13 : 10), poi.center.z)
         .project(camera);
       const visible = projected.z >= -1 && projected.z <= 1 &&
-        Math.abs(projected.x) < 1.1 && Math.abs(projected.y) < 1.1;
+        Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1;
       node.style.display = visible ? 'block' : 'none';
       if (visible) {
-        node.style.left = ((projected.x * 0.5 + 0.5) * window.innerWidth).toFixed(1) + 'px';
-        node.style.top = ((-projected.y * 0.5 + 0.5) * window.innerHeight).toFixed(1) + 'px';
+        node.style.setProperty('--poi-x', ((projected.x * 0.5 + 0.5) * window.innerWidth).toFixed(1) + 'px');
+        node.style.setProperty('--poi-y', ((-projected.y * 0.5 + 0.5) * window.innerHeight).toFixed(1) + 'px');
       }
     }
   }

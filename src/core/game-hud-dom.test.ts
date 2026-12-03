@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GameHud } from './GameHud';
+import { buildShortfall } from './GameHudState';
 import type { Game } from './Game';
 import type { Vec3 } from '../world';
-import { fitGigCardText } from './GigCardLayout';
 import type { HayHaulGuidance } from './GigPresentation';
 import { frame, goat, readyMatch } from '../modes/test-utils';
 
@@ -65,19 +65,6 @@ class ElementStub {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('live free-roam HUD DOM', () => {
-  it('clears previous desktop font overrides and lets the portrait gig card grow', () => {
-    const removeProperty = vi.fn();
-    const label = { style: { removeProperty } };
-    const paper = { clientHeight: 72 };
-    const computedStyle = vi.fn(() => ({ position: 'static' }));
-    vi.stubGlobal('getComputedStyle', computedStyle);
-    const card = { querySelector: (selector: string) => selector === '.gg-gig-paper' ? paper : label };
-    fitGigCardText(card as unknown as HTMLElement);
-    expect(removeProperty).toHaveBeenCalledTimes(4);
-    expect(removeProperty).toHaveBeenCalledWith('font-size');
-    expect(computedStyle).toHaveBeenCalledExactlyOnceWith(paper);
-  });
-
   it('reuses one climb flag for active Rising Tide and preserves the Free Roam contract target', () => {
     const flag = { setAttribute: vi.fn() };
     const origin = { x: 0, z: 0 };
@@ -202,6 +189,12 @@ describe('live free-roam HUD DOM', () => {
       expect(placement.hidden).toBe(false);
       expect(placement.textContent).toBe('NEEDS SUPPORT');
       expect(placement.dataset.ready).toBe('false');
+
+      for (const [hay, message] of [[1, 'NEED 3 HAY · 1 WOOD'], [4, 'NEED 1 WOOD']] as const) {
+        hud.setBuildPreview({ valid: false, reason: 'cost' }, 'keyboard-mouse',
+          buildShortfall('ramp', { hay, wood: 0, scrap: 3 }));
+        expect(placement.textContent).toBe(message);
+      }
 
       hud.setBuildPreview({ valid: true, snapped: {
         type: 'floor', cell: { x: 0, y: 0, z: 0 }, rotation: 0,

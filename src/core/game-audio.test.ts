@@ -42,7 +42,7 @@ function fixture() {
   const game = {
     island: {
       size: 10, resolution: 2, seaLevel: 0, tideLevels: [0, 10],
-      biomeMap: new Uint8Array(4).fill(2), zoneMap: new Uint8Array(4).fill(1), pois: [],
+      biomeMap: new Uint8Array(4).fill(2), zoneMap: new Uint8Array(4).fill(1), pois: [], props: [], colliders: [],
     },
     isAbovePierDeck: () => false,
     goat, rules: { events, style: { combo: { count: 3 }, meter: 67 } },
@@ -63,7 +63,7 @@ function fixture() {
     beginResultAudio: vi.fn<(kind: 'gig' | 'party') => number | null>(() => null),
     endResultAudio: vi.fn(),
     setMenuAudio: vi.fn(),
-    clearVoices: vi.fn(),
+    clearVoices: vi.fn(), stopCue: vi.fn(), playRecordedUi: vi.fn().mockResolvedValue(true),
     play: vi.fn(() => true),
     updateFrame: vi.fn((_frame: AudioFrame) => {}),
     setSettings: vi.fn((settings: Partial<AudioSettings>) =>
@@ -76,6 +76,21 @@ function fixture() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('core audio render bridge', () => {
+  it('uses the offshore pier deck and passes weather and cover to the environment mix', () => {
+    const f = fixture();
+    vi.spyOn(f.game, 'isAbovePierDeck').mockReturnValue(true);
+    const bridge = new GameAudio(f.game, f.audio);
+    try {
+      bridge.frame(1 / 60, { position: V(0, 4, 0), forward: V(0, 0, -1), up: V(0, 1, 0) },
+        false, { rain: .55, wet: .8 }, true);
+      const frame = f.audio.updateFrame.mock.calls[0]![0];
+      expect(frame.state?.poi).toBe('baa-ardwalk');
+      expect(frame.environment).toEqual({
+        rain: .55, wet: .8, sheltered: true, atPier: true, mill: 0, turbine: 0,
+      });
+    } finally { bridge.dispose(); }
+  });
+
   it('updates a fake AudioEngine once per frame with every lane drained exactly once', () => {
     const f = fixture();
     const bridge = new GameAudio(f.game, f.audio);
@@ -238,11 +253,11 @@ describe('core audio render bridge', () => {
         volume: .25, musicVolume: .4, effectsVolume: .75 };
       bridge.setVolumes(settings);
       expect(f.audio.setSettings).toHaveBeenCalledWith({
-        master: .25, music: .4, sfx: .75, ui: .75 * .7 / .88,
+        master: .25, music: .4, sfx: .75, ui: .75 * .7 / .88, ambience: .75 * .43 / .88,
       });
       bridge.setVolumes({ ...settings, effectsVolume: 0 });
       expect(f.audio.setSettings).toHaveBeenLastCalledWith({
-        master: .25, music: .4, sfx: 0, ui: 0,
+        master: .25, music: .4, sfx: 0, ui: 0, ambience: 0,
       });
       expect(validateSettings(JSON.parse(JSON.stringify(settings)))).toEqual(settings);
       expect(validateSettings({ volume: .55 })).toEqual({

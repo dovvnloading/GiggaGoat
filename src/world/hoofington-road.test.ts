@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
-import { createWorldScene, generateIsland } from './index';
+import { buildRapierColliders, createWorldScene, generateIsland } from './index';
 import { makeLocalStreets } from './roads';
+import { HOOFINGTON_FRONT_WALKS } from './hoofington-entrances';
+import { HOOFINGTON_VERGE_WIDTH } from './hoofington-verge';
+import { gridSample } from './terrain';
 
 interface Footprint { minX: number; maxX: number; minZ: number; maxZ: number }
 
@@ -16,6 +20,42 @@ function intersectsRoad(
 }
 
 describe('Hoofington E1: road surface and painted crossing', () => {
+  it('supports goats at the rendered curb and sidewalk on both sides of the street', async () => {
+    await RAPIER.init();
+    const island = generateIsland();
+    const farm = island.pois.find(p => p.id === 'hoofington')!.center;
+    const street = makeLocalStreets(island).find(road => road.from === 'hoofington')!;
+    const view = createWorldScene(island);
+    const physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    try {
+      const { paths } = buildRapierColliders(physics, island);
+      const verge = view.group.getObjectByName('hoofington-street-verge')!;
+      const down = new THREE.Vector3(0, -1, 0);
+      const rendered = new THREE.Raycaster(new THREE.Vector3(), down);
+      view.group.updateMatrixWorld(true);
+      for (const offset of [-29.7, -12.4, 4, 16.2, 31.8]) {
+        for (const side of [-1, 1]) {
+          for (const vergeOffset of [.18, .62, 1.65]) {
+            const x = farm.x + side * (street.width / 2 + vergeOffset);
+            const z = farm.z + offset;
+            const y = 20;
+            const label = `Hoofington at ${x}, ${z}`;
+            rendered.ray.origin.set(x, y, z);
+            const renderHit = rendered.intersectObject(verge)[0];
+            expect(renderHit, label).toBeDefined();
+            const physicsRay = new RAPIER.Ray({ x, y, z }, down);
+            const pathHit = Math.min(...paths.map(path => path.castRay(physicsRay, y, false))
+              .filter(distance => distance >= 0));
+            expect(pathHit, label).toBeCloseTo(renderHit!.distance, 4);
+          }
+        }
+      }
+    } finally {
+      physics.free();
+      view.dispose();
+    }
+  });
+
   it('renders one asphalt deck through the village and joins both approach roads', () => {
     const island = generateIsland({ seed: 'billy-isle' });
     const farm = island.pois.find(p => p.id === 'hoofington')!.center;
@@ -79,6 +119,33 @@ describe('Hoofington E1: road surface and painted crossing', () => {
           if (item instanceof THREE.Mesh) inspectTriangles(item);
         }
 
+        const walks = details.getObjectByName('ground-detail-village-walks')!;
+        const sidewalks = view.group.getObjectByName('hoofington-street-verge')!;
+        const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+        const heightAt = (mesh: THREE.Object3D, x: number, z: number) => {
+          ray.ray.origin.set(x, 50, z);
+          const hit = ray.intersectObject(mesh)[0];
+          expect(hit, `${mesh.name} at ${x}, ${z} in ${seed}`).toBeDefined();
+          return hit!.point.y;
+        };
+        const verge = road.width / (2 * scale) + HOOFINGTON_VERGE_WIDTH;
+        for (const { side, entryZ, points } of HOOFINGTON_FRONT_WALKS) {
+          const entry = centre.z + entryZ * scale;
+          const outer = centre.x + (verge + .012) * scale * side;
+          const inner = centre.x + (verge - .012) * scale * side;
+          expect(Math.abs(heightAt(walks, outer, entry) - heightAt(sidewalks, inner, entry)))
+            .toBeLessThan(.025 * scale);
+          const route = [[verge, entryZ], ...points] as const;
+          for (let i = 1; i < route.length; i++) {
+            const [aX, aZ] = route[i - 1]!, [bX, bZ] = route[i]!;
+            for (const t of [.18, .49, .82, .998]) {
+              const x = centre.x + THREE.MathUtils.lerp(aX, bX, t) * scale * side;
+              const z = centre.z + THREE.MathUtils.lerp(aZ, bZ, t) * scale;
+              expect(heightAt(walks, x, z)).toBeGreaterThan(gridSample(island, x, z) + .01 * scale);
+            }
+          }
+        }
+
         // The authored flat/large props must stay on the neighbouring lawns.
         const surfaceKinds = new Set(['platform', 'bridge', 'ramp', 'hay-bale', 'ledge']);
         for (const prop of island.props) {
@@ -110,7 +177,9 @@ describe('Hoofington E1: road surface and painted crossing', () => {
       const mesh = view.group.getObjectByName('hoofington-zebra-crossing') as THREE.Mesh;
       expect(mesh).toBeInstanceOf(THREE.Mesh);
       expect(mesh).not.toBeInstanceOf(THREE.InstancedMesh);
-      const material = mesh.material as THREE.MeshBasicMaterial;
+      const material = mesh.material as THREE.MeshLambertMaterial;
+      expect(material).toBeInstanceOf(THREE.MeshLambertMaterial);
+      expect(mesh.receiveShadow).toBe(true);
       expect(material.color.getHex()).toBe(0xffffff);
       expect(material.polygonOffset).toBe(true);
       const geometry = mesh.geometry;
@@ -150,6 +219,38 @@ describe('Hoofington E1: road surface and painted crossing', () => {
 });
 
 describe('Downtown street verge', () => {
+  it('puts physical support under every visible curb, sidewalk and shopfront triangle', async () => {
+    await RAPIER.init();
+    const island = generateIsland();
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    const view = createWorldScene(island);
+    try {
+      const { paths } = buildRapierColliders(world, island);
+      const down = { x: 0, y: -1, z: 0 };
+      view.group.updateMatrixWorld(true);
+      for (const name of ['raised-stone-curbs', 'paved-village-sidewalks', 'ground-detail-city-frontages']) {
+        const mesh = view.group.getObjectByName(name) as THREE.Mesh;
+        const pos = mesh.geometry.getAttribute('position'), indices = mesh.geometry.index!;
+        let checked = 0;
+        for (let i = 0; i < indices.count; i += 3) {
+          const corners = [0, 1, 2].map(k => new THREE.Vector3()
+            .fromBufferAttribute(pos, indices.getX(i + k)).applyMatrix4(mesh.matrixWorld));
+          const [a, b, c] = corners as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+          if ((b.z-a.z)*(c.x-a.x) - (b.x-a.x)*(c.z-a.z) < .00001) continue;
+          const center = a.add(b).add(c).multiplyScalar(1/3);
+          const ray = new RAPIER.Ray({x:center.x,y:center.y+.5,z:center.z}, down);
+          const hits = paths.map(path => path.castRay(ray, .9, false)).filter(t => t >= 0);
+          expect(hits.some(t => Math.abs(t - .5) < .002), name + ' triangle ' + i/3).toBe(true);
+          checked++;
+        }
+        expect(checked).toBeGreaterThan(40);
+      }
+    } finally {
+      view.dispose();
+      world.free();
+    }
+  });
+
   it('joins the curb and sidewalk over every grade change and follows the actual asphalt and terrain', () => {
     const island = generateIsland();
     const { width, points } = makeLocalStreets(island).find(road => road.from === 'downtown-bleatsville')!;

@@ -9,6 +9,9 @@ import { createWorldScene, generateIsland, heightAt } from '../world';
 import { boardwalkFarEnd, boardwalkPierDecks, SPLASH_DIVE_BOARD_ID } from '../world/boardwalk';
 import { DAM_DECK_HEIGHT, getDamPlacement } from '../world/the-dam';
 import { DAM_PINES_ROAD } from '../world/roads';
+import { reuseIslandLayouts } from '../../scripts/tests/island-fixture';
+
+reuseIslandLayouts();
 
 const create = (): Promise<Game> => Game.create({ seed: 'first-playable-test', resolution: 97 });
 const ticks = (game: Game, count: number, input: Parameters<Game['step']>[0] = {}): void => {
@@ -37,6 +40,24 @@ function walkTo(game: Game, target: { x: number; z: number }): void {
 }
 
 describe('Walkable roads and coastal routes', () => {
+  it('walks Orchard Crescent between the main roads and bounces on an outer play yard', async () => {
+    const game = await Game.create({ seed: 'billy-isle' });
+    try {
+      const orchard = game.island.streets!.find(s => s.id === 'orchard')!;
+      const start = orchard.points[0]!;
+      standAt(game, start.x, start.z);
+      for (const point of orchard.points.slice(1)) walkTo(game, point);
+      const spring = game.surfaceMarkers.find(p => p.kind === 'trampoline' && p.id.startsWith('street-'))!;
+      game.teleport(V(spring.position.x, spring.position.y + 1.3, spring.position.z));
+      let peak = spring.position.y;
+      for (let i = 0; i < 120; i++) {
+        game.step();
+        peak = Math.max(peak, game.goat.torso.translation().y);
+      }
+      expect(peak).toBeGreaterThan(spring.position.y + 3);
+    } finally { game.dispose(); }
+  });
+
   it('lets both Downtown approaches reach the board from a clear street lane', async () => {
     const game = await Game.create();
     try {
@@ -565,6 +586,24 @@ describe('First playable — real Billy Isle with Rapier, gameplay and chaos', (
     } finally { game.dispose(); }
   });
 
+  it('keeps the pier cargo available and pops its soda barrel once on a charged strike', async () => {
+    const game = await create();
+    try {
+      ticks(game, 180);
+      const cargo = game.island.props.filter(p => p.poiId === 'baa-ardwalk' &&
+        (p.kind === 'crate' || p.kind === 'barrel'));
+      for (const p of cargo) expect(game.colliders.bodies.get(p.id)?.isDynamic(), p.id).toBe(true);
+      const soda = cargo.find(p => p.kind === 'barrel' && p.id.endsWith('0'))!;
+      const p = game.colliders.bodies.get(soda.id)!.translation();
+      const pops: number[] = [];
+      game.chains.events.on(e => { if (e.type === 'sodaPop') pops.push(e.bodyHandle); });
+      game.teleport(V(p.x, p.y - soda.size.y / 2, p.z + 1.35), 0);
+      ticks(game, 70, { cameraYaw: 0, chargeHeadbutt: true });
+      game.step({ cameraYaw: 0 });
+      expect(pops).toEqual([game.colliders.bodies.get(soda.id)!.handle]);
+    } finally { game.dispose(); }
+  });
+
   it('charges a headbutt through GoatAbilities and moves a real dynamic prop with physical momentum', async () => {
     const game = await create();
     try {
@@ -656,6 +695,37 @@ describe('First playable — real Billy Isle with Rapier, gameplay and chaos', (
     } finally { game.dispose(); }
   });
 
+  it('kicks off the Hoofington silo, opens the purchased sail, steers clear and lands', async () => {
+    const game = await Game.create();
+    try {
+      const silo = game.island.props.find(prop => prop.kind === 'silo')!.transform.position;
+      const x = silo.x + 5.25, z = silo.z + 1.1;
+      game.rules.wallet.credit(30);
+      expect(game.rules.unlocks.purchase('glide').ok).toBe(true);
+      game.teleport(V(x, heightAt(game.island, x, z) + .02, z), .89);
+      ticks(game, 60);
+      ticks(game, 175, { moveZ: 1, cameraYaw: -Math.PI / 2 });
+      const motor = game.goat.locomotion;
+      expect(motor.isClinging).toBe(true);
+      const launch = game.goat.torso.translation();
+      const launchInput = { jump: true, glide: true, moveZ: 1, cameraYaw: Math.PI / 2 };
+      game.step(launchInput);
+      expect(motor.isClinging).toBe(false);
+      expect(game.goat.torso.linvel().y).toBeGreaterThan(2);
+      for (let f = 0; f < 65 && !motor.isGliding; f++) game.step(launchInput);
+      expect(motor.isGliding).toBe(true);
+      ticks(game, 36, launchInput);
+      expect(game.goat.torso.translation().x - launch.x).toBeGreaterThan(2);
+      ticks(game, 22, { ...launchInput, cameraYaw: 0 });
+      expect(motor.glideBank).toBeLessThan(-.10);
+      game.step({});
+      expect(motor.isGliding).toBe(false);
+      for (let f = 0; f < 240 && !motor.grounded; f++) game.step({});
+      expect(motor.grounded).toBe(true);
+      expect(game.respawns).toBe(0);
+    } finally { game.dispose(); }
+  });
+
   it('climbs the northwest Mt Gigga face with normal movement from its base', async () => {
     const game = await Game.create();
     try {
@@ -681,11 +751,54 @@ describe('First playable — real Billy Isle with Rapier, gameplay and chaos', (
     } finally { game.dispose(); }
   });
 
-  it('keeps the Hoofington street clear and launches a goat from the adjacent lawn', async () => {
+  it.each([
+    { dx: 5.25, dz: 1.1, facing: .89, input: { moveZ: 1, cameraYaw: -Math.PI / 2 } },
+    { dx: 3.73, dz: 2.67, facing: .89, input: { moveZ: 1, cameraYaw: -Math.PI / 2 } },
+    { dx: 3.92, dz: 3.03, facing: -3.07, input: { moveX: -1, cameraYaw: .674 } },
+    { dx: 4.02, dz: 3.22, facing: 2.84, input: { moveX: -1, cameraYaw: .6265 } },
+    { dx: 5.64, dz: .71, facing: -1.8, input: { moveX: -1, cameraYaw: -.353 } },
+    { dx: .14, dz: 8.04, facing: 2.24, ticksToRun: 260, input: { moveZ: 1, cameraYaw: -.12 } },
+    { dx: 6.5, dz: 7.83, facing: 2.20, ticksToRun: 280, input: { moveX: -1, cameraYaw: .6265 } },
+    { dx: 8, dz: -.25, facing: 0, billy: true, ticksToRun: 275, input: { moveX: -1, cameraYaw: .02 } },
+  ])('keeps a continuous grip on the Hoofington silo from ($dx, $dz)', async ({ dx, dz, facing, input, billy, ticksToRun = 180 }) => {
+    const game = await Game.create();
+    try {
+      if (billy) {
+        game.rules.awardStyle({ type: 'flip' });
+        game.rules.awardStyle({ type: 'destruction' });
+        game.rules.awardStyle({ type: 'topple' });
+      }
+      ticks(game, 90);
+      if (billy) expect(game.goat.size).toBe(1);
+      const silo = game.island.props.find(prop => prop.kind === 'silo')!;
+      const { x, z } = silo.transform.position;
+      const startX = x + dx;
+      const startZ = z + dz;
+      game.teleport(V(startX, heightAt(game.island, startX, startZ) + .02, startZ), facing);
+      ticks(game, 60);
+      const transitions: string[] = [];
+      const off = game.goat.events.on(event => {
+        if (event.type === 'wallClingStart' || event.type === 'wallClingEnd' || event.type === 'ragdollStart') {
+          transitions.push(event.type);
+        }
+      });
+      const base = game.goat.torso.translation().y;
+      ticks(game, ticksToRun, input);
+      expect(game.goat.torso.translation().y - base).toBeGreaterThan(4);
+      expect(transitions).toEqual(['wallClingStart']);
+      ticks(game, 10);
+      expect(transitions).toEqual(['wallClingStart']);
+      game.step({ jump: true });
+      expect(transitions).toEqual(['wallClingStart', 'wallClingEnd']);
+      off();
+    } finally { game.dispose(); }
+  });
+
+  it('keeps the Hoofington street clear and launches a goat from the pasture springboard', async () => {
     const game = await Game.create();
     try {
       const farm = game.island.pois.find(p => p.id === 'hoofington')!.center;
-      const pad = game.surfaceMarkers.find(surface => surface.kind === 'launch')!;
+      const pad = game.surfaceMarkers.find(surface => surface.farmSpringboard)!;
       expect(pad.position.x - pad.halfExtents.x).toBeGreaterThan(farm.x + 6.7);
       const ground = game.colliders.terrain.castRay(
         new RAPIER.Ray(V(pad.position.x, pad.position.y + 2, pad.position.z), V(0, -1, 0)), 4, false);
@@ -705,9 +818,9 @@ describe('First playable — real Billy Isle with Rapier, gameplay and chaos', (
       walkTo(game, { x: lane, z: farm.z - 4 });
       expect(launched).toHaveLength(0);
 
-      // Cross the sidewalk into the lawn and approach the pad along its arrow.
+      // Approach the springboard from within the play yard.
       const southEdge = pad.position.z + pad.halfExtents.z + 1;
-      walkTo(game, { x: lane, z: southEdge });
+      standAt(game, pad.position.x + 1.5, southEdge + .8);
       walkTo(game, { x: pad.position.x, z: southEdge });
       game.step({ moveZ: 1, cameraYaw: 0, jump: true });
       for (let i = 0; i < 105 && torsoLaunches.length === 0; i++)
@@ -721,10 +834,12 @@ describe('First playable — real Billy Isle with Rapier, gameplay and chaos', (
       expect(highest).toBeGreaterThan(pad.position.y + 3);
       const landed = game.goat.torso.translation();
       const landingGround = heightAt(game.island, landed.x, landed.z);
+      const landingSurface = game.goat.locomotion.groundHit;
       expect(landed.x).toBeGreaterThan(farm.x + 5);
       expect(landed.z).toBeLessThan(pad.position.z - pad.halfExtents.z - .4);
       expect(landingGround).toBeGreaterThan(game.water.seaLevel);
-      expect(landed.y).toBeLessThan(landingGround + 1.4);
+      expect(landingSurface?.point.y).toBeGreaterThan(game.water.seaLevel);
+      expect(landed.y - landingSurface!.point.y).toBeLessThan(1.4);
       expect(game.goat.locomotion.grounded).toBe(true);
     } finally { game.dispose(); }
   });

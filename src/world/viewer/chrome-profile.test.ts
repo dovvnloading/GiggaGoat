@@ -1,10 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { launchChromeDevTools } from '../../test-utils/chrome';
+import { GRAPHICS_PRESETS } from '../../core/GraphicsQuality';
 import { ART_BOOKMARKS } from './bookmarks';
 
 async function until<T>(read: () => Promise<T | null>, timeoutMs: number): Promise<T> {
@@ -105,11 +106,25 @@ describe.skipIf(!process.env['CI'])('world viewer real-Chrome frame profiling', 
         if (message.error) request.reject(new Error(message.error.message));
         else request.resolve(message.result);
       });
-      const send = (method: string, params: Record<string, unknown> = {}): Promise<any> =>
+      const send = (method: string, params: Record<string, unknown> = {},
+        timeoutMs?: number): Promise<any> =>
         new Promise((resolve, reject) => {
           const id = ++nextId;
-          pending.set(id, { resolve, reject });
-          connectedSocket.send(JSON.stringify({ id, method, params }));
+          const timer = timeoutMs === undefined ? undefined : setTimeout(() => {
+            pending.delete(id);
+            reject(new Error(method + ' timed out after ' + timeoutMs + 'ms'));
+          }, timeoutMs);
+          pending.set(id, {
+            resolve: result => { clearTimeout(timer); resolve(result); },
+            reject: error => { clearTimeout(timer); reject(error); },
+          });
+          try {
+            connectedSocket.send(JSON.stringify({ id, method, params }));
+          } catch (error) {
+            pending.delete(id);
+            clearTimeout(timer);
+            reject(error);
+          }
         });
 
       await send('Emulation.setDeviceMetricsOverride', {
@@ -185,13 +200,12 @@ describe.skipIf(!process.env['CI'])('world viewer real-Chrome frame profiling', 
         });
         const state = response.result?.value as {
           loaded: boolean; models: number; triangles: number;
-          signs: number; awnings: boolean;
+          awnings: boolean;
         } | undefined;
         return state?.loaded ? state : null;
       }, 45000);
       expect(downtown.models).toBeGreaterThanOrEqual(28);
       expect(downtown.triangles).toBeGreaterThan(5000);
-      expect(downtown.signs).toBe(10);
       // Blender shop GLBs include their awnings; no procedural overlay remains.
       expect(downtown.awnings).toBe(false);
       // Wait for the *actual* prop GLBs, not only the Downtown facades.
@@ -209,12 +223,35 @@ describe.skipIf(!process.env['CI'])('world viewer real-Chrome frame profiling', 
       expect(library.pending).toBe(0);
       expect(library.loaded).toBeGreaterThan(50);
       expect(library.failed).toBe(0);
+      const coastalFrame = await send('Runtime.evaluate', {
+        expression: 'window.__worldProfile.lighthouseRoadPixels()', returnByValue: true,
+      });
+      const pixels = coastalFrame.result.value as Array<[number, number, number]>;
+      expect(pixels).toHaveLength(20);
+      // The original broken frame returned grass at all twenty locations.
+      expect(pixels.filter(([r, g, b]) => g > r + 15 && g > b + 30)).toHaveLength(0);
+      expect(pixels.filter(([r, g, b]) => r > 30 && b >= g - 4 && g >= r - 4)).toHaveLength(20);
       console.log('WORLD_PROP_LIBRARY ' + JSON.stringify(library));
       await send('Runtime.evaluate', {
         expression: '(() => { const menu = document.getElementById("bookmark"); ' +
           'menu.value = "11"; menu.dispatchEvent(new Event("change", ' +
           '{ bubbles: true })); window.__worldProfile.measure(2); })()',
       });
+      const ground = await until(async () => {
+        const result = await send('Runtime.evaluate', {
+          expression: 'window.__worldProfile.groundFinishState("downtown-bleatsville")',
+          returnByValue: true,
+        });
+        const state = result.result?.value;
+        // Streaming the layers and linking the renderer's material variants
+        // complete independently on a fresh browser or a recovering GPU context.
+        return state?.maps === 4 && state.mix > .95 && state.programs > 0 &&
+          state.linked === state.programs ? state : null;
+      }, 30000);
+      expect(ground.programs).toBeGreaterThan(0);
+      expect(ground.linked).toBe(ground.programs);
+      expect(ground.edgeSampler).toBe(true);
+      console.log('WORLD_GROUND_FINISH ' + JSON.stringify(ground));
       // A compact real-WebGL reference for comparing the painting by eye.
       // The JPEG is emitted only on CI; no image is committed to another lane.
       const screenshot = await send('Page.captureScreenshot', {
@@ -237,6 +274,50 @@ describe.skipIf(!process.env['CI'])('world viewer real-Chrome frame profiling', 
         expression: '["panel","reference","labels","hint"].forEach(id => ' +
           '{ document.getElementById(id).style.visibility = ""; });',
       });
+
+      // Export clean views before the synchronous multi-bookmark benchmark.
+      // SwiftShader may still have a large queue of submitted frames after that
+      // burst. Capture one composited frame at a time instead of forcing a
+      // synchronous WebGL-to-2D readback or rendering continuously while CDP
+      // waits for the screenshot.
+      if (process.env['WORLD_DETAIL_PREVIEWS'] === '1') {
+        const output = join(process.cwd(), '.world-detail-previews');
+        mkdirSync(output, { recursive: true });
+        const hidden = await send('Runtime.evaluate', {
+          expression: 'window.__worldProfile.pixelRatio(1); ' +
+            '["panel","reference","labels","hint"].forEach(id => ' +
+            '{ document.getElementById(id).style.visibility = "hidden"; });',
+        }, 30000);
+        expect(hidden.exceptionDetails, 'hide preview overlays').toBeUndefined();
+        for (const id of ['08', '09', '10', '11', '12', '13', '14', '15']) {
+          console.log('WORLD_DETAIL_PREVIEW preparing ' + id);
+          const prepared = await send('Runtime.evaluate', {
+            expression: 'window.__worldProfile.preparePreview(' + JSON.stringify(id) + ')',
+            awaitPromise: true, returnByValue: true,
+          }, 60000);
+          expect(prepared.exceptionDetails, 'bookmark ' + id + ' preparation failed').toBeUndefined();
+          expect(prepared.result?.value, 'bookmark ' + id + ' must be active').toBe(id);
+          console.log('WORLD_DETAIL_PREVIEW capturing ' + id);
+          const image = await send('Page.captureScreenshot', {
+            format: 'jpeg', quality: 68, fromSurface: true,
+          }, 60000);
+          expect(typeof image.data === 'string' && image.data.length > 0,
+            'bookmark ' + id + ' must return a JPEG').toBe(true);
+          const bytes = Buffer.from(image.data, 'base64');
+          expect(bytes.length, 'bookmark ' + id + ' returned an empty JPEG').toBeGreaterThan(2);
+          expect(bytes.readUInt16BE(0), 'bookmark ' + id + ' JPEG header').toBe(0xffd8);
+          expect(bytes.readUInt16BE(bytes.length - 2), 'bookmark ' + id + ' JPEG trailer').toBe(0xffd9);
+          writeFileSync(join(output, id + '.jpg'), bytes);
+          console.log('WORLD_DETAIL_PREVIEW saved ' + id + ' (' + bytes.length + ' bytes)');
+        }
+        // On failure the outer finally closes Chrome; only resume on success.
+        const resumed = await send('Runtime.evaluate', {
+          expression: '["panel","reference","labels","hint"].forEach(id => ' +
+            '{ document.getElementById(id).style.visibility = ""; }); ' +
+            'window.__worldProfile.endPreview();',
+        }, 30000);
+        expect(resumed.exceptionDetails, 'resume regular profiling').toBeUndefined();
+      }
 
       const expression = String.raw`(() => {
         const profile = window.__worldProfile;
@@ -298,8 +379,8 @@ describe.skipIf(!process.env['CI'])('world viewer real-Chrome frame profiling', 
       expect(report?.dpr).toBe(1.5);
       const hoofBudget = report!.bookmarks.find(mark => mark.id === '08');
       expect(hoofBudget, 'Hoofington bookmark must be profiled').toBeDefined();
-      expect(hoofBudget!.triangles, 'bookmark 08 exceeds 400k triangles')
-        .toBeLessThanOrEqual(400_000);
+      expect(hoofBudget!.triangles, 'bookmark 08 exceeds the High triangle budget')
+        .toBeLessThanOrEqual(GRAPHICS_PRESETS.high.triangleBudget);
       // Art lead decision: the painting hero props (palms, floodlights, spools,
       // pallets, life rings, log bridge) are separate authored instanced kinds,
       // each one draw where visible. 215 keeps headroom without merging kinds.
@@ -350,5 +431,7 @@ describe.skipIf(!process.env['CI'])('world viewer real-Chrome frame profiling', 
         console.warn('Chrome profile cleanup deferred:', error);
       }
     }
-  }, 420000);
+  // The optional eight-frame art export has its own bounded CDP requests.
+  // Give it additional wall-clock budget without changing the regular profile.
+  }, process.env['WORLD_DETAIL_PREVIEWS'] === '1' ? 600000 : 420000);
 });

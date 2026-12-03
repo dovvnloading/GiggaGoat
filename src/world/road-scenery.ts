@@ -2,6 +2,7 @@ import { roadRibbonData } from './road-ribbons';
 import { roadsideGravelAt, roadsideStops } from './roadside-stops';
 import { gridSample, riverAt, segmentProjection } from './terrain';
 import type { IslandData, PropDescriptor, PropKind, Vec2 } from './types';
+import { buildingFootprints, foliageHitsBuilding } from './footprints';
 
 const SCATTER_KINDS = new Set<PropKind>(['tree-pine', 'tree-oak', 'bush', 'flower', 'grass-tuft']);
 
@@ -59,10 +60,49 @@ function propClearance(prop: PropDescriptor, p: Vec2): number {
 /** Move only accidental generic scatter, after the authored stop layouts are settled. */
 export function clearPavedRoadScenery(island: IslandData): void {
   const scale = island.size / 600;
+  // Shoulder dressing and district layouts can meet on the same sidewalk.
+  // Prefer the district lantern at that elevation and preserve all other prop IDs.
+  const districtLamps = island.props.filter(p => p.kind === 'lamp' && p.poiId);
+  island.props = island.props.filter(p => {
+    if (p.kind !== 'lamp' || p.poiId) return true;
+    const position = p.transform.position, foot = position.y - p.size.y / 2;
+    return !districtLamps.some(lamp => {
+      const q = lamp.transform.position;
+      return Math.abs(foot - (q.y - lamp.size.y / 2)) < scale &&
+        Math.hypot(position.x - q.x, position.z - q.z) < 2.5 * scale;
+    });
+  });
   const overlapsRoad = pavedRoadOverlap(island);
   const stops = roadsideStops(island);
   const solid = island.props.filter(prop => prop.collidable);
-  const scatter = solid.filter(prop => prop.id.startsWith('detail-island-') &&
+  const buildings = buildingFootprints(island.props);
+  // A later road cap can round toward a generic shoulder lantern. Keep the
+  // entire pole plus a small mirror allowance outside the final pavement.
+  // Search locally so authored sidewalks, district lamps and scenery stay put.
+  for (const lamp of solid) {
+    if (lamp.kind !== 'lamp' || lamp.poiId || !lamp.id.startsWith('scenery-')) continue;
+    const position = lamp.transform.position, radius = cylinderRadius(lamp);
+    if (!overlapsRoad(position, radius + .15 * scale)) continue;
+    const foot = position.y - lamp.size.y / 2;
+    let placed = false;
+    for (let step = 1; step <= 48 && !placed; step++) {
+      const distance = step * .05 * scale;
+      for (let direction = 0; direction < 24; direction++) {
+        const angle = direction * Math.PI / 12;
+        const point = { x: position.x + Math.cos(angle) * distance,
+          z: position.z + Math.sin(angle) * distance };
+        const y = gridSample(island, point.x, point.z);
+        if (y < island.seaLevel + .5 * scale || Math.abs(y - foot) > .3 * scale ||
+          overlapsRoad(point, radius + .15 * scale)) continue;
+        const blocker = solid.find(other => other !== lamp && propClearance(other, point) < radius + .12 * scale);
+        if (blocker) continue;
+        Object.assign(position, point, { y: y + lamp.size.y / 2 });
+        placed = true;
+        break;
+      }
+    }
+  }
+  const scatter = solid.filter(prop => (prop.id.startsWith('detail-island-') || prop.id.startsWith('detail-the-dam-')) &&
     prop.body.type === 'static' && prop.shape === 'cylinder' && SCATTER_KINDS.has(prop.kind));
   for (const prop of scatter) {
     const { position } = prop.transform;
@@ -75,9 +115,14 @@ export function clearPavedRoadScenery(island: IslandData): void {
       const water = riverAt(point, island.river);
       if (water.distance < water.width / 2 + 4 * scale ||
         overlapsRoad(point, radius + .3 * scale)) return false;
-      if (island.pois.some(poi =>
+      const damVerge=prop.id.startsWith('detail-the-dam-');
+      if(damVerge && point.z>island.reservoir.center.z-46*scale)return false;
+      if (island.pois.some(poi => (!damVerge || poi.id!=='the-dam') &&
         Math.hypot(point.x - poi.center.x, point.z - poi.center.z) < poi.radius * 1.25) ||
         roadsideGravelAt(stops, point.x, point.z)) return false;
+      if (['tree-oak', 'tree-pine', 'bush'].includes(prop.kind) && foliageHitsBuilding({
+        x: point.x, z: point.z, sx: prop.size.x, sz: prop.size.z, yaw: prop.transform.rotationY,
+      }, buildings, .15 * scale)) return false;
       return solid.every(other => other === prop || propClearance(other, point) > radius + .12 * scale);
     });
     if (shoulder) Object.assign(position, shoulder, { y: shoulder.y + prop.size.y / 2 });

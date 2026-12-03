@@ -1,0 +1,58 @@
+{
+  "id": "fair-skeeball",
+  "name": "Cud coin roll-a-ball",
+  "family": "boardwalk",
+  "description": "An inclined return lane feeds three recessed score cups under a warm bulb-lit header.",
+  "tags": [
+    "amusement",
+    "arcade"
+  ],
+  "tier": "hero",
+  "path": "models/boardwalk/fair-skeeball.glb",
+  "thumbnail": "previews/boardwalk/fair-skeeball.jpg",
+  "triangles": 4124,
+  "vertices": 5922,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 171908,
+  "dimensions_m": [
+    1.4,
+    2.16,
+    2.265
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Arcade side left",
+    "Arcade side right",
+    "Rising ball lane",
+    "Score backboard",
+    "Score cup rim",
+    "Score cup shadow",
+    "Score cup rim.001",
+    "Score cup shadow.001",
+    "Score cup rim.002",
+    "Score cup shadow.002",
+    "Header",
+    "Header bulb",
+    "Header bulb.001",
+    "Header bulb.002",
+    "Ball return floor",
+    "Ball return lip",
+    "Ball return cheek",
+    "Ball return cheek.001",
+    "Return ball",
+    "Return ball.001",
+    "Return ball.002"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

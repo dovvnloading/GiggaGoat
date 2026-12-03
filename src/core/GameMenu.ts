@@ -1,3 +1,5 @@
+import { SHOP_STOCK, shopItem } from './SnotShop';
+import { HOUSE_MENU } from '../world/copper-claw';
 import type { Game } from './Game';
 import type { GameView } from './GameView';
 import type { GameAudio } from './GameAudio';
@@ -7,26 +9,58 @@ import { MODE_DEFAULTS, TICKS_PER_SECOND, type ModeId, type Difficulty as BotDif
 import type { PoiId } from '../world';
 import { HUD_SPRITES, hudSpriteImage } from './HudSprites';
 import { gigBoardGoal, gigBoardIcon } from './GigBoardPresentation';
-import { MENU_SPRITES, menuSkin, menuSpriteUrl, type MenuSpriteName } from './MenuSprites';
+import { MENU_SPRITES, menuButtonSkin, menuSkin, menuSpriteUrl, type MenuSpriteName } from './MenuSprites';
 import titleArt from '../../docs/art/hifi/07_key_art.png?url';
+import { drawGuideMap, fieldGuideBody, guideArt } from './FieldGuide';
+import guideStyles from './field-guide.css?inline';
+import menuStyles from './island-menus.css?inline';
+import pauseObjects from './assets/menu/pause-objects.webp?url';
+import { esc, PAGE_SIZE, pager, panelHead, pauseBody, pauseTabs, SHELVES, shelfFor,
+  shelfItems, toyBody, TRAVEL_TABS, travelBody, travelRides, type PauseTab, type Shelf, type TravelTab } from './IslandMenus';
 
-type Screen = 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
-  'board' | 'gig-results' | 'party-results';
+import { TOYS } from './Toybox';
+import { rideIds, type Ride } from './IslandTravel';
+import { TRAVEL_TRIALS, trialIds, trialTime } from './TravelTrials';
+
+import { DISPATCHES } from './IslandPost';
+import postcardSheet from './assets/island-post/postcards.webp?url';
+import postmasterPortrait from './assets/island-post/marnie.webp?url';
+
+import { KEEPSAKES, type ItemId } from './Keepsakes';
+import { exhibitView } from './KeepsakeVisuals';
+import './keepsakes.css';
+import { TOWN_SECRETS, type TownId } from './TownSites';
+
+type Screen = 'town-book' | 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
+  'board' | 'gig-results' | 'party-results' | 'exit-confirm' | 'bindings';
 const CSS = `
-/* The frame, stat cards, tabs and action buttons are nine-sliced sprite PNGs.
-   Text and interactive values remain real HTML above the art. */
+/* Paint each frame as one texture. Fractional desktop scales reveal gaps between CSS border-image tiles. */
 .gg-shell{position:absolute;inset:0;z-index:15;display:grid;place-items:center;
+  --gg-frame-fit:center / 100% 100% no-repeat border-box;
+  --gg-stat-art:url('${menuSpriteUrl(MENU_SPRITES.stat)}');
+  --gg-back-art:url('${menuSpriteUrl(MENU_SPRITES.back)}');
+  --gg-purple-art:url('${menuSpriteUrl(MENU_SPRITES.purpleNormal)}');
+  --gg-gold-art:url('${menuSpriteUrl(MENU_SPRITES.yellowNormal)}');
   padding:12px;background:linear-gradient(120deg,#121632bf,#242044c4 66%,#16182fc4);
   font:900 15px/1.3 "Trebuchet MS","Arial Rounded MT Bold","Arial Black",system-ui,sans-serif;
   color:#fff4d6;text-shadow:1px 2px 1px #42304a,0 3px 3px #2c2148ad;
   -webkit-font-smoothing:antialiased}
 .gg-shell *{box-sizing:border-box}
 .gg-shell [hidden]{display:none!important}
+.gg-post-head,.gg-post-actions{display:flex;gap:12px;align-items:center;justify-content:center}
+.gg-post-actions{flex-wrap:wrap}
+.gg-post-head img{width:70px;height:70px;object-fit:cover;border:3px solid #b3834e;border-radius:50%}
+.gg-post-head p,.gg-post-card p{margin:4px 0}
+.gg-post-cards{display:grid;gap:9px;text-align:left;margin:12px 0}
+.gg-post-card{display:grid;grid-template-columns:clamp(70px,18vw,105px) minmax(0,1fr);align-items:center;gap:12px;padding:8px;background:#fff1d1;border:1px solid #c19865;border-radius:8px;color:#3d291f;text-shadow:none}
+.gg-post-card i{aspect-ratio:1;background-image:var(--postcards);background-size:400% 200%;border-radius:3px}
+.gg-post-card h3{margin:0;font-size:1.05rem}.gg-shell .gg-post-card p{color:#513c2e;font-size:.9rem;font-weight:600;line-height:1.4;margin:4px 0 8px}
+.gg-shell .gg-post-card .gg-art-button,.gg-shell .gg-post-actions .gg-art-button{width:auto;min-height:34px;font-size:.82rem}
 .gg-shell-panel{position:relative;width:min(610px,100%);max-height:calc(100dvh - 24px);
   min-width:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
   padding:clamp(10px,2.5vw,22px) clamp(13px,3vw,26px);
-  border:27px solid transparent;border-image:var(--gg-sprite) 62 fill / 27px / 0 stretch;
-  background:transparent;filter:drop-shadow(0 11px 1px #17132aa0) drop-shadow(0 24px 32px #1111269a)}
+  border:27px solid transparent;background:var(--gg-sprite) var(--gg-frame-fit);
+  filter:drop-shadow(0 11px 1px #17132aa0) drop-shadow(0 24px 32px #1111269a)}
 .gg-shell-eyebrow{font-size:11px;letter-spacing:2.2px;color:#a8e0ff;text-transform:uppercase}
 .gg-shell h1{font-size:clamp(42px,7vw,69px);color:#ffdc40;line-height:.94;
   margin:8px 0 16px;font-weight:1000;letter-spacing:-2px;-webkit-text-stroke:1px #954931;
@@ -35,22 +69,37 @@ const CSS = `
   margin:7px 0 13px;letter-spacing:-.6px;text-shadow:2px 3px #673884}
 .gg-shell p{margin:7px 0 15px;font-size:14px;line-height:1.44;color:#fff0e6}
 .gg-shell .gg-options{display:grid;gap:7px}
+.gg-toy-catalog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.gg-toy-card{display:grid;grid-template-columns:46px 1fr;align-items:center;gap:8px;padding:7px;text-align:left;color:#fff1d6;font:inherit;cursor:pointer;border:1px solid #8862a2;border-radius:9px;background:#33204c}
+@media(max-height:420px) and (min-width:420px){
+ .gg-shell .gg-toy-panel{padding:3px 8px;border-width:18px;max-height:calc(100dvh - 10px)}
+ .gg-shell .gg-toy-panel h2{font-size:24px;margin:0}.gg-shell .gg-toy-panel p{margin:2px 0 5px}
+ .gg-shell .gg-toy-panel .gg-settings-head{margin:0}
+ .gg-shell .gg-toy-panel .gg-toy-card{min-height:0;padding:4px}
+ .gg-shell .gg-toy-panel .gg-toy-catalog{gap:4px}
+}
+.gg-toy-card:hover,.gg-toy-card:focus-visible{outline:2px solid #ffda66;background:#583269}
+.gg-toy-card[aria-pressed=true]{border-color:#ffd766}
+.gg-toy-card i{width:46px;height:46px;border-radius:7px;background:var(--toy-icons) 0 0/300% 200%}
+.gg-toy-card strong,.gg-toy-card small{display:block}.gg-toy-card strong{color:#ffe494}.gg-toy-card small{font-size:12px;line-height:1.28;font-weight:500;margin-top:3px}
+@media(max-width:540px){.gg-toy-card{grid-template-columns:30px 1fr;padding:5px;gap:4px}.gg-toy-card i{width:30px;height:30px}.gg-toy-card small{font-size:10px}}
+@media(max-width:380px){.gg-toy-catalog{grid-template-columns:1fr}}
 .gg-shell button,.gg-shell select,.gg-shell input{font:inherit}
 .gg-shell button{cursor:pointer;font-weight:1000;touch-action:manipulation}
 .gg-shell .gg-art-button{display:flex;align-items:center;width:100%;min-height:68px;
   padding:5px 16px;border:18px solid transparent;
-  border-image:var(--gg-sprite) 42 fill / 18px / 0 stretch;background:transparent;
+  background:var(--gg-sprite) var(--gg-frame-fit);
   color:#fff9e4;text-align:left;font-size:clamp(13px,1.45vw,17px);letter-spacing:.3px;
   text-shadow:1px 2px 0 #493277;transition:transform .09s}
 .gg-shell .gg-art-button.gg-primary{color:#432d28;text-shadow:0 1px #fff1b7}
-.gg-shell .gg-art-button:active{transform:translateY(2px) scale(.99)}
+.gg-shell .gg-art-button:active{filter:brightness(.94)}
 .gg-shell button:focus-visible,.gg-shell select:focus-visible,
 .gg-shell input:focus-visible{outline:3px solid #ffe44b;outline-offset:2px}
 .gg-shell .gg-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 18px}
 .gg-shell label{display:grid;gap:7px;font-size:12px;letter-spacing:.7px}
-.gg-shell select{width:100%;min-width:0;min-height:48px;color:#fff3da;
-  border:12px solid transparent;border-image:var(--gg-sprite) 52 fill / 12px / 0 stretch;
-  background:#302250;accent-color:#ffe248;padding:2px 5px}
+.gg-shell select{appearance:none;color-scheme:dark;width:100%;min-width:0;min-height:48px;color:#fff3da;
+  border:12px solid transparent;background:var(--gg-field-art) var(--gg-frame-fit);
+  accent-color:#ffe248;padding:2px 22px 2px 5px}
 .gg-shell select option{background:#302250;color:#fff4d6}
 .gg-shell label.gg-select-label{position:relative}
 .gg-shell label.gg-select-label::after{content:"▾";position:absolute;right:15px;
@@ -78,13 +127,13 @@ const CSS = `
 .gg-shell .gg-board-offers{display:grid;gap:7px;margin:0 0 10px}
 .gg-shell .gg-board-choice{
   position:relative;display:grid;grid-template-columns:39px minmax(0,1fr);align-items:center;gap:9px;
-  width:100%;min-height:58px;padding:5px 8px;border:10px solid transparent;
-  border-image:var(--gg-sprite) 48 fill / 10px / 0 stretch;
-  border-radius:11px;background:transparent;color:#fff1d7;text-align:left
+  width:100%;height:68px;padding:5px 29px 5px 8px;border:10px solid transparent;
+  border-radius:11px;background:var(--gg-sprite) var(--gg-frame-fit);color:#fff1d7;text-align:left
 }
-.gg-shell .gg-board-choice:hover{background:#63507c50}
+.gg-shell .gg-board-choice:hover{filter:brightness(1.12)}
 .gg-shell .gg-board-choice[aria-pressed="true"]::after{
-  content:"";position:absolute;inset:-3px;border:2px solid #ffd16e;border-radius:9px;pointer-events:none
+  content:"✓";position:absolute;right:5px;top:50%;transform:translateY(-50%);
+  color:#ffe260;font:bold 20px/1 "Segoe UI Symbol",sans-serif;pointer-events:none
 }
 .gg-shell .gg-board-choice strong{display:block;color:#ffe092;font-size:clamp(14px,2.4vw,18px);line-height:1.08}
 .gg-shell .gg-board-icon{width:34px;height:34px;object-fit:contain;justify-self:center}
@@ -92,13 +141,13 @@ const CSS = `
 .gg-shell .gg-board-meta{display:flex;flex-wrap:wrap;gap:1px 10px;margin-top:4px;line-height:1.2;font-size:clamp(10px,1.4vw,12px)}
 .gg-shell .gg-board-difficulty{color:#c8e4fb}
 .gg-shell .gg-board-coins{color:#ffedaf}
-.gg-shell .gg-board-note{margin:0 0 8px;padding:4px 8px;border-left:2px solid #ffc962;font-size:12px}
+.gg-shell .gg-board-note{min-height:3.8em;margin:0 0 8px;padding:4px 8px;border-left:2px solid #ffc962;font-size:12px}
 .gg-shell .gg-board-refresh{margin:7px 0 0;font-size:11px;color:#e6d6ec}
 .gg-shell .gg-board-actions{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 .gg-shell .gg-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:18px 0}
 .gg-shell .gg-stat{display:flex;flex-direction:column;justify-content:center;align-items:center;
   min-width:0;min-height:90px;padding:3px 5px;border:14px solid transparent;
-  border-image:var(--gg-sprite) 48 fill / 14px / 0 stretch;text-align:center;
+  background:var(--gg-sprite) var(--gg-frame-fit);text-align:center;
   color:#fff3db;font-size:clamp(9px,1.05vw,12px)}
 .gg-shell .gg-stat strong{display:block;color:#ffe147;font-size:clamp(17px,2.1vw,24px);line-height:1.1}
 .gg-shell .gg-gig-progress strong{font-size:clamp(13px,2.1vw,24px)}
@@ -127,30 +176,14 @@ const CSS = `
 .gg-shell .gg-party-outcome strong{font-size:clamp(18px,2.8vw,27px);color:#ffe092;line-height:1.1}
 .gg-shell .gg-party-outcome span{font-size:clamp(11px,1.4vw,14px);color:#f0ddeb}
 .gg-shell footer{margin-top:14px;color:#e0cfea;font-size:clamp(10px,1.15vw,12px);line-height:1.5}
-.gg-shell .gg-title-panel{width:min(1160px,100%)}
-.gg-shell .gg-title-layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(238px,1fr);
-  gap:clamp(12px,2.2vw,28px);align-items:center}
-.gg-shell h1.gg-title-art{margin:0;border-radius:12px;overflow:hidden;background:#2e5984}
-.gg-shell .gg-title-art img{width:100%;height:auto;display:block}
-.gg-shell .gg-title-actions{min-width:0}
-.gg-shell .gg-title-actions .gg-art-button{min-height:56px;padding:2px 12px;border-width:14px;border-image-width:14px}
-.gg-shell .gg-title-progress{display:flex;gap:6px;align-items:center;margin:8px 0;
-  color:#f7e8d1;font-size:clamp(11px,1.1vw,14px)}
-.gg-shell .gg-title-progress img{width:19px;height:19px;object-fit:contain}
-.gg-shell .gg-title-actions .gg-quick-start{margin-top:10px}
-.gg-shell .gg-quick-start{min-width:0;padding:8px 10px;border:1px solid #b794a466;border-radius:9px;background:#151b3870}
-.gg-shell .gg-quick-start h2{font-size:clamp(13px,1.45vw,16px);line-height:1.2;margin:0 0 6px;letter-spacing:0}
-.gg-shell .gg-quick-start dl{display:grid;gap:5px;margin:0}
-.gg-shell .gg-quick-start dt{color:#fff3d6;font-size:12px}
-.gg-shell .gg-quick-start dd{margin:0;color:#e6d6ec;font-size:11px;line-height:1.28;font-weight:700}
 .gg-shell .gg-party-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-.gg-shell .gg-party-brief{min-width:0;padding:8px 10px;border-left:2px solid #ffc962;background:#151b3870;border-radius:0 6px 6px 0}
+.gg-shell .gg-party-brief{min-width:0;min-height:85px;padding:8px 10px;border-left:2px solid #ffc962;background:#151b3870;border-radius:0 6px 6px 0}
 .gg-shell .gg-party-brief strong{display:block;color:#ffe092;font-size:13px}
 .gg-shell .gg-party-brief p{margin:4px 0 0;font-size:13px;line-height:1.28}
 .gg-shell .gg-control-jump{display:flex;align-items:center;justify-content:space-between;
   gap:8px;width:100%;min-height:42px;margin:0 0 14px;padding:3px 8px;
-  border:9px solid transparent;border-image:var(--gg-sprite) 42 fill / 9px / 0 stretch;
-  background:transparent;color:#ffedbd;font-size:13px;text-align:left}
+  border:9px solid transparent;background:var(--gg-sprite) var(--gg-frame-fit);
+  color:#ffedbd;font-size:13px;text-align:left}
 .gg-shell .gg-control-table{width:100%;border-collapse:collapse;scroll-margin-block-start:5px;
   font-size:clamp(11px,1.25vw,13px);line-height:1.3;text-shadow:none}
 .gg-shell .gg-control-table:focus-visible{outline:2px solid #ffe44b;outline-offset:2px}
@@ -169,14 +202,14 @@ const CSS = `
   gap:5px;margin:1px 0 13px}
 .gg-shell .gg-tab{display:grid;place-items:center;min-width:0;min-height:49px;
   padding:4px 1px;border:11px solid transparent;
-  border-image:var(--gg-sprite) 42 fill / 11px / 0 stretch;
-  background:transparent;color:#fff5df;text-shadow:1px 2px #493277;
+  background:var(--gg-sprite) var(--gg-frame-fit);color:#fff5df;text-shadow:1px 2px #493277;
   font-size:clamp(11px,1.3vw,14px);letter-spacing:.2px;text-align:center}
 .gg-shell .gg-tab[aria-selected="true"]{color:#4c2b1a;text-shadow:0 1px #ffe39c}
 .gg-shell .gg-tab>span{pointer-events:none}
-.gg-shell .gg-settings-content{min-height:210px;padding:4px 2px}
+.gg-shell[data-screen="settings"] .gg-shell-panel{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
+.gg-shell .gg-settings-content{min-height:0;min-width:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:5px}
 .gg-shell .gg-settings-content>.gg-setting{margin:0 0 20px}
-.gg-shell .gg-settings-content select{appearance:none;padding-right:26px;background:transparent}
+.gg-shell .gg-settings-content select{padding-right:26px}
 .gg-shell .gg-setting-row{display:flex;align-items:center;justify-content:space-between;
   min-height:64px;gap:14px;margin-bottom:16px;font-size:13px;letter-spacing:.7px}
 .gg-shell .gg-switch{flex:0 0 auto;width:106px;height:54px;padding:0;border:0;
@@ -186,9 +219,6 @@ const CSS = `
 .gg-shell .gg-settings-note{margin:7px 0 0;font-size:12px;line-height:1.4;color:#dfd0e8}
 .gg-shell .gg-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;
   clip-path:inset(50%);white-space:nowrap}
-@media(max-height:660px) and (min-width:511px){
- .gg-shell .gg-title-actions .gg-art-button{min-height:54px;padding:2px 9px;border-width:14px;border-image-width:14px}
-}
 @media(max-height:460px) and (min-width:511px){
  .gg-shell .gg-party-grid{gap:7px 10px;margin:7px 0 9px}
  .gg-shell .gg-party-brief{padding:5px 7px}
@@ -201,6 +231,20 @@ const CSS = `
  .gg-shell .gg-party-results-panel .gg-art-button{min-height:44px;border-width:10px;border-image-width:10px}
  .gg-shell .gg-party-results-panel .gg-results li{padding:5px 8px}
 }
+@media(max-height:460px) and (min-width:480px){
+ .gg-shell[data-screen="settings"] .gg-shell-panel{padding:5px 9px;border-width:18px;border-image-width:18px}
+ .gg-shell[data-screen="settings"] .gg-settings-head{align-items:center}
+ .gg-shell[data-screen="settings"] h2{font-size:24px;margin:2px 0 4px}
+ .gg-shell .gg-settings-tabs{margin:2px 0 5px}
+ .gg-shell .gg-settings-tabs .gg-tab{min-height:44px;border-width:9px;border-image-width:9px}
+ .gg-shell .gg-settings-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;align-items:center;gap:8px 16px}
+ .gg-settings-content :is(.gg-control-jump,.gg-control-table,.gg-settings-note){grid-column:1/-1}
+ .gg-shell .gg-settings-content :is(.gg-control-jump,.gg-setting,.gg-setting-row){margin:0;min-width:0}
+ .gg-shell .gg-settings-content .gg-setting-row{min-height:44px;gap:6px}
+ .gg-shell .gg-settings-content .gg-switch{width:86px;height:44px}
+ .gg-shell .gg-settings-content .gg-range{gap:5px}
+ .gg-shell[data-screen="settings"] footer{margin-top:5px}
+}
 @media(max-width:510px){
  .gg-shell{padding:6px}
  .gg-shell-panel{width:100%;max-height:calc(100dvh - 12px);border-width:20px;
@@ -210,22 +254,19 @@ const CSS = `
  .gg-shell .gg-stats{gap:2px}
  .gg-shell .gg-stat{min-height:79px;border-width:10px;border-image-width:10px}
  .gg-shell .gg-art-button{min-height:59px;font-size:13px}
- .gg-shell .gg-title-layout{grid-template-columns:minmax(0,1fr)}
- .gg-shell .gg-quick-start dl{grid-template-columns:repeat(2,minmax(0,1fr))}
  .gg-shell .gg-control-table :is(th,td){padding:4px}
  .gg-shell .gg-tab{min-height:44px;border-width:9px;border-image-width:9px}
 }
+@media(max-width:510px) and (max-height:700px){
+ .gg-shell .gg-party-actions .gg-art-button{
+   min-height:46px;padding:2px 7px;border-width:11px;border-image-width:11px}
+ .gg-shell .gg-party-actions{gap:4px}
+ .gg-shell[data-screen="party"] h2{margin:3px 0 7px}
+ .gg-shell[data-screen="party"] footer{margin-top:6px}
+}
 `;
-const esc = (value: unknown): string => String(value).replace(/[&<>"']/g, c =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const menuButton = (action: string, label: string, primary = false): string => {
-  const normal = primary ? MENU_SPRITES.yellowNormal : MENU_SPRITES.purpleNormal;
-  const hover = primary ? MENU_SPRITES.yellowHover : MENU_SPRITES.purpleHover;
-  const pressed = primary ? MENU_SPRITES.yellowPressed : MENU_SPRITES.purplePressed;
-  return `<button type="button" data-action="${action}" class="gg-art-button ${primary ? 'gg-primary' : ''}"` +
-    ` ${menuSkin(normal)} data-sprite-normal="${normal}" data-sprite-hover="${hover}"` +
-    ` data-sprite-pressed="${pressed}"><span>${label}</span></button>`;
-};
+const menuButton = (action: string, label: string, primary = false): string =>
+  `<button type="button" data-action="${action}" class="gg-art-button ${primary ? 'gg-primary' : ''}" ${menuButtonSkin(primary)}><span>${label}</span></button>`;
 type SettingsTab = 'controls' | 'video' | 'audio';
 const SETTINGS_TABS: readonly SettingsTab[] = ['controls', 'video', 'audio'];
 const nice = (value: string): string => value.replace(/-/g, ' ').toUpperCase();
@@ -245,29 +286,46 @@ const PARTY_ROUNDS: Record<ModeId, { name: string; venue: string; objective: str
   },
 };
 
-const GAMEPLAY_BINDINGS: readonly {
-  action: string; keyboard: string; gamepad: string; quick?: boolean;
-}[] = [
-  { action: 'Move', keyboard: 'WASD or arrows', gamepad: 'Left stick', quick: true },
-  { action: 'Look', keyboard: 'Mouse or IJKL', gamepad: 'Right stick', quick: true },
-  { action: 'Jump / flip', keyboard: 'Space', gamepad: 'A', quick: true },
-  { action: 'Lick', keyboard: 'Hold right mouse', gamepad: 'Hold LB or LT', quick: true },
-  { action: 'Headbutt', keyboard: 'Hold, then release left mouse', gamepad: 'Hold, then release RT', quick: true },
-  { action: 'Toggle Hay-Build', keyboard: 'B', gamepad: 'Y', quick: true },
-  { action: 'Select build piece', keyboard: '1–4', gamepad: 'D-pad' },
-  { action: 'Place build piece', keyboard: 'Left click in Hay-Build', gamepad: 'RT in Hay-Build' },
-  { action: 'Sprint', keyboard: 'Shift', gamepad: 'RB' },
-  { action: 'Reel tongue', keyboard: 'R', gamepad: 'Press right stick' },
-  { action: 'Fling', keyboard: 'F', gamepad: 'Press left stick' },
-  { action: 'Bleat / open gig board', keyboard: 'E', gamepad: 'X' },
-  { action: 'Graze in Mow-Down', keyboard: 'G', gamepad: 'X' },
-  { action: 'Flop', keyboard: 'Q', gamepad: 'B' },
-  { action: 'Capture mouse', keyboard: 'C', gamepad: '—' },
-  { action: 'Turn without mouse capture', keyboard: 'Hold cursor at window edge', gamepad: '—' },
-  { action: 'Open party picker', keyboard: 'P', gamepad: 'Pause → Party Modes' },
-  { action: 'Pause', keyboard: 'Esc', gamepad: 'Start' },
-  { action: 'Performance overlay', keyboard: 'F3', gamepad: '—' },
-];
+type Binding = { action: string; keyboard: string; gamepad: string; quick?: boolean };
+const BINDINGS = {
+  Movement: [
+    { action: 'Move', keyboard: 'WASD or arrows', gamepad: 'Left stick', quick: true },
+    { action: 'Look', keyboard: 'Mouse or IJKL', gamepad: 'Right stick', quick: true },
+    { action: 'Jump / flip', keyboard: 'Space', gamepad: 'A', quick: true },
+    { action: 'Sprint', keyboard: 'Shift', gamepad: 'RB' },
+    { action: 'Climb', keyboard: 'Move into wall to climb', gamepad: 'Push stick into wall' },
+    { action: 'On a wall', keyboard: 'Across or away. Release to hold', gamepad: 'Across or away. Centre to hold' },
+    { action: 'Kick off wall', keyboard: 'Space while climbing', gamepad: 'A while climbing' },
+    { action: 'Glide (unlock in Gear)', keyboard: 'Hold Space to sail, WASD to steer', gamepad: 'Hold A, steer with left stick' },
+  ],
+  Actions: [
+    { action: 'Lick', keyboard: 'Hold right mouse', gamepad: 'Hold LB or LT', quick: true },
+    { action: 'Headbutt', keyboard: 'Hold, then release left mouse', gamepad: 'Hold, then release RT', quick: true },
+    { action: 'Reel tongue', keyboard: 'R', gamepad: 'Press right stick' },
+    { action: 'Fling', keyboard: 'F', gamepad: 'Press left stick' },
+    { action: 'Bleat / interact', keyboard: 'E', gamepad: 'X' },
+    { action: 'Graze / eat a picnic roll', keyboard: 'G', gamepad: 'X' },
+    { action: 'Flop', keyboard: 'Q', gamepad: 'B' },
+  ],
+  'Building & toys': [
+    { action: 'Toggle Hay-Build', keyboard: 'B', gamepad: 'Y', quick: true },
+    { action: 'Select build piece', keyboard: '1–4', gamepad: 'D-pad' },
+    { action: 'Place build piece', keyboard: 'Left click in Hay-Build', gamepad: 'RT in Hay-Build' },
+    { action: 'Cycle free-roam toy', keyboard: 'V / Shift+V', gamepad: 'D-pad right / left' },
+    { action: 'Use equipped toy', keyboard: 'X', gamepad: 'D-pad up' },
+    { action: 'Open toy box', keyboard: 'T', gamepad: 'Pause → Gear' },
+  ],
+  'Camera & menus': [
+    { action: 'Capture mouse', keyboard: 'C', gamepad: '—' },
+    { action: 'Turn without mouse capture', keyboard: 'Hold cursor at window edge', gamepad: '—' },
+    { action: 'Open party picker', keyboard: 'P', gamepad: 'Pause → Modes' },
+    { action: 'Open field guide', keyboard: 'M', gamepad: 'View / Select' },
+    { action: 'Pause', keyboard: 'Esc', gamepad: 'Start' },
+    { action: 'Performance overlay', keyboard: 'F3', gamepad: '—' },
+  ],
+} satisfies Record<string, Binding[]>;
+type BindingGroup = keyof typeof BINDINGS;
+const GAMEPLAY_BINDINGS: Binding[] = Object.values(BINDINGS).flat();
 
 export class GameMenu {
   readonly root = document.createElement('div');
@@ -275,39 +333,68 @@ export class GameMenu {
   private screen: Screen = 'title';
   private settingsReturn: Screen = 'title';
   private settingsTab: SettingsTab = 'controls';
+  private pauseTab: PauseTab = 'Island';
+  private travelTab: TravelTab = 'Transport';
+  private travelPage = 0;
+  private toyReturn: 'pause' | 'playing' = 'playing';
+  private exitAction: 'title' | 'abandon-gig' | 'leave-party' | 'return-station' = 'title';
+  private bindingGroup: BindingGroup = 'Movement';
+  private dispatchIndex = 0;
   private partyReturn: Screen = 'title';
+  private guideReturn: Screen = 'title';
+  private guideDistrict: PoiId = 'hoofington';
+  private savedExplorationRevision: number;
   private boardPoi: PoiId | null = null;
   private mode: ModeId = 'rising-tide';
   private botCount = 3;
   private difficulty: BotDifficulty = 'normal';
   private lastSavedTick = 0;
+  private savedKeepsakesRevision = 0;
+  private selectedKeepsake: ItemId = 'soda-jumper';
+  private selectedRumour: TownId = 'pumpkin';
+  private keepsakeAngle = exhibitView(this.selectedKeepsake)[0];
   private padDirection = 0;
   private padHorizontal = 0;
   private padAccept = false;
   private padBack = false;
   private padMenu = false;
+  private padGuide = false;
   private readonly keyHandler: (e: KeyboardEvent) => void;
+  private readonly escapeReleased = (event: KeyboardEvent): void => {
+    if (event.code === 'Escape') this.unlockPauseAt = -Infinity;
+  };
   private readonly pageHide: () => void;
   private readonly fullscreenChange: () => void;
   private readonly pointerLockChange: () => void;
   private readonly resultLayout = typeof ResizeObserver === 'undefined' ? null :
     new ResizeObserver(() => this.syncPartyResultsScroll());
   private wasPointerLocked = false;
+  private unlockPauseAt = -Infinity;
   private pointerLockNeedsUserRequest = false;
 
   constructor(private readonly host: HTMLElement, private readonly game: Game,
     private readonly view: GameView, public settings: GameSettings,
     private readonly audio?: GameAudio) {
-    this.style.textContent = CSS;
+    this.style.textContent = CSS + guideStyles + menuStyles;
+    this.savedExplorationRevision = game.exploration.revision;
     document.head.appendChild(this.style);
     this.root.className = 'gg-shell';
     this.root.setAttribute('aria-label', 'Gigga-Goat menus');
     host.appendChild(this.root);
     this.root.addEventListener('click', event => {
       const target = event.target as HTMLElement;
+      if (this.screen === 'title') {
+        const quickStart = this.root.querySelector<HTMLDetailsElement>('.gg-quick-start[open]');
+        if (quickStart && !quickStart.contains(target)) quickStart.open = false;
+      }
+      const pin = target.closest<HTMLButtonElement>('[data-guide-pin]');
+      if (pin) {
+        this.selectDistrict(pin.dataset.guidePin!, '[data-guide-pin="' + pin.dataset.guidePin + '"]');
+        return;
+      }
       const tab = target.closest<HTMLButtonElement>('[data-tab]');
       if (tab) {
-        this.selectSettingsTab(tab.dataset.tab as SettingsTab);
+        this.selectTab(tab.dataset.tab!);
         return;
       }
       const toggle = target.closest<HTMLButtonElement>('[data-setting-toggle]');
@@ -316,8 +403,7 @@ export class GameMenu {
         this.view.applySettings(this.settings);
         this.audio?.playMenuCue('ui-click');
         this.save();
-        this.render();
-        this.root.querySelector<HTMLButtonElement>('[data-setting-toggle]')?.focus();
+        this.render('[data-setting-toggle]');
         return;
       }
       const offer = target.closest<HTMLButtonElement>('[data-board-offer]');
@@ -351,8 +437,10 @@ export class GameMenu {
       if (button && !button.contains(event.relatedTarget as Node | null))
         this.swapButtonSprite(button, document.activeElement === button ? 'hover' : 'normal');
     });
-    this.root.addEventListener('pointerdown', event =>
-      this.swapButtonSprite(this.spriteButton(event.target), 'pressed'));
+    this.root.addEventListener('pointerdown', event => {
+      delete this.root.dataset.padFocus;
+      this.swapButtonSprite(this.spriteButton(event.target), 'pressed');
+    });
     for (const name of ['pointerup', 'pointercancel'] as const) {
       this.root.addEventListener(name, event => {
         const button = this.spriteButton(event.target);
@@ -370,12 +458,24 @@ export class GameMenu {
     });
     this.root.addEventListener('change', event => {
       const element = event.target as HTMLInputElement | HTMLSelectElement;
-      if (element.id === 'gg-mode' || element.id === 'gg-bots' || element.id === 'gg-difficulty') {
+      if (element.id === 'gg-guide-district') this.selectDistrict(element.value);
+      else if (element.id === 'gg-shelf') {
+        const first = this.collectionItems(element.value as Shelf)[0];
+        if (first) this.browseKeepsake(first.id, '#gg-shelf');
+      } else if (element.id === 'gg-binding-group') {
+        this.bindingGroup = element.value as BindingGroup;
+        this.render('#gg-binding-group');
+      } else if (element.id === 'gg-dispatch') {
+        this.dispatchIndex = Number(element.value);
+        this.render('#gg-dispatch');
+      }
+      else if (element.id === 'gg-mode' || element.id === 'gg-bots' || element.id === 'gg-difficulty') {
         if (element.id === 'gg-mode') this.selectPartyMode(element.value);
         else if (element.id === 'gg-bots') this.botCount = Number(element.value);
         else this.difficulty = element.value as BotDifficulty;
         this.audio?.playMenuCue('ui-click');
-      } else if (element.type !== 'range') this.editSetting(element);
+      } else if (element.type === 'range') this.audio?.playMenuCue('ui-click');
+      else this.editSetting(element);
     });
     this.root.addEventListener('input', event => {
       const element = event.target as HTMLInputElement;
@@ -383,6 +483,7 @@ export class GameMenu {
     });
     this.keyHandler = event => this.onKey(event);
     window.addEventListener('keydown', this.keyHandler, true);
+    window.addEventListener('keyup', this.escapeReleased, true);
     this.pageHide = () => { this.save(); };
     window.addEventListener('pagehide', this.pageHide);
     this.fullscreenChange = () => this.syncFullscreen();
@@ -399,6 +500,7 @@ export class GameMenu {
       const locked = document.pointerLockElement === this.view.renderer.domElement;
       if (this.wasPointerLocked && !locked) {
         this.pointerLockNeedsUserRequest = true;
+        this.unlockPauseAt = performance.now();
         this.pause();
       }
       if (locked) this.pointerLockNeedsUserRequest = false;
@@ -412,13 +514,33 @@ export class GameMenu {
     this.setScreen('title');
   }
 
-  private save(): void { saveGame(this.game, this.settings); }
-  private setScreen(next: Screen): void {
+  private save(): void {
+    this.savedExplorationRevision = this.game.exploration.revision;
+    saveGame(this.game, this.settings);
+  }
+
+  private selectDistrict(id: string, focus = '#gg-guide-district'): void {
+    if (!this.game.island.pois.some(p => p.id === id)) return;
+    const previousScroll = this.root.querySelector('.gg-guide-body')?.scrollTop ?? 0;
+    this.guideDistrict = id as PoiId;
+    this.audio?.playMenuCue('ui-click');
+    this.render(focus);
+    const body = this.root.querySelector('.gg-guide-body');
+    if (body) body.scrollTop = previousScroll;
+  }
+  private setScreen(next: Screen, focus?: string): void {
     if (this.screen === 'gig-results' && next !== 'gig-results') {
       this.game.acknowledgeGigResult();
       this.save();
     }
+    if (this.screen === 'post' && next !== 'post') this.audio?.stopPostmaster();
+    if (next === 'post') {
+      const post = this.game.post;
+      this.dispatchIndex = Math.max(0, post.routes.findIndex(route =>
+        post.active ? route.id === post.active.id : !post.stamped.has(route.id)));
+    }
     this.screen = next;
+    if (next !== 'pause') this.unlockPauseAt = -Infinity;
     // Leaving gameplay intentionally can asynchronously release pointer lock.
     // Forget that lock before a later menu action resumes the game.
     if (next !== 'playing') {
@@ -428,6 +550,7 @@ export class GameMenu {
       }
     }
     this.view.paused = next !== 'playing';
+    this.view.menuCoversScene = next === 'title';
     if (!document.hidden && (next === 'gig-results' || next === 'party-results')) {
       this.audio?.playResultAudio(next === 'gig-results' ? 'gig' : 'party');
     } else {
@@ -438,7 +561,7 @@ export class GameMenu {
     if (next !== 'playing' && document.pointerLockElement === this.view.renderer.domElement) {
       document.exitPointerLock();
     }
-    this.render();
+    this.render(focus);
   }
   private resume(mouseClick = false): void {
     this.setScreen('playing');
@@ -450,16 +573,180 @@ export class GameMenu {
   }
   private pause(): void {
     this.audio?.playMenuCue('ui-back');
+    this.pauseTab = 'Island';
     this.setScreen('pause');
   }
+  private travelReturn: 'title' | 'pause' = 'title';
+  private postReturn: 'travel' | 'playing' = 'travel';
   private action(key: string, mouseClick = false): void {
+    if (this.screen === 'travel' && (key === 'rides-prev' || key === 'rides-next')) {
+      const last = Math.ceil(travelRides(this.travelTab).length / PAGE_SIZE) - 1;
+      this.travelPage = Math.max(0, Math.min(last, this.travelPage + (key === 'rides-next' ? 1 : -1)));
+      this.audio?.playMenuCue('ui-click');
+      this.render(`[data-action="${this.travelPage === last ? 'rides-prev' : 'rides-next'}"]`);
+      return;
+    }
+    const trial = this.game.travel?.trials.active;
+    if (this.screen === 'pause' && (key === 'abandon-gig' || key === 'leave-party' ||
+      (key === 'return-station' && trial) ||
+      (key === 'title' && (trial || this.game.party.match || this.game.gigs.active?.status === 'running')))) {
+      this.exitAction = key;
+      this.setScreen('exit-confirm', '[data-action="back"]');
+      return;
+    }
+    if (this.screen === 'exit-confirm' && key === 'confirm-exit') key = this.exitAction;
+    if (key === 'keepsakes' && this.screen === 'pause') {
+      this.setScreen('keepsakes','[data-action="browse-' + this.selectedKeepsake + '"]'); return;
+    }
+    if(key==='town-book' && this.screen==='keepsakes'){this.setScreen('town-book','[data-action="rumour-'+this.selectedRumour+'"]');return;}
+    if(this.screen==='town-book' && key.startsWith('rumour-')){
+      const entry=TOWN_SECRETS.find(e=>'rumour-'+e[0]===key);
+      if(entry){this.selectedRumour=entry[0];this.render('[data-action="'+key+'"]');}return;
+    }
+    if (this.screen === 'shop' && key === 'buy-stock') {
+      const item = shopItem(this.selectedKeepsake);
+      if (item && this.game.atPrankCounter && this.game.keepsakes.buy(item.id,this.game.rules.wallet)) {
+        this.audio?.playMenuCue('ui-confirm');
+        this.save();
+        this.render('[data-action="browse-' + item.id + '"]');
+      }
+      return;
+    }
+    if (this.screen === 'keepsakes' || this.screen === 'shop') {
+      if (key.startsWith('browse-')) {
+        const item = KEEPSAKES.find(i => key === 'browse-' + i.id);
+        if (item) this.browseKeepsake(item.id, '[data-action="' + key + '"]');
+        return;
+      }
+      if (key === 'shelf-next' || key === 'shelf-prev') {
+        const items = this.collectionItems();
+        const page = Math.floor(items.findIndex(item => item.id === this.selectedKeepsake) / PAGE_SIZE);
+        const last = Math.ceil(items.length / PAGE_SIZE) - 1;
+        const next = Math.max(0, Math.min(last, page + (key === 'shelf-next' ? 1 : -1)));
+        const focus = next === 0 ? 'shelf-next' : next === last ? 'shelf-prev' : key;
+        this.browseKeepsake(items[next * PAGE_SIZE]!.id, `[data-action="${focus}"]`);
+        return;
+      }
+      if (key === 'turn-left' || key === 'turn-right') {
+        this.keepsakeAngle += key === 'turn-right' ? .55 : -.55; this.paintKeepsake(); return;
+      }
+      if (key === 'use-keepsake') {
+        if(this.game.keepsakes.toggle(this.selectedKeepsake)) { this.save(); this.render('[data-action="use-keepsake"]'); }
+        return;
+      }
+    }
+    if (key === 'hear-postmaster' && this.screen === 'post') {
+      this.audio?.stopPostmaster(); this.audio?.playPostmaster(); return;
+    }
     if (key !== 'back' && key !== 'pause') this.audio?.playMenuCue('ui-confirm');
+    if (this.screen === 'dinner' && (key === 'order-lobster' || key === 'order-steak')) {
+      this.view.world.serveDinner(key === 'order-lobster' ? 'lobster' : 'steak');
+      this.resume(mouseClick);
+      return;
+    }
+    if (key === 'guide' && !this.game.party.match) {
+      this.guideReturn = this.screen;
+      this.guideDistrict = this.game.exploration.destination?.district.id ??
+        this.game.districtAt(this.game.goat.torso.translation())?.id ?? 'hoofington';
+      this.setScreen('guide', '#gg-guide-district');
+      return;
+    }
+    if (this.screen === 'guide' && ['track-clue', 'track-district', 'untrack'].includes(key)) {
+      const guide = this.game.exploration;
+      if (key === 'untrack') {
+        guide.track(null);
+        this.save();
+        this.render('#gg-guide-district');
+        return;
+      }
+      if (!this.game.exploring) return;
+      if (key === 'track-district') guide.track({ kind: 'district', id: this.guideDistrict });
+      else {
+        const clue = guide.nextRelic(this.guideDistrict, this.game.goat.torso.translation());
+        if (!clue) return;
+        guide.track({ kind: 'relic', id: clue.id });
+      }
+      this.save();
+      if (this.guideReturn === 'title') this.view.alignCameraForPlay();
+      this.resume(mouseClick);
+      return;
+    }
+    if (key === 'travel' && this.game.travelAvailable) {
+      this.travelReturn=this.screen==='title'?'title':'pause';
+      this.travelTab = 'Transport';
+      this.travelPage = 0;
+      this.setScreen('travel', '[data-tab="Transport"]');
+      this.view.prepareTravel?.();
+      return;
+    }
+    if (this.screen === 'travel' && key === 'post') {
+      this.postReturn = 'travel';
+      this.setScreen('post'); return;
+    }
+    if (this.screen === 'travel' && key === 'trials') { this.setScreen('trials'); return; }
+    if (this.screen === 'trials' && key.startsWith('trial-')) {
+      const id = trialIds.find(ride => key === 'trial-' + ride);
+      if (id && this.game.startTravelTrial(id)) {
+        this.view.alignCameraForPlay();
+        this.resume(mouseClick);
+      }
+      return;
+    }
+    if (this.screen === 'post' && key.startsWith('dispatch-') && this.game.travelAvailable) {
+      if (this.game.post.start(key.slice(9))) {
+        this.save();
+        this.view.alignCameraForPlay();
+        this.resume(mouseClick);
+      }
+      return;
+    }
+    if (this.screen === 'post' && key === 'stop-post') {
+      this.game.post.cancel(); this.save(); this.render(); return;
+    }
+    if (key === 'return-station' && this.game.travel?.active) {
+      this.game.leaveRide(true);this.view.alignCameraForPlay();this.resume(mouseClick);return;
+    }
+    if (this.screen==='travel' && key.startsWith('ride-')) {
+      const id=key.slice(5) as Ride;
+      if(rideIds.includes(id) && this.game.boardRide(id)){
+        this.view.alignCameraForPlay();this.resume(mouseClick);
+      }
+      return;
+    }
+    if (key === 'toybox' && !this.game.travel?.active && this.game.toys?.available) {
+      this.toyReturn = this.screen === 'pause' ? 'pause' : 'playing';
+      this.setScreen('toybox', '[data-action="toy-' + this.game.toys.index + '"]');
+      return;
+    }
+    if (key.startsWith('toy-') && this.screen === 'toybox') {
+      const i = Number(key.slice(4));
+      if (TOYS[i] && this.game.toys.available) {
+        this.game.toys.index = i;
+        this.game.buildMode = false;
+        this.resume(mouseClick);
+      }
+      return;
+    }
+    if (key === 'season' && (this.screen === 'title' || this.screen === 'pause')) {
+      this.settings.season = this.settings.season === 'winter' ? 'summer' : 'winter';
+      this.view.applySettings(this.settings);
+      this.save();
+      this.view.alignCameraForPlay();
+      this.resume(mouseClick);
+      return;
+    }
     if (key === 'play') {
       this.view.alignCameraForPlay();
       this.resume(mouseClick);
     } else if (key === 'resume') this.resume(mouseClick);
+    else if (key === 'unlock-glide' && this.screen === 'pause' && !this.game.party.match) {
+      if (this.game.rules.unlocks.purchase('glide').ok) this.save();
+      this.render('[data-tab="Gear"]');
+    }
     else if (key === 'pause') this.pause();
     else if (key === 'title') {
+      if(this.game.travel?.active)this.game.leaveRide(true);
+      if(this.game.cart?.ridden)this.game.interactCart();
       this.game.party.returnToFreeRoam();
       this.game.gigs.abandon();
       this.save();
@@ -472,17 +759,16 @@ export class GameMenu {
       this.settingsTab = 'controls';
       this.setScreen('settings');
     } else if (key === 'gameplay-controls') {
-      const reference = this.root.querySelector<HTMLElement>('#gg-gameplay-controls');
-      reference?.focus({ preventScroll: true });
-      reference?.scrollIntoView({ block: 'start' });
+      this.bindingGroup = 'Movement';
+      this.setScreen('bindings', '#gg-binding-group');
     } else if (key === 'back') this.back(mouseClick);
     else if (key === 'keep-gig' && this.screen === 'party-confirm') {
       if (this.partyReturn === 'playing') this.resume(mouseClick);
-      else this.setScreen(this.partyReturn);
+      else this.setScreen(this.partyReturn, '[data-action="party"]');
     } else if (key === 'start-party' || key === 'confirm-party') {
       const confirmed = key === 'confirm-party';
       if (this.screen !== (confirmed ? 'party-confirm' : 'party')) return;
-      if (!confirmed && this.game.gigs.active?.status === 'running') {
+      if (!confirmed && (this.game.gigs.active?.status === 'running' || trial)) {
         this.setScreen('party-confirm');
         return;
       }
@@ -525,29 +811,72 @@ export class GameMenu {
     this.root.querySelector('.gg-shell-panel')?.prepend(message);
   }
   private back(mouseClick = false): void {
-    if (this.screen === 'title') return;
+    if (this.screen === 'title') {
+      const quickStart = this.root.querySelector<HTMLDetailsElement>('.gg-quick-start[open]');
+      if (quickStart) {
+        quickStart.open = false;
+        quickStart.querySelector('summary')?.focus();
+      }
+      return;
+    }
+    this.audio?.playMenuCue('ui-back');
+    if (this.screen === 'exit-confirm') { this.setScreen('pause', `[data-action="${this.exitAction}"]`); return; }
+    if (this.screen === 'bindings') { this.setScreen('settings', '[data-action="gameplay-controls"]'); return; }
+    if (this.screen === 'toybox' && this.toyReturn === 'pause') { this.setScreen('pause', '[data-action="toybox"]'); return; }
+    if (this.screen === 'town-book') { this.setScreen('keepsakes', '[data-action="town-book"]'); return; }
+    if (this.screen === 'keepsakes') { this.setScreen('pause','[data-action="keepsakes"]'); return; }
+    if (this.screen === 'trials') { this.setScreen('travel','[data-action="trials"]'); return; }
+    if (this.screen === 'post') {
+      if (this.postReturn === 'playing') this.resume(mouseClick);
+      else this.setScreen('travel','[data-action="post"]');
+      return;
+    }
+    if (this.screen === 'travel') { this.setScreen(this.travelReturn,'[data-action="travel"]'); return; }
     if (this.screen === 'party-results') {
       this.action('leave-party', mouseClick);
       return;
     }
-    this.audio?.playMenuCue('ui-back');
-    if (this.screen === 'party-confirm') this.setScreen('party');
-    else if (this.screen === 'party') this.setScreen(this.partyReturn);
-    else if (this.screen === 'settings') this.setScreen(this.settingsReturn);
-    else if (this.screen === 'board') this.resume(mouseClick);
+    if (this.screen === 'guide') {
+      if (this.guideReturn === 'playing') this.resume(mouseClick);
+      else this.setScreen(this.guideReturn, '[data-action="guide"]');
+    } else if (this.screen === 'party-confirm') this.setScreen('party', '[data-action="start-party"]');
+    else if (this.screen === 'party') this.setScreen(this.partyReturn, '[data-action="party"]');
+    else if (this.screen === 'settings') this.setScreen(this.settingsReturn, '[data-action="settings"]');
+    else if (this.screen === 'shop' || this.screen === 'board' || this.screen === 'toybox' || this.screen === 'dinner') this.resume(mouseClick);
     else if (this.screen === 'pause') this.resume(mouseClick);
     else if (this.screen === 'gig-results') this.resume(mouseClick);
     else this.setScreen('title');
   }
   private onKey(event: KeyboardEvent): void {
+    delete this.root.dataset.padFocus;
+    if (event.code === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey && this.screen !== 'playing') {
+      this.wrapMenuTab(event);
+      return;
+    }
     if (event.repeat) return;
+    if (event.code === 'KeyM' && !event.ctrlKey && !event.metaKey && !event.altKey &&
+      (this.screen === 'guide' || (this.screen === 'playing' && !this.game.party.match))) {
+      event.preventDefault(); event.stopPropagation();
+      if (this.screen === 'guide') this.back(); else this.action('guide');
+      return;
+    }
     if (event.code === 'Escape') {
       event.preventDefault(); event.stopPropagation();
+      // Chrome can deliver the same Escape after its native unlock has already
+      // opened Pause. Keyup rearms immediately for a second deliberate press.
+      // The short deadline also handles Chrome consuming both key events.
+      if (this.screen === 'pause' && performance.now() - this.unlockPauseAt < 200) {
+        this.unlockPauseAt = -Infinity;
+        return;
+      }
       if (this.screen === 'playing') this.pause();
       else this.back();
       return;
     }
     if (this.screen === 'playing') {
+      if (event.code === 'KeyT' && !this.game.travel?.active && this.game.toys?.available && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault(); this.action('toybox'); return;
+      }
       if (event.code === 'KeyP' && !this.game.party.match) {
         event.preventDefault(); this.action('party');
       }
@@ -562,6 +891,7 @@ export class GameMenu {
         return;
       }
     }
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.code === 'ArrowDown' || event.code === 'ArrowUp') {
       const focused = document.activeElement;
       if (this.screen === 'party-results' && focused === this.root.querySelector('.gg-results')) return;
@@ -570,34 +900,103 @@ export class GameMenu {
       if (focused instanceof HTMLSelectElement) return;
       event.preventDefault();
       this.navigate(event.code === 'ArrowDown' ? 1 : -1);
-    } else if (this.screen === 'settings' &&
-      (event.code === 'ArrowLeft' || event.code === 'ArrowRight') &&
-      document.activeElement instanceof HTMLButtonElement &&
-      document.activeElement.dataset.tab) {
+    } else if ((event.code === 'ArrowLeft' || event.code === 'ArrowRight') &&
+      document.activeElement instanceof HTMLButtonElement) {
+      const direction = event.code === 'ArrowRight' ? 1 : -1;
+      if (this.adjustFocused(direction) || this.navigateGrid(direction, true)) event.preventDefault();
+    } else if ((event.code === 'Home' || event.code === 'End') &&
+      document.activeElement instanceof HTMLButtonElement && document.activeElement.dataset.tab) {
       event.preventDefault();
-      this.adjustFocused(event.code === 'ArrowRight' ? 1 : -1);
+      const tabs = this.sectionNames();
+      this.selectTab((event.code === 'End' ? tabs.at(-1) : tabs[0])!);
     }
   }
+  private focusableItems(selector: string): HTMLElement[] {
+    return [...this.root.querySelectorAll<HTMLElement>(selector)].filter(item =>
+      item.tabIndex >= 0 && !item.matches(':disabled') && item.getClientRects().length > 0 &&
+      getComputedStyle(item).visibility === 'visible');
+  }
+  private wrapMenuTab(event: KeyboardEvent): void {
+    const stops = this.focusableItems('button,select,input,summary,[tabindex]');
+    const current = stops.indexOf(document.activeElement as HTMLElement);
+    const boundary = event.shiftKey ? 0 : stops.length - 1;
+    if (current >= 0 && current !== boundary) return;
+    const next = event.shiftKey ? stops.at(-1) : stops[0];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  }
   private navigate(direction: number): void {
-    const items = [...this.root.querySelectorAll<HTMLElement>('button,select,input')];
+    if (this.navigateGrid(direction, false)) return;
+    const items = this.focusableItems('button,select,input,summary');
     if (!items.length) return;
     const current = items.indexOf(document.activeElement as HTMLElement);
-    items[(current + direction + items.length) % items.length]!.focus();
+    const next = current < 0 && direction < 0 ? items.length - 1 :
+      (current + direction + items.length) % items.length;
+    if (next !== current) this.audio?.playMenuCue('ui-click');
+    items[next]!.focus();
   }
-  private selectSettingsTab(tab: SettingsTab): void {
-    this.settingsTab = tab;
+  /** Choose the closest card in the next row, including a full-width final choice. */
+  private navigateGrid(direction: number, horizontal: boolean): boolean {
+    const active = document.activeElement as HTMLElement | null;
+    if (horizontal && direction > 0 && this.screen === 'pause' && active?.dataset.action === 'resume') {
+      const entry = this.root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+        this.root.querySelector<HTMLElement>('.gg-choice');
+      if (entry) { entry.focus(); return true; }
+    }
+    const grid = active?.closest('[data-nav-grid]');
+    if (!grid || !active) return false;
+    const cards = [...grid.querySelectorAll<HTMLElement>('button:not(:disabled)')];
+    const index = cards.indexOf(active);
+    if (index < 0) return false;
+    const box = active.getBoundingClientRect();
+    const center = box.left + box.width / 2;
+    const next = horizontal ? cards[index + direction] : cards.filter(card =>
+      (card.getBoundingClientRect().top - box.top) * direction > 1).sort((a,b) => {
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        return (ra.top - rb.top) * direction ||
+          Math.abs(ra.left + ra.width / 2 - center) - Math.abs(rb.left + rb.width / 2 - center);
+      })[0];
+    if (next && (!horizontal || Math.abs(next.getBoundingClientRect().top - box.top) < 2)) {
+      next.focus();
+      this.audio?.playMenuCue('ui-click');
+    } else if (horizontal && direction < 0 && this.screen === 'pause') {
+      this.root.querySelector<HTMLElement>('[data-action="resume"]')?.focus();
+    } else if (!horizontal) {
+      const stops = this.focusableItems('button,select,input,summary');
+      const edge = direction < 0 ? cards[0]! : cards.at(-1)!;
+      stops[(stops.indexOf(edge) + direction + stops.length) % stops.length]?.focus();
+    }
+    return true;
+  }
+  private sectionNames(): readonly string[] {
+    if (this.screen === 'pause') return pauseTabs(this.game);
+    return this.screen === 'travel' ? TRAVEL_TABS : SETTINGS_TABS;
+  }
+  private selectTab(tab: string): void {
+    if (!this.sectionNames().includes(tab)) return;
+    if (this.screen === 'settings') {
+      if (this.settingsTab === tab) return;
+      this.settingsTab = tab as SettingsTab;
+    } else if (this.screen === 'pause') {
+      if (this.pauseTab === tab) return;
+      this.pauseTab = tab as PauseTab;
+    } else if (this.screen === 'travel') {
+      if (this.travelTab === tab) return;
+      this.travelTab = tab as TravelTab;
+      this.travelPage = 0;
+    } else return;
     this.audio?.playMenuCue('ui-click');
-    this.render();
-    this.root.querySelector<HTMLButtonElement>('[data-tab="' + tab + '"]')?.focus();
+    this.render('[data-tab="' + tab + '"]');
   }
 
   /** D-pad / stick left and right edit tabs, native selects and ranges without a mouse. */
   private adjustFocused(direction: number): boolean {
     const active = document.activeElement;
     if (active instanceof HTMLButtonElement && active.dataset.tab) {
-      const current = SETTINGS_TABS.indexOf(active.dataset.tab as SettingsTab);
-      this.selectSettingsTab(SETTINGS_TABS[
-        (current + direction + SETTINGS_TABS.length) % SETTINGS_TABS.length]!);
+      const tabs = this.sectionNames();
+      const current = tabs.indexOf(active.dataset.tab);
+      this.selectTab(tabs[(current + direction + tabs.length) % tabs.length]!);
       return true;
     }
     if (active instanceof HTMLSelectElement) {
@@ -668,13 +1067,49 @@ export class GameMenu {
       key === 'fov' ? this.settings.fov + '°' : this.settings.mouseSensitivity.toFixed(2) + '×';
     this.view.applySettings(this.settings);
     if (isVolume) this.audio?.setVolumes(this.settings);
-    this.audio?.playMenuCue('ui-click');
+    if (element.type !== 'range') this.audio?.playMenuCue('ui-click');
     this.save();
   }
   private interact(): boolean {
     if (this.screen !== 'playing') return false;
+    if(this.game.travel?.active){this.game.leaveRide();return true;}
+    if(this.game.interactCart?.())return true;
+    const prize=this.game.prizes?.booth;
+    if(prize && this.game.prizes.trial!==prize){this.game.prizes.start(prize);return true;}
+    if (this.game.tryLandShark?.()) return true;
+    if (this.game.prizes?.trial) return false;
+    if (this.game.atPrankCounter) {
+      this.selectedKeepsake = SHOP_STOCK[0].id;
+      this.keepsakeAngle = exhibitView(this.selectedKeepsake)[0];
+      this.setScreen('shop', '[data-action="browse-' + this.selectedKeepsake + '"]');
+      return true;
+    }
+    if (this.game.atPostalStop || this.game.atRecordCounter || this.game.atPlayground) return false;
+    if (this.game.atMailbox) {
+      this.postReturn = 'playing';
+      this.audio?.playMenuCue('ui-confirm');
+      this.setScreen('post');
+      if (this.game.postmaster?.nearby(this.game.goat.torso.translation())) {
+        this.game.postmaster.greetedAt = this.game.physics.time;
+        this.audio?.playPostmaster();
+      }
+      return true;
+    }
+    if(this.game.travelAvailable){
+      const station=this.game.travel.station(this.game.goat.torso.translation());
+      if(station && this.game.boardRide(station,true))return true;
+    }
     const poi = this.game.gigs.nearBoard();
-    if (!poi) return false;
+    if (!poi && this.game.atDinnerCounter) {
+      this.audio?.playMenuCue('ui-confirm');
+      this.setScreen('dinner');
+      return true;
+    }
+    if (!poi) {
+      if (!this.game.interactWithTown?.()) return false;
+      this.save();
+      return true;
+    }
     this.boardPoi = poi;
     this.audio?.playMenuCue('ui-confirm');
     this.setScreen('board');
@@ -694,14 +1129,14 @@ export class GameMenu {
   }
 
   private menuScrollRegion(): HTMLElement | null {
+    if (this.screen === 'playing') return null;
     if (this.screen === 'party-results') {
       const standings = this.root.querySelector<HTMLElement>('.gg-results');
       return standings?.tabIndex === 0 ? standings : null;
     }
-    if (this.screen === 'settings' && this.settingsTab === 'controls') {
-      return this.root.querySelector('.gg-shell-panel');
-    }
-    return null;
+    if (this.screen === 'guide') return this.root.querySelector('.gg-guide-body');
+    if (this.screen === 'settings') return this.root.querySelector('.gg-settings-content');
+    return this.root.querySelector('.gg-catalog-body');
   }
 
   /** Poll menu controls and surface results on every browser animation frame. */
@@ -716,14 +1151,20 @@ export class GameMenu {
       const select = !!buttons[0]?.pressed;
       const back = !!buttons[1]?.pressed;
       const menu = !!buttons[9]?.pressed;
+      const guide = !!buttons[8]?.pressed;
       const scroll = pad.axes[3] ?? 0;
+      if ((menu || this.screen !== 'playing' && (dir || horizontal || select || back || guide)) && this.root.dataset.padFocus === undefined)
+        this.root.dataset.padFocus = '';
       if (Math.abs(scroll) > .2) this.menuScrollRegion()?.scrollBy(0, scroll * 14);
-      if (menu && !this.padMenu) {
+      if (guide && !this.padGuide && (this.screen === 'guide' || (this.screen === 'playing' && !this.game.party.match))) {
+        if (this.screen === 'guide') this.back(); else this.action('guide');
+      } else if (menu && !this.padMenu) {
         if (this.screen === 'playing') this.pause(); else this.back();
       }
       if (this.screen !== 'playing') {
         if (dir && dir !== this.padDirection) this.navigate(dir);
-        if (horizontal && horizontal !== this.padHorizontal) this.adjustFocused(horizontal);
+        if (horizontal && horizontal !== this.padHorizontal && !this.adjustFocused(horizontal))
+          this.navigateGrid(horizontal, true);
         if (select && !this.padAccept) {
           const active = document.activeElement as HTMLElement;
           if (this.root.contains(active)) {
@@ -735,9 +1176,10 @@ export class GameMenu {
       }
       this.padDirection = dir; this.padHorizontal = horizontal; this.padAccept = select;
       this.padBack = back; this.padMenu = menu;
+      this.padGuide = guide;
     } else {
       this.padDirection = 0; this.padHorizontal = 0;
-      this.padAccept = false; this.padBack = false; this.padMenu = false;
+      this.padAccept = false; this.padBack = false; this.padMenu = false; this.padGuide = false;
     }
     if (this.screen === 'playing' && this.game.party.match?.phase === 'results') {
       this.setScreen('party-results');
@@ -746,7 +1188,9 @@ export class GameMenu {
       this.save();
       this.setScreen('gig-results');
     }
-    if (this.game.physics.stepCount - this.lastSavedTick >= 600) {
+    const revision=(this.game.keepsakes?.revision ?? 0)+(this.game.town?.found.size ?? 0);
+    if (revision !== this.savedKeepsakesRevision || (this.game.exploration?.revision ?? 0) !== this.savedExplorationRevision || this.game.physics.stepCount - this.lastSavedTick >= 600) {
+      this.savedKeepsakesRevision=revision;
       this.lastSavedTick = this.game.physics.stepCount;
       this.save();
     }
@@ -756,21 +1200,31 @@ export class GameMenu {
     const gear = this.game.gigs.director.ownedCosmetics.length;
     const progress = [coins > 0 && coins.toLocaleString('en-US') + ' CUD COINS',
       gear > 0 && gear + (gear === 1 ? ' GEAR REWARD' : ' GEAR REWARDS')].filter(Boolean);
-    return `<div class="gg-title-layout">
-      <h1 class="gg-title-art"><img src="${titleArt}" alt="Gigga-Goat" width="1672" height="941" fetchpriority="high"></h1>
-      <div class="gg-title-actions">
-        <div class="gg-shell-eyebrow">BILLY ISLE</div>
-        <p>Explore Billy Isle, wreak havoc, and take on gigs.</p>
-        <div class="gg-options">${menuButton('play','▶ PLAY · FREE ROAM',true)}
-          ${menuButton('party','⚡ PARTY MODES')}
-          ${menuButton('settings','⚙ SETTINGS')}</div>
+    const relicCount = this.game.exploration.collected.size;
+    const playingGig = this.game.gigs.active?.status === 'running';
+    return `<h1 class="gg-title-art"><picture><source srcset="${guideArt('cover')}" type="image/webp">
+      <img src="${titleArt}" alt="Gigga-Goat" width="1672" height="941" fetchpriority="high"></picture></h1>
+      <div class="gg-title-deck">
+        <div class="gg-title-lead"><h2>Billy Isle</h2></div>
+        <div class="gg-title-options">
+          ${menuButton('play', hudSpriteImage(HUD_SPRITES.goatBilly, 'gg-launch-photo') + '<span class="gg-launch-name"><b>' +
+            (playingGig ? 'Resume gig' : this.settings.season === 'winter' ? 'Winter free roam' : 'Free roam') + '</b><small>Play on Billy Isle</small></span>', true)}
+          ${menuButton('party', hudSpriteImage(HUD_SPRITES.goatGigga, 'gg-launch-photo') +
+            '<span class="gg-launch-name"><b>Party modes</b><small>Challenge the bot herd</small></span>')}
+          ${menuButton('guide', `<i class="gg-launch-photo gg-launch-map" aria-hidden="true" style="background-image:url('${pauseObjects}')"></i>` +
+            '<span class="gg-launch-name"><b>Field guide</b><small>' + relicCount + ' / ' +
+            this.game.island.relics.length + ' relics found</small></span>')}
+        </div>
+        <div class="gg-title-tools">
+        ${menuButton('season',this.settings.season === 'winter' ? 'SUMMER FREE ROAM' : '❄ WINTER FREE ROAM')}
+        ${this.game.travelAvailable ? menuButton('travel','ISLAND TRAVEL') : ''}
+        <details class="gg-quick-start"><summary>QUICK START</summary>
+          <dl>${GAMEPLAY_BINDINGS.filter(binding => binding.quick).map(binding =>
+            `<div><dt>${binding.action}</dt><dd>${binding.keyboard} · ${binding.gamepad}</dd></div>`).join('')}</dl>
+        </details>
         ${progress.length ? `<p class="gg-title-progress">
           ${coins > 0 ? hudSpriteImage(HUD_SPRITES.cudCoin, '') : ''}${progress.join(' · ')}</p>` : ''}
-        <section class="gg-quick-start" aria-labelledby="gg-quick-start">
-          <h2 id="gg-quick-start">QUICK START</h2>
-          <dl>${GAMEPLAY_BINDINGS.filter(binding => binding.quick).map(binding =>
-          `<div><dt>${binding.action}</dt><dd>${binding.keyboard} · ${binding.gamepad}</dd></div>`).join('')}</dl>
-        </section>
+        ${menuButton('settings','⚙ SETTINGS')}
       </div></div>`;
   }
   private selectPartyMode(value: string): void {
@@ -785,7 +1239,7 @@ export class GameMenu {
 
   private partyBody(): string {
     const selected = PARTY_ROUNDS[this.mode];
-    return `<div class="gg-shell-eyebrow">SOLO VS PHYSICS-DRIVEN BOTS</div><h2>START A PARTY</h2>
+    return `<div class="gg-shell-eyebrow">Solo vs. bots</div><h2 id="gg-panel-title">Start a party</h2>
       <div class="gg-grid gg-party-grid">
       <label class="gg-select-label">ROUND<select id="gg-mode" aria-describedby="gg-party-brief" ${menuSkin(MENU_SPRITES.stat)}>
         ${Object.entries(PARTY_ROUNDS).map(([id, round]) =>
@@ -807,12 +1261,32 @@ export class GameMenu {
       ${menuButton('back','← BACK')}</div>`;
   }
   private partyConfirmBody(): string {
-    const gig = this.game.gigs.active?.setup.info.title ?? 'your current gig';
-    return `<h2 id="gg-party-confirm-title">LEAVE CURRENT GIG?</h2>
+    const trial = this.game.travel?.trials.active;
+    const kind = trial ? 'trial' : 'gig';
+    const activity = trial ? TRAVEL_TRIALS[trial.id].title : this.game.gigs.active?.setup.info.title ?? 'your current gig';
+    return `<h2 id="gg-party-confirm-title">Leave this ${kind}?</h2>
       <p id="gg-party-confirm-detail">Starting ${esc(PARTY_ROUNDS[this.mode].name)}
-        will abandon ${esc(gig)} and clear this attempt’s progress.</p>
-      <div class="gg-options">${menuButton('keep-gig','← KEEP CURRENT GIG',true)}
-        ${menuButton('confirm-party','⚡ ABANDON &amp; LAUNCH')}</div>`;
+        will abandon ${esc(activity)} and clear this attempt’s progress.</p>
+      <div class="gg-options gg-confirm-actions">${menuButton('keep-gig','Keep current ' + kind,true)}
+        ${menuButton('confirm-party','Abandon &amp; launch')}</div>`;
+  }
+  private exitBody(): string {
+    const gig = this.game.gigs.active;
+    const round = !!this.game.party.match;
+    const trial = this.game.travel?.trials.active;
+    const activity = round ? this.game.party.title : trial ? TRAVEL_TRIALS[trial.id].title : gig?.setup.info.title ?? 'this gig';
+    const confirm = { title: 'Quit to title', 'return-station': 'Return to station', 'leave-party': 'Leave round', 'abandon-gig': 'Abandon gig' }[this.exitAction];
+    return `<h2 id="gg-panel-title">${confirm}?</h2><p>You’ll leave ${esc(activity)} and lose progress on this attempt.</p>
+      <div class="gg-options gg-confirm-actions">${menuButton('back', 'Back to pause', true)}${menuButton('confirm-exit', confirm)}</div>`;
+  }
+  private bindingsBody(): string {
+    const groups = Object.keys(BINDINGS) as BindingGroup[];
+    return `${panelHead('Gameplay controls', 'Back to settings')}
+      <label class="gg-select-label gg-filter">Action group<select id="gg-binding-group">${groups.map(group =>
+        `<option${group === this.bindingGroup ? ' selected' : ''}>${esc(group)}</option>`).join('')}</select></label>
+      <div class="gg-catalog-body"><table class="gg-control-table" id="gg-gameplay-controls"><caption class="gg-visually-hidden">${esc(this.bindingGroup)} controls</caption>
+      <thead><tr><th scope="col">Action</th><th scope="col">Keyboard &amp; mouse</th><th scope="col">Gamepad</th></tr></thead>
+      <tbody>${BINDINGS[this.bindingGroup].map(b => `<tr><th scope="row">${esc(b.action)}</th><td>${esc(b.keyboard)}</td><td>${esc(b.gamepad)}</td></tr>`).join('')}</tbody></table></div>`;
   }
   private settingsBody(): string {
     const s = this.settings;
@@ -830,27 +1304,22 @@ export class GameMenu {
       const hover = selected ? MENU_SPRITES.yellowHover : MENU_SPRITES.purpleHover;
       const pressed = selected ? MENU_SPRITES.yellowPressed : MENU_SPRITES.purplePressed;
       return `<button type="button" role="tab" id="gg-tab-${tab}" data-tab="${tab}"` +
-        ` aria-selected="${selected}" aria-controls="gg-settings-panel" class="gg-tab"` +
+        ` aria-selected="${selected}" aria-controls="gg-settings-panel" tabindex="${selected ? 0 : -1}" class="gg-tab"` +
         ` ${menuSkin(normal)} data-sprite-normal="${normal}"` +
         ` data-sprite-hover="${hover}" data-sprite-pressed="${pressed}">` +
         `<span>${nice(tab)}</span></button>`;
     }).join('');
     const controls = `<button type="button" data-action="gameplay-controls" class="gg-control-jump"` +
-      ` aria-controls="gg-gameplay-controls" ${menuSkin(MENU_SPRITES.purpleNormal)}` +
+      ` ${menuSkin(MENU_SPRITES.purpleNormal)}` +
       ` data-sprite-normal="${MENU_SPRITES.purpleNormal}" data-sprite-hover="${MENU_SPRITES.purpleHover}"` +
-      ` data-sprite-pressed="${MENU_SPRITES.purplePressed}">Gameplay controls <span aria-hidden="true">↓</span></button>` +
+      ` data-sprite-pressed="${MENU_SPRITES.purplePressed}">Gameplay controls <span aria-hidden="true">›</span></button>` +
       slider('mouseSensitivity', 'MOUSE SENSITIVITY', .25, 3, .05,
         s.mouseSensitivity, s.mouseSensitivity.toFixed(2) + '×') +
       `<div class="gg-setting-row"><span id="gg-invert-label">INVERT CAMERA Y</span>` +
       `<button type="button" class="gg-switch" role="switch" aria-labelledby="gg-invert-label"` +
       ` aria-checked="${s.invertY}" data-setting-toggle="invertY"` +
       ` ${menuSkin(s.invertY ? MENU_SPRITES.toggleOn : MENU_SPRITES.toggleOff)}>` +
-      `<span class="gg-visually-hidden">${s.invertY ? 'On' : 'Off'}</span></button></div>` +
-      `<table class="gg-control-table" id="gg-gameplay-controls" tabindex="-1"><caption>GAMEPLAY CONTROLS</caption>` +
-      `<thead><tr><th scope="col">Action</th><th scope="col">Keyboard &amp; mouse</th><th scope="col">Gamepad</th></tr></thead><tbody>` +
-      GAMEPLAY_BINDINGS.map(binding =>
-        `<tr><th scope="row">${binding.action}</th><td>${binding.keyboard}</td><td>${binding.gamepad}</td></tr>`).join('') +
-      `</tbody></table>`;
+      `<span class="gg-visually-hidden">${s.invertY ? 'On' : 'Off'}</span></button></div>`;
     const video = slider('fov', 'FIELD OF VIEW', 55, 95, 1, s.fov, s.fov + '°') +
       `<label class="gg-setting gg-select-label">GRAPHICS QUALITY<select id="gg-setting-graphics"` +
       ` ${menuSkin(MENU_SPRITES.stat)}>` +
@@ -871,8 +1340,8 @@ export class GameMenu {
     const content = this.settingsTab === 'controls' ? controls :
       this.settingsTab === 'video' ? video : audio;
     const backTarget = this.settingsReturn === 'pause' ? 'pause' : 'title';
-    return `<div class="gg-settings-head"><div><div class="gg-shell-eyebrow">TUNE YOUR GOAT</div>` +
-      `<h2>SETTINGS</h2></div><button type="button" data-action="back" class="gg-settings-back"` +
+    return `<div class="gg-settings-head"><div>` +
+      `<h2 id="gg-settings-title">SETTINGS</h2></div><button type="button" data-action="back" class="gg-settings-back"` +
       ` aria-label="Back to ${backTarget}" ${menuSkin(MENU_SPRITES.back)}>Back</button></div>` +
       `<nav class="gg-settings-tabs" role="tablist" aria-label="Settings sections">${tabs}</nav>` +
       `<div class="gg-settings-content" role="tabpanel" id="gg-settings-panel"` +
@@ -892,8 +1361,28 @@ export class GameMenu {
     this.audio?.playMenuCue('ui-click');
   }
 
+  private postBody(): string {
+    const post = this.game.post;
+    const route = post.routes[this.dispatchIndex];
+    const head = panelHead('Island Post', this.postReturn === 'playing' ? 'Return to free roam' : 'Back to island travel');
+    if (!route) return head + '<p>No dispatches are available.</p>';
+    const index = DISPATCHES.findIndex(card => card.id === route.id);
+    const stamped = post.stamped.has(route.id);
+    const status = (id: string) => post.stamped.has(id) ? ' · Postmarked' : post.active?.id === id ? ' · In satchel' : '';
+    return `${head}<div class="gg-catalog-body"><label class="gg-select-label gg-filter">Dispatch<select id="gg-dispatch">${post.routes.map((r, i) =>
+      `<option value="${i}"${i === this.dispatchIndex ? ' selected' : ''}>${esc(r.title + status(r.id))}</option>`).join('')}</select></label>
+      <article class="gg-post-card" style="--postcards:url('${postcardSheet}')"><i aria-hidden="true" style="background-position:${index % 4 * 100 / 3}% ${Math.floor(index / 4) * 100}%"></i>
+        <div><h3>${esc(route.title)}</h3><p>${esc(stamped ? route.reply : route.letter)}</p>
+        ${stamped ? '<strong>Postmarked ✓</strong>' : post.active?.id === route.id ? '<strong>In your satchel</strong>' :
+          post.active ? `<small>Deliver “${esc(post.active.title)}” to pick up another dispatch.</small>` : menuButton('dispatch-' + route.id, 'Carry this dispatch', true)}</div></article>
+      <p>${post.stamped.size} / ${post.routes.length} postcards · 40 Cud Coins per delivery</p></div>
+      <div class="gg-utility gg-post-tools"><button type="button" data-action="hear-postmaster"><img alt="" src="${postmasterPortrait}">Hear Marnie</button>
+      ${post.active ? '<button type="button" data-action="stop-post">Return dispatch</button>' : ''}</div>`;
+  }
+
   private boardBody(): string {
     const poi = this.boardPoi;
+    const district = this.game.island.pois.find(site => site.id === poi)?.name ?? nice(poi ?? '');
     const board = poi ? this.game.gigs.director.board(poi) : null;
     const offers = board?.offers.map(offer => this.game.gigs.catalog.build(offer)) ?? [];
     const first = offers[0];
@@ -910,7 +1399,7 @@ export class GameMenu {
           <span class="gg-board-coins">${info.baseCoins} base coins</span>
         </span></span>
       </button>`).join('');
-    return `<div class="gg-shell-eyebrow">GIG BOARD · ${esc(nice(poi ?? ''))}</div><h2>MAKE CUD COINS</h2>
+    return `<div class="gg-shell-eyebrow">GIG BOARD · ${esc(district.toUpperCase())}</div><h2 id="gg-panel-title">Goat gigs</h2>
       ${first ? `<div class="gg-board-offers" role="group" aria-label="Available contracts">${choices}</div>
       <p class="gg-board-note" data-board-note aria-live="polite">${esc(first.info.instruction)}</p>` : '<p>Board is refreshing.</p>'}
       <div class="gg-options gg-board-actions">
@@ -939,7 +1428,7 @@ export class GameMenu {
       progress.unit = 'WATER LANDING';
     }
     return `<div class="gg-shell-eyebrow">${status}</div>
-      <h2>${esc(run.setup.info.title)}</h2>
+      <h2 id="gg-panel-title">${esc(run.setup.info.title)}</h2>
       ${goldReward ? `<p><strong>GOLD REWARD</strong> · ${esc(cosmetic.name)}</p>` : ''}
       ${success ? '' : `<p>${esc(run.failReason ?? 'Try a different route and go again.')}</p>`}
       <div class="gg-stats">
@@ -1017,49 +1506,131 @@ export class GameMenu {
       <div class="gg-options">${menuButton('leave-party','▶ FREE ROAM',true)}
       ${menuButton('title','⌂ TITLE')}</div>`;
   }
-  private render(): void {
+  private paintKeepsake(): void {
+    const canvas=this.root.querySelector<HTMLCanvasElement>('canvas[data-keepsake]');
+    if(canvas)this.view.keepsakeVisuals.paint(canvas,this.selectedKeepsake,this.keepsakeAngle,exhibitView(this.selectedKeepsake)[1]);
+  }
+  private collectionItems(shelf = shelfFor(this.selectedKeepsake)): readonly (typeof KEEPSAKES[number])[] {
+    if (this.screen === 'shop') return SHOP_STOCK;
+    const book = this.game.keepsakes;
+    const owned = (item: typeof KEEPSAKES[number]) => 'slot' in item ? book.earned.has(item.id) : book.found.has(item.id);
+    return [...shelfItems(shelf)].sort((a, b) => Number(owned(b)) - Number(owned(a)));
+  }
+  private browseKeepsake(id: ItemId, focus: string): void {
+    this.selectedKeepsake = id;
+    this.keepsakeAngle = exhibitView(id)[0];
+    this.audio?.playMenuCue('ui-click');
+    this.render(focus);
+  }
+  private townBookBody():string {
+    const town=this.game.town, entry=TOWN_SECRETS.find(e=>e[0]===this.selectedRumour)!;
+    const s=town.sites.find(s=>s.entry===entry), goat=this.game.goat.torso.translation();
+    let direction='';
+    if(s){const dx=s.at.x-goat.x,dz=s.at.z-goat.z;
+      const bearing=['N','NE','E','SE','S','SW','W','NW'][(Math.round(Math.atan2(dx,-dz)*4/Math.PI)+8)%8];
+      direction=Math.round(Math.hypot(dx,dz))+' m '+bearing;}
+    const list=(district:string,entries:readonly (typeof TOWN_SECRETS[number])[])=>'<section><h3>'+district+'</h3>'+entries.map(e=>
+      '<button data-action="rumour-'+e[0]+'" aria-pressed="'+(e===entry)+'"><span>'+esc(e[1])+'</span><small>'+(town.found.has(e[0])?'Solved':'')+'</small></button>').join('')+'</section>';
+    return panelHead('Town rumours · ' + town.found.size + '/' + TOWN_SECRETS.length, 'Back to wardrobe') +
+      '<div class="gg-keepsake-layout gg-catalog-body"><article class="gg-keepsake-exhibit"><small>'+esc(direction)+'</small><h3>'+esc(entry[1])+'</h3><p>'+esc(entry[2])+'</p><p>'+
+      esc(town.found.has(entry[0])?entry[4]:'')+'</p></article><nav class="gg-keepsake-list" aria-label="Town rumours">'+
+      list('Hoofington',TOWN_SECRETS.slice(0,10))+list('Downtown Bleatsville',TOWN_SECRETS.slice(10))+'</nav></div>';
+  }
+  private keepsakesBody(): string {
+    const book=this.game.keepsakes, item=KEEPSAKES.find(i=>i.id===this.selectedKeepsake)!;
+    const shopping = this.screen === 'shop';
+    const stock = shopping ? shopItem(item.id) : undefined;
+    const balance = this.game.rules.wallet.coins;
+    const wearable='slot' in item;
+    const owned=wearable?book.earned.has(item.id):book.found.has(item.id);
+    const action=wearable?(owned?(book.equipped[item.slot]===item.id?'Take off':'Wear on '+item.slot):''):
+      owned?'':book.tracked===item.id?'Stop tracking':'Follow this clue';
+    const items = this.collectionItems();
+    const page = Math.floor(items.findIndex(i => i.id === item.id) / PAGE_SIZE);
+    const shelf = shelfFor(item.id);
+    const filter = shopping ? '' : `<label class="gg-select-label gg-filter">Collection<select id="gg-shelf">${(Object.keys(SHELVES) as Shelf[]).map(key =>
+      `<option value="${key}"${key === shelf ? ' selected' : ''}>${SHELVES[key]} (${shelfItems(key).length})</option>`).join('')}</select></label>`;
+    const list = items.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(i=>{
+        const collected='slot' in i?book.earned.has(i.id):book.found.has(i.id);
+        const status='slot' in i && book.equipped[i.slot]===i.id?'Worn':collected?'Owned':book.tracked===i.id?'Tracking':'';
+        return '<button type="button" data-action="browse-'+i.id+'" aria-pressed="'+(i.id===item.id)+'"><span>'+esc(i.name)+'</span><small>'+(shopping && !collected ? shopItem(i.id)!.price+' CC' : status)+'</small></button>';
+      }).join('');
+    const tally = shopping ? balance.toLocaleString() + ' Cud Coins' :
+      items.filter(i => 'slot' in i ? book.earned.has(i.id) : book.found.has(i.id)).length + ' / ' + items.length + ' owned';
+    return panelHead(shopping ? 'Snot Shop' : 'Wardrobe &amp; keepsakes', shopping ? 'Return to free roam' : 'Back to pause') +
+      '<div class="gg-keepsake-layout gg-catalog-body"><div class="gg-keepsake-browser">'+filter+'<p class="gg-shelf-tally">'+tally+'</p>'+
+      '<nav aria-label="Items" class="gg-keepsake-list">'+list+'</nav>'+pager('shelf',page,Math.ceil(items.length/PAGE_SIZE))+'</div>'+
+      '<article class="gg-keepsake-exhibit"><div class="gg-keepsake-stage"><canvas data-keepsake width="480" height="290" role="img" aria-label="'+esc(item.name)+'"></canvas><div><button data-action="turn-left" aria-label="Turn item left">↶</button><button data-action="turn-right" aria-label="Turn item right">↷</button></div></div>'+
+      '<small>'+(wearable?'WEARABLE · '+item.slot.toUpperCase():'ISLAND ARTIFACT')+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(owned || shopping ? item.note : item.clue)+'</p>'+
+      (stock && !owned ? (balance >= stock.price ? menuButton('buy-stock','Buy &amp; wear · '+stock.price+' Cud Coins',true) : '<p>Need '+(stock.price-balance)+' more Cud Coins</p>') : action?menuButton('use-keepsake',action,true):'') + (shopping ? '' : menuButton('town-book', 'Town rumours · ' + (this.game.town?.found.size ?? 0) + '/' + TOWN_SECRETS.length)) + '</article></div>';
+  }
+  private screenBody(): string {
+    switch (this.screen) {
+      case 'title': return this.titleBody();
+      case 'pause': return pauseBody(this.game, this.settings, this.pauseTab, this.root.dataset.padFocus !== undefined);
+      case 'guide': return fieldGuideBody(this.game, this.guideDistrict);
+      case 'travel': return travelBody(this.game, this.travelTab, this.travelPage, this.travelReturn);
+      case 'post': return this.postBody();
+      case 'shop': case 'keepsakes': return this.keepsakesBody();
+      case 'town-book': return this.townBookBody();
+      case 'settings': return this.settingsBody();
+      case 'bindings': return this.bindingsBody();
+      case 'toybox': return toyBody(this.game.toys.index, this.toyReturn === 'pause' ? 'pause' : 'free roam', this.view.input.device === 'gamepad');
+      case 'party': return this.partyBody();
+      case 'party-confirm': return this.partyConfirmBody();
+      case 'exit-confirm': return this.exitBody();
+      case 'board': return this.boardBody();
+      case 'gig-results': return this.gigResultsBody();
+      case 'party-results': return this.partyResultsBody();
+      case 'trials': return `${panelHead('Travel trials', 'Back to island travel')}<div class="gg-catalog-body">
+        <p class="gg-catalog-intro">Earn 60 Cud Coins for your first finish in each craft.</p><div class="gg-trial-cards">${trialIds.map(id => {
+          const trial = TRAVEL_TRIALS[id], best = this.game.travel.trials.best[id];
+          const controls = this.game.travel.controls(this.view.input.device === 'gamepad', this.game.physics.time, id);
+          return `<button type="button" class="gg-departure" data-action="trial-${id}"><strong>${esc(trial.title)}</strong>
+            <span>${esc(trial.briefing)}</span><small>${esc(controls)}${best ? ' · Best ' + trialTime(best) : ''}</small></button>`;
+        }).join('')}</div></div>`;
+      case 'dinner': return `<div class="gg-shell-eyebrow">South Shore · Lobster house</div><h2 id="gg-dinner-title">The Copper Claw</h2>
+        <p>Choose your supper and watch the chef prepare it here at the counter.</p>
+        <div class="gg-options">${menuButton('order-lobster', HOUSE_MENU.lobster, true)}${menuButton('order-steak', esc(HOUSE_MENU.steak))}${menuButton('back','Leave the menu')}</div>`;
+      case 'playing': return '';
+    }
+  }
+  private render(focus = 'button'): void {
     this.resultLayout?.disconnect();
+    this.root.setAttribute('data-screen', this.screen);
     if (this.screen === 'playing') { this.root.hidden = true; this.root.style.display='none'; return; }
     this.root.hidden = false; this.root.style.display = 'grid';
-    const body = this.screen === 'title' ? this.titleBody() :
-      this.screen === 'pause' ?
-        `<div class="gg-shell-eyebrow">TAKE FIVE</div><h2>PAUSED</h2>
-         <p>${this.game.party.match ? esc(this.game.party.title) : 'BILLY ISLE'} ·
-          ${this.game.rules.wallet.coins} CUD COINS</p>
-         <div class="gg-options">${menuButton('resume','▶ RESUME',true)}
-         ${this.game.gigs.active?.status === 'running' ? menuButton('abandon-gig','✕ ABANDON GIG') : ''}
-         ${this.game.party.match ? '' : menuButton('party','⚡ PARTY MODES')}
-         ${menuButton('settings','⚙ CONTROLS &amp; SETTINGS')}${menuButton('title','⌂ QUIT TO TITLE')}</div>` :
-      this.screen === 'party' ? this.partyBody() :
-      this.screen === 'party-confirm' ? this.partyConfirmBody() :
-      this.screen === 'settings' ? this.settingsBody() :
-      this.screen === 'board' ? this.boardBody() :
-      this.screen === 'gig-results' ? this.gigResultsBody() : this.partyResultsBody();
+    const body = this.screenBody();
     const partyResults = this.screen === 'party-results';
-    const panel = this.screen === 'title' ? 'gg-shell-panel gg-title-panel' :
-      partyResults ? 'gg-shell-panel gg-party-results-panel' : 'gg-shell-panel';
-    const dialogLabel = partyResults ? ' aria-labelledby="gg-party-result-title"' :
-      this.screen === 'party-confirm' ?
-        ' aria-labelledby="gg-party-confirm-title" aria-describedby="gg-party-confirm-detail"' : '';
-    const footer = partyResults
-      ? '<span data-results-scroll-hint hidden>PgUp/PgDn or right stick scroll · </span>Esc or B back'
-      :
-      'Enter / click select · ↑↓ navigate · Gamepad A select, B back · Esc back' +
-      (this.screen === 'settings' && this.settingsTab === 'controls' ? ' · PgUp/PgDn or right stick scroll' : '');
-    this.root.innerHTML = `<section class="${panel}" role="dialog" aria-modal="true"${dialogLabel} ${menuSkin(MENU_SPRITES.panel)}>${body}
-      <footer>${footer}</footer></section>`;
+    const special = { title: 'gg-title-panel', guide: 'gg-guide-panel', keepsakes: 'gg-keepsake-panel',
+      shop: 'gg-keepsake-panel', 'town-book': 'gg-keepsake-panel', pause: 'gg-pause-panel', toybox: 'gg-toy-panel', 'party-results': 'gg-party-results-panel' };
+    const shell = this.screen === 'title' || this.screen === 'guide' ? '' : ' gg-island-panel';
+    const panel = 'gg-shell-panel ' + (special[this.screen as keyof typeof special] ?? '') + shell;
+    const heading = { guide: 'gg-guide-title', settings: 'gg-settings-title', dinner: 'gg-dinner-title',
+      'party-confirm': 'gg-party-confirm-title', 'party-results': 'gg-party-result-title' };
+    const label = this.screen === 'title' ? 'aria-label="Gigga-Goat main menu"' :
+      'aria-labelledby="' + (heading[this.screen as keyof typeof heading] ?? 'gg-panel-title') + '"';
+    const description = this.screen === 'party-confirm' ? ' aria-describedby="gg-party-confirm-detail"' : '';
+    const footer = partyResults ? '<footer><span data-results-scroll-hint hidden>PgUp/PgDn or right stick scroll · </span>Esc or B back</footer>' : '';
+    this.root.innerHTML = `<section class="${panel}" role="dialog" aria-modal="true" ${label}${description} ${menuSkin(MENU_SPRITES.panel)}>${body}${footer}</section>`;
+    if (this.screen === 'guide') {
+      const map = this.root.querySelector<HTMLCanvasElement>('[data-guide-map]');
+      if (map) drawGuideMap(map, this.game);
+    }
     this.syncFullscreen();
     if (partyResults) {
       this.syncPartyResultsScroll();
       const standings = this.root.querySelector('.gg-results');
       if (standings) this.resultLayout?.observe(standings);
     }
-    this.root.querySelector<HTMLElement>('button')?.focus();
+    (this.root.querySelector<HTMLElement>(focus) ?? this.root.querySelector<HTMLElement>('button'))?.focus();
+    if(this.screen==='keepsakes' || this.screen==='shop')this.paintKeepsake();
   }
   dispose(): void {
     this.save();
     this.resultLayout?.disconnect();
     window.removeEventListener('keydown', this.keyHandler, true);
+    window.removeEventListener('keyup', this.escapeReleased, true);
     window.removeEventListener('pagehide', this.pageHide);
     document.removeEventListener('fullscreenchange', this.fullscreenChange);
     document.removeEventListener('pointerlockchange', this.pointerLockChange);

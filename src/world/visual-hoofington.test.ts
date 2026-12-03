@@ -2,8 +2,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { SoftwareGameRenderer } from '../core/SoftwareGameRenderer';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { addRapierPropCollider } from './colliders';
 import { createWorldScene, generateIsland } from './index';
-import { gridSample } from './terrain';
 import { createDistrictLod, type BakedPlacement } from './district-lod';
 import {
   HOOFINGTON_MODELS, bakeHoofingtonGeometry,
@@ -12,6 +15,93 @@ import {
 } from './visual-hoofington';
 
 describe('Hoofington sourced village model integration', () => {
+
+  it('draws distinct ladder treads from the approach in the software renderer', async () => {
+    await MeshoptSimplifier.ready;
+    const island = generateIsland();
+    const placement = makeHoofingtonPlacements(island).find(p => p.model === 'silo')!;
+    const bytes = readFileSync('public/' + HOOFINGTON_MODELS.silo);
+    const { scene: asset } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    const ranges: BakedPlacement<HoofModel>[] = [];
+    const baked = bakeHoofingtonGeometry([placement], new Map([['silo', asset]]),
+      (placement, start, count) => ranges.push({ placement, start, count }))!;
+    const scene = new THREE.Scene(), district = new THREE.Group();
+    scene.add(district);
+    const lod = await createDistrictLod(island, baked, ranges, district, 'hoofington-library-batched');
+    const width = 224, height = 320;
+    let frame!: ImageData;
+    const renderer = new SoftwareGameRenderer({} as HTMLCanvasElement, {
+      createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) as ImageData,
+      putImageData: image => { frame = image; },
+    });
+    const camera = new THREE.PerspectiveCamera(48, width / height, .1, 80);
+    camera.position.copy(placement.position);
+    camera.position.y -= placement.size.y * .22;
+    camera.position.z += 10;
+    try {
+      renderer.setSize(width, height, false);
+      renderer.render(scene, camera);
+      let treads = 0, previous = false;
+      for (let y = 16; y < height - 16; y++) {
+        // A horizontal brown tread spans the grey mounting plate.
+        const tread = [-9, 0, 9].every(offset => {
+          const pixel = (width * y + width / 2 + offset) * 4;
+          return frame.data[pixel]! > 1.3 * frame.data[pixel + 1]!;
+        });
+        if (tread && !previous) treads++;
+        previous = tread;
+      }
+      expect(treads).toBeGreaterThanOrEqual(10);
+    } finally {
+      lod.dispose();
+      renderer.dispose();
+      asset.traverse(o => {
+        if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+      });
+    }
+  });
+
+  it('puts physical footholds on the rendered silo wall, ladder, pipe and roof', async () => {
+    const island = generateIsland();
+    const placement = makeHoofingtonPlacements(island).find(entry => entry.model === 'silo')!;
+    const descriptor = island.colliders.find(c => c.shape !== 'heightfield' && c.id === placement.source!.id)!;
+    if (descriptor.shape !== 'trimesh') throw Error('Expected the authored silo collider');
+    const bytes = readFileSync('public/' + HOOFINGTON_MODELS.silo);
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    const geometry = bakeHoofingtonGeometry([placement], new Map([['silo', scene]]))!;
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const shell = new THREE.Mesh(geometry, material);
+    await RAPIER.init();
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    try {
+      const props = new Map<string, RAPIER.Collider>();
+      addRapierPropCollider(world, { props, bodies: new Map() }, descriptor);
+      const collider = props.get(descriptor.id)!;
+      const centre = new THREE.Vector3().copy(placement.position);
+      for (const height of [-.4, -.25, .09, .27, .42]) {
+        for (let i = 0; i < 24; i++) {
+          const angle = 2 * Math.PI * i / 24;
+          const direction = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
+          const origin = centre.clone().addScaledVector(direction, -12);
+          origin.y += height * placement.size.y;
+          const art = new THREE.Raycaster(origin, direction).intersectObject(shell)[0];
+          expect(art).toBeDefined();
+          const distance = collider.castRay(new RAPIER.Ray(origin, direction), 24, false);
+          expect(Math.abs(distance - art!.distance)).toBeLessThan(.003);
+        }
+      }
+    } finally {
+      world.free();
+      geometry.dispose();
+      material.dispose();
+      scene.traverse(object => {
+        if (object instanceof THREE.Mesh) {
+          object.geometry.dispose();
+          (object.material as THREE.Material).dispose();
+        }
+      });
+    }
+  });
 
   it('keeps the shipped cream cottage silhouette and upper paint while shading its base course', async () => {
     const island = generateIsland();
@@ -160,7 +250,7 @@ describe('Hoofington sourced village model integration', () => {
     const authored: Partial<Record<HoofModel, string>> = {
       fence: 'picket-fence.glb',
       mailbox: 'mailbox.glb',
-      silo: 'silo.glb',
+      silo: 'climbable-silo.glb',
       windmill: 'windmill.glb',
       flowerPink: 'flowers-pink.glb',
       flowerPurple: 'flowers-purple.glb',
@@ -195,7 +285,7 @@ describe('Hoofington sourced village model integration', () => {
     const island = generateIsland({ seed: 'billy-isle', resolution: 97 });
     const scale = island.size / 600;
     const placements = makeHoofingtonPlacements(island).filter(p => p.model === 'gnome');
-    const sources = island.props.filter(p => p.poiId === 'hoofington' && p.kind === 'gnome');
+    const sources = island.props.filter(p => (p.poiId ?? p.streetDistrict) === 'hoofington' && p.kind === 'gnome');
     expect(placements).toHaveLength(sources.length);
     expect(placements.length).toBeGreaterThan(1);
     const paint = new THREE.Color(0x5286ca);
@@ -253,13 +343,15 @@ describe('Hoofington sourced village model integration', () => {
       material.name = name;
       source.add(new THREE.Mesh(geometry, material));
     }
+    const lamps = generateIsland().props.filter(prop => prop.kind === 'lamp');
     const placements: HoofPlacement[] = [
-      { model: 'lamp', position: { x: 10, y: 12, z: 2 },
+      { model: 'lamp', source: lamps[0]!, position: { x: 10, y: 12, z: 2 },
         size: { x: 0.6, y: 8, z: 0.6 }, yaw: 0, wall: 0xff0000, roof: 0x00ff00 },
-      { model: 'lamp', position: { x: 12, y: 14, z: 4 },
+      { model: 'lamp', source: lamps[1]!, position: { x: 12, y: 14, z: 4 },
         size: { x: 0.6, y: 8, z: 0.6 }, yaw: 0.5 },
     ];
-    const batch = (await createLanternLampInstances(placements, source, 600))!;
+    const destroyed = new Set<string>();
+    const batch = (await createLanternLampInstances(placements, source, 600, destroyed))!;
     const allVisible = { intersectsSphere: () => true } as unknown as THREE.Frustum;
     expect(batch.updateCulling(new THREE.Vector3(10, 12, 3), allVisible)).toBe(true);
     // Six authored materials only cost six active draws, not twelve,
@@ -294,6 +386,17 @@ describe('Hoofington sourced village model integration', () => {
       expect(new THREE.Vector3().setFromMatrixScale(transform))
         .toEqual(new THREE.Vector3(1, 1, 1));
     }
+    destroyed.add(lamps[0]!.id);
+    expect(batch.updateCulling(new THREE.Vector3(10, 12, 3), allVisible)).toBe(true);
+    for (const mesh of instances) {
+      expect(mesh.count).toBe(1);
+      const remaining = new THREE.Matrix4();
+      mesh.getMatrixAt(0, remaining);
+      expect(new THREE.Vector3().setFromMatrixPosition(remaining)).toEqual(new THREE.Vector3(12, 10, 4));
+    }
+    destroyed.add(lamps[1]!.id);
+    expect(batch.updateCulling(new THREE.Vector3(90, 12, 3), allVisible)).toBe(true);
+    expect(batch.group.children.some(mesh => mesh.visible)).toBe(false);
     batch.dispose();
     expect(batch.group.children).toHaveLength(0);
     source.traverse(object => {
@@ -303,33 +406,12 @@ describe('Hoofington sourced village model integration', () => {
     });
   });
 
-  it('places each farm animal lengthwise on Z without moving its ground anchor', () => {
+  it('omits the retired livestock models from the village and loader', () => {
     const island = generateIsland({ seed: 'billy-isle', resolution: 97 });
-    const farm = island.pois.find(p => p.id === 'hoofington')!.center;
-    const scale = island.size / 600;
-    const expected = [
-      { model: 'cow', dx: -43, dz: 12, size: [2, 2.8, 4], yaw: -0.8 },
-      { model: 'sheep', dx: -40, dz: 26, size: [1.65, 1.9, 2.5], yaw: 0.9 },
-      { model: 'sheep', dx: 43, dz: -20, size: [1.6, 1.9, 2.4], yaw: -1.2 },
-      { model: 'pig', dx: -43, dz: 31, size: [1.5, 1.6, 2], yaw: -0.2 },
-      { model: 'horse', dx: 45, dz: -35, size: [1.85, 3.5, 4], yaw: -0.3 },
-    ] as const;
-    const livestock = makeHoofingtonPlacements(island).filter(p =>
-      ['cow', 'sheep', 'pig', 'horse'].includes(p.model));
-    expect(livestock).toHaveLength(expected.length);
-    for (const [index, target] of expected.entries()) {
-      const animal = livestock[index]!;
-      expect(animal.model).toBe(target.model);
-      expect(animal.source).toBeUndefined();
-      expect(animal.position.x).toBeCloseTo(farm.x + target.dx * scale, 6);
-      expect(animal.position.z).toBeCloseTo(farm.z + target.dz * scale, 6);
-      expect(animal.size.x).toBeCloseTo(target.size[0] * scale, 6);
-      expect(animal.size.y).toBeCloseTo(target.size[1] * scale, 6);
-      expect(animal.size.z).toBeCloseTo(target.size[2] * scale, 6);
-      expect(animal.yaw).toBeCloseTo(target.yaw, 6);
-      expect(animal.position.y - animal.size.y / 2).toBeCloseTo(
-        gridSample(island, animal.position.x, animal.position.z), 6);
-    }
+    const placedModels = makeHoofingtonPlacements(island).map(placement => placement.model);
+    for (const animal of ['cow', 'sheep', 'pig', 'horse']) expect(placedModels).not.toContain(animal);
+    const animalAssets = Object.values(HOOFINGTON_MODELS).filter(path => /quaternius\/(farm-animal|animated-animal)-pack\//.test(path));
+    expect(animalAssets).toHaveLength(0);
   });
 
   it('maps the painting\'s foreground colours and rear landmarks to the same colliders', () => {
@@ -373,8 +455,6 @@ describe('Hoofington sourced village model integration', () => {
         expect(plan.some(p => p.model === choice), choice).toBe(true);
     }
     expect(plan.map(p => p.model)).not.toContain('banner');
-    expect(plan.filter(p => p.model === 'cow' || p.model === 'sheep' ||
-      p.model === 'pig' || p.model === 'horse').length).toBeGreaterThanOrEqual(5);
     expect(plan.filter(p => p.model === 'planter').length).toBeGreaterThan(5);
     for (const placement of linked) {
       // The model uses the original world transform and exactly the existing
@@ -382,7 +462,7 @@ describe('Hoofington sourced village model integration', () => {
       expect(placement.position).toBe(placement.source!.transform.position);
       expect(placement.size).toBe(placement.source!.size);
       expect(placement.yaw).toBe(placement.source!.transform.rotationY +
-        (placement.source!.kind === 'bench' ? Math.PI : 0));
+        (placement.model === 'bench' || placement.model === 'cottage' ? Math.PI : 0));
     }
     const repeat = makeHoofingtonPlacements(island);
     expect(plan.map(p => [p.model, p.position, p.yaw, p.wall, p.roof]))

@@ -1,16 +1,21 @@
+import { isMidway } from './MidwayRides';
+import { RIDES } from './IslandTravel';
+import type { HappeningMessage } from './IslandHappenings';
 import type { Game } from './Game';
+import { waypointBearing } from './IslandExploration';
 import type { PlacementFailure, Validation } from '../gameplay';
 import type { Vec3 } from '../world';
 import { HUD_PIECES, deriveHudState, projectHudMap } from './GameHudState';
 import { PAD_BUILD_BINDINGS, type InputDevice } from './GameInput';
 import { buildArtwork, goatArtwork, renderHudMinimap } from './HudArtwork';
-import { fitGigCardText } from './GigCardLayout';
 import { createHayMapMarker, gigMapPoint, hayHeistGuidance, separateMapObjective,
   type HayHaulGuidance, type HayMapGuidance } from './GigPresentation';
 import { HUD_SPRITES, hudSpriteImage, hudSpriteVariables } from './HudSprites';
+import statFrame from './assets/menu/frames/stat_card.webp?url';
 import { carryStaminaForHud, derivePartyHudState } from './PartyHudState';
 
 const CSS = `
+.gg-discovery-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .gg-ui{position:absolute;inset:0;z-index:4;pointer-events:none;user-select:none;overflow:hidden;color:#fff9df;font-family:"Trebuchet MS","Arial Rounded MT Bold","Arial Black",system-ui,sans-serif;font-weight:900;text-shadow:1px 2px 1px #493049,0 3px 3px #38253b9a;-webkit-font-smoothing:antialiased}
 .gg-ui *{box-sizing:border-box}
 .gg-ui [hidden]{display:none!important}
@@ -19,26 +24,26 @@ const CSS = `
 /* Composited panel art stays in its natural proportions. The only painted
    interiors are live state (meter, stamina and charge) over the empty sprites. */
 .gg-meter{position:absolute;left:clamp(12px,1.35vw,25px);top:clamp(10px,1.2vw,21px);width:clamp(365px,31.5vw,535px);height:clamp(150px,11.8vw,205px);background:var(--gg-sizeMeterFrame) center/100% 100% no-repeat}
-.gg-meter-label{position:absolute;left:15%;right:14%;top:5%;height:18%;display:grid;place-items:center;white-space:nowrap;color:#ffdd40;font-size:clamp(16px,1.6vw,26px);line-height:1;letter-spacing:.5px;-webkit-text-stroke:.65px #8c4251;text-shadow:2px 3px 0 #74304a,0 -1px #fff4a9}
-.gg-meter-icons{position:absolute;left:9%;right:8%;top:15%;height:48%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
-.gg-meter-stage{position:relative;min-width:0;height:100%;display:flex;justify-content:center;align-items:end;opacity:.82;transition:opacity .14s,transform .14s}
-.gg-meter-stage .gg-goat-art{width:90%;height:84%;object-position:center bottom;filter:drop-shadow(0 2px 1px #44254c9c)}
-.gg-meter-stage:nth-child(2) .gg-goat-art{height:100%}
-.gg-meter-stage:nth-child(3) .gg-goat-art{height:110%}
-.gg-meter-stage:nth-child(4) .gg-goat-art{height:131%;width:110%}
-.gg-meter-stage.is-active{opacity:1;transform:translateY(-3px);filter:drop-shadow(0 0 7px #ffef81)}
-.gg-meter-track{position:absolute;left:6%;right:5.8%;top:58%;height:14.8%;border-radius:99px;background:#3d3041dd;overflow:visible;box-shadow:inset 0 2px 4px #241b33}
-.gg-meter-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#52f143 0%,#d9f130 33%,#ffb52f 65%,#ff3653 100%);box-shadow:inset 0 2px 3px #fff8b6;transition:width .12s linear}
-.gg-meter-ticks{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 25%,#6a3445 25%,#6a3445 25.6%,transparent 25.6%,transparent 50%,#6a3445 50%,#6a3445 50.6%,transparent 50.6%,transparent 75%,#6a3445 75%,#6a3445 75.6%,transparent 75.6%);opacity:.7}
-.gg-meter-arrow{position:absolute;top:100%;left:0;transform:translateX(-50%) rotate(180deg);width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-top:13px solid #fff9be;filter:drop-shadow(0 2px 1px #592944);transition:left .12s linear}
-.gg-meter-stage-labels{position:absolute;left:8%;right:6%;top:80%;height:13%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center}
-.gg-meter-stage-labels span{text-align:center;white-space:nowrap;color:#fff8dd;font-size:clamp(12px,1.1vw,19px);line-height:1;text-shadow:1px 2px 1px #42304f}
-.gg-meter-stage-labels span.is-active{color:#fffbd1;text-shadow:0 0 7px #fff5ac,1px 2px 1px #56264a}
-.gg-meter-caption{
- position:absolute;top:58%;height:14.8%;left:6%;right:5.8%;display:grid;place-items:center;
- color:#fff9db;font-size:clamp(9px,1.05vw,18px);font-variant-numeric:tabular-nums;
- line-height:1;text-shadow:none;white-space:nowrap
-}
+.gg-meter-label{position:absolute;inset:2% 15% auto;height:18%;display:grid;place-items:center;background:var(--gg-growthBanner) center/100% 100% no-repeat;white-space:nowrap;color:#ffdf68;font-size:clamp(16px,1.5vw,24px);line-height:1;letter-spacing:.4px;text-shadow:0 1px 2px #572b46}
+.gg-meter-icons,.gg-meter-stage-labels{position:absolute;left:5%;right:5%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.gg-meter-icons{top:21%;height:44%;grid-template-rows:minmax(0,1fr);align-items:end}
+.gg-meter-stage{min-width:0;min-height:0;height:100%;display:flex;align-items:end;justify-content:center;opacity:.83}
+.gg-meter-stage .gg-goat-art{width:100%;height:var(--goat-height,100%);object-position:center bottom}
+.gg-meter-stage:nth-child(1){--goat-height:78%}
+.gg-meter-stage:nth-child(2){--goat-height:88%}
+.gg-meter-stage:nth-child(3){--goat-height:95%}
+.gg-meter-stage.is-active{opacity:1}
+.gg-meter-track,.gg-meter-caption{position:absolute;left:5%;right:5%;top:68%;height:12%}
+.gg-meter-fill{background:var(--gg-growthFill) center/100% 100% no-repeat}
+.gg-meter-track{isolation:isolate}
+.gg-meter-track::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--gg-growthFill) center/100% 100% no-repeat;filter:grayscale(.94) brightness(.42)}
+.gg-meter-fill{height:100%;clip-path:inset(0 calc(100% - var(--gg-growth,0%)) 0 0);transition:clip-path .12s linear}
+.gg-meter-stage-labels{top:81%;height:15%;align-items:stretch}
+.gg-meter-stage-labels span{display:grid;place-items:center;margin-inline:6%;background:var(--gg-tierPurple) center/100% 100% no-repeat;white-space:nowrap;color:#fff8dd;font-size:clamp(12px,1.1vw,18px);line-height:1;text-shadow:0 1px 2px #4f3041}
+.gg-meter-stage-labels span:nth-child(3){background-image:var(--gg-tierBrown)}
+.gg-meter-stage-labels span:nth-child(4){background-image:var(--gg-tierGold)}
+.gg-meter-stage-labels span.is-active{color:#fff2a3}
+.gg-meter-caption{display:grid;place-items:center;color:#fff9db;font-size:clamp(9px,1.05vw,17px);font-variant-numeric:tabular-nums;line-height:1;text-shadow:none;white-space:nowrap}
 .gg-meter-caption [data-meter]{display:block;padding:0 6px;border-radius:6px;background:#301f33ed}
 /* Reserve the combo slot so its artwork can appear without moving surrounding controls. */
 .gg-combo{position:absolute;left:50%;top:clamp(4px,.7vw,12px);transform:translateX(-50%);width:clamp(377px,32.3vw,545px);height:clamp(155px,12.7vw,217px);text-align:center}
@@ -53,7 +58,7 @@ const CSS = `
 .gg-combo:not([data-combo-active]) > .gg-current-score{
  position:absolute;top:0;left:50%;transform:translateX(-50%);
  display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:2px 7px;
- width:max-content;max-width:100%;padding:3px clamp(6px,.7vw,12px);
+ width:clamp(154px,13vw,208px);max-width:100%;padding:3px clamp(6px,.7vw,12px);
  border:1px solid #ac895a;border-radius:12px;background:#302338ed;text-shadow:none;line-height:1.1
 }
 .gg-combo:not([data-combo-active]) .gg-score-caption{
@@ -68,8 +73,8 @@ const CSS = `
 .gg-party-scoreboard{
  position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;
  gap:clamp(2px,.32vw,6px);padding:clamp(4px,.45vw,9px) clamp(7px,1.1vw,20px);
- border:2px solid #e8a847;border-radius:clamp(10px,1.5vw,24px);
- background:linear-gradient(#522b40,#28192f);box-shadow:0 3px 5px #281b4866;
+ border:2px solid transparent;border-radius:clamp(10px,1.5vw,24px);
+ background:url('${statFrame}') center/100% 100% no-repeat border-box;box-shadow:0 3px 5px #281b4866;
  color:#fff8e3;line-height:1.05;text-shadow:none
 }
 .gg-party-head{display:flex;justify-content:space-between;align-items:center;gap:5px;text-align:left}
@@ -117,19 +122,20 @@ const CSS = `
 }
 /* Live SVG terrain is clipped inside the transparent PNG ring. */
 .gg-map-panel{position:absolute;right:clamp(8px,1.15vw,22px);top:clamp(6px,.7vw,12px);width:clamp(190px,17vw,290px);aspect-ratio:311/337}
-.gg-map-frame{position:absolute;left:4.5%;top:7.5%;width:91%;height:76%;overflow:hidden;border-radius:50%;background:#8abd75}
+.gg-map-frame{position:absolute;left:6%;top:9%;width:88%;aspect-ratio:1;overflow:hidden;border-radius:50%}
 .gg-map-frame svg{width:100%;height:100%;display:block}
 .gg-map-skin{position:absolute;inset:0;background:var(--gg-minimapRing) center/100% 100% no-repeat}
-.gg-map-north{position:absolute;top:1%;left:42%;width:16%;height:16%}
-.gg-compass{width:100%;height:100%}
+/* The ring already has a blue medallion centered at (160,34) in its 311×337 art.
+   Inset the navy face of the compass sprite into that socket. */
+.gg-map-north{position:absolute;top:10.1%;left:51.45%;width:19%;aspect-ratio:1;transform:translate(-50%,-50%)}
+.gg-compass{display:block;width:100%;height:100%;object-fit:contain;clip-path:ellipse(32% 33% at 50% 49%)}
 .gg-map-location{position:absolute;left:12%;right:12%;bottom:5%;height:13%;display:grid;place-items:center;
  text-wrap:balance;text-align:center;line-height:1.02;font-size:clamp(11px,1.25vw,19px);color:#fff5d4;letter-spacing:.1px}
-@media(min-width:1101px){.gg-map-location [data-long-label="true"]{font-size:.82em}}
 .gg-gig-card{position:absolute;right:clamp(10px,1.2vw,23px);top:clamp(234px,19vw,316px);width:clamp(280px,23.5vw,390px);height:clamp(150px,12.4vw,208px)}
 /* Shadow only the illustrated panel: filtering the card itself rasterizes its
    live copy and makes the tiny footer glyphs look blurred. */
 .gg-gig-card::before{content:"";position:absolute;inset:0;background:var(--gg-gigCard) center/100% 100% no-repeat;filter:drop-shadow(0 5px 2px #281b4890);pointer-events:none}
-.gg-gig-header{position:absolute;top:9%;left:27%;right:9%;height:19%;display:grid;place-items:center;color:#ffcc43;font-size:clamp(15px,1.4vw,23px);white-space:nowrap;letter-spacing:.3px;-webkit-text-stroke:.6px #623645;text-shadow:2px 3px #583147}
+.gg-gig-header{position:absolute;top:17.5%;left:31%;right:14%;height:18%;display:grid;place-items:center;color:#fff0b7;font-size:clamp(15px,1.4vw,23px);line-height:1;white-space:nowrap;letter-spacing:.3px;text-shadow:0 1px 1px #522714}
 /* The checkbox is painted into gig_card.png. Copy an adjacent, empty part of
    that same cream sprite over it; only draw a live box for a running gig. */
 .gg-gig-checkbox-mask{position:absolute;left:8.3%;top:50.2%;width:10.7%;height:24%;background:var(--gg-gigCard) 27% 67%/935% 417% no-repeat;pointer-events:none}
@@ -150,7 +156,7 @@ const CSS = `
  .gg-ui{
   --gg-desktop-panel-gap:12px;
   --gg-desktop-map-top:clamp(6px,.7vw,12px);
-  --gg-desktop-gig-height:clamp(150px,12.4vw,208px);
+  --gg-desktop-gig-height:clamp(220px,16.8vw,270px);
   --gg-desktop-map-height:min(
    calc(clamp(190px,17vw,290px) * 337 / 311),
    max(110px,calc(100vh - var(--gg-desktop-map-top) - var(--gg-desktop-gig-height) - 2 * var(--gg-desktop-panel-gap)))
@@ -162,8 +168,10 @@ const CSS = `
  }
  .gg-gig-card{
   top:calc(var(--gg-desktop-map-top) + var(--gg-desktop-map-height) + var(--gg-desktop-panel-gap));
-  height:var(--gg-desktop-gig-height)
+  width:clamp(372px,29.5vw,468px);height:var(--gg-desktop-gig-height)
  }
+ .gg-map-location{font-size:clamp(12px,1.04vw,16px)}
+ .gg-gig-task{font-size:clamp(11px,.85vw,14px)}
  .gg-gig-paper{bottom:24.5%}
  .gg-gig-footer{
   --gg-coin-size:clamp(12px,.86vw,16px);
@@ -172,25 +180,19 @@ const CSS = `
  }
  .gg-gig-footer .gg-coin{width:var(--gg-coin-size);height:var(--gg-coin-size)}
 }
-/* Progress is a live masked conic arc painted on top of the illustrated ring. */
-.gg-stamina{position:absolute;left:clamp(11px,1.5vw,29px);bottom:clamp(10px,1.5vw,26px);width:clamp(138px,12.7vw,215px);aspect-ratio:243/252;background:var(--gg-staminaRing) center/100% 100% no-repeat}
-.gg-stamina-progress{position:absolute;inset:8%;border-radius:50%;background:conic-gradient(from -90deg,var(--gg-stamina-color,#9aff33) 0 var(--gg-stamina,100%),#3c304c var(--gg-stamina,100%) 100%);-webkit-mask:radial-gradient(farthest-side,transparent 60%,#000 63% 84%,transparent 87%);mask:radial-gradient(farthest-side,transparent 60%,#000 63% 84%,transparent 87%)}
-.gg-stamina-inner{position:absolute;inset:23% 17% 17%;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.gg-hoof{width:56%;height:55%;filter:drop-shadow(0 2px 1px #422c3b)}
-.gg-stamina-label{margin-top:2px;color:#ffe8ad;font-size:clamp(13px,1.2vw,20px);line-height:1.1;transform:rotate(6deg);text-shadow:2px 2px #4b2840}
-.gg-stamina-value{font-size:clamp(8px,.72vw,12px);color:#fff7c9;margin-top:2px}
-@media(min-width:761px),(orientation:landscape){
- .gg-stamina-inner{inset:21% 13% 16%;gap:2px}
- .gg-hoof{width:50%;height:42%;min-height:0}
- .gg-stamina-label{transform:none;margin:0;white-space:nowrap}
- .gg-stamina-value{
-  margin:0;padding:1px 4px;border-radius:6px;background:#302338ed;text-shadow:none;
-  font-size:clamp(10px,1.05vw,18px);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap
- }
- .gg-stamina[data-low="true"] .gg-stamina-progress{--gg-stamina-color:#ff926f}
- .gg-stamina[data-low="true"] .gg-stamina-label::after{content:" LOW";color:#ffac93}
- .gg-stamina[data-low="true"] .gg-stamina-value{background:#512c38;color:#ffe4d3}
-}
+/* Dim only the spent part of the painted green enamel; the bezel and its centre stay visible. */
+.gg-stamina{position:absolute;left:clamp(11px,1.5vw,29px);bottom:clamp(10px,1.5vw,26px);width:clamp(138px,12.7vw,215px);aspect-ratio:1;container-type:inline-size;background:var(--gg-staminaRing) center/100% 100% no-repeat}
+.gg-stamina-progress{position:absolute;inset:0;background:var(--gg-staminaRing) center/100% 100% no-repeat;mask:radial-gradient(circle closest-side,transparent 62%,#000 64% 89%,transparent 91%);filter:var(--gg-stamina-tint,none)}
+.gg-stamina-progress::after{content:"";position:absolute;inset:0;background:inherit;filter:grayscale(.93) brightness(.4);mask:conic-gradient(transparent var(--gg-stamina,100%),#000 0)}
+.gg-stamina-inner{position:absolute;inset:27% 17% 27%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.3cqw;text-shadow:none}
+.gg-hoof{width:26cqw;height:20cqw}
+.gg-stamina-label,.gg-stamina-value{margin:0;line-height:1;white-space:nowrap}
+.gg-stamina-label{color:#ffe8ad;font-size:8cqw;letter-spacing:.02em}
+.gg-stamina-value{font-size:8.5cqw;color:#fff9e6;font-variant-numeric:tabular-nums}
+@media(min-width:1101px){.gg-stamina-value{font-size:max(13px,8.5cqw)}}
+.gg-stamina[data-low="true"] .gg-stamina-progress{--gg-stamina-tint:hue-rotate(-58deg)}
+.gg-stamina[data-low="true"] .gg-stamina-label{font-size:0}
+.gg-stamina[data-low="true"] .gg-stamina-label::after{content:"LOW";font-size:8cqw;color:#ffad92}
 .gg-hotbar{position:absolute;left:50%;bottom:clamp(3px,.6vw,10px);transform:translateX(-50%);width:clamp(500px,40vw,665px);height:clamp(126px,10.35vw,186px);isolation:isolate}
 /* Continue the outer rim beneath the clipped button artwork without moving the tray slots. */
 .gg-hotbar[data-active="true"]::before,.gg-hotbar[data-active="true"]::after{content:"";position:absolute;pointer-events:none}
@@ -204,10 +206,11 @@ const CSS = `
 }
 .gg-hotbar-header{position:absolute;left:30%;right:24%;top:9%;height:23%;display:grid;place-items:center;padding-left:38px;color:#ffe4a3;font-size:clamp(17px,1.42vw,24px);line-height:1;white-space:nowrap;letter-spacing:.5px;text-shadow:2px 3px #5b2e42}
 .gg-hotbar-slots{position:absolute;left:11%;right:11%;top:37%;height:54%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1.8%}
-.gg-slot{position:relative;min-width:0;min-height:0;border:11px solid transparent;border-image:var(--gg-hotbarSlot) 44 fill / 11px / 0 stretch}
-.gg-slot.is-selected{border-image-source:var(--gg-hotbarSlotSelected);z-index:1;filter:drop-shadow(0 0 4px #ffe450)}
+.gg-slot{position:relative;min-width:0;min-height:0;border:11px solid transparent;background:var(--gg-hotbarSlot) center/100% 100% no-repeat border-box}
+.gg-slot.is-selected{background-image:var(--gg-hotbarSlotSelected);z-index:1;filter:drop-shadow(0 0 4px #ffe450)}
 .gg-slot.is-empty .gg-piece-art{opacity:.55}
-.gg-slot-key{position:absolute;z-index:4;left:-14%;top:-16%;width:clamp(23px,2vw,34px);height:clamp(24px,2.1vw,36px);display:grid;place-items:center;border:8px solid transparent;border-image:var(--gg-keyBadge) 32 fill / 8px / 0 stretch;color:#633c26;font-size:clamp(11px,.94vw,16px);line-height:1;text-shadow:none}
+.gg-slot.is-selected.is-empty{filter:none}
+.gg-slot-key{position:absolute;z-index:4;left:-14%;top:-16%;width:clamp(23px,2vw,34px);height:clamp(24px,2.1vw,36px);display:grid;place-items:center;border:8px solid transparent;background:var(--gg-keyBadge) center/100% 100% no-repeat border-box;color:#633c26;font-size:clamp(11px,.94vw,16px);line-height:1;text-shadow:none}
 .gg-piece-art{position:absolute;width:74%;height:76%;left:13%;top:9%;filter:drop-shadow(0 3px 2px #3d2528a0)}
 .gg-slot-count{position:absolute;right:3%;bottom:0;z-index:3;font-size:clamp(12px,1.04vw,18px);line-height:1;color:#fff7da;text-shadow:2px 2px #33243e}
 .gg-slot-name{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
@@ -220,12 +223,16 @@ const CSS = `
 .gg-supply-amounts{display:grid;grid-template-columns:1fr auto;gap:0 2px;font-variant-numeric:tabular-nums}
 .gg-hotbar-charge{position:absolute;left:16%;right:16%;bottom:4.5%;height:3px;border-radius:6px;background:#442742;overflow:hidden}
 .gg-hotbar-charge>div{height:100%;width:0;background:linear-gradient(90deg,#f6a32c,#fff071);transition:width .12s linear}
-/* The prompt, key badge and slot art are genuine nine-slice border images. */
+/* Sample each painted prompt, key and slot as one continuous image. */
 .gg-prompts{position:absolute;left:50%;top:calc(clamp(4px,.7vw,12px) + clamp(155px,12.7vw,217px) + 10px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px}
-.gg-board-hint,.gg-hint{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:6px;width:max-content;max-width:82vw;min-height:37px;padding:1px 11px;border:13px solid transparent;border-image:var(--gg-promptPill) 37 fill / 13px / 0 stretch;text-align:center;color:#5a352c;font-size:clamp(11px,.88vw,14px);line-height:1.15;text-shadow:none;white-space:nowrap}
+.gg-board-hint,.gg-hint{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:6px;width:max-content;max-width:82vw;min-height:37px;padding:1px 11px;border:13px solid transparent;background:var(--gg-promptPill) center/100% 100% no-repeat border-box;text-align:center;color:#5a352c;font-size:clamp(11px,.88vw,14px);line-height:1.15;text-shadow:none;white-space:nowrap}
 .gg-hint{order:-1}
-.gg-prompt-key{display:grid;place-items:center;flex:0 0 auto;min-width:28px;height:26px;padding:0 5px;border:7px solid transparent;border-image:var(--gg-keyBadge) 31 fill / 7px / 0 stretch;color:#603827;text-shadow:none}
+.gg-prompt-key{display:grid;place-items:center;flex:0 0 auto;min-width:28px;height:26px;padding:0 5px;border:7px solid transparent;background:var(--gg-keyBadge) center/100% 100% no-repeat border-box;color:#603827;text-shadow:none}
 .gg-prompt-copy{flex:0 0 auto;white-space:nowrap}
+@media(min-width:1101px) {
+ .gg-board-hint,.gg-hint{width:clamp(340px,31vw,460px);height:54px}
+ .gg-prompt-copy{min-width:0;flex:0 1 auto;white-space:normal}
+}
 .gg-prompt-mouse{font-family:"Segoe UI Symbol","Apple Color Emoji",system-ui,sans-serif;font-size:13px;line-height:1}
 .gg-debug{position:absolute;left:20px;top:230px;background:#192542e8;border:2px solid #b7dfbc;border-radius:12px;padding:10px;font:12px/1.5 monospace;white-space:pre;color:#d7ffc9;text-shadow:none}
 @media(max-width:1380px){
@@ -237,7 +244,6 @@ const CSS = `
  .gg-meter{left:6px;top:8px;width:min(270px,51vw);height:clamp(105px,21vw,128px)}
  .gg-meter-label{font-size:clamp(10px,2vw,15px)}
  .gg-meter-stage-labels span{font-size:9px}
- .gg-meter-arrow{border-left-width:5px;border-right-width:5px;border-top-width:8px}
  .gg-combo{left:35%;top:130px;width:min(290px,56vw);height:126px}
  .gg-combo-title{font-size:clamp(16px,3.6vw,24px);-webkit-text-stroke:.6px #802847}
  .gg-combo-count{font-size:8px}
@@ -250,7 +256,6 @@ const CSS = `
  .gg-gig-title,.gg-gig-detail{font-size:7px}
  .gg-gig-footer{font-size:7px}
  .gg-stamina{left:7px;bottom:125px;width:102px}
- .gg-stamina-label{font-size:11px}.gg-stamina-value{font-size:8px}
  .gg-hotbar{width:calc(100% - 9px);height:115px;bottom:2px}
  .gg-hotbar-header{font-size:clamp(12px,3vw,19px)}
  .gg-slot{border-width:7px;border-image-width:7px}
@@ -276,7 +281,6 @@ const CSS = `
  .gg-meter{left:10px;top:9px;width:clamp(226px,29vw,319px);height:auto;aspect-ratio:535/205}
  .gg-meter-label{font-size:clamp(13px,1.45vw,17px)}
  .gg-meter-stage-labels span{font-size:clamp(10px,1.12vw,13px)}
- .gg-meter-arrow{border-left-width:6px;border-right-width:6px;border-top-width:9px}
  .gg-combo{top:9px;width:clamp(226px,29vw,319px);height:var(--gg-compact-score-height)}
  .gg-combo-title{font-size:clamp(17px,2.15vw,24px);-webkit-text-stroke:.8px #802847}
  .gg-combo-count{font-size:clamp(8px,1vw,11px)}
@@ -309,14 +313,13 @@ const CSS = `
   right:10px;top:calc(26px + var(--gg-compact-map-width) * 337 / 311);
   width:clamp(204px,23vw,253px);height:clamp(120px,14vw,154px);
  }
- .gg-gig-header{top:15%;height:22%;font-size:clamp(12px,1.25vw,15px)}
+ .gg-gig-header{font-size:clamp(12px,1.25vw,15px)}
  .gg-gig-paper{top:45%;bottom:22%}
  .gg-gig-checkbox[hidden] + .gg-gig-paper{left:10%}
  .gg-gig-footer{left:10%;right:10%;bottom:14%;height:8%}
  .gg-coin{width:12px;height:12px}
 
  .gg-stamina{left:12px;bottom:10px;width:clamp(95px,11.5vw,122px)}
- .gg-stamina-label{font-size:clamp(10px,1.13vw,13px)}
  .gg-hotbar{bottom:8px;width:clamp(366px,46vw,490px);height:auto;aspect-ratio:4/1}
  .gg-hotbar-header{padding-left:clamp(19px,3.2vw,33px);font-size:clamp(13px,1.45vw,16px)}
  .gg-slot{border-width:9px;border-image-width:9px}
@@ -364,7 +367,7 @@ const CSS = `
    top:calc(15px + var(--gg-landscape-map-width) * 337 / 311);
    right:6px;width:var(--gg-landscape-gig-width);height:clamp(96px,34vh,132px)
  }
- .gg-gig-header{top:15%;height:22%;font-size:clamp(9px,2vw,13px)}
+ .gg-gig-header{font-size:clamp(9px,2vw,13px)}
  .gg-gig-paper{top:43%;right:9%;bottom:21%;gap:1px}
  .gg-gig-checkbox[hidden] + .gg-gig-paper{left:9%}
  .gg-gig-title,.gg-gig-detail{font-size:8px}
@@ -384,12 +387,13 @@ const CSS = `
  }
  .gg-prompt-copy{min-width:0}
  .gg-stamina{left:8px;bottom:5px;width:var(--gg-landscape-stamina-width)}
- .gg-stamina-inner{gap:1px}
- .gg-hoof{height:36%}
- .gg-stamina-label{font-size:clamp(8px,1.66vw,10px)}
- .gg-stamina-value{padding:0 2px;font-size:clamp(8px,1.48vw,10px)}
- .gg-stamina[data-low="true"] .gg-stamina-label{font-size:0}
- .gg-stamina[data-low="true"] .gg-stamina-label::after{content:"LOW";font-size:clamp(8px,1.66vw,10px)}
+ /* At 52–68px the ring fits the icon. Stack the two readings below the rim. */
+ .gg-stamina{height:calc(var(--gg-landscape-stamina-width) + 25px);aspect-ratio:auto;background-size:100% auto;background-position:top}
+ .gg-stamina-progress{inset:0 0 auto;aspect-ratio:1}
+ .gg-stamina-inner{inset:auto 0 0;height:26px;gap:2px;border-radius:6px;background:#382b36f5}
+ .gg-stamina-inner .gg-hoof{position:absolute;bottom:calc(25px + 30cqw);width:28cqw;height:30cqw}
+ .gg-stamina-label,.gg-stamina[data-low="true"] .gg-stamina-label::after{font-size:9px}
+ .gg-stamina-value{font-size:10px}
  .gg-hotbar{
    bottom:4px;width:min(calc(100% - 2 * (var(--gg-landscape-stamina-width) + 18px)),460px);
    height:var(--gg-landscape-tray-height)
@@ -409,10 +413,7 @@ const CSS = `
  }
  .gg-meter{left:8px;top:8px;width:var(--gg-portrait-meter-width);height:var(--gg-portrait-meter-height)}
  .gg-meter-label{font-size:clamp(10px,2.7vw,14px)}
- .gg-meter-caption{
-  top:58%;height:14.8%;left:6%;right:5.8%;display:grid;place-items:center;
-  color:#fff9db;font-size:clamp(9px,2.65vw,12px);letter-spacing:0;font-variant-numeric:tabular-nums;text-shadow:none
- }
+ .gg-meter-caption{font-size:clamp(9px,2.5vw,12px)}
  .gg-meter-caption [data-meter]{display:block;padding:0 4px;border-radius:6px;background:#301f33db}
  .gg-map-panel{top:8px;right:8px;width:var(--gg-portrait-map-width)}
  .gg-map-location{
@@ -461,17 +462,13 @@ const CSS = `
   bottom:auto;width:var(--gg-portrait-left-width);height:34px;aspect-ratio:auto;border:1px solid #d5a15c;
   border-radius:9px;background:#352b3c;filter:none;text-shadow:none
  }
- .gg-stamina-progress{
-  inset:auto 6px 5px;height:4px;border-radius:4px;--gg-portrait-stamina-color:#a2ed57;
-  background:linear-gradient(90deg,var(--gg-portrait-stamina-color) 0 var(--gg-stamina,100%),#66536a var(--gg-stamina,100%) 100%);
-  mask:none;-webkit-mask:none
- }
+ .gg-stamina-progress{inset:auto 6px 5px;height:5px;border-radius:3px;overflow:hidden;background:var(--gg-growthFill) center/100% 100% no-repeat;mask:none}
+ .gg-stamina-progress::after{mask:none;clip-path:inset(0 0 0 var(--gg-stamina,100%))}
  .gg-stamina-inner{inset:4px 6px auto;display:flex;flex-direction:row;justify-content:space-between;gap:2px}
  .gg-stamina-inner .gg-hoof{display:none}
  .gg-stamina-label,.gg-stamina-value{margin:0;font-size:clamp(9px,2.55vw,11px);line-height:1.15;transform:none;text-shadow:none}
  .gg-stamina-value{font-variant-numeric:tabular-nums;white-space:nowrap}
- .gg-stamina[data-low="true"] .gg-stamina-progress{--gg-portrait-stamina-color:#ff926f}
- .gg-stamina[data-low="true"] .gg-stamina-label::after{content:" LOW";color:#ffac93}
+ .gg-stamina[data-low="true"] .gg-stamina-label::after{font-size:clamp(9px,2.55vw,11px);color:#ffac93}
  .gg-prompts{
   left:8px;top:calc(var(--gg-portrait-second-row) + var(--gg-portrait-score-height) + 50px);
   width:var(--gg-portrait-left-width);transform:none;align-items:stretch;gap:5px
@@ -489,11 +486,48 @@ const CSS = `
  border:1px solid #eebf76;border-radius:9px;background:#3b231eea;color:#fff3d8;
  font-size:clamp(9px,1.7vw,12px);line-height:1.16;letter-spacing:.1px;text-shadow:none;text-align:center
 }
+.gg-toy-info{display:inline-flex;align-items:center;gap:6px;text-align:left;border-left:1px solid #ad8255;padding-left:7px}
+.gg-toy-info[hidden],.gg-toy-hint[hidden]{display:none}
+.gg-toy-info i{width:32px;height:32px;flex:none;border:1px solid #ddac64;border-radius:7px;background:url('${toyIcons}') 0 0/300% 200%}
+.gg-toy-info meter{display:block;appearance:none;height:4px;width:100%;margin-top:2px;border:0;background:#1b160e;border-radius:4px}
+.gg-toy-info meter[hidden]{display:none}.gg-toy-info meter::-webkit-meter-bar{height:4px;border:0;background:#1b160e}
+.gg-toy-info meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,#6fc934,#dfed42)}
+.gg-toy-info b,.gg-toy-info small{display:block}.gg-toy-info b{font-size:12px;color:#ffe59f}.gg-toy-info small{font-size:9px;letter-spacing:.06em;color:#fbf0dd}
+.gg-toy-hint{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(55vw,300px);padding:4px 8px;border-radius:6px;background:#312437ee;color:white}
+@media(max-width:570px){.gg-toy-info i{width:23px;height:23px}.gg-toy-info b{font-size:10px}.gg-toy-info small{font-size:8px}.gg-toy-info{gap:3px;padding-left:4px}}
+@media(max-width:420px){.gg-toy-info i{display:none}}
 .gg-build-placement{color:#ffc0b4}
 .gg-build-placement[data-ready="true"]{color:#c4ffdf}
 .gg-hotbar[data-active="false"]{width:max-content;height:auto;aspect-ratio:auto;background:none}
 .gg-hotbar[data-active="false"] .gg-build-controls{position:static;transform:none;max-width:none}
 .gg-hotbar[data-active="false"] :is(.gg-hotbar-header,.gg-hotbar-slots,.gg-hotbar-charge){display:none}
+.gg-gig-card[data-guide-face]{
+  display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;
+  align-items:center;align-content:center;gap:8px 12px;height:auto;min-height:0;padding:12px 14px;
+  border:2px solid transparent;border-radius:8px;
+  background:url('${statFrame}') center/100% 100% no-repeat border-box;color:#fff5db;text-shadow:none}
+@media(min-width:1101px){.gg-gig-card[data-guide-face]{height:clamp(132px,10vw,166px)}}
+.gg-gig-card[data-guide-face]::before{
+  content:"";display:block;position:static;inset:auto;width:clamp(28px,3.1vw,45px);aspect-ratio:1;
+  background:var(--gg-mapPin) center/contain no-repeat;filter:none}
+.gg-gig-card[data-guide-face="find"]::before{background-image:var(--gg-goatBilly);filter:sepia(.8) saturate(1.7)}
+.gg-gig-card[data-guide-face] :is(.gg-gig-checkbox-mask,.gg-gig-header){display:none}
+.gg-gig-card[data-guide-face] .gg-gig-paper{
+  position:static;min-height:0;display:grid;gap:3px;padding:0;color:#fff5db}
+.gg-gig-card[data-guide-face] .gg-gig-title{font-size:clamp(9px,.75vw,12px)!important;color:#ffdd8a;letter-spacing:.7px}
+.gg-gig-card[data-guide-face] .gg-gig-task{font:bold clamp(15px,1.5vw,23px)/1.06 Georgia,serif!important}
+.gg-gig-card[data-guide-face] .gg-gig-detail{font-size:clamp(10px,.91vw,14px)!important;color:#edddfc}
+.gg-gig-card[data-guide-face] .gg-gig-footer{position:static;grid-column:1/-1;
+  margin:0;padding:5px 0 0;height:auto;min-height:0;border:0;
+  color:#f2dfb8;background:transparent;font-size:clamp(8px,.75vw,11px)!important}
+@media(max-width:700px){
+  .gg-gig-card[data-guide-face]{grid-template-columns:1fr;gap:4px;padding:6px 8px}
+  .gg-gig-card[data-guide-face]::before{display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  .gg-gig-card[data-guide-face="find"]{animation:gg-find-in .28s ease-out}
+  @keyframes gg-find-in{from{transform:translateY(5px);border-color:#fff3be}to{transform:translateY(0)}}
+}
 `;
 
 /** Sampled from renderer.info after a submitted frame (renderMs is CPU submit time). */
@@ -504,16 +538,33 @@ export interface FramePerformance {
   renderMs: number;
   drawCalls: number;
   triangles: number;
+  triangleBudget: number;
+  nearDetailScale: number;
   textures: number;
   pixelRatio: number;
+  playerRig?: string;
 }
+
+import toyIcons from './assets/toybox.webp?url';
+
+const CART_HUD_CSS = `
+.gg-cart-dash{display:none}
+.gg-driving-cart .gg-meter,.gg-driving-cart .gg-combo,.gg-driving-cart .gg-gig-card,.gg-driving-cart .gg-stamina,.gg-driving-cart .gg-hotbar{display:none}
+.gg-driving-cart .gg-map-panel{width:clamp(92px,12vw,151px)}
+.gg-driving-cart .gg-cart-dash{position:absolute;left:max(13px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;max-width:calc(100% - 26px);box-sizing:border-box;padding:10px 15px;color:#fff0cd;background:rgba(14,43,43,.94);border:1px solid #aaad88;border-left:5px solid #f4ab52;border-radius:6px 13px 6px 6px;text-shadow:none;box-shadow:0 3px 8px #14202245;font:600 13px/1.25 system-ui,sans-serif}
+.gg-cart-speed{display:flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums}
+.gg-cart-speed b{font-size:clamp(24px,3vw,37px);font-weight:800;line-height:1;color:#ffe7a5}
+.gg-cart-speed small{font-size:11px;font-weight:650}
+.gg-cart-load{font-size:clamp(12px,1.25vw,18px);line-height:1.16}
+.gg-cart-keys{grid-column:1/-1;color:#c1dcd1;font-size:clamp(10px,1vw,13px);letter-spacing:.015em;font-weight:500}
+`;
 
 export class GameHud {
   private readonly root = document.createElement('div');
   private readonly styles = document.createElement('style');
+  private readonly receipt: HTMLElement;
   private readonly fill: HTMLElement;
   private readonly meterText: HTMLElement;
-  private readonly needle: HTMLElement;
   private readonly stages: HTMLElement[];
   private readonly stageLabels: HTMLElement[];
   private readonly comboTitle: HTMLElement;
@@ -534,6 +585,7 @@ export class GameHud {
   private playerArrow: SVGElement | null = null;
   private mapSceneryClearance: SVGElement | null = null;
   private mapObjectives: SVGGElement | null = null;
+  private mapWaypoint: SVGElement | null = null;
   private mapOrigin: { x: number; z: number } | null = null;
   private mapZone = '';
   private hayMapMarker: SVGGElement | null = null;
@@ -544,6 +596,12 @@ export class GameHud {
   private readonly mode: HTMLElement;
   private readonly buildStatus: HTMLElement;
   private readonly buildPlacement: HTMLElement;
+  private readonly toyInfo: HTMLElement;
+  private readonly toyName: HTMLElement;
+  private readonly toyState: HTMLElement;
+  private readonly toyHint: HTMLElement;
+  private readonly toyIcon: HTMLElement;
+  private readonly gasDial: HTMLMeterElement;
   private buildControlsKey = '';
   private readonly slots: HTMLElement[];
   private readonly buildKeys: HTMLElement[];
@@ -556,18 +614,23 @@ export class GameHud {
   private inputDevice: InputDevice = 'keyboard-mouse';
   private readonly debug: HTMLElement;
   private readonly wallet: HTMLElement;
+  private readonly cartSpeed:HTMLElement;
+  private readonly cartLoad:HTMLElement;
+  private readonly cartKeys:HTMLElement;
+  private readonly gigHeader: HTMLElement;
   private readonly gigCard: HTMLElement;
+  private readonly discoveryStatus: HTMLElement;
   private readonly gigCheckbox: HTMLElement;
-  private gigLayoutKey = '';
   private readonly gigTitle: HTMLElement;
   private readonly gigTask: HTMLElement;
   private readonly gigDetail: HTMLElement;
   private readonly board: HTMLElement;
   private readonly boardKey: HTMLElement;
+  private readonly boardCopy: HTMLElement;
   private readonly hotbar: HTMLElement;
 
   constructor(host: HTMLElement) {
-    this.styles.textContent = CSS + '\n.gg-ui{' + hudSpriteVariables() + '}';
+    this.styles.textContent = CSS + CART_HUD_CSS + '\n.gg-ui{' + hudSpriteVariables() + '}';
     document.head.appendChild(this.styles);
     this.root.className = 'gg-ui';
     this.root.setAttribute('role', 'group');
@@ -593,7 +656,7 @@ export class GameHud {
       '<div class="gg-meter-label">GIGGA SIZE METER</div>' +
       '<div class="gg-meter-icons">' + stageHtml + '</div>' +
       '<div class="gg-meter-track"><div class="gg-meter-fill" data-fill></div>' +
-      '<div class="gg-meter-ticks"></div><div class="gg-meter-arrow" data-needle></div></div>' +
+      '</div>' +
       '<div class="gg-meter-stage-labels">' + stageLabels + '</div>' +
       '<div class="gg-meter-caption"><b data-meter>0 / 100</b></div></section>' +
       '<section class="gg-combo" data-sprite="' + HUD_SPRITES.scoreStarburst +
@@ -616,9 +679,11 @@ export class GameHud {
       '<div class="gg-map-north" aria-label="North">' +
       hudSpriteImage(HUD_SPRITES.compassN, 'gg-compass') + '</div>' +
       '<div class="gg-map-location"><strong data-place>HOOFINGTON</strong></div></section>' +
+      '<section class="gg-cart-dash" aria-label="Driving instruments"><span class="gg-cart-speed"><b data-cart-speed></b><small>km/h</small></span>' +
+      '<strong class="gg-cart-load" data-cart-load></strong><span class="gg-cart-keys" data-cart-keys></span></section>' +
       '<section class="gg-gig-card" data-sprite="' + HUD_SPRITES.gigCard +
       '" data-gig-card aria-label="Current gig">' +
-      '<div class="gg-gig-header">CURRENT GIG</div>' +
+      '<div class="gg-gig-header" data-gig-header>CURRENT GIG</div>' +
       '<span class="gg-gig-checkbox-mask" aria-hidden="true"></span>' +
       '<span class="gg-gig-checkbox" data-gig-checkbox aria-hidden="true" hidden></span>' +
       '<div class="gg-gig-paper"><h2 class="gg-gig-title" data-gig-title>YOUR NEXT GIG</h2>' +
@@ -637,6 +702,8 @@ export class GameHud {
       '<section class="gg-hotbar" data-sprite="' + HUD_SPRITES.hotbarTray +
       '" data-hotbar data-active="false" aria-label="Hay-Build hotbar">' +
       '<div class="gg-build-controls"><span data-build-status>B · BUILD</span>' +
+      '<span class="gg-toy-info" data-toy-info hidden><i data-toy-icon></i><span><b data-toy-name></b><small data-toy-state></small><meter data-gas-dial min="0" max="100" aria-label="Fart pressure"></meter></span></span>' +
+      '<small class="gg-toy-hint" data-toy-hint hidden></small>' +
       '<strong class="gg-build-placement" data-build-placement hidden></strong></div>' +
       '<div class="gg-hotbar-header">HAY-BUILD</div>' +
       '<div class="gg-hotbar-slots">' + hotbar +
@@ -647,11 +714,13 @@ export class GameHud {
       '<div class="gg-hotbar-charge"><div data-charge></div></div></section>' +
       '<div class="gg-prompts"><div class="gg-board-hint" data-sprite="' + HUD_SPRITES.promptPill +
       '" data-board-hint hidden><span class="gg-prompt-key" data-board-key data-sprite="' +
-      HUD_SPRITES.keyBadge + '">E</span><span class="gg-prompt-copy">GOAT GIGS</span></div>' +
+      HUD_SPRITES.keyBadge + '">E</span><span class="gg-prompt-copy" data-board-copy>GOAT GIGS</span></div>' +
       '<div class="gg-hint" data-sprite="' + HUD_SPRITES.promptPill +
       '" data-hint><span class="gg-prompt-key gg-prompt-mouse" data-hint-key data-sprite="' +
       HUD_SPRITES.keyBadge + '" aria-hidden="true">🖱</span>' +
       '<span class="gg-prompt-copy" data-hint-copy>MOUSE / IJKL LOOK · C CAPTURE MOUSE</span></div></div>' +
+      '<div class="gg-keepsake-receipt" data-keepsake-receipt role="status" hidden></div>' +
+      '<div class="gg-discovery-status" role="status" data-discovery-status></div>' +
       '<div class="gg-debug" data-debug hidden></div>';
     host.appendChild(this.root);
     const get = (name: string): HTMLElement => {
@@ -659,8 +728,9 @@ export class GameHud {
       if (!element) throw new Error('HUD element missing: ' + name);
       return element;
     };
+    this.receipt = get('keepsake-receipt');
     this.fill = get('fill'); this.meterText = get('meter');
-    this.needle = get('needle');
+    this.discoveryStatus = get('discovery-status');
     this.stages = Array.from(this.root.querySelectorAll<HTMLElement>('[data-stage]'));
     this.stageLabels = Array.from(this.root.querySelectorAll<HTMLElement>('[data-stage-label]'));
     this.stageElements = this.stages.concat(this.stageLabels);
@@ -677,6 +747,9 @@ export class GameHud {
     this.stamina = get('stamina'); this.staminaNumber = get('stamina-number');
     this.staminaLabel = get('stamina-label');
     this.charge = get('charge'); this.mode = get('mode');
+    this.toyInfo = get('toy-info'); this.toyName = get('toy-name');
+    this.toyState = get('toy-state'); this.toyHint = get('toy-hint'); this.toyIcon = get('toy-icon');
+    this.gasDial = get('gas-dial') as HTMLMeterElement;
     this.buildStatus = get('build-status'); this.buildPlacement = get('build-placement');
     this.slots = Array.from(this.root.querySelectorAll<HTMLElement>('[data-slot]'));
     this.buildKeys = Array.from(this.root.querySelectorAll<HTMLElement>('[data-build-key]'));
@@ -686,9 +759,11 @@ export class GameHud {
     };
     this.hint = get('hint'); this.hintKey = get('hint-key'); this.hintCopy = get('hint-copy');
     this.debug = get('debug'); this.wallet = get('wallet');
+    this.gigHeader = get('gig-header');
+    this.cartSpeed=get('cart-speed');this.cartLoad=get('cart-load');this.cartKeys=get('cart-keys');
     this.gigCard = get('gig-card'); this.gigCheckbox = get('gig-checkbox');
     this.gigTitle = get('gig-title'); this.gigTask = get('gig-task');
-    this.gigDetail = get('gig-detail'); this.board = get('board-hint'); this.boardKey = get('board-key');
+    this.gigDetail = get('gig-detail'); this.board = get('board-hint'); this.boardKey = get('board-key'); this.boardCopy = get('board-copy');
     this.hotbar = get('hotbar');
   }
 
@@ -711,6 +786,7 @@ export class GameHud {
       this.playerArrow = this.mapCanvas.querySelector('[data-player]');
       this.mapSceneryClearance = this.mapCanvas.querySelector('[data-map-player-clearance]');
       this.mapObjectives = this.mapCanvas.querySelector('[data-map-objectives]');
+      this.mapWaypoint = this.mapObjectives?.querySelector('[data-map-waypoint]') ?? null;
     }
     const point = projectHudMap(position, this.mapOrigin);
     const degrees = game.goat.locomotion.heading * 180 / Math.PI;
@@ -720,11 +796,22 @@ export class GameHud {
       this.mapSceneryClearance.setAttribute('transform', translate);
     }
     const match = game.party.match;
+    if (this.mapWaypoint) {
+      const destination = game.exploring && game.exploration.destination;
+      this.mapWaypoint.setAttribute('visibility', destination ? 'visible' : 'hidden');
+      if (destination) {
+        const { x, y } = gigMapPoint(destination.position, this.mapOrigin);
+        this.mapWaypoint.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
+      }
+    }
     this.updateHayMap(match ? hayHeistGuidance(match, position, 'player') : hayHaul, point);
     const run = game.gigs.active;
     const contractTarget = !match && run?.status === 'running' && run.objective.kind === 'summit'
       ? run.objective.next : undefined;
-    const target = match?.mode === 'rising-tide' && match.phase !== 'results' ? tideTarget : contractTarget;
+    const postalTarget = game.travelAvailable ? game.post?.target?.position : undefined;
+    const trial = game.travel?.trials?.active;
+    const berth = trial?.id === 'boat' && trial.stage === 2 ? game.travel.craft.boat.home : undefined;
+    const target = match?.mode === 'rising-tide' && match.phase !== 'results' ? tideTarget : contractTarget ?? berth ?? postalTarget;
     const flag = this.mapObjectives?.querySelector('[data-map-climb-target]');
     if (flag) {
       flag.setAttribute('visibility', target ? 'visible' : 'hidden');
@@ -765,7 +852,6 @@ export class GameHud {
         delete this.scorePanel.dataset.partyActive;
         this.scorePanel.setAttribute('aria-label', 'Chaos combo and score');
         this.partyScoreboard.hidden = true;
-        this.gigCard.hidden = false;
       }
       return;
     }
@@ -779,7 +865,6 @@ export class GameHud {
       this.scorePanel.setAttribute('aria-label', title + ' scoreboard');
       this.partyTitle.textContent = title;
       this.partyScoreboard.hidden = false;
-      this.gigCard.hidden = true;
     }
     this.partyHudKey = key;
     this.partyClockLabel.textContent = state.clockLabel;
@@ -807,19 +892,65 @@ export class GameHud {
   update(game: Game, fps: number, stepMilliseconds: number, debugVisible: boolean,
     pointerLocked: boolean, perf?: FramePerformance, hayHaul: HayHaulGuidance | null = null,
     device: InputDevice = 'keyboard-mouse', pointerLockUnavailable = false, tideTarget?: Vec3,
-    lookHintNeeded = true): void {
+    lookHintNeeded = true, cameraYaw = 0): void {
     const rules = game.rules;
+    const toys = game.toys;
+    this.toyInfo.hidden = !toys?.available || game.buildMode || !!game.travel?.active;
+    this.toyHint.hidden = this.toyInfo.hidden || game.physics.time >= toys.messageUntil;
+    if (!this.toyInfo.hidden) {
+      const pad = device === 'gamepad';
+      this.gasDial.hidden = toys.selected.id !== 'gas';
+      if (!this.gasDial.hidden) this.gasDial.value = toys.gas;
+      this.toyName.textContent = toys.selected.name + ' · ' + toys.status();
+      this.toyState.textContent = pad ? '↑ USE   ↔ SWAP' : 'X USE   V SWAP   T TOYS';
+      this.toyIcon.style.backgroundPosition = (toys.index % 3 * 50) + '% ' + (Math.floor(toys.index / 3) * 100) + '%';
+      if (!this.toyHint.hidden) this.toyHint.textContent = toys.message;
+    }
     const inventory = rules.inventory.all;
     const activeGig = game.gigs.active;
     const run = activeGig?.status === 'running' ? activeGig : game.pendingGigResult;
     // Enter a little inside the interaction radius to avoid blinking at its edge.
-    const boardInRange = game.gigs.nearBoard(this.board.hidden ? 8.75 : 9) !== null;
+    const bleatAtCounter = game.atPostalStop || game.atRecordCounter || game.atPlayground;
+    const ride = game.travel?.active;
+    this.hotbar.hidden = !!ride;
+    const mailbox = !bleatAtCounter && game.atMailbox;
+    const boardInRange = !game.prizes?.trial && !game.prizes?.booth && !ride && !mailbox && !bleatAtCounter && game.gigs.nearBoard(this.board.hidden ? 8.75 : 9) !== null;
     const carryStamina = carryStaminaForHud(game.party.match, 'player');
     const stackLiftCue = game.gigs.stackLiftCue;
     const stackLiftPrompt = stackLiftCue === 'ready' ?
       (device === 'gamepad' ? 'Press right stick to lift' : 'R · Lift crate') :
       stackLiftCue === 'moving' ? 'Lifting crate' :
         stackLiftCue === 'clear' ? 'Step clear of the pad' : undefined;
+    const station=!ride && !mailbox && !bleatAtCounter && game.travelAvailable ? game.travel.station(game.goat.torso.translation()) : null;
+    const instruments = ride ? game.travel.instruments() : '';
+    const route = ride ? game.travel.trials?.message(instruments) ?? { title: RIDES[ride].name,
+      task: game.travel.controls(device === 'gamepad', game.physics.time), detail: instruments } : undefined;
+    const cart=game.cart?.ridden ? game.cart : undefined;
+    const midway=ride && isMidway(ride) ? ride : undefined;
+    this.root.classList.toggle('gg-driving-cart',!!cart || !!midway);
+    if (midway) {
+      const [reading,status]=instruments.split(' · ');
+      const speed=reading?.split(' ')[0]??'0';
+      const load=[RIDES[midway].name,status].filter(Boolean).join(' · ');
+      const keys=game.travel.controls(device==='gamepad',game.physics.time)+' · '+(device==='gamepad'?'X':'E')+' exit';
+      if(this.cartSpeed.textContent!==speed)this.cartSpeed.textContent=speed;
+      if(this.cartLoad.textContent!==load)this.cartLoad.textContent=load;
+      if(this.cartKeys.textContent!==keys)this.cartKeys.textContent=keys;
+    } else if (cart) {
+      const speed=String(Math.round(cart.speed*3.6));
+      const load=cart.result || cart.cargoLabel;
+      const keys=device==='gamepad' ? 'Stick drive   ·   LB load   ·   L3 toss   ·   A bail   ·   B retry   ·   X exit' :
+        'WASD drive   ·   R load   ·   F toss   ·   Space bail   ·   Q retry   ·   E exit';
+      if(this.cartSpeed.textContent!==speed)this.cartSpeed.textContent=speed;
+      if(this.cartLoad.textContent!==load)this.cartLoad.textContent=load;
+      if(this.cartKeys.textContent!==keys)this.cartKeys.textContent=keys;
+    }
+    const happening: HappeningMessage | undefined = route ?? game.happeningMessage;
+    const receipt=!game.party.match && game.keepsakes?.notice(game.physics.time);
+    const announcement=receipt ? receipt.title+' · '+receipt.detail : '';
+    this.receipt.hidden=!receipt;
+    if(this.receipt.textContent!==announcement)this.receipt.textContent=announcement;
+    const postal = happening?.source === 'island-post';
     const state = deriveHudState({
       tier: rules.style.tier, meter: rules.style.meter, score: rules.style.score,
       combo: rules.style.combo, stamina: carryStamina ?? rules.abilities.stamina,
@@ -827,8 +958,9 @@ export class GameHud {
       inventory, buildMode: game.buildMode,
       buildPiece: game.buildPiece, ragdoll: game.goat.isRagdoll,
       location: game.location, coins: rules.wallet.coins, boardInRange,
+      happening,
       partyTitle: game.party.match ? game.party.title : undefined,
-      gig: run ? {
+      gig: run && (!happening || run.status === 'running' || game.pendingGigResult) ? {
         title: run.setup.info.title, status: run.status, objective: run.objective,
         elapsedTicks: run.elapsedTicks, maxTicks: run.setup.maxTicks,
         goldTicks: run.setup.goldTicks, silverTicks: run.setup.silverTicks,
@@ -836,8 +968,7 @@ export class GameHud {
       } : null,
     });
 
-    this.fill.style.width = state.meter.toFixed(2) + '%';
-    this.needle.style.left = state.meter.toFixed(2) + '%';
+    this.fill.style.setProperty('--gg-growth', state.meter.toFixed(2) + '%');
     this.meterText.textContent = Math.floor(state.meter) + ' / 100';
     for (const element of this.stageElements) {
       const label = element.getAttribute('data-stage') ?? element.getAttribute('data-stage-label');
@@ -851,7 +982,6 @@ export class GameHud {
       '+' + state.comboPoints + ' COMBO POINTS · STYLE SCORE' : 'STYLE SCORE';
     this.score.textContent = state.score;
     this.place.textContent = state.location;
-    this.place.dataset.longLabel = String(state.location.length > 18);
     this.wallet.textContent = state.coins + ' CUD COINS';
     this.updateMap(game, state.location, hayHaul, tideTarget);
 
@@ -881,22 +1011,46 @@ export class GameHud {
     for (const material of ['hay', 'wood', 'scrap'] as const) {
       this.supplies[material].textContent = String(inventory[material]);
     }
-    this.gigTitle.textContent = state.gig.title;
-    this.gigTask.textContent = hayHaul?.task ?? state.gig.task;
-    this.gigDetail.textContent = state.gig.detail;
+    const guide = game.exploring && !cart && !ride && !happening ? game.exploration : null;
+    const destination = guide?.destination;
+    const notice = guide?.notice && guide.notice.until > game.physics.time ? guide.notice : null;
+    const guideKey = (device === 'gamepad' ? 'VIEW' : 'M') + ' · FIELD GUIDE';
+    const face = notice ? 'find' : destination ? 'route' : undefined;
+    this.gigCard.hidden = !!game.party.match || !(face || happening || run || cart || ride);
+    if (this.gigCard.dataset.guideFace !== face) {
+      if (face) this.gigCard.dataset.guideFace = face;
+      else delete this.gigCard.dataset.guideFace;
+    }
+    const header = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' :
+      happening?.source === 'playground' ? 'PLAYGROUND' : happening?.source === 'town' ? 'TOWN RUMOURS' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : face ? 'FIELD GUIDE' : 'CURRENT GIG';
+    const cardLabel = cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' :
+      happening?.source === 'playground' ? 'Free-roam playground' : happening?.source === 'town' ? 'Town rumours' : happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
+    if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
+    if (cardLabel !== this.gigCard.getAttribute('aria-label')) this.gigCard.setAttribute('aria-label', cardLabel);
+    this.gigTitle.textContent = notice?.heading ?? (destination ?
+      (guide?.waypoint?.kind === 'relic' ? 'Tracked relic' : 'District waypoint') : state.gig.title);
+    this.gigTask.textContent = notice?.title ?? destination?.district.name ?? hayHaul?.task ?? state.gig.task;
+    this.gigDetail.textContent = notice?.detail ?? (destination
+      ? waypointBearing(game.goat.torso.translation(), destination.position, cameraYaw)
+      : guide && !boardInRange ? guideKey : state.gig.detail);
+    const discovery = notice ? notice.heading + '. ' + notice.title + '. ' + notice.detail : '';
+    if (discovery !== this.discoveryStatus.textContent) this.discoveryStatus.textContent = discovery;
     const runningGig = run?.status === 'running' && !game.party.match;
     this.gigCheckbox.hidden = !runningGig;
     this.updatePartyScoreboard(game);
-    // Refit only when copy or dimensions change, not every simulation frame.
-    const gigLayoutKey = [this.gigTitle.textContent, this.gigTask.textContent,
-      this.gigDetail.textContent, this.wallet.textContent, this.mode.textContent,
-      this.gigCard.clientWidth, this.gigCard.clientHeight].join('|');
-    if (gigLayoutKey !== this.gigLayoutKey) {
-      fitGigCardText(this.gigCard);
-      this.gigLayoutKey = gigLayoutKey;
-    }
-    this.board.hidden = !boardInRange;
-    this.setPointerLockHint(pointerLocked, boardInRange, device, pointerLockUnavailable, runningGig, lookHintNeeded);
+    const dinner = !boardInRange && game.atDinnerCounter;
+    const canStepOut = ride && game.travel.canDisembark(game.water.seaLevel);
+    const driver=!ride && !station && !mailbox && !boardInRange && !bleatAtCounter && game.ambientLifeEnabled &&
+      game.traffic?.driverNear(game.goat.torso.translation(),7*game.traffic.scale);
+    const prize=this.gamePrizePrompt(game);
+    const sharkStand=game.atSharkStand && !game.landShark.trial;
+    const town = !boardInRange && !bleatAtCounter && game.townPrompt;
+    this.board.hidden = !!cart || !!midway || !(game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
+    const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
+    const label=ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
+      game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
+    if (this.boardCopy.textContent !== label) this.boardCopy.textContent = label;
+    this.setPointerLockHint(pointerLocked, boardInRange || dinner, device, pointerLockUnavailable, runningGig, lookHintNeeded && !cart && !ride && !game.prizes?.active);
     this.debug.hidden = !debugVisible;
     if (debugVisible) this.debug.textContent = 'F3 · PERFORMANCE\n' +
       'FPS: ' + (perf?.fps ?? fps).toFixed(0) + '\n' +
@@ -907,13 +1061,20 @@ export class GameHud {
       'TRIANGLES: ' + (perf?.triangles ?? 0).toLocaleString() + '\n' +
       'TEXTURES: ' + (perf?.textures ?? 0) + '\n' +
       'PIXEL RATIO: ' + (perf?.pixelRatio ?? 1).toFixed(2) + '×\n' +
+      (perf?.playerRig ? 'PLAYER: ' + perf.playerRig + '\n' : '') +
       'BODIES: ' + game.bodyCount + '\n' +
       'TICK: ' + game.physics.stepCount;
   }
 
-  setBuildPreview(validation: Validation | null, device: InputDevice): void {
+  private gamePrizePrompt(game:Game):string|undefined {
+    if (game.cartPrompt) return game.cartPrompt;
+    const site=game.prizes?.booth;
+    if(site && game.prizes.trial!==site)return 'TRY '+({'ufo-claw':'UFO CLAW','ghost-sheet':'GHOST SHEET','wreck-a-rex':'WRECK-A-REX','slime-sling':'SLIME SLING'} as const)[site.id];
+  }
+
+  setBuildPreview(validation: Validation | null, device: InputDevice, missing = ''): void {
     const state = validation === null ? 'idle' : validation.valid ? 'ready' : validation.reason;
-    const key = state + ':' + device;
+    const key = state + ':' + device + ':' + missing;
     if (key === this.buildControlsKey) return;
     this.buildControlsKey = key;
 
@@ -934,7 +1095,7 @@ export class GameHud {
       'invalid-rotation': 'INVALID ROTATION',
       overlap: 'SPACE OCCUPIED',
       'no-support': 'NEEDS SUPPORT',
-      cost: 'NEED MATERIALS',
+      cost: missing ? 'NEED ' + missing : 'NEED MATERIALS',
     };
     this.buildPlacement.textContent = validation.valid ? 'READY' : reasons[validation.reason];
   }

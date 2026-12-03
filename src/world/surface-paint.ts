@@ -1,8 +1,14 @@
 import * as THREE from 'three';
 import { clamp, GradientNoise, hashString, smoothstep } from './random';
+import { groundGrainTexture } from './ground-kit-grain';
 import type { IslandData } from './types';
+import { DOWNTOWN_FINISH_GLSL } from './material-detail';
 
 const MAP_RESOLUTION = 256;
+/** The software renderer samples the same authored masks as the terrain shaders. */
+export const surfacePaintMaps = new WeakMap<THREE.Material, {
+  kind: 'road' | 'lawn'; data: Uint8Array; samples: number; width: number; cx: number; cz: number;
+}>();
 type ToonShader = Parameters<THREE.MeshToonMaterial['onBeforeCompile']>[0];
 
 function filteredPaint(data: Uint8Array, format: THREE.PixelFormat): THREE.DataTexture {
@@ -25,8 +31,12 @@ export function paintAsphalt(material: THREE.MeshToonMaterial, island: IslandDat
     data[z * MAP_RESOLUTION + x] = Math.round(clamp(wear, 0, 1) * 255);
   }
   const map = filteredPaint(data, THREE.RedFormat);
-  material.addEventListener('dispose', () => map.dispose());
+  const grain = groundGrainTexture();
+  surfacePaintMaps.set(material, { kind: 'road', data, samples: MAP_RESOLUTION,
+    width: island.size, cx: 0, cz: 0 });
+  material.addEventListener('dispose', () => { map.dispose(); grain.dispose(); });
   material.onBeforeCompile = shader => {
+    shader.uniforms['uRoadGrain'] = { value: grain };
     shader.uniforms['uAsphaltWear'] = { value: map };
     shader.uniforms['uAsphaltMapScale'] = { value: 1 / island.size };
     shader.uniforms['uAsphaltEdgeScale'] = { value: 600 / island.size };
@@ -45,7 +55,7 @@ vAsphaltSection = roadCrossSection;`,
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <common>',
       `#include <common>
-uniform sampler2D uAsphaltWear;
+uniform sampler2D uAsphaltWear, uRoadGrain;
 uniform float uAsphaltMapScale;
 uniform float uAsphaltEdgeScale;
 varying vec2 vAsphaltXZ;
@@ -58,14 +68,41 @@ float metresToRoadEdge = (1.0 - abs(vAsphaltSection.x)) *
   vAsphaltSection.y * uAsphaltEdgeScale;
 float shoulder = 1.0 - smoothstep(0.10, 1.03, metresToRoadEdge);
 float contact = 1.0 - smoothstep(0.04, 0.29, metresToRoadEdge);
-diffuseColor.rgb *= mix(0.81, 1.14, asphaltWear);
+vec2 streetMetres = vAsphaltXZ * uAsphaltEdgeScale;
+float chips = texture2D(uRoadGrain, streetMetres * .37).a - .5;
+float wheel = 1.0 - smoothstep(.08, .34, abs(abs(vAsphaltSection.x) - .51));
+diffuseColor.rgb *= mix(0.88, 1.08, asphaltWear) * (.99 + chips * .17 - wheel * .043);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.28,.254,.203) * (1.0 + chips * .35),
+  (1.0 - smoothstep(.05, .30, metresToRoadEdge)) * .62);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.98, 0.94, 0.86), shoulder);
 diffuseColor.rgb *= 1.0 - 0.15 * contact;`,
     );
   };
 }
 
-export function makeVillageGroundPaint(island: IslandData): {
+export function paintTrail(material: THREE.MeshToonMaterial, scale: number): void {
+  material.onBeforeCompile = shader => {
+    shader.uniforms['uTrailScale'] = { value: 1 / scale };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+attribute float trailAcross;
+varying float vTrailAcross;
+varying vec2 vTrailPosition;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+vTrailAcross = trailAcross;
+vTrailPosition = position.xz;`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+uniform float uTrailScale;
+varying float vTrailAcross;
+varying vec2 vTrailPosition;`).replace('#include <color_fragment>', `#include <color_fragment>
+vec2 metres = vTrailPosition * uTrailScale;
+float edge = smoothstep(.42, .98, abs(vTrailAcross) + .055 * sin(metres.x * .85 + metres.y * .6));
+float highland = 1.0 - smoothstep(92.0, 125.0, length(metres));
+vec3 tread = mix(vec3(.46,.334,.194), vec3(.48,.382,.267), highland);
+diffuseColor.rgb = mix(diffuseColor.rgb, tread, .59 * (1.0 - edge));
+diffuseColor.rgb *= mix(vec3(1.0), vec3(.89,.91,.80), edge);`);
+  };
+}
+
+export function makeVillageGroundPaint(island: IslandData, material?: THREE.Material): {
   map: THREE.DataTexture; apply(shader: ToonShader): void;
 } {
   const village = island.pois.find(poi => poi.id === 'hoofington')!.center;
@@ -98,6 +135,8 @@ export function makeVillageGroundPaint(island: IslandData): {
     data[at + 1] = Math.round(clamp(.5 + lawn * .62, 0, 1) * 255);
   }
   const map = filteredPaint(data, THREE.RGFormat);
+  if (material) surfacePaintMaps.set(material, { kind: 'lawn', data, samples: MAP_RESOLUTION,
+    width, cx: village.x, cz: village.z });
   return {
     map,
     apply(shader): void {
@@ -143,7 +182,7 @@ uniform float uFacadeScale;
 varying vec4 vHoofingtonFacade;
 ${PAINTED_JOINT}`).replace('#include <color_fragment>', `#include <color_fragment>
 float facadeStyle = vHoofingtonFacade.w;
-if (facadeStyle > 0.5) {
+if (facadeStyle > 0.5 && facadeStyle < 3.5) {
   vec3 metres = vHoofingtonFacade.xyz * uFacadeScale;
   float wall = 1.0 - smoothstep(0.12, 0.35, abs(dot(normalize(vNormal), viewMatrix[1].xyz)));
   float along = metres.x + metres.z * 0.82;
@@ -173,7 +212,8 @@ if (facadeStyle > 0.5) {
   }
   vec3 footingTint = mix(vec3(1.0), vec3(0.78, 0.74, 0.67), footing * (0.45 + 0.55 * weathering));
   diffuseColor.rgb *= mix(vec3(1.0), footingTint * (0.96 + 0.08 * weathering - 0.14 * siding), wall);
-}`);
+}
+${DOWNTOWN_FINISH_GLSL}`);
   };
 }
 

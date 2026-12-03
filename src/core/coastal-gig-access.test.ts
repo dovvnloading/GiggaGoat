@@ -1,5 +1,8 @@
+import RAPIER from '@dimforge/rapier3d-compat';
 import { describe, expect, it } from 'vitest';
+import { Q } from '../physics';
 import { Game } from './Game';
+import { goatOrbitOffset, PLAY_CAMERA_PITCH } from './GoatCamera';
 import { sectionCenter } from '../world/access-path';
 import { lighthouseAccess } from '../world/lighthouse-access';
 import { damAccess, getDamPlacement } from '../world/the-dam';
@@ -40,7 +43,7 @@ it('walks the coast road shoulder without sustained airtime on sloping turf', as
     const score = game.rules.style.score;
     const landings: number[] = [];
     game.goat.events.on(event => { if (event.type === 'landed') landings.push(event.airtime); });
-    let slopeSteps = 0;
+    let firstSlopeZ = Infinity, lastSlopeZ = -Infinity;
     for (let tick = 0; tick < 131; tick++) {
       game.step({ moveZ: 1, cameraYaw });
       const { z } = game.goat.torso.translation();
@@ -48,12 +51,13 @@ it('walks the coast road shoulder without sustained airtime on sloping turf', as
         expect(game.goat.locomotion.groundHit?.collider.handle).toBe(game.colliders.terrain.handle);
         expect(game.goat.locomotion.grounded).toBe(true);
         expect(game.goat.pose).toBe('walk');
-        slopeSteps++;
+        firstSlopeZ = Math.min(firstSlopeZ, z);
+        lastSlopeZ = Math.max(lastSlopeZ, z);
       }
     }
     settle(game, 79, { cameraYaw });
     const end = game.goat.torso.translation();
-    expect(slopeSteps).toBeGreaterThan(24);
+    expect(lastSlopeZ - firstSlopeZ).toBeGreaterThan(1.7);
     expect(end.z).toBeGreaterThan(221);
     expect(end.y).toBeLessThan(start.y - .9);
     expect(Math.max(0, ...landings)).toBeLessThan(.4);
@@ -142,7 +146,7 @@ describe('Beacon and Dam access from their playable boards', () => {
     }
   });
 
-  it('walks from the lower Dam board to the spillway gap and completes a flop dive', async () => {
+  it('walks from the lower Dam board, completes a flop dive, and reaches dry ground again', async () => {
     const game = await Game.create();
     try {
       acceptAtBoard(game, 'the-dam');
@@ -159,17 +163,51 @@ describe('Beacon and Dam access from their playable boards', () => {
       const transfer = game.goat.torso.translation();
       expect(transfer.y).toBeGreaterThan(formerEdge.y);
       expect(transfer.z).toBeGreaterThan(landing[0]!.outer.z);
+
+      // This pivot entered the tapered guard while turning onto the deck.
+      const turnPivot = {
+        x: position.x - 12.629 * scale,
+        y: position.y + 19.5 * scale,
+        z: position.z - 3.542 * scale,
+      };
+      const cameraSpace = new RAPIER.Ball(.25);
+      for (const pitchOffset of [-.30, 0, .30]) {
+        const direction = goatOrbitOffset(game.goat.size, Math.PI, PLAY_CAMERA_PITCH + pitchOffset);
+        const hit = game.physics.shapeCast(turnPivot, Q(), direction, cameraSpace, 2, {
+          predicate: collider => !game.goat.ownsBody(collider.parent()),
+        });
+        expect(hit, 'clear view around the deck turn').toBeNull();
+      }
+
       const approach = sectionCenter(landing[1]!);
       walkTo(game, { ...approach, z: position.z }, .4);
       const config = game.gigs.active?.setup.config;
       if (config?.kind !== 'splash-dive') throw new Error('Expected Dam Bomb dive configuration');
       walkTo(game, { ...config.jumpPoint, z: position.z });
       walkTo(game, config.jumpPoint, .35);
+      // Settle after the faster approach so the launch begins from the
+      // board instead of carrying an uncontrolled turn into the water.
+      settle(game, 5);
       const launch = { moveZ: 1, cameraYaw: Math.PI, sprint: true };
       settle(game, 8, launch);
       game.step({ ...launch, flop: true });
       settle(game, 150, { ...launch, sprint: false });
       expect(game.gigs.active?.status).toBe('completed');
+
+      // Turn toward the gentler bank before the faster dive carries farther downstream.
+      settle(game, 80, { moveZ: 1, cameraYaw: Math.PI });
+      for (let tick = 0; tick < 480; tick++) {
+        const p = game.goat.torso.translation();
+        if (p.x > position.x + 33 * scale && game.water.sample(game.goat.torso).fraction === 0 &&
+            game.goat.locomotion.grounded) break;
+        game.step({ moveZ: 1, cameraYaw: Math.PI / 2 });
+      }
+      const bank = game.goat.torso.translation();
+      expect(bank.x).toBeGreaterThan(position.x + 33 * scale);
+      expect(bank.y - heightAt(game.island, bank.x, bank.z)).toBeLessThan(1.4 * scale);
+      expect(game.water.sample(game.goat.torso).fraction).toBe(0);
+      expect(game.goat.locomotion.grounded).toBe(true);
+      expect(game.respawns).toBe(0);
     } finally {
       game.dispose();
     }

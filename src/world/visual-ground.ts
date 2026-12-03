@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import type { IslandData, PoiId } from './types';
+import { groundUV, type ApplyGroundMap } from './district-ground';
 import { makeLocalStreets } from './roads';
-import { gridSample } from './terrain';
+import { HOOFINGTON_FRONT_WALKS, HOOFINGTON_WALK_WIDTH } from './hoofington-entrances';
+import { HOOFINGTON_SIDEWALK_LIFT, HOOFINGTON_VERGE_WIDTH } from './hoofington-verge';
+import { capeSurface } from './lighthouse-access';
+import { gridCoordinate, gridSample } from './terrain';
 import { TOON_RAMP } from './visual-props';
-import { downtownSidewalkEdge } from './visual-streets';
+import { downtownFrontageData } from './downtown-verge';
 
 interface ChunkBuffer {
   positions: number[];
@@ -14,7 +18,6 @@ interface ChunkBuffer {
 const DIRT = new THREE.Color('#B99262');
 /** Hoofington front gardens (painting 08): dark soil beds and pale stone paths. */
 const SOIL = new THREE.Color(0x7b5a3a);
-const CROP_ROW = new THREE.Color(0x6fb34a);
 const STONE_PATH = new THREE.Color('#DDD3C2');
 const STONE = new THREE.Color('#D8C7A7');
 const TILE = new THREE.Color('#C2B6A2');
@@ -29,13 +32,19 @@ const YARD_MARKING = new THREE.Color('#EDC350');
  * by spatial chunk. One draw per visible chunk, rather than one mesh per
  * flower bed, sidewalk slab or individual fountain-square stone.
  */
-export function buildGroundDetails(island: IslandData, chunkSize = 96): THREE.Group {
+export function buildGroundDetails(island: IslandData, chunkSize = 96,
+  applyMap?: ApplyGroundMap): THREE.Group {
   const group = new THREE.Group();
   group.name = 'merged-ground-details';
   const buckets = new Map<string, ChunkBuffer>();
   const apron: ChunkBuffer = { positions: [], colors: [], indices: [] };
+  const storefronts: ChunkBuffer = { positions: [], colors: [], indices: [] };
+  const beds: ChunkBuffer = { positions: [], colors: [], indices: [] };
+  const gardenWalks: ChunkBuffer = { positions: [], colors: [], indices: [] };
+  const stripes: ChunkBuffer = { positions: [], colors: [], indices: [] };
   const water: ChunkBuffer = { positions: [], colors: [], indices: [] };
   const scale = island.size / 600;
+  const streets = makeLocalStreets(island);
   const site = (id: PoiId): { x: number; z: number } =>
     island.pois.find(p => p.id === id)!.center;
   const colour = (color: THREE.Color, factor: number): [number, number, number] =>
@@ -58,6 +67,27 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96): THREE.Gr
     bucket.colors.push(...colour(color, shade));
     return index;
   }
+  function flowerBed(x: number, z: number, width: number, length: number, color: THREE.Color, yaw = 0) {
+    const first = beds.positions.length / 3, c = Math.cos(yaw), s = Math.sin(yaw), sides = 12;
+    const soil = color.clone().lerp(new THREE.Color(0xe5d4ab), .58);
+    // The small dug beds have a planted core and broken turf around the spade line.
+    const add = (px: number, pz: number, opacity: number) => {
+      beds.positions.push(px, gridSample(island, px, pz) + .075 * scale, pz);
+      beds.colors.push(soil.r, soil.g, soil.b, opacity);
+    };
+    add(x, z, .72);
+    for (let i = 0; i < sides; i++) {
+      const angle = -2 * Math.PI * i / sides;
+      const radius = .49 + .045 * Math.cos(3 * angle + x) + .026 * Math.sin(5 * angle + z);
+      const dx = Math.cos(angle) * width * radius, dz = Math.sin(angle) * length * radius;
+      const vx = c * dx + s * dz, vz = c * dz - s * dx;
+      add(x + vx * .62, z + vz * .62, .59);
+      add(x + vx, z + vz, 0);
+      const inner = first + 1 + 2 * i, next = first + 1 + 2 * ((i + 1) % sides);
+      beds.indices.push(first, inner, next, inner, inner + 1, next, next, inner + 1, next + 1);
+    }
+  }
+
   function quad(x: number, z: number, width: number, length: number,
     color: THREE.Color, yaw = 0, shade?: number, lift = 0,
     bucket = verticesAt(x, z)): void {
@@ -97,13 +127,39 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96): THREE.Gr
   const yardQuad = (x: number, z: number, width: number, length: number,
     color: THREE.Color, yaw = 0, shade?: number, lift = .009): void => quad(
     yard.x + x * scale, yard.z + z * scale, width * scale, length * scale,
-    color, yaw, shade, lift, apron);
-  for (let ix = -40; ix < 40; ix += 8) {
-    for (let iz = -36; iz < 36; iz += 8) {
-      const slabX = (ix + 40) / 8;
-      const slabZ = (iz + 36) / 8;
-      const shade = .988 + .012 * ((slabX * 7 + slabZ * 3) % 3) / 2;
-      yardQuad(ix + 4, iz + 4, 8, 8, YARD_CONCRETE, 0, shade, 0);
+    color, yaw, shade, lift, color === YARD_MARKING ? stripes : apron);
+  const n = island.resolution, cell = island.size / (n - 1);
+  // Clip each slab to the two actual terrain faces in every cell it covers.
+  // Large corner-fitted quads used to sink through the gravel near the gates.
+  const toCell = (m: number) => Math.max(0, Math.min(n - 2, Math.floor((m + island.size / 2) / cell)));
+  for (let sx = 0; sx < 10; sx++) for (let sz = 0; sz < 9; sz++) {
+    const x0 = yard.x + (8 * sx - 40) * scale, z0 = yard.z + (8 * sz - 36) * scale;
+    const x1 = x0 + 8 * scale, z1 = z0 + 8 * scale;
+    const shade = .988 + .012 * ((sx * 7 + sz * 3) % 3) / 2;
+    for (let ix = toCell(x0); ix <= toCell(x1); ix++) for (let iz = toCell(z0); iz <= toCell(z1); iz++) {
+      const gx = gridCoordinate(island.size, n, ix), gz = gridCoordinate(island.size, n, iz);
+      const left = Math.max(gx, x0), right = Math.min(gx + cell, x1);
+      const back = Math.max(gz, z0), front = Math.min(gz + cell, z1);
+      if (right - left < .00001 || front - back < .00001) continue;
+      const corners = [[left, back], [left, front], [right, front], [right, back]] as const;
+      for (const sign of [1, -1]) {
+        const face: number[] = [];
+        for (let k = 0; k < 4; k++) {
+          const [x, z] = corners[k]!, [nx, nz] = corners[(k + 1) % 4]!;
+          const a = sign * (x - gx + z - gz - cell), b = sign * (nx - gx + nz - gz - cell);
+          const add = (px: number, pz: number) => {
+            face.push(apron.positions.length / 3);
+            apron.positions.push(px, capeSurface(island, px, pz) + .075 * scale, pz);
+            apron.colors.push(...colour(YARD_CONCRETE, shade));
+          };
+          if (a >= 0) add(x, z);
+          if (a * b < 0) {
+            const t = a / (a - b);
+            add(x + t * (nx - x), z + t * (nz - z));
+          }
+        }
+        for (let k = 2; k < face.length; k++) apron.indices.push(face[0]!, face[k - 1]!, face[k]!);
+      }
     }
   }
   for (const [dx, dz, radius, aspect, phase] of [
@@ -132,60 +188,62 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96): THREE.Gr
   // dark-soil flower beds along the fence and pale stone paths to the doors.
   // The old alternating dirt strips read as brown stripes from the street.
   const farm = site('hoofington');
+  const village = streets.find(road => road.from === 'hoofington')!;
+  const vergeOffset = village.width / 2 + HOOFINGTON_VERGE_WIDTH * scale;
+  for (const { side, entryZ, points } of HOOFINGTON_FRONT_WALKS) {
+    const vergeX = farm.x + side * vergeOffset;
+    const route = [[vergeOffset / scale, entryZ], ...points] as const;
+    const row = (distance: number, centreZ: number, shade: number, edge: boolean) => {
+      const x = farm.x + side * distance * scale;
+      for (const sign of [-1, 1]) {
+        const z = farm.z + (centreZ + sign * HOOFINGTON_WALK_WIDTH / 2) * scale;
+        let y = gridSample(island, x, z) + .075 * scale;
+        if (edge) {
+          const next = village.points.findIndex(point => point.z >= z);
+          const a = village.points[next - 1]!, b = village.points[next]!;
+          y = THREE.MathUtils.lerp(gridSample(island, vergeX, a.z),
+            gridSample(island, vergeX, b.z), (z - a.z) / (b.z - a.z)) +
+            HOOFINGTON_SIDEWALK_LIFT * scale;
+        }
+        gardenWalks.positions.push(x, y, z);
+        gardenWalks.colors.push(...colour(STONE_PATH, shade));
+      }
+    };
+    for (let i = 1; i < route.length; i++) {
+      const [fromX, fromZ] = route[i - 1]!, [toX, toZ] = route[i]!;
+      const slabs = Math.ceil((toX - fromX) / 1.15);
+      const segment = (start: number, end: number, shade: number, edge = false) => {
+        const a = gardenWalks.positions.length / 3;
+        row(THREE.MathUtils.lerp(fromX, toX, start), THREE.MathUtils.lerp(fromZ, toZ, start), shade, edge);
+        row(THREE.MathUtils.lerp(fromX, toX, end), THREE.MathUtils.lerp(fromZ, toZ, end), shade, false);
+        if (side > 0) gardenWalks.indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        else gardenWalks.indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      };
+      for (let j = 0; j < slabs; j++) {
+        const end = (j + 1) / slabs;
+        const seam = end - .035 / (toX - fromX);
+        segment(j / slabs, seam, .93 + ((i + j * 3) % 5) * .022, i === 1 && j === 0);
+        segment(seam, end, .75);
+      }
+    }
+  }
   for (const side of [-1, 1]) {
     for (let i = 0; i < 13; i += 3) {
       const z = farm.z + (-34 + i * 5.5) * scale;
-      quad(farm.x + side * 15.2 * scale, z,
+      flowerBed(farm.x + side * 15.2 * scale, z,
         3.2 * scale, 2.0 * scale, SOIL);
-    }
-    for (const dz of [-19, -9, 11, 12, 29]) {
-      quad(farm.x + side * 12.5 * scale, farm.z + dz * scale,
-        5.8 * scale, 1.6 * scale, STONE_PATH, Math.PI / 2);
-    }
-    const patchX = farm.x + side * 27 * scale;
-    const patchZ = farm.z + 30 * scale;
-    quad(patchX, patchZ, 11 * scale, 8 * scale, SOIL);
-    // Five rows along the 11 m axis, lifted 2 cm above the soil decal.
-    for (const dz of [-3, -1.5, 0, 1.5, 3]) {
-      quad(patchX, patchZ + dz * scale,
-        10 * scale, 0.75 * scale, CROP_ROW, 0, undefined, 0.02);
     }
   }
   // Storefront slabs meet the exact sidewalk edge without overlapping it.
   const city = site('downtown-bleatsville');
-  const street = makeLocalStreets(island).find(road => road.from === 'downtown-bleatsville')!;
+  const street = streets.find(road => road.from === 'downtown-bleatsville')!;
+  const frontage = downtownFrontageData(island, street, (stone, t) => {
+    const color = stone ? STONE : TILE;
+    storefronts.colors.push(...colour(color, .965 + .03 * t), ...colour(color, .98 - .015 * t));
+  });
+  storefronts.positions = frontage.positions;
+  storefronts.indices = frontage.indices;
   for (const side of [-1, 1] as const) {
-    const edge = downtownSidewalkEdge(island, street, side);
-    const shopX = city.x + side * 10.45 * scale;
-    const originalSlabX = city.x + side * 6.35 * scale;
-    for (let z = -40; z < 42; z += 5.8) {
-      const centreZ = city.z + (z + 2.8) * scale;
-      const near = centreZ - 2.775 * scale, far = centreZ + 2.775 * scale;
-      const stations = [near, ...edge.points.filter(point => point.z > near && point.z < far)
-        .map(point => point.z), far];
-      const bucket = verticesAt(city.x + side * 8.4 * scale, centreZ);
-      const color = z % 2 ? STONE : TILE;
-      const first = bucket.positions.length / 3;
-      for (const station of stations) {
-        const next = edge.points.findIndex(point => point.z >= station);
-        // Keep the last courtyard slab's full reach where the sidewalk ends.
-        const inner = next < 0 ? originalSlabX : edge.x;
-        let innerY = gridSample(island, inner, station) + .075 * scale;
-        if (next > 0) {
-          const a = edge.points[next - 1]!, b = edge.points[next]!;
-          innerY = THREE.MathUtils.lerp(a.y, b.y, (station - a.z) / (b.z - a.z));
-        }
-        const shopY = gridSample(island, shopX, station) + .075 * scale;
-        const t = (station - near) / (far - near);
-        if (side < 0) bucket.positions.push(shopX, shopY, station, inner, innerY, station);
-        else bucket.positions.push(inner, innerY, station, shopX, shopY, station);
-        bucket.colors.push(...colour(color, .965 + .03 * t), ...colour(color, .98 - .015 * t));
-      }
-      for (let i = 1; i < stations.length; i++) {
-        const a = first + (i - 1) * 2, b = a + 2;
-        bucket.indices.push(a, b, a + 1, a + 1, b, b + 1);
-      }
-    }
     for (const z of [-29, -1, 27]) {
       quad(city.x + side * 12.7 * scale, city.z + z * scale,
         2.4 * scale, 8 * scale, GRAVEL);
@@ -194,7 +252,7 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96): THREE.Gr
   // Bare-earth patches behind the shops and at the village farmyard keep
   // distant lawns from reading as empty single-colour carpet.
   for (const z of [-32, -18, 4, 22, 34]) {
-    quad(farm.x - 37 * scale, farm.z + z * scale,
+    flowerBed(farm.x - 37 * scale, farm.z + z * scale,
       7 * scale, 6 * scale, DIRT, 0.15);
     quad(city.x + 37 * scale, city.z + z * scale,
       6 * scale, 5 * scale, GRAVEL, -0.09);
@@ -208,7 +266,10 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96): THREE.Gr
   function draw(bucket: ChunkBuffer, name: string, coat: THREE.Material): void {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(bucket.positions, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(bucket.colors, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(bucket.colors, bucket === beds ? 4 : 3));
+    if (bucket === beds) groundUV(geometry, 5.1 * scale);
+    if (bucket === apron) groundUV(geometry, 5.8 * scale);
+    if (bucket === storefronts) groundUV(geometry, 3.7 * scale);
     geometry.setIndex(bucket.indices);
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
@@ -219,7 +280,18 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96): THREE.Gr
     group.add(mesh);
   }
   for (const [key, bucket] of buckets) draw(bucket, 'ground-detail-chunk-' + key, material);
-  draw(apron, 'ground-detail-crane-apron', material);
+  const bedMaterial = material.clone();
+  bedMaterial.transparent = true; bedMaterial.depthWrite = false; bedMaterial.side = THREE.FrontSide;
+  applyMap?.(bedMaterial, 'hoofington');
+  draw(beds, 'ground-detail-orchard-beds', bedMaterial);
+  draw(gardenWalks, 'ground-detail-village-walks', material);
+  const plazaMaterial = material.clone();
+  applyMap?.(plazaMaterial, 'downtown-bleatsville');
+  draw(storefronts, 'ground-detail-city-frontages', plazaMaterial);
+  const slabMaterial = material.clone();
+  applyMap?.(slabMaterial, 'crane-yard');
+  draw(apron, 'ground-detail-crane-apron', slabMaterial);
+  draw(stripes, 'crane-yard-bay-markings', material);
   draw(water, 'ground-detail-crane-puddles', new THREE.MeshPhongMaterial({
     vertexColors: true, side: THREE.DoubleSide, shininess: 48, specular: 0x666860,
     transparent: true, opacity: .89, depthWrite: false,

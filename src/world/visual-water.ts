@@ -6,65 +6,8 @@ import { skyColorGLSL, skyUniforms } from './visual-sky';
 import { DAM_FOREST_RIVER_START, DAM_UPSTREAM_RIVER_END, damHeadwaterSurface, getDamHeadwater } from './dam-landscape';
 import { findBookmark } from './viewer/bookmarks';
 
-/**
- * Retain the former 96×96 sea grid around the island, then fan its square
- * perimeter into three sparse circular rings. Only the distant edge changes:
- * shoreline waves keep their original vertex spacing and the last ring has
- * no square silhouette from elevated cameras.
- */
-function circularSeaGeometry(islandSize: number): THREE.BufferGeometry {
-  const divisions = 96;
-  const half = islandSize * 2.15 / 2;
-  const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
-  const add = (x: number, y: number): number => {
-    const index = positions.length / 3;
-    positions.push(x, y, 0); // local XY; the sea rotates onto world XZ
-    uvs.push(x / (2 * half) + 0.5, y / (2 * half) + 0.5);
-    return index;
-  };
-  for (let j = 0; j <= divisions; j++) {
-    for (let i = 0; i <= divisions; i++) {
-      add(-half + i * 2 * half / divisions, -half + j * 2 * half / divisions);
-    }
-  }
-  const stride = divisions + 1;
-  for (let j = 0; j < divisions; j++) {
-    for (let i = 0; i < divisions; i++) {
-      const a = j * stride + i, b = a + 1, c = a + stride + 1, d = a + stride;
-      indices.push(a, b, c, a, c, d);
-    }
-  }
-
-  // Traverse the square counter-clockwise; each ring reuses the same angles
-  // so the stitched outer triangles have no gaps or T-junctions.
-  const boundary: number[] = [];
-  for (let i = 0; i < divisions; i++) boundary.push(i);
-  for (let j = 0; j < divisions; j++) boundary.push(j * stride + divisions);
-  for (let i = divisions; i > 0; i--) boundary.push(divisions * stride + i);
-  for (let j = divisions; j > 0; j--) boundary.push(j * stride);
-  let inner = boundary;
-  for (const radius of [1.7, 2.7, 4].map(factor => factor * islandSize)) {
-    const outer = boundary.map(index => {
-      const x = positions[index * 3]!, y = positions[index * 3 + 1]!;
-      const scale = radius / Math.hypot(x, y);
-      return add(x * scale, y * scale);
-    });
-    for (let i = 0; i < inner.length; i++) {
-      const next = (i + 1) % inner.length;
-      indices.push(inner[i]!, outer[i]!, outer[next]!,
-        inner[i]!, outer[next]!, inner[next]!);
-    }
-    inner = outer;
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  return geometry;
-}
+import { circularSeaGeometry } from './sea-geometry';
+import { visibleIndexParts } from './visible-geometry';
 
 /**
  * Extend the terrain's square border down to a deep, circular seabed.
@@ -119,6 +62,7 @@ export interface WaterVisuals {
   mountain: THREE.Group;
   light: THREE.Vector3;
   replacedCascadeIds: ReadonlySet<string>;
+  updateCulling(frustum: THREE.Frustum): void;
   update(time: number, tide: number): void;
   setLighting(daylight: number, golden: number): void;
 }
@@ -132,6 +76,8 @@ export const SHALLOW_FLOOD_REVEAL = {
   eyeClearance: [0, .40],
   opacityReduction: .48,
 } as const;
+
+export const SEA_COLOR_DEPTH = { shore: 17, flood: 11, offshoreSlope: 0.17 } as const;
 
 /** Float height atlas lets the sea shade by actual terrain depth, including rising tide. */
 function seaMaterial(island: IslandData, uLight: LightUniform,
@@ -160,6 +106,7 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
       ...uniforms,
       ...atmosphere,
       uTerrain: { value: atlas },
+      uTerrainSamples: { value: island.resolution },
       uSize: { value: island.size },
       uSeaDatum: { value: island.seaLevel },
       uShallow: { value: new THREE.Color(0x48c9c9) },
@@ -167,13 +114,16 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
     },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
     vertexShader: [
-      'uniform float uTime;',
+      'uniform float uTime, uRain, uSize;',
       '#include <fog_pars_vertex>',
       'varying vec3 vWorld;',
       'void main() {',
       '  vec3 p = position;',
-      '  p.z -= 0.15 * sin(position.x * 0.10 + uTime * 1.7)',
-      '        + 0.11 * cos(position.y * 0.12 - uTime * 1.3);',
+      '  float scale = uSize / 600.0;',
+      '  vec2 waveXZ = position.xy / scale;',
+      '  p.z -= scale * (0.15 * sin(waveXZ.x * 0.10 + uTime * 1.7)',
+      '               + 0.11 * cos(waveXZ.y * 0.12 - uTime * 1.3));',
+      '  p.z += scale * uRain * .18 * sin(waveXZ.x*.23 + waveXZ.y*.09 - uTime*2.1);',
       '  vWorld = (modelMatrix * vec4(p, 1.0)).xyz;',
       '  vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);',
       '  gl_Position = projectionMatrix * mvPosition;',
@@ -182,7 +132,7 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
     ].join('\n'),
     fragmentShader: [
       'uniform sampler2D uTerrain;',
-      'uniform float uSize, uLevel, uSeaDatum, uTime;',
+      'uniform float uSize, uTerrainSamples, uLevel, uSeaDatum, uTime, uRain;',
       'uniform vec3 uShallow, uDeep, uLight;',
       'varying vec3 vWorld;',
       '#include <fog_pars_fragment>',
@@ -194,16 +144,19 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
       'void main() {',
       '  vec2 seaXZ = vWorld.xz;',
       '  vec2 mapXZ = seaXZ / uSize;',
-      '  vec2 atlasUV = clamp(mapXZ + 0.5, 0.0, 1.0);',
+      // The first and last terrain vertices are the centres of the end texels.
+      '  vec2 atlasUV = (clamp(mapXZ + 0.5, 0.0, 1.0) * (uTerrainSamples - 1.0) + 0.5) / uTerrainSamples;',
       '  float ground = texture2D(uTerrain, atlasUV).r;',
       '  float depth = uLevel - ground;',
       '  float scale = uSize / 600.0;',
       '  float rise = (uLevel - uSeaDatum) / scale;',
       '  float flood = smoothstep(8.0, 30.0, rise);',
-      '  // Taper to deep water outside the height atlas to avoid extending its edge.',
+      '  // Use a continuous depth beyond the terrain samples for the sea colour.',
+      '  float offGrid = length(max(abs(mapXZ) - 0.5, 0.0)) * uSize;',
+      `  float colorDepth = depth + offGrid * ${SEA_COLOR_DEPTH.offshoreSlope.toFixed(2)};`,
       '  float atlasInterior = 1.0 - smoothstep(0.48, 0.5, max(abs(mapXZ.x), abs(mapXZ.y)));',
-      '  float shelf = mix(36.0, 11.0 * scale, flood);',
-      '  float deepMix = mix(1.0, smoothstep(0.0, shelf, depth), atlasInterior);',
+      `  float shelf = mix(${SEA_COLOR_DEPTH.shore.toFixed(1)}, ${SEA_COLOR_DEPTH.flood.toFixed(1)}, flood) * scale;`,
+      '  float deepMix = smoothstep(0.0, shelf, colorDepth);',
       '  vec3 shallows = mix(uShallow, uDeep, flood * 0.58);',
       '  vec3 color = mix(shallows, uDeep, deepMix);',
       '  // Crossed, gently warped ripples keep their footprint filtered at grazing angles.',
@@ -212,6 +165,9 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
       '  float ripples = 0.56 * swell + 0.44 * crossWave;',
       '  color += vec3(0.011, 0.025, 0.030) * (0.4 + 0.55 * ripples) * (1.0 - deepMix);',
       '  color += vec3(0.022, 0.040, 0.048) * ripples * flood * atlasInterior;',
+      '  float squall = .5 + .5 * filteredRipple(dot(seaXZ,vec2(.032,.018)) - uTime*.31);',
+      '  float whitecap = smoothstep(.45,.84,ripples) * smoothstep(.40,.67,squall);',
+      '  color = mix(color, vec3(.71,.83,.85), whitecap * uRain * .73);',
       '  // The swash follows the tide contour. Its broken highlights stay soft at distance.',
       '  float coast = smoothstep(-0.07, 0.18, depth) * (1.0 - smoothstep(0.65, 2.1, depth));',
       '  coast *= atlasInterior * (1.0 - smoothstep(0.24, 1.25, fwidth(depth)));',
@@ -220,6 +176,19 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
       '  foam *= mix(0.4, 1.0, smoothstep(0.16, 1.0, uLight.x));',
       '  color = mix(color, vec3(0.88, 0.96, 0.92), coast * foam);',
       '  float cover = mix(1.0, smoothstep(-0.24, 0.48, depth), atlasInterior);',
+      // Grade the transparent edge from the animated wave surface. A broken
+      // low crest marks the wash without drawing a hard line around the island.
+      '  float washDepth = (vWorld.y - ground) / scale;',
+      '  float shoreWash = atlasInterior * (1.0 - smoothstep(0.25, 2.0, rise));',
+      '  cover = mix(cover, smoothstep(0.0, 0.52, washDepth), shoreWash);',
+      '  float phase = dot(seaXZ / scale, vec2(.084, .052)) + .65 * swell - .88 * uTime;',
+      '  float crestDistance = abs(washDepth - (.34 + .12 * filteredRipple(phase)));',
+      '  float crest = 1.0 - smoothstep(.035, .105 + min(.18, fwidth(washDepth)), crestDistance);',
+      '  float patches = smoothstep(-.42, .56, crossWave + .32 * filteredRipple(phase * 2.3));',
+      '  color = mix(color, vec3(.84, .93, .88), .46 * crest * patches * shoreWash);',
+      '  vec3 eye = cameraPosition - vWorld;',
+      '  float eyeDistance = max(length(eye), 0.0001);',
+      '  float viewAngle = abs(eye.y) / eyeDistance;',
       '  // Reach exact dome color before the sea edge or the game camera far plane.',
       '  float haze = smoothstep(2.0, 3.25, length(mapXZ));',
       '  #ifdef USE_FOG',
@@ -231,11 +200,13 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
       '      haze = max(haze, smoothstep(fogNear, fogFar, vFogDepth));',
       '    #endif',
       '  #endif',
+      '  // The warm haze gathers over open water along the longest, shallowest sightlines.',
+      '  float grazing = 1.0 - smoothstep(0.008, 0.055, viewAngle);',
+      '  float marineHaze = grazing * smoothstep(78.0, 460.0, eyeDistance / scale);',
+      '  haze = max(haze, marineHaze * uGolden * 0.93);',
       '  vec3 litColor = color * uLight;',
       '  if (haze > 0.0) litColor = mix(litColor, skyColor(vWorld), haze);',
       '  // Once below the clear shoreline, contrast falls with travel through water.',
-      '  vec3 eye = cameraPosition - vWorld;',
-      '  float viewAngle = abs(eye.y) / max(length(eye), 0.0001);',
       '  float submergedDepth = mix(36.0, depth / scale, atlasInterior);',
       '  float pathLength = max(0.0, submergedDepth - 0.7) / max(0.30, viewAngle);',
       '  float transmission = 0.12 * exp(-0.14 * pathLength);',
@@ -331,7 +302,7 @@ float forestRipple(float phase) {
 }
 void main() {
   if (vStreamStyle.x > 0.5) {
-    float falling = vStreamStyle.z;
+    float falling = vStreamStyle.x < 1.5 ? 0.0 : vStreamStyle.z;
     float across = abs(vUv.x * 2.0 - 1.0);
     float bend = vUv.x + 0.10 * sin(vUv.y * 1.5 + 0.45 * uTime);
     float current = forestRipple(1.7 * vUv.y + 13.0 * bend - uTime * 2.05);
@@ -348,6 +319,11 @@ void main() {
       0.32 * broken * smoothstep(0.7, 1.0, vUv.y));
     vec3 col = mix(shaded, vec3(0.70, 0.87, 0.81), foam);
     float cover = 1.0 - smoothstep(vStreamStyle.x > 2.5 ? 0.77 : 0.70, 1.0, across);
+    if (vStreamStyle.x < 1.5) {
+      // Fade the estuary into the sea; rising tide also covers inland water.
+      cover *= (1.0 - vStreamStyle.z) *
+        (1.0 - smoothstep(-0.04, 0.23, uStreamTide - vWorld.y));
+    }
     if (vStreamStyle.x > 1.5 && vStreamStyle.x < 2.5) {
       // Fade the rounded head and toe into the rock and receiving water.
       cover *= smoothstep(0.0, 0.16, vUv.y) * (1.0 - smoothstep(0.78, 1.0, vUv.y));
@@ -383,9 +359,46 @@ function riverRibbonSections(points: readonly RiverPoint[], scale: number) {
   });
 }
 
+/** The rendered forest banks and their shared shoreline-clipped footprint. */
+function forestRiverSections(island: IslandData) {
+  const scale = island.size / 600;
+  const points = island.river.slice(DAM_FOREST_RIVER_START);
+  const curve = new THREE.SplineCurve(points.map(point => new THREE.Vector2(point.x, point.z)));
+  const length = curve.getLength();
+  const rows = Math.max(1, Math.ceil(length / (.85 * scale)));
+  const stations = curve.getSpacedPoints(rows);
+  let reach = 0;
+  const sections = stations.map((center, row) => {
+    const before = stations[Math.max(0, row - 1)]!, after = stations[Math.min(rows, row + 1)]!;
+    const tangent = after.clone().sub(before).normalize();
+    const run = row ? center.distanceTo(before) : 0;
+    reach += run / scale;
+    const point = curve.getUtoTmapping(row / rows, length * row / rows) * (points.length - 1);
+    const span = Math.min(points.length - 2, Math.floor(point));
+    const width = THREE.MathUtils.lerp(points[span]!.width, points[span + 1]!.width, point - span);
+    const bankWidth = (phase: number) => width * .5 *
+      (.72 + .09 * Math.sin(reach * .17 + phase) + .05 * Math.sin(reach * .065 - phase));
+    const leftWidth = bankWidth(.20), rightWidth = bankWidth(2.25);
+    return { center, before, after, tangent, run, reach, width, leftWidth, rightWidth,
+      left: { x: center.x + tangent.y * leftWidth, z: center.y - tangent.x * leftWidth },
+      right: { x: center.x - tangent.y * rightWidth, z: center.y + tangent.x * rightWidth } };
+  });
+  // Walk inland from the offshore end to the last row with an exposed bank.
+  // This does not mistake a submerged riverbed for the coast farther upstream.
+  let lastDry = sections.length - 1;
+  while (lastDry > 0) {
+    const { left, right } = sections[lastDry]!;
+    if (Math.max(terrainTriangleHeight(island, left.x, left.z),
+      terrainTriangleHeight(island, right.x, right.z)) > island.seaLevel) break;
+    lastDry--;
+  }
+  const shoreline = lastDry < sections.length - 1;
+  return { sections: sections.slice(0, shoreline ? lastDry + 2 : sections.length), shoreline };
+}
+
 /** Clearance from the XZ footprint built by the forest river mesh. */
 export function makeForestOutflowClearance(island: IslandData): (x: number, z: number, radius: number) => boolean {
-  const sections = riverRibbonSections(island.river.slice(DAM_FOREST_RIVER_START), island.size / 600);
+  const { sections } = forestRiverSections(island);
   const triangles: THREE.Triangle[] = [];
   const vertex = (point: Vec2) => new THREE.Vector3(point.x, 0, point.z);
   for (let i = 1; i < sections.length; i++) {
@@ -450,26 +463,15 @@ function riverGeometry(vertices: number[], uvs: number[], style: number[],
 }
 
 /** A curved, shallow water surface with a draped, translucent bank skirt. */
-function forestRiverMesh(points: readonly RiverPoint[], material: THREE.Material,
-  island: IslandData, damCenter?: Vec2): THREE.Mesh {
+function forestRiverMesh(material: THREE.Material, island: IslandData, damCenter?: Vec2): THREE.Mesh {
   const scale = island.size / 600;
-  const curve = new THREE.SplineCurve(points.map(point => new THREE.Vector2(point.x, point.z)));
-  const length = curve.getLength();
-  const rows = Math.ceil(length / (0.85 * scale));
+  const { sections, shoreline } = forestRiverSections(island);
   const columns = 12;
-  const stations = curve.getSpacedPoints(rows);
   const vertices: number[] = [], uv: number[] = [], indices: number[] = [], style: number[] = [];
-  let reach = 0;
+  const endReach = sections.at(-1)!.reach;
   let lastSurface = 0;
-  for (let row = 0; row <= rows; row++) {
-    const centre = stations[row]!;
-    const before = stations[Math.max(0, row - 1)]!, after = stations[Math.min(rows, row + 1)]!;
-    const tangent = after.clone().sub(before).normalize();
-    const run = row ? centre.distanceTo(before) : 0;
-    reach += run / scale;
-    const point = curve.getUtoTmapping(row / rows, length * row / rows) * (points.length - 1);
-    const span = Math.min(points.length - 2, Math.floor(point));
-    const width = THREE.MathUtils.lerp(points[span]!.width, points[span + 1]!.width, point - span);
+  for (let row = 0; row < sections.length; row++) {
+    const { center: centre, before, after, tangent, run, reach, width, leftWidth, rightWidth } = sections[row]!;
     const drop = gridSample(island, before.x, before.y) - gridSample(island, after.x, after.y);
     const rapids = THREE.MathUtils.smoothstep(drop / Math.max(0.001, after.distanceTo(before)), 0.075, 0.33);
     const bed = gridSample(island, centre.x, centre.y);
@@ -485,14 +487,11 @@ function forestRiverMesh(points: readonly RiverPoint[], material: THREE.Material
     const draw = row > 0 && drawRiverQuad(
       { x: before.x, z: before.y }, { x: centre.x, z: centre.y },
       lastSurface - surface, run, damCenter);
-    // Widen alternating banks into shallow pools and taper them gradually.
-    const bankWidth = (phase: number): number => width * 0.5 *
-      (0.72 + 0.09 * Math.sin(reach * 0.17 + phase) + 0.05 * Math.sin(reach * 0.065 - phase));
-    const left = bankWidth(0.20), right = bankWidth(2.25);
+    const fade = shoreline ? THREE.MathUtils.smoothstep(reach, endReach - 8, endReach) : 0;
     for (let column = 0; column <= columns; column++) {
       const u = column / columns;
       const across = u * 2 - 1;
-      const offset = across * (across < 0 ? left : right);
+      const offset = across * (across < 0 ? leftWidth : rightWidth);
       const x = centre.x - tangent.y * offset;
       const z = centre.y + tangent.x * offset;
       // Following the actual terrain triangles avoids cutting jagged teeth
@@ -502,7 +501,7 @@ function forestRiverMesh(points: readonly RiverPoint[], material: THREE.Material
       const y = THREE.MathUtils.lerp(Math.max(surface, ground), ground, shallows);
       vertices.push(x, y, z);
       uv.push(u, reach * scale / 10);
-      style.push(1, rapids, 0);
+      style.push(1, rapids, fade);
       if (draw && column > 0) {
         const d = row * (columns + 1) + column, c = d - 1;
         const b = d - columns - 1, a = b - 1;
@@ -1038,10 +1037,10 @@ export function buildWaterVisuals(island: IslandData,
   const nightLight = new THREE.Vector3(0.16, 0.20, 0.34);
   const dayLight = new THREE.Vector3(1, 1, 1);
   const seaMat = seaMaterial(island, uLight, atmosphere);
-  const sea = new THREE.Mesh(
-    circularSeaGeometry(island.size),
-    seaMat.material,
-  );
+  const tiles: { end: number; bounds: THREE.Box3 }[] = [];
+  const surface = circularSeaGeometry(island.size, 96, island.size * 2.15 / 2, tiles);
+  const sea = new THREE.Mesh(surface, seaMat.material);
+  const selectTiles = visibleIndexParts(surface, Uint16Array.from(surface.index!.array), tiles);
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = island.seaLevel;
   sea.name = 'rising-sea';
@@ -1072,8 +1071,7 @@ export function buildWaterVisuals(island: IslandData,
   const upstream = riverMesh(island.river.slice(0, DAM_UPSTREAM_RIVER_END), riverPaint,
     island, damPlot?.center);
   upstream.name = 'rippling-river';
-  const forestOutflow = forestRiverMesh(island.river.slice(DAM_FOREST_RIVER_START), riverPaint,
-    island, damPlot?.center);
+  const forestOutflow = forestRiverMesh(riverPaint, island, damPlot?.center);
   forestOutflow.name = 'forest-river-after-dam';
   // Both reaches use the same animated shader. Merge their disconnected
   // index buffers into one draw so the new shoreline foam costs no extra
@@ -1137,6 +1135,14 @@ export function buildWaterVisuals(island: IslandData,
   // Keep the mountain and river cascades, but do not draw duplicate dam falls.
   return {
     sea, inland, mountain, light: uLight.value, replacedCascadeIds,
+    updateCulling(frustum) {
+      const level = sea.position.y, wave = .45 * scale;
+      selectTiles(box => {
+        box.min.y = level - wave;
+        box.max.y = level + wave;
+        return frustum.intersectsBox(box);
+      });
+    },
     setLighting(daylight: number, golden: number): void {
       const warmth = THREE.MathUtils.clamp(golden, 0, 1);
       dayLight.set(1, 1 - 0.14 * warmth, 1 - 0.26 * warmth);

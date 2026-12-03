@@ -1,5 +1,5 @@
 import type {
-  Bale, Barn, GoatObservation, HeistState, MatchSnapshot, ModeArena, ModeInputIntent, PlayerState, Point, Position,
+  Bale, Barn, GoatHeadbutt, GoatObservation, HeistState, MatchSnapshot, ModeArena, ModeInputIntent, PlayerState, Point, Position,
 } from './types';
 import type { Emit, RuleOutcome } from './internal';
 import { direction, distanceSquared, TICKS_PER_SECOND, compareIds } from './internal';
@@ -74,7 +74,7 @@ export function updateHayHeist(
   arena: ModeArena,
   observations: Map<string, GoatObservation>,
   intents: Readonly<Record<string, ModeInputIntent>>,
-  headbutts: ReadonlyMap<string, Point> | undefined,
+  headbutts: ReadonlyMap<string, GoatHeadbutt> | undefined,
   emit: Emit,
 ): RuleOutcome {
   const heist = state.heist!;
@@ -100,16 +100,18 @@ export function updateHayHeist(
     }
   }
 
-  // A resolved headbutt prioritizes the nearest carrier in front of the goat.
+  // Live matches use the actual physical hit; observation-only frames estimate reach.
   for (const player of players) {
-    const aim = headbutts?.get(player.id);
-    if (!aim || state.tick - (heist.lastKickTick[player.id] ?? -KICK_COOLDOWN) < KICK_COOLDOWN) continue;
+    const headbutt = headbutts?.get(player.id);
+    if (!headbutt || state.tick - (heist.lastKickTick[player.id] ?? -KICK_COOLDOWN) < KICK_COOLDOWN) continue;
     const origin = observations.get(player.id)!.position;
-    const facing = direction(aim);
+    const facing = direction(headbutt.facing);
     const victim = players
       .filter(other => other.teamId !== player.teamId &&
         heist.bales.some(bale => bale.carrierId === other.id) &&
-        inHeadbuttReach(origin, observations.get(other.id)!.position, facing, 2.6))
+        (headbutt.struckGoatId === undefined
+          ? inHeadbuttReach(origin, observations.get(other.id)!.position, facing, 2.6)
+          : other.id === headbutt.struckGoatId))
       .sort((a, b) => distanceSquared(origin, observations.get(a.id)!.position) -
         distanceSquared(origin, observations.get(b.id)!.position) || compareIds(a.id, b.id))[0];
     if (victim) {
@@ -133,6 +135,9 @@ export function updateHayHeist(
   }
 
   // Friendly bales can be rescued anywhere outside their home ring.
+  // Resolve simultaneous claims by distance, with IDs breaking exact ties.
+  const claims: { player: PlayerState; bale: Bale; distance: number }[] = [];
+  const pickupRadiusSquared = state.config.hayPickupRadius ** 2;
   for (const player of players) {
     const intent = intents[player.id] ?? {};
     if (!intent.tongue || intent.dropHay || player.stamina < 5 ||
@@ -140,12 +145,18 @@ export function updateHayHeist(
       heist.bales.some(b => b.carrierId === player.id)) continue;
     const pos = observations.get(player.id)!.position;
     const home = arena.barns.find(b => b.teamId === player.teamId);
-    const bale = heist.bales.filter(b => b.carrierId === null &&
-      (!home || b.homeTeam !== home.teamId || !isBaleInsideBarn(b, home)) &&
-      distanceSquared(pos, b.position) <= state.config.hayPickupRadius ** 2)
-      .sort((a, b) => distanceSquared(pos, a.position) - distanceSquared(pos, b.position) ||
-        compareIds(a.id, b.id))[0];
-    if (!bale) continue;
+    for (const bale of heist.bales) {
+      if (bale.carrierId !== null || (home && bale.homeTeam === home.teamId && isBaleInsideBarn(bale, home))) continue;
+      const distance = distanceSquared(pos, bale.position);
+      if (distance <= pickupRadiusSquared) claims.push({ player, bale, distance });
+    }
+  }
+  claims.sort((a, b) => a.distance - b.distance ||
+    compareIds(a.player.id, b.player.id) || compareIds(a.bale.id, b.bale.id));
+  const picked = new Set<string>();
+  for (const { player, bale } of claims) {
+    if (bale.carrierId !== null || picked.has(player.id)) continue;
+    picked.add(player.id);
     bale.carrierId = player.id;
     bale.lastTouchedTeam = player.teamId;
     emit({ type: 'hay.picked', baleId: bale.id, playerId: player.id });

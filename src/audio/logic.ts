@@ -14,10 +14,12 @@ export const DEFAULT_AUDIO_SETTINGS: Readonly<AudioSettings> = Object.freeze({
   master: .85, music: .52, sfx: .88, ui: .7, ambience: .43, muted: false,
 });
 export const SOUND_IDS = [
-  'bleat', 'headbutt-charge', 'headbutt-impact',
+  'toy-gas', 'toy-glob', 'toy-brew', 'toy-sock', 'toy-pogo', 'toy-duck',
+  'graze', 'checkpoint', 'bleat', 'headbutt-charge', 'headbutt-impact',
   'tongue-shoot', 'tongue-stick', 'tongue-reel', 'tongue-snap',
   'footstep-grass', 'footstep-sand', 'footstep-wood', 'footstep-rock',
   'footstep-metal', 'footstep-water', 'jump', 'flip-whoosh', 'landing',
+  'footstep-resident', 'ambient-resident', 'ambient-fountain', 'market-rustle',
   'ragdoll-flop', 'climb', 'splash', 'crate-break', 'prop-break',
   'domino', 'soda-pop', 'trampoline', 'launch-pad', 'build-place',
   'build-snap', 'build-collapse', 'combo', 'gigga-grow', 'gigga-shrink',
@@ -112,7 +114,7 @@ export function soundPriority(sound: SoundId): number {
       sound === 'launch-pad' || sound === 'build-collapse') return 65;
   if (sound === 'bleat' || sound === 'combo' || sound === 'trampoline' ||
       sound === 'party-countdown' || sound.startsWith('ui-')) return 45;
-  if (sound.startsWith('footstep-') || sound.startsWith('ambient-')) return 12;
+  if (sound.startsWith('footstep-') || sound.startsWith('ambient-') || sound === 'market-rustle') return 12;
   return 34;
 }
 export function soundLimit(sound: SoundId): number {
@@ -165,6 +167,7 @@ export function isBigMoment(sound: SoundId, intensity = 1): boolean {
 }
 
 export interface MusicState {
+  deliveringMail?: boolean;
   mode: AudioMode;
   combo: number;
   meter: number;

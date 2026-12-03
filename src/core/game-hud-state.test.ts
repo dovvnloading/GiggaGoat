@@ -16,6 +16,16 @@ const input = (): HudInput => ({
 });
 
 describe('in-game HUD state projection', () => {
+  it('keeps a selected delivery visible at a gig board, including the receipt', () => {
+    const state = input();
+    state.boardInRange = true;
+    state.happening = { title: 'Breakfast by bell', task: 'Collect at the bakery', detail: 'E · 200 M' };
+    expect(deriveHudState(state).gig.task).toBe('Contracts available here');
+    state.happening.source = 'island-post';
+    expect(deriveHudState(state).gig.title).toBe('Breakfast by bell');
+    state.happening.task = 'Postcard stamped';
+    expect(deriveHudState(state).gig.task).toBe('Postcard stamped');
+  });
   it('traces the actual Hoofington shoreline without painting inland sand tiles', () => {
     const island = generateIsland({ seed: 'billy-isle', resolution: 193 });
     const origin = island.pois.find(poi => poi.id === 'hoofington')!.center;
@@ -87,9 +97,21 @@ describe('in-game HUD state projection', () => {
     expect(map).toContain('stop-color="#373737"');
     expect(scenery).toContain('mask="url(#gg-hud-map-scenery)"');
     expect(scenery).toMatch(/data-sprite="icons\/marker_/);
+    const icons = Array.from(scenery!.matchAll(/<image [^>]*?x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/g),
+      ([, x, y, w, h]) => ({ x: Number(x), y: Number(y), w: Number(w), h: Number(h) }));
+    expect(icons.length).toBeGreaterThan(1);
+    for (const [i, a] of icons.entries()) for (const b of icons.slice(i + 1)) {
+      expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
+    }
     expect(scenery).not.toContain('data-player>');
     expect(scenery).not.toContain('data-map-objectives>');
-    expect(map).toMatch(/<\/g><g data-map-objectives><path data-map-climb-target[^>]*\/><\/g><g data-player>/);
+    const objectives = map.indexOf('</g><g data-map-objectives>');
+    const player = map.indexOf('<g data-player>');
+    expect(objectives).toBeGreaterThan(map.indexOf('<g data-map-scenery'));
+    expect(player).toBeGreaterThan(objectives);
+    const markers = map.slice(objectives, player);
+    expect(markers).toContain('<path data-map-climb-target');
+    expect(markers).toContain('<g data-map-waypoint visibility="hidden">');
   });
 
   it('shows every growth tier and clamps the live meter without changing simulation state', () => {

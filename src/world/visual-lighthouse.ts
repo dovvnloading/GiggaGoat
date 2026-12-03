@@ -1,21 +1,24 @@
+import { timberDeckGeometry } from './visual-timber-decks';
+import { LIGHTHOUSE_BRIDGE_PREFIX } from './roads';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { simplifiedWorldGeometry } from './lod';
+import { kitShape, kitPreview } from './kit-preview';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { IslandData, PropDescriptor, PropKind } from './types';
 import { gridSample } from './terrain';
-import { publicAssetUrl } from './public-assets';
 import { fitLibraryModel, isAuthoredLibraryAsset } from './library-fit';
-import { buildArchitecture } from './visual-architecture';
 import { TOON_RAMP, BUILDING_RAMP } from './visual-props';
 import type { AccessSection } from './access-path';
-import { capeSurface, keeperCottagePiers, lighthouseAccess,
-  lighthouseOuterGuard } from './lighthouse-access';
+import { groundUV, type ApplyGroundMap } from './district-ground';
+import { LIGHTHOUSE_FOOTPATH, capeSurface, keeperCottagePiers, lighthouseAccess,
+  lighthouseGuards, lighthouseShaftRadius } from './lighthouse-access';
 import { accessArrows, accessPathVisual } from './visual-access-path';
 
 export interface LighthouseVisuals {
   group: THREE.Group;
   isFallbackHidden(mesh: THREE.InstancedMesh): boolean;
   setLighting(daylight: number, golden: number): void;
+  updateCulling(position: THREE.Vector3): void;
   dispose(): void;
 }
 
@@ -222,9 +225,7 @@ function makePainter() {
 }
 
 /**
- * Bake all fixed painted detail into one world-space vertex-coloured draw and
- * all three model fallbacks into a second. This keeps the full hero at four
- * draws (including the instanced rocks and emissive lens), not twenty-one.
+ * Batch the fixed cape furnishings and harbor art in world space.
  * Groups remain as named semantic anchors for art inspection and gameplay.
  */
 function batchHeroMeshes(root: THREE.Group, name: string,
@@ -294,6 +295,7 @@ function batchHeroMeshes(root: THREE.Group, name: string,
     if (Array.isArray(source.material)) source.material.forEach(mat => mat.dispose());
     else source.material.dispose();
   });
+  merged.userData.preserveSilhouette = true;
   const mesh = new THREE.Mesh(merged, new THREE.MeshToonMaterial({
     color: 0xffffff, vertexColors: true, gradientMap: TOON_RAMP,
     side: THREE.DoubleSide,
@@ -305,41 +307,48 @@ function batchHeroMeshes(root: THREE.Group, name: string,
   return mesh;
 }
 
+function footpathCurve(center: { x: number; z: number }, scale: number): THREE.CatmullRomCurve3 {
+  return new THREE.CatmullRomCurve3(LIGHTHOUSE_FOOTPATH.map(([dx, dz]) =>
+    new THREE.Vector3(center.x + dx * scale, 0, center.z + dz * scale)), false, 'centripetal');
+}
+
 /** A strip conforming to the heightfield: decorative, not a false flat collider. */
-function makeWindingFootpath(island: IslandData, center: { x: number; z: number }): THREE.Mesh {
+function makeWindingFootpath(island: IslandData, center: { x: number; z: number }, applyMap?: ApplyGroundMap): THREE.Mesh {
   const scale = island.size / 600;
-  const knots = [
-    [-17, 4], [-15, 8], [-12, 10], [-8, 12],
-    [-3, 10], [-3, 6], [-2, 2],
-  ];
-  const curve = new THREE.CatmullRomCurve3(knots.map(([dx, dz]) =>
-    new THREE.Vector3(center.x + dx! * scale, 0, center.z + dz! * scale)), false, 'centripetal');
-  const vertices: number[] = [], indices: number[] = [];
+  const curve = footpathCurve(center, scale);
+  const vertices: number[] = [], indices: number[] = [], colours: number[] = [];
+  const across = [-1.23, -.70, .70, 1.23];
   for (let i = 0; i <= 72; i++) {
     const t = i / 72;
     const point = curve.getPoint(t);
     const tangent = curve.getTangent(t).normalize();
     const nx = tangent.z, nz = -tangent.x;
     const width = (1.7 + Math.sin(t * Math.PI) * 0.35) * scale;
-    for (const side of [-1, 1]) {
+    for (const side of across) {
       const x = point.x + side * nx * width;
       const z = point.z + side * nz * width;
+      colours.push(1, 1, 1, Math.abs(side) > 1 ? 0 : 1);
       vertices.push(x, gridSample(island, x, z) + 0.16 * scale, z);
     }
     if (i > 0) {
-      const k = i * 2;
-      indices.push(k - 2, k - 1, k, k - 1, k + 1, k);
+      for (let j = 0; j < across.length - 1; j++) {
+        const k = i * across.length + j, prev = k - across.length;
+        indices.push(prev, prev + 1, k, prev + 1, k + 1, k);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 4));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const material = new THREE.MeshBasicMaterial({
-    color: 0xbe9864, side: THREE.DoubleSide,
+    color: 0xbe9864, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
   const mesh = new THREE.Mesh(geometry, material);
+  groundUV(geometry, 3.8 * scale);
+  applyMap?.(material, 'old-lighthouse');
   mesh.name = 'lighthouse-winding-dirt-path';
   return mesh;
 }
@@ -367,61 +376,15 @@ export function keeperCottageFoundationGeometry(island: IslandData,
 }
 
 function makeCottage(prop: PropDescriptor): THREE.Group {
-  const architecture = buildArchitecture('cottage');
-  // Recolour the cottage's baked roof-vertex colours without changing the
-  // shared Hoofington cottage or compromising the architectural detail mesh.
-  const color = architecture.details.getAttribute('color') as THREE.BufferAttribute;
-  const oldRoof = new THREE.Color(0xcf7056);
-  const oldHighlight = new THREE.Color(0xe5916f);
-  const red = new THREE.Color(0xbc483b), tile = new THREE.Color(0xe36c51);
-  for (let i = 0; i < color.count; i++) {
-    const actual = new THREE.Color(color.getX(i), color.getY(i), color.getZ(i));
-    const roofDelta = Math.abs(actual.r - oldRoof.r) +
-      Math.abs(actual.g - oldRoof.g) + Math.abs(actual.b - oldRoof.b);
-    const tileDelta = Math.abs(actual.r - oldHighlight.r) +
-      Math.abs(actual.g - oldHighlight.g) + Math.abs(actual.b - oldHighlight.b);
-    if (roofDelta < 0.004) color.setXYZ(i, red.r, red.g, red.b);
-    if (tileDelta < 0.004) color.setXYZ(i, tile.r, tile.g, tile.b);
-  }
-  color.needsUpdate = true;
   const cottage = new THREE.Group();
   cottage.name = 'lighthouse-keeper-cottage';
-  cottage.position.set(prop.transform.position.x,
-    prop.transform.position.y, prop.transform.position.z);
+  cottage.position.copy(prop.transform.position);
   cottage.rotation.y = prop.transform.rotationY;
-  cottage.scale.set(prop.size.x, prop.size.y, prop.size.z);
-  const walls = new THREE.Mesh(architecture.shell, new THREE.MeshToonMaterial({
-    color: prop.color ?? CREAM, vertexColors: true, gradientMap: TOON_RAMP,
-  }));
-  const details = new THREE.Mesh(architecture.details, new THREE.MeshToonMaterial({
-    color: 0xffffff, vertexColors: true, gradientMap: TOON_RAMP,
-  }));
-  walls.name = 'keeper-cottage-plaster';
-  details.name = 'keeper-cottage-red-tiled-gable';
-  // The shared instanced cottage already participates in the cached shadow pass.
-  walls.castShadow = false;
-  details.receiveShadow = true;
-  cottage.add(walls, details);
-
-  const door = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.37, 0.033),
-    new THREE.MeshToonMaterial({ color: 0x4382a1 }));
-  door.name = 'keeper-cottage-blue-door';
-  door.position.set(0, -0.305, 0.44);
-  cottage.add(door);
-  // Emissive panes are unlit surfaces, so no expensive point lights or shadows.
-  const windows = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.135, 0.19, 0.011),
-    new THREE.MeshBasicMaterial({ color: 0xffd77b }), 2);
-  windows.name = 'keeper-cottage-lit-windows';
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < 2; i++) {
-    dummy.position.set(i ? 0.286 : -0.286, -0.08, 0.455);
-    dummy.updateMatrix();
-    windows.setMatrixAt(i, dummy.matrix);
-  }
-  windows.instanceMatrix.needsUpdate = true;
-  windows.computeBoundingSphere();
-  cottage.add(windows);
+  const model = new THREE.Mesh(kitPreview('cottage', prop.size),
+    new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: BUILDING_RAMP }));
+  model.scale.copy(prop.size);
+  model.name = 'keeper-cottage-kit-house';
+  cottage.add(model);
   return cottage;
 }
 
@@ -508,6 +471,7 @@ function makeSeaCave(island: IslandData, cave: PropDescriptor): THREE.Group {
     warmLight.name = 'lighthouse-relic-warm-cave-glow';
     warmLight.position.set(secret.position.x, secret.position.y + 0.5, secret.position.z);
     warmLight.userData['worldSpaceRelic'] = true;
+    gold.userData['collectibleId'] = warmLight.userData['collectibleId'] = secret.id;
     // The world builder lifts these out to world space below.
     gold.userData['worldSpaceRelic'] = true;
     pedestal.userData['worldSpaceRelic'] = true;
@@ -586,9 +550,8 @@ export function makeLighthouseFooting(island: IslandData, tower: PropDescriptor)
 
 function makeCliffRocks(island: IslandData, placements: readonly Placement[],
   lighting: ReturnType<typeof makeCapeLighting>): THREE.InstancedMesh {
-  const geometry = new THREE.DodecahedronGeometry(1, 0);
-  geometry.computeVertexNormals();
-  geometry.computeBoundingBox();
+  const geometry = kitShape('rock');
+  geometry.center();
   const geometrySize = geometry.boundingBox!.getSize(new THREE.Vector3());
   geometry.scale(1 / geometrySize.x, 1 / geometrySize.y, 1 / geometrySize.z);
   const positions = geometry.getAttribute('position');
@@ -678,33 +641,88 @@ function makeLookoutBraces(island: IslandData, deck: PropDescriptor): THREE.Grou
   return timber.finish('lighthouse-lookout-cliff-braces-and-landing');
 }
 
-function makeFlowers(island: IslandData, center: { x: number; z: number }): THREE.Group {
+/** Build the planted pairs after checking both visible footprints against the cape. */
+export function makeLighthouseFlowers(island: IslandData, center: { x: number; z: number }): THREE.Group {
   const group = new THREE.Group();
   group.name = 'lighthouse-grass-and-wildflowers';
   const scale = island.size / 600;
+  const obstacles = island.props.filter(prop => prop.poiId === 'old-lighthouse' &&
+    ['house', 'cottage', 'lighthouse', 'cave-mouth', 'dock', 'platform'].includes(prop.kind));
+  const path = footpathCurve(center, scale).getPoints(72);
+  const tower = obstacles.find(prop => prop.kind === 'lighthouse');
+  const stairs = tower ? lighthouseAccess(tower, (x, z) => gridSample(island, x, z)) : [];
+  const centerOf = (section: AccessSection) => ({ x: (section.inner.x + section.outer.x) / 2,
+    z: (section.inner.z + section.outer.z) / 2 });
+  const stairSegments = stairs.slice(1).map((end, i) => {
+    const start = stairs[i]!;
+    const width = (section: AccessSection) =>
+      Math.hypot(section.outer.x - section.inner.x, section.outer.z - section.inner.z);
+    return { start: centerOf(start), end: centerOf(end),
+      radius: Math.max(width(start), width(end)) / 2 + .65 * scale };
+  });
+  const inside = (x: number, z: number, prop: PropDescriptor): boolean => {
+    const dx = x - prop.transform.position.x, dz = z - prop.transform.position.z;
+    const c = Math.cos(prop.transform.rotationY), s = Math.sin(prop.transform.rotationY);
+    // Leave additional room in front of the recessed cave entrance.
+    const margin = (prop.kind === 'cave-mouth' ? 3 : .65) * scale;
+    return Math.abs(c * dx - s * dz) < prop.size.x / 2 + margin &&
+      Math.abs(s * dx + c * dz) < prop.size.z / 2 + margin;
+  };
+  const distanceToSegment = (x: number, z: number, a: { x: number; z: number },
+    b: { x: number; z: number }): number => {
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const length2 = dx * dx + dz * dz;
+    const t = length2 ? THREE.MathUtils.clamp(((x - a.x) * dx + (z - a.z) * dz) / length2, 0, 1) : 0;
+    return Math.hypot(x - (a.x + t * dx), z - (a.z + t * dz));
+  };
+  const clear = (x: number, z: number): boolean => {
+    if (obstacles.some(prop => inside(x, z, prop))) return false;
+    for (let i = 1; i < path.length; i++) {
+      if (distanceToSegment(x, z, path[i - 1]!, path[i]!) < 3.05 * scale) return false;
+    }
+    if (stairSegments.some(({ start, end, radius }) => distanceToSegment(x, z, start, end) < radius)) return false;
+    return gridSample(island, x, z) > island.seaLevel + .2 * scale;
+  };
+  const placements: Array<{ x: number; z: number; angle: number; index: number }> = [];
+  for (let index = 0; index < 32; index++) {
+    const angle = index * 2.399963 + .2;
+    const initialRadius = 10 + (index % 4) * 2.9;
+    // Retain clear original placements; search nearby positions deterministically
+    // for the few pairs that would otherwise grow through masonry or paths.
+    for (let attempt = 0; attempt < 192; attempt++) {
+      const ring = attempt === 0 ? 0 : Math.floor((attempt - 1) / 16);
+      const step = attempt === 0 ? 0 : (attempt - 1) % 16 + 1;
+      const turn = step === 0 ? 0 : Math.ceil(step / 2) * (step % 2 ? 1 : -1) * .18;
+      const radius = (initialRadius + ring * 1.2) * scale;
+      const x = center.x + Math.cos(angle + turn) * radius;
+      const z = center.z + Math.sin(angle + turn) * radius;
+      if (!clear(x, z) || !clear(x + .4 * scale, z) || placements.some(other =>
+        Math.hypot(other.x - x, other.z - z) < .8 * scale)) continue;
+      placements.push({ x, z, angle, index });
+      break;
+    }
+  }
   const dummy = new THREE.Object3D();
   const grass = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(0.6, 1.5, 5),
-    new THREE.MeshToonMaterial({ color: 0x619b40, gradientMap: TOON_RAMP }), 32);
+    kitShape('grassClump'),
+    new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_RAMP }), placements.length);
   const flowers = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(0.28, 0),
-    new THREE.MeshBasicMaterial({ color: 0xffe7c0 }), 32);
-  for (let i = 0; i < 32; i++) {
-    const angle = i * 2.399963 + 0.2;
-    const r = (10 + (i % 4) * 2.9) * scale;
-    const x = center.x + Math.cos(angle) * r;
-    const z = center.z + Math.sin(angle) * r;
+    kitShape('flower'),
+    new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_RAMP }), placements.length);
+  grass.name = 'lighthouse-grass';
+  flowers.name = 'lighthouse-wildflowers';
+  placements.forEach(({ x, z, angle, index }, i) => {
     const ground = gridSample(island, x, z);
-    dummy.position.set(x, ground + 0.45 * scale, z);
+    dummy.position.set(x, ground, z);
     dummy.rotation.set(0, angle, 0);
     dummy.scale.setScalar(0.63 * scale);
     dummy.updateMatrix();
     grass.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(x + 0.4 * scale, ground + 0.7 * scale, z);
-    dummy.scale.setScalar((i % 3 === 0 ? 1 : 0.7) * scale);
+    dummy.position.set(x + 0.4 * scale, gridSample(island, x + 0.4 * scale, z), z);
+    dummy.scale.setScalar((index % 3 === 0 ? 1 : 0.7) * scale);
     dummy.updateMatrix();
     flowers.setMatrixAt(i, dummy.matrix);
-  }
+  });
   for (const mesh of [grass, flowers]) {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
@@ -791,24 +809,61 @@ function suppressOldArt(island: IslandData, oldProps: THREE.Group,
 
 function makeKeeperStairBraces(tower: PropDescriptor, sections: readonly AccessSection[],
   scale: number): THREE.Group {
-  const timber = makePainter();
+  const steel = makePainter();
   const { position } = tower.transform;
-  for (let i = 3; i < sections.length; i += 4) {
+  for (let i = 4; i < sections.length; i += 4) {
     const { inner, outer } = sections[i]!;
-    const dx = inner.x - position.x, dz = inner.z - position.z;
-    const inset = 2.35 * scale / Math.hypot(dx, dz);
-    const y = inner.y - .34 * scale;
-    const anchor = new THREE.Vector3(position.x + dx * inset, y, position.z + dz * inset);
-    const end = new THREE.Vector3(outer.x, y, outer.z).lerp(anchor, .09);
-    const heel = anchor.clone().add(new THREE.Vector3(0, -2.65 * scale, 0));
-    timber.beam(WOOD, anchor, end, .17 * scale);
-    timber.beam(DARK_WOOD, heel, end, .14 * scale);
+    const radial = new THREE.Vector3(inner.x - position.x, 0, inner.z - position.z).normalize();
+    const anchorAt = (y: number) => new THREE.Vector3(position.x, y, position.z)
+      .addScaledVector(radial, lighthouseShaftRadius(tower, y) - .18 * scale);
+    const y = inner.y - .27 * scale;
+    const anchor = anchorAt(y);
+    const end = new THREE.Vector3(outer.x, y, outer.z).lerp(anchor, .08);
+    const heel = anchorAt(y - 1.95 * scale);
+    steel.beam(0x3c4549, anchor, end, .26 * scale);
+    steel.beam(0x41484c, heel, end, .22 * scale);
   }
-  return timber.finish('lighthouse-keeper-stair-braces');
+  return steel.finish('lighthouse-keeper-stair-braces');
+}
+
+function makeKeeperDock(island: IslandData, decks: readonly PropDescriptor[]): THREE.Group {
+  const timber = makePainter();
+  const scale = island.size / 600;
+  const plankColors = [0xb68b64, 0xb18660, 0xb99370, 0xae8059, 0xb88e67];
+  for (const [i, deck] of decks.entries()) {
+    const { x, y, z } = deck.transform.position;
+    const top = y + deck.size.y / 2;
+    const start = z - deck.size.z / 2, end = z + deck.size.z / 2;
+    const boards = Math.max(1, Math.round(deck.size.z / (.38 * scale)));
+    const pitch = deck.size.z / boards;
+    for (let board = 0; board < boards; board++) {
+      timber.box(plankColors[(board + 2 * i) % plankColors.length]!,
+        x, top - .09 * scale, start + (board + .5) * pitch,
+        deck.size.x, .18 * scale, pitch - .012 * scale);
+    }
+    for (const side of [-1, 1]) {
+      timber.box(DARK_WOOD, x + side * (deck.size.x / 2 - .42 * scale),
+        top - .43 * scale, z, .35 * scale, .5 * scale, deck.size.z);
+    }
+    // Adjacent bays share a single row of piles and a transverse bearing beam.
+    const rows = [i === decks.length - 1 ? end - .42 * scale : end];
+    if (i === 0) rows.unshift(start + .42 * scale);
+    for (const row of rows) {
+      timber.box(WOOD, x, top - .84 * scale, row, deck.size.x, .32 * scale, .48 * scale);
+      for (const side of [-1, 1]) {
+        const px = x + side * (deck.size.x / 2 - .42 * scale);
+        const foot = Math.min(top - 1.15 * scale, capeSurface(island, px, row) - .40 * scale);
+        const cap = top + .63 * scale;
+        timber.box(0x805839, px, (foot + cap) / 2, row, .42 * scale, cap - foot, .42 * scale);
+        timber.box(0x50525a, px, cap - .17 * scale, row, .44 * scale, .10 * scale, .44 * scale);
+      }
+    }
+  }
+  return timber.finish('lighthouse-pirate-kit-dock');
 }
 
 export function buildLighthouseVisuals(island: IslandData,
-  oldProps: THREE.Group, lighting: ReturnType<typeof makeCapeLighting>): LighthouseVisuals {
+  oldProps: THREE.Group, lighting: ReturnType<typeof makeCapeLighting>, applyMap?: ApplyGroundMap): LighthouseVisuals {
   const group = new THREE.Group();
   group.name = 'old-lighthouse-hero';
   const fullyHidden = new Set<PropKind>();
@@ -819,7 +874,8 @@ export function buildLighthouseVisuals(island: IslandData,
   const get = (kind: string): PropDescriptor | undefined =>
     island.props.find(prop => prop.poiId === 'old-lighthouse' && prop.kind === kind);
 
-  group.add(makeWindingFootpath(island, center));
+  const footpath = makeWindingFootpath(island, center, applyMap);
+  group.add(footpath);
   const lookout = get('platform');
   if (lookout) group.add(makeLookoutBraces(island, lookout));
   const cottage = get('cottage');
@@ -832,7 +888,7 @@ export function buildLighthouseVisuals(island: IslandData,
     }
     group.add(footings);
   }
-  group.add(makeFlowers(island, center));
+  group.add(makeLighthouseFlowers(island, center));
 
   const lighthouse = get('lighthouse');
   const beacon = lighthouse ? makeBeacon(lighthouse, scale) : undefined;
@@ -843,9 +899,8 @@ export function buildLighthouseVisuals(island: IslandData,
     foundation.receiveShadow = true;
     const stairs = lighthouseAccess(lighthouse, (x, z) => gridSample(island, x, z));
     group.add(foundation, accessPathVisual('lighthouse-keeper-stair', [stairs],
-      [lighthouseOuterGuard(stairs, scale)], .34 * scale, scale, 0xceac7f, 0x704639,
-      [accessArrows(stairs, scale, 0x77503a)]),
-    makeKeeperStairBraces(lighthouse, stairs, scale));
+      lighthouseGuards(stairs, scale), .27 * scale, scale, 0xb39876, 0x383e43,
+      [accessArrows(stairs, scale, 0x654d3f)]), makeKeeperStairBraces(lighthouse, stairs, scale));
   }
 
   const cave = get('cave-mouth');
@@ -863,88 +918,36 @@ export function buildLighthouseVisuals(island: IslandData,
 
   const dock = island.props.filter(prop =>
     prop.poiId === 'old-lighthouse' && prop.kind === 'dock');
-  const dockFallback = makePainter();
-  const pierDetails = makePainter();
-  const docks: Placement[] = [];
-  for (const prop of dock) {
-    const { x, y, z } = prop.transform.position;
-    const { x: sx, y: sy, z: sz } = prop.size;
-    const top = y + sy / 2;
-    docks.push({
-      x, y: y - sy / 2, z, width: sx, height: sy, depth: sz,
-      yaw: prop.transform.rotationY,
-    });
-    dockFallback.box(WOOD, x, y, z, sx, sy * 0.72, sz);
-    for (let i = 0; i < 8; i++) {
-      dockFallback.box(i % 3 ? WOOD : 0xb58057,
-        x - sx * 0.42 + i * sx * 0.12, top + 0.08 * scale, z,
-        sx * 0.11, 0.14 * scale, sz * 0.97);
-    }
-    for (const side of [-1, 1]) for (const end of [-1, 1]) {
-      const px = x + side * sx * 0.44, pz = z + end * sz * 0.44;
-      pierDetails.box(DARK_WOOD, px, 0.83 * scale, pz,
-        0.65 * scale, 4.3 * scale, 0.65 * scale);
-      pierDetails.box(WOOD, px, top + 0.53 * scale, pz,
-        0.78 * scale, 1.35 * scale, 0.78 * scale);
-    }
-  }
-  const pierFallbackGroup = dockFallback.finish('lighthouse-planked-dock-fallback');
-  group.add(pierFallbackGroup, pierDetails.finish('lighthouse-dock-piles'));
   const bollards = makePainter();
   const lanterns: Placement[] = [];
-  for (const [dx, dz] of [[19, 24], [31, 34], [-11, 13]]) {
-    const p = local(dx!, dz!);
-    const onDock = dx! > 0;
-    const ground = onDock ? 2.7 * scale : gridSample(island, p.x, p.z);
-    bollards.box(DARK_WOOD, p.x, ground + 1.25 * scale, p.z,
+  function addLantern(x: number, z: number, ground: number): void {
+    bollards.box(DARK_WOOD, x, ground + 1.25 * scale, z,
       0.26 * scale, 2.5 * scale, 0.26 * scale);
-    bollards.box(0xffd989, p.x, ground + 2.67 * scale, p.z,
-      0.76 * scale, 0.84 * scale, 0.76 * scale);
-    bollards.box(DARK_WOOD, p.x, ground + 3.11 * scale, p.z,
-      1.0 * scale, 0.15 * scale, 1.0 * scale);
     lanterns.push({
-      x: p.x, y: ground + 2.20 * scale, z: p.z,
+      x, y: ground + 2.20 * scale, z,
       width: 1.25 * scale, height: 1.5 * scale, depth: 1.25 * scale,
     });
   }
-  group.add(bollards.finish('lighthouse-warm-pier-lantern-posts'));
-
-  // The life ring is a separate silhouette mounted to the outer pier rail.
-  const ringPos = local(32, 32);
-  const ring = new THREE.Group();
-  ring.name = 'lighthouse-red-white-life-ring';
-  ring.position.set(ringPos.x, 3.95 * scale, ringPos.z);
-  ring.rotation.y = 0.45;
-  const redMat = new THREE.MeshToonMaterial({ color: 0xcf554a });
-  ring.add(new THREE.Mesh(new THREE.TorusGeometry(0.65 * scale, 0.13 * scale, 8, 28), redMat));
-  const striped = makePainter();
-  for (let i = 0; i < 4; i++) {
-    const angle = i * Math.PI / 2;
-    const arc = new THREE.TorusGeometry(0.65 * scale, 0.145 * scale,
-      6, 5, Math.PI / 5);
-    arc.rotateZ(angle - Math.PI / 10);
-    striped.add(arc, CREAM, { x: 0, y: 0, z: 0, width: 1, height: 1, depth: 1 });
+  const pathLamp = local(-11, 13);
+  addLantern(pathLamp.x, pathLamp.z, gridSample(island, pathLamp.x, pathLamp.z));
+  const ringPlacement: Placement[] = [], boatPlacement: Placement[] = [];
+  const first = dock[0], last = dock.at(-1);
+  if (first && last) {
+    group.add(makeKeeperDock(island, dock));
+    for (const deck of [first, last]) {
+      const { x, y, z } = deck.transform.position;
+      addLantern(x - deck.size.x / 2 + .42 * scale,
+        z + deck.size.z / 2 - (deck === last ? .42 * scale : 0), y + deck.size.y / 2);
+    }
+    const { x, y, z } = last.transform.position;
+    const side = x + last.size.x / 2, end = z + last.size.z / 2;
+    ringPlacement.push({ x: side - .42 * scale, y: y + last.size.y / 2 - .47 * scale,
+      z: end - .15 * scale, width: 1.15 * scale, height: 1.15 * scale, depth: .22 * scale });
+    boatPlacement.push({ x: side + 2.2 * scale, y: island.seaLevel - .30 * scale, z,
+      width: 7.5 * scale, height: 2.3 * scale, depth: 3.8 * scale });
   }
-  ring.add(striped.finish('lighthouse-life-ring-white-stripes'));
-  group.add(ring);
-
-  const row = local(37, 37);
-  const rowY = -0.30 * scale;
-  const boatPlacement: Placement[] = [{
-    x: row.x, y: rowY, z: row.z,
-    width: 7.5 * scale, height: 2.3 * scale, depth: 3.8 * scale,
-    yaw: -0.55,
-  }];
-  const boatFallback = makePainter();
-  boatFallback.box(WOOD, row.x, rowY + 0.55 * scale, row.z,
-    6.6 * scale, 1.2 * scale, 3.3 * scale, -0.55);
-  boatFallback.box(DARK_WOOD, row.x, rowY + 1.16 * scale, row.z,
-    6.3 * scale, 0.16 * scale, 3.4 * scale, -0.55);
-  const boatFallbackGroup = boatFallback.finish('lighthouse-rowboat-fallback');
-  group.add(boatFallbackGroup);
-
+  group.add(bollards.finish('lighthouse-warm-pier-lantern-posts'));
   const wreck = get('shipwreck');
-  const wreckFallback = makePainter();
   const wreckPlacement: Placement[] = [];
   const mastPlacement: Placement[] = [];
   if (wreck) {
@@ -956,31 +959,13 @@ export function buildLighthouseVisuals(island: IslandData,
       depth: wreck.size.z, yaw: wreck.transform.rotationY,
       roll: -0.22,
     });
-    wreckFallback.box(DARK_WOOD, p.x, base + 1.0 * scale, p.z,
-      19 * scale, 2.5 * scale, 6.9 * scale, wreck.transform.rotationY, -0.16);
-    for (let i = 0; i < 7; i++) {
-      const xx = p.x + (i - 3) * 2.3 * scale;
-      wreckFallback.box(i % 2 ? WOOD : 0xba8658, xx, base + 2.0 * scale,
-        p.z, 0.25 * scale, 3.5 * scale, 7.3 * scale,
-        wreck.transform.rotationY, -0.12);
-    }
     const mast = local(-35, 7);
     mastPlacement.push({
       x: mast.x + 2.8 * scale, y: base + 2 * scale, z: mast.z,
       width: 2.7 * scale, height: 15 * scale, depth: 2.7 * scale,
       yaw: -0.18, roll: 0.44,
     });
-    wreckFallback.beam(DARK_WOOD,
-      new THREE.Vector3(p.x + 3 * scale, base + 1.8 * scale, p.z),
-      new THREE.Vector3(p.x - 1 * scale, base + 15 * scale, p.z + 0.7 * scale),
-      0.25 * scale);
-    wreckFallback.add(new THREE.PlaneGeometry(6.2 * scale, 6.6 * scale), CREAM, {
-      x: p.x + 0.7 * scale, y: base + 9 * scale, z: p.z,
-      width: 1, height: 1, depth: 1, roll: -0.34,
-    });
   }
-  const wreckFallbackGroup = wreckFallback.finish('lighthouse-leaning-shipwreck-fallback');
-  group.add(wreckFallbackGroup);
 
   // The ordinary rock batch already draws the collidable cape rocks.
   const rocks: Placement[] = [];
@@ -1022,19 +1007,36 @@ export function buildLighthouseVisuals(island: IslandData,
   const cliffRocks = makeCliffRocks(island, rocks, lighting);
   group.add(cliffRocks);
 
-  const fallbackSections = [pierFallbackGroup, boatFallbackGroup, wreckFallbackGroup];
-  const isModelFallback = (mesh: THREE.Mesh): boolean => {
-    for (let parent: THREE.Object3D | null = mesh; parent; parent = parent.parent) {
-      if (fallbackSections.includes(parent as THREE.Group)) return true;
-    }
-    return false;
-  };
-  const fallbackPaint = batchHeroMeshes(group,
-    'lighthouse-shared-ship-dock-rowboat-fallback', isModelFallback);
-  batchHeroMeshes(group, 'lighthouse-static-painted-landmarks',
-    mesh => mesh !== cliffRocks && mesh !== fallbackPaint && !isModelFallback(mesh));
+  // Bake the full kit ships, dock furniture and rigging into the static cape draw.
+  function kitPlacements(kind: Parameters<typeof kitShape>[0], name: string, placements: Placement[]) {
+    if (!placements.length) return;
+    const source = new THREE.Mesh(kitShape(kind), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const batch = instantiateLibraryModel(source, placements, name, false, '');
+    group.add(batch);
+    source.geometry.dispose();
+    // The batched output now owns the shared material.
+  }
+  kitPlacements('tender', 'lighthouse-watercraft-kit-rowboat', boatPlacement);
+  kitPlacements('shipwreck', 'lighthouse-pirate-kit-shipwreck', wreckPlacement);
+  kitPlacements('wreckMast', 'lighthouse-broken-ship-mast', mastPlacement);
+  kitPlacements('pierLantern', 'lighthouse-library-lanterns', lanterns);
+  kitPlacements('life-ring', 'lighthouse-red-white-life-ring', ringPlacement);
+  const harbour = batchHeroMeshes(group, 'lighthouse-static-painted-landmarks', mesh => mesh !== cliffRocks && mesh !== footpath);
+  const fullHarbour = harbour.geometry;
+  let farHarbour = fullHarbour, disposed = false;
+  void simplifiedWorldGeometry(fullHarbour).then(low => {
+    if (disposed && low !== fullHarbour) low.dispose();
+    else farHarbour = low;
+  });
   if (beacon) group.add(beacon.glass, beacon.halo);
   // Add after the hero batch so this stays one named Mesh and one draw call.
+  const timber = timberDeckGeometry(island, LIGHTHOUSE_BRIDGE_PREFIX);
+  if (timber) {
+    const deck = new THREE.Mesh(timber, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: TOON_RAMP }));
+    deck.name = 'lighthouse-graded-timber-deck';
+    deck.receiveShadow = true;
+    group.add(deck);
+  }
   const bridgeRopes = makeRopeBridgeRopes(island);
   if (bridgeRopes) group.add(bridgeRopes);
 
@@ -1043,57 +1045,6 @@ export function buildLighthouseVisuals(island: IslandData,
   const caveAnchor = group.getObjectByName('lighthouse-recessed-sea-cave');
   if (caveAnchor) caveAnchor.add(new THREE.Object3D());
 
-  let disposed = false;
-  let heroSectionsLoaded = 0;
-  const importedTextures = new Set<THREE.Texture>();
-  function load(path: string, placements: readonly Placement[], name: string,
-    hide?: THREE.Object3D): void {
-    if (typeof document === 'undefined' || placements.length === 0) return;
-    const url = publicAssetUrl('assets/library/' + path);
-    try {
-      new GLTFLoader().load(url, gltf => {
-        if (disposed) return;
-        try {
-          const model = instantiateLibraryModel(gltf.scene, placements, name, false,
-            'assets/library/' + path);
-          if (model.children.length === 0) throw new Error('Empty GLB');
-          model.traverse(object => {
-            if (!(object instanceof THREE.Mesh)) return;
-            const mats = Array.isArray(object.material) ? object.material : [object.material];
-            for (const mat of mats) {
-              const textured = mat as THREE.MeshStandardMaterial;
-              if (textured.map) importedTextures.add(textured.map);
-            }
-          });
-          group.add(model);
-          if (hide && ++heroSectionsLoaded === 3) {
-            // All three model-dependent fallbacks share one draw and can now
-            // be hidden together without exposing a missing pier/hull/boat.
-            fallbackPaint.visible = false;
-          }
-        } catch (error) {
-          console.warn('Lighthouse asset could not be prepared: ' + url, error);
-        }
-      }, undefined, error => {
-        if (!disposed) console.warn('Lighthouse asset unavailable, using fallback: ' + url, error);
-      });
-    } catch (error) {
-      console.warn('Lighthouse asset unavailable, using fallback: ' + url, error);
-    }
-  }
-
-  // Use the packs named in the library README. Instancing prevents a draw call
-  // for each pier segment, pile or lantern across the hero composition.
-  load('kenney/pirate-kit/ship-wreck.glb', wreckPlacement,
-    'lighthouse-pirate-kit-shipwreck', wreckFallbackGroup);
-  load('kenney/pirate-kit/mast-ropes.glb', mastPlacement,
-    'lighthouse-broken-ship-mast');
-  load('kenney/pirate-kit/structure-platform-dock.glb', docks,
-    'lighthouse-pirate-kit-dock', pierFallbackGroup);
-  load('kenney/watercraft-kit/boat-row-small.glb', boatPlacement,
-    'lighthouse-watercraft-kit-rowboat', boatFallbackGroup);
-  load('kenney/fantasy-town-kit/lantern.glb', lanterns,
-    'lighthouse-library-lanterns');
   suppressOldArt(island, oldProps, fullyHidden);
   return {
     group,
@@ -1101,13 +1052,18 @@ export function buildLighthouseVisuals(island: IslandData,
       const kind = mesh.name.replace(/^(?:props-|architecture-details-|outline-)/, '');
       return fullyHidden.has(kind as PropKind);
     },
+    updateCulling(position) {
+      const dx = position.x - center.x, dz = position.z - center.z;
+      harbour.geometry = dx * dx + dz * dz > (155 * scale) ** 2 ? farHarbour : fullHarbour;
+    },
     setLighting(daylight: number, golden: number): void {
       beacon?.setLighting(daylight, golden);
     },
     dispose(): void {
       disposed = true;
+      harbour.geometry = fullHarbour;
+      if (farHarbour !== fullHarbour) farHarbour.dispose();
       beacon?.dispose();
-      importedTextures.forEach(texture => texture.dispose());
       // All geometry/materials are released by WorldScene.dispose's traversal.
     },
   };

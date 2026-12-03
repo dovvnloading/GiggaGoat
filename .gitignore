@@ -4,3 +4,6 @@ coverage/
 *.log
 .DS_Store
 .vite/
+.world-detail-previews/
+.living-world-captures/
+.living-world-baseline/

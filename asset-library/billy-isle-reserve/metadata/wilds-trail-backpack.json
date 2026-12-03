@@ -1,0 +1,56 @@
+{
+  "id": "wilds-trail-backpack",
+  "name": "Long-walk backpack",
+  "family": "wilds",
+  "description": "Pine-green loaded rucksack with golden bedroll, deep front pocket and visible shoulder straps.",
+  "tags": [
+    "mount-gigga",
+    "camping",
+    "hiking"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-trail-backpack.glb",
+  "thumbnail": "previews/wilds/wilds-trail-backpack.jpg",
+  "triangles": 1936,
+  "vertices": 1000,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 39276,
+  "dimensions_m": [
+    0.5871,
+    0.8026,
+    0.5389
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Backpack body",
+    "Top flap",
+    "Front pocket",
+    "Pocket webbing",
+    "Upper pack webbing",
+    "Front clasp",
+    "Shoulder strap",
+    "Pocket webbing.001",
+    "Upper pack webbing.001",
+    "Front clasp.001",
+    "Shoulder strap.001",
+    "Side pocket",
+    "Side pocket.001",
+    "Rolled sleep mat",
+    "Bedroll binding",
+    "Bedroll binding.001",
+    "Bedroll end spiral",
+    "Pack lifting loop"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

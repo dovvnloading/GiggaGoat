@@ -96,7 +96,7 @@ describe('library prop catalog', () => {
         const mesh = visuals.group.getObjectByName('props-' + kind) as THREE.InstancedMesh;
         expect(mesh).toBeInstanceOf(THREE.InstancedMesh);
         expect(mesh.count).toBe(1);
-        expect(mesh.geometry.getAttribute('position').count).toBe(36);
+        expect(mesh.geometry.userData.sourceKit).toBe(PROP_LIBRARY_MODELS[mesh.name.slice(6) as PropKind]);
         expect(mesh.geometry.getAttribute('color')).toBeDefined();
       } finally {
         visuals.dispose();
@@ -131,7 +131,7 @@ describe('library prop catalog', () => {
       expect(lily).toBeInstanceOf(THREE.InstancedMesh);
       for (const mesh of [fern, lily]) {
         expect(mesh.count).toBe(1);
-        expect(mesh.geometry.getAttribute('position').count).toBe(36);
+        expect(mesh.geometry.userData.sourceKit).toBe(PROP_LIBRARY_MODELS[mesh.name.slice(6) as PropKind]);
         expect(mesh.geometry.getAttribute('color')).toBeDefined();
       }
       expect((fern.material as THREE.MeshToonMaterial).onBeforeCompile.toString())
@@ -268,7 +268,7 @@ describe('library prop catalog', () => {
       bench: 'custom/town/park-bench.glb',
       fence: 'custom/hoofington-props/picket-fence.glb',
       mailbox: 'custom/hoofington-props/mailbox.glb',
-      silo: 'custom/hoofington-props/silo.glb',
+      silo: 'custom/hoofington-props/climbable-silo.glb',
       windmill: 'custom/hoofington-props/windmill.glb',
       crate: 'platformer-kit/crate.glb',
       barrel: 'survival-kit/barrel.glb',
@@ -752,15 +752,13 @@ describe('authored Baa-ardwalk model colours and LOD', () => {
     }));
     const visuals = buildPropVisuals(props);
     try {
-      for (const [kind, hex] of painted) {
+      for (const [kind] of painted) {
         const mesh = visuals.group.getObjectByName('props-' + kind) as THREE.InstancedMesh;
         expect(mesh).toBeInstanceOf(THREE.InstancedMesh);
-        expect(mesh.geometry.getAttribute('position').count).toBe(36);
+        expect(mesh.geometry.userData.sourceKit).toBe(PROP_LIBRARY_MODELS[mesh.name.slice(6) as PropKind]);
         const colour = mesh.geometry.getAttribute('color');
-        const expected = new THREE.Color(hex), actual = new THREE.Color();
-        expect(colour.getX(0)).toBeCloseTo(expected.r, 5);
-        expect(colour.getY(0)).toBeCloseTo(expected.g, 5);
-        expect(colour.getZ(0)).toBeCloseTo(expected.b, 5);
+        const actual = new THREE.Color();
+        expect(new Set(Array.from(colour.array)).size).toBeGreaterThan(3);
         mesh.getColorAt(0, actual);
         expect(actual.getHex(), kind + ' instance tint').toBe(0xffffff);
       }
@@ -787,15 +785,12 @@ describe('authored Baa-ardwalk model colours and LOD', () => {
     }));
     const visuals = buildPropVisuals(props);
     try {
-      for (const [kind, hex] of signs) {
+      for (const [kind] of signs) {
         const mesh = visuals.group.getObjectByName('props-' + kind) as THREE.InstancedMesh;
         expect(mesh).toBeInstanceOf(THREE.InstancedMesh);
-        expect(mesh.geometry.getAttribute('position').count, kind).toBe(36);
+        expect(mesh.geometry.userData.sourceKit).toBe(PROP_LIBRARY_MODELS[kind]);
         const painted = mesh.geometry.getAttribute('color');
-        const expected = new THREE.Color(hex);
-        expect(painted.getX(0), kind).toBeCloseTo(expected.r, 5);
-        expect(painted.getY(0), kind).toBeCloseTo(expected.g, 5);
-        expect(painted.getZ(0), kind).toBeCloseTo(expected.b, 5);
+        expect(new Set(Array.from(painted.array)).size).toBeGreaterThan(3);
         const instance = new THREE.Color();
         mesh.getColorAt(0, instance);
         expect(instance.getHex(), kind).toBe(0xffffff);
@@ -883,17 +878,17 @@ describe('authored Baa-ardwalk model colours and LOD', () => {
 });
 
 describe('authored town and farm prop paint and LOD', () => {
-  it('aligns the loaded Downtown service ramp art to its uphill collision direction', async () => {
+  it('draws service and courier ramp treads uphill at either world heading', async () => {
     const bytes = readFileSync(new URL('../../public/' + PROP_LIBRARY_MODELS.ramp, import.meta.url));
     const asset = await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer, '');
     const load = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(asset);
     vi.stubGlobal('document', {});
     const descriptors = ([
-      ['downtown-bleatsville-ramp-41', -5],
-      ['unrelated-ramp', 5],
-    ] as const).map(([id, x]): PropDescriptor => ({
+      ['downtown-bleatsville-ramp-41', -5, 0],
+      ['downtown-courier-span-2', 5, Math.PI],
+    ] as const).map(([id, x, rotationY]): PropDescriptor => ({
       id, kind: 'ramp',
-      transform: { position: { x, y: 2, z: 0 }, rotationY: 0 },
+      transform: { position: { x, y: 2, z: 0 }, rotationY },
       size: { x: 4.5, y: 3, z: 9 }, body: { type: 'static' }, shape: 'convex',
       collidable: true, breakable: false, lickable: true, climbable: true,
     }));
@@ -909,10 +904,10 @@ describe('authored town and farm prop paint and LOD', () => {
         ray.ray.origin.set(x, 10, (t - .5) * 9);
         return ray.intersectObject(ramp)[0]!.point.y;
       };
-      const low = treadHeight(-5, .25), high = treadHeight(-5, .75);
-      expect(Math.abs(low - 1.25)).toBeLessThan(.16);
-      expect(Math.abs(high - 2.75)).toBeLessThan(.16);
-      expect(treadHeight(5, .25)).toBeGreaterThan(treadHeight(5, .75));
+      expect(treadHeight(-5, .25)).toBeCloseTo(1.25, 2);
+      expect(treadHeight(-5, .75)).toBeCloseTo(2.75, 2);
+      expect(treadHeight(5, .75)).toBeCloseTo(1.25, 2);
+      expect(treadHeight(5, .25)).toBeCloseTo(2.75, 2);
     } finally {
       visuals.dispose();
       load.mockRestore();

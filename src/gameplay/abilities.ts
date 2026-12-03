@@ -15,8 +15,10 @@ export interface GoatPhysicsFacts {
   grounded: boolean; airborneTime: number; touchingSteepWall: boolean;
   /** The physics controller can still consume the ordinary jump after losing support. */
   canCoyoteJump?: boolean;
+  /** There is not enough time before landing for a safe air flip. */
+  landingSoon?: boolean;
   speed: number; size: SizeTier; tongueTarget?: string | null;
-  impact?: number; climbDistance?: number;
+  impact?: number; climbDistance?: number; climbEffort?: number;
 }
 
 export const NEUTRAL_FACTS: Readonly<GoatPhysicsFacts> = Object.freeze({
@@ -40,7 +42,7 @@ export interface AbilityCommands {
   tongue?: TongueCommand;
   bleat?: { radius: number; impulse: number };
   ragdoll?: { cause: 'flop'; minSeconds: number };
-  jump?: { kind: 'jump' | 'flip' | 'wall-kick' };
+  jump?: { kind: 'jump' | 'buffered-jump' | 'flip' | 'wall-kick' };
 }
 
 export interface AbilitiesSnapshot {
@@ -48,7 +50,7 @@ export interface AbilitiesSnapshot {
   regenWait: number; flopCooldown: number; charge: number; charging: boolean;
   headbuttCooldown: number; tongueTarget: string | null; tongueCooldown: number;
   bleatCooldown: number; bleatTimes: number[];
-  clock: number; flippedThisAir: boolean;
+  clock: number; flippedThisAir: boolean; airPressAt?: number;
   previous: { jump: boolean; bleat: boolean; flop: boolean; flingTongue: boolean };
 }
 
@@ -68,6 +70,7 @@ function checkFacts(facts: GoatPhysicsFacts): void {
     throw new TypeError('grounded and touchingSteepWall must be booleans');
   }
   if (facts.canCoyoteJump !== undefined) requireBoolean(facts.canCoyoteJump, 'canCoyoteJump');
+  if (facts.landingSoon !== undefined) requireBoolean(facts.landingSoon, 'landingSoon');
   nonNegative(facts.speed, 'speed'); nonNegative(facts.airborneTime, 'airborneTime');
   if (!(facts.size in TUNING.size)) throw new RangeError('invalid size tier');
   if (facts.impact !== undefined) nonNegative(facts.impact, 'impact');
@@ -87,6 +90,33 @@ export class GoatAbilities {
   get knockedDown(): boolean { return this.state.knockedDown; }
   get headbuttCharge(): number { return this.state.charge; }
   get tongueTarget(): string | null { return this.state.tongueTarget; }
+
+  /** Reset interrupted actions while retaining stamina and ability cooldowns. */
+  resetForRespawn(held: GoatIntent): void {
+    const s = this.state;
+    const wasKnockedDown = s.knockedDown;
+    s.balance = TUNING.balance.max;
+    s.knockedDown = false;
+    s.recoverWait = 0;
+    s.balanceRegenWait = 0;
+    this.cancelActions(held);
+    if (wasKnockedDown) this.bus.emit('balance:recovered', { balance: s.balance });
+  }
+
+  cancelActions(held: GoatIntent): void {
+    const s = this.state;
+    s.charge = 0;
+    s.charging = false;
+    s.tongueTarget = null;
+    s.flippedThisAir = false;
+    delete s.airPressAt;
+    s.previous = { jump: Boolean(held.jump), bleat: Boolean(held.bleat),
+      flop: Boolean(held.flop), flingTongue: Boolean(held.flingTongue) };
+  }
+
+  eatHoneyRolls(count: number): void {
+    this.state.stamina = Math.min(TUNING.stamina.max, this.state.stamina + 25 * count);
+  }
 
   applyImpact(damage: number): void {
     nonNegative(damage, 'impact');
@@ -133,7 +163,10 @@ export class GoatAbilities {
       flingTongue: pressed.flingTongue && !s.previous.flingTongue,
     };
     s.previous = pressed;
-    if (facts.grounded) s.flippedThisAir = false;
+    if (facts.grounded) {
+      s.flippedThisAir = false;
+      delete s.airPressAt;
+    }
 
     if (rising.flop && !s.knockedDown && s.flopCooldown <= 0) {
       s.balance = 0;
@@ -143,6 +176,7 @@ export class GoatAbilities {
       this.bus.emit('ability:used', { name: 'flop' });
     }
     if (s.knockedDown) {
+      delete s.airPressAt;
       s.recoverWait = Math.max(0, s.recoverWait - dt);
       if (s.recoverWait <= 0) {
         s.balance = clamp(s.balance + c.balance.recoverPerSecond * dt, 0, c.balance.max);
@@ -168,26 +202,41 @@ export class GoatAbilities {
     const sprinting = Boolean(intent.sprint) && facts.grounded && !climbing && s.stamina > 0 &&
       (canStart || s.regenWait > 0);
     let drainRate = 0;
-    if (climbing) drainRate += c.stamina.climbDrain * (options.wallChalkUnlocked ? c.progression.wallChalkDrainFactor : 1);
+    if (climbing) {
+      const effort = clamp(facts.climbEffort ?? 1, 0, 1);
+      drainRate += c.stamina.climbDrain * (.35 + .65 * effort) *
+        (options.wallChalkUnlocked ? c.progression.wallChalkDrainFactor : 1);
+    }
     if (sprinting) drainRate += c.stamina.sprintDrain;
     commands.setClimb = climbing;
     commands.setSprint = sprinting;
 
-    if (rising.jump) {
+    if (climbing || !options.glideUnlocked) delete s.airPressAt;
+    if (rising.jump && intent.glide && options.glideUnlocked && !climbing &&
+        !facts.grounded && !facts.canCoyoteJump && !facts.landingSoon && !s.flippedThisAir) s.airPressAt = s.clock;
+    // A second tap flips on release. Holding the same button opens the sail.
+    const tap = s.airPressAt !== undefined && !pressed.jump && s.clock - s.airPressAt < c.glide.holdSeconds;
+    if (s.airPressAt !== undefined && (!pressed.jump || s.clock - s.airPressAt >= c.glide.holdSeconds)) {
+      delete s.airPressAt;
+    }
+    if (rising.jump || tap) {
       if (climbing) {
         commands.jump = { kind: 'wall-kick' };
         commands.setClimb = false;
         this.bus.emit('ability:used', { name: 'wall-kick' });
       } else if (facts.grounded || facts.canCoyoteJump) {
         commands.jump = { kind: 'jump' };
-      } else if (facts.airborneTime >= 0.12 && !s.flippedThisAir) {
+      } else if (facts.landingSoon) {
+        delete s.airPressAt;
+        commands.jump = { kind: 'buffered-jump' };
+      } else if (facts.airborneTime >= 0.12 && !s.flippedThisAir && s.airPressAt === undefined) {
         s.flippedThisAir = true;
         commands.jump = { kind: 'flip' };
         this.bus.emit('ability:used', { name: 'flip' });
       }
     }
     commands.setGlide = Boolean(intent.glide) && Boolean(options.glideUnlocked) &&
-      !facts.grounded && facts.airborneTime >= c.glide.minAirTime && !climbing;
+      !facts.grounded && facts.airborneTime >= c.glide.minAirTime && !climbing && s.airPressAt === undefined;
 
     // Headbutts are charged while held, fired once on release or exhaustion.
     const holdingCharge = Boolean(intent.chargeHeadbutt);
@@ -255,6 +304,10 @@ export class GoatAbilities {
     ];
     for (const key of numeric) (next as unknown as Record<string, unknown>)[key] = requireNumber(obj[key], `abilities.${key}`);
     for (const key of ['knockedDown', 'charging', 'flippedThisAir'] as const) next[key] = requireBoolean(obj[key], `abilities.${key}`);
+    if (obj.airPressAt !== undefined) {
+      next.airPressAt = requireNumber(obj.airPressAt, 'abilities.airPressAt');
+      if (next.airPressAt < 0 || next.airPressAt > next.clock) throw new RangeError('invalid air press time');
+    }
     if (obj.tongueTarget !== null) next.tongueTarget = requireString(obj.tongueTarget, 'abilities.tongueTarget');
     if (!Array.isArray(obj.bleatTimes) || obj.bleatTimes.length > TUNING.bleat.maxBleatsPerWindow) {
       throw new RangeError('invalid bleat history');

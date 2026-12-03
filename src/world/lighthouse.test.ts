@@ -10,7 +10,7 @@ import { instantiateLibraryModel, keeperCottageFoundationGeometry,
 import { BUILDING_RAMP, TOON_RAMP } from './visual-props';
 import { bakeLibraryPropGeometry } from './library-props';
 import { gridSample } from './terrain';
-import { keeperCottagePiers, lighthouseAccess } from './lighthouse-access';
+import { keeperCottagePiers, lighthouseAccess, lighthouseModelY } from './lighthouse-access';
 import { buildRapierColliders } from './colliders';
 import { accessArrows, accessPathVisual } from './visual-access-path';
 
@@ -24,12 +24,34 @@ function renderedCapeSurface(view: ReturnType<typeof createWorldScene>, scale: n
 }
 
 describe('Old Lighthouse painting rebuild', () => {
+  it('ships the rowboat hull and its authored colour palette in the same response', () => {
+    const pack = 'public/assets/library/kenney/watercraft-kit/';
+    const model = readFileSync(pack + 'boat-row-small.glb');
+    const jsonEnd = 20 + model.readUInt32LE(12);
+    const gltf = JSON.parse(model.toString('utf8', 20, jsonEnd));
+    const paint = gltf.materials[0].pbrMetallicRoughness.baseColorTexture;
+    const image = gltf.images[gltf.textures[paint.index].source];
+    expect(image.uri).toBeUndefined();
+    expect(image.mimeType).toBe('image/png');
+    const view = gltf.bufferViews[image.bufferView];
+    expect(view.buffer).toBe(0);
+    const start = jsonEnd + 8 + view.byteOffset;
+    expect(model.subarray(start, start + view.byteLength)).toEqual(readFileSync(pack + 'Textures/colormap.png'));
+  });
+
   it('keeps the full painted chevrons flush across the curved ramp triangles', () => {
     const island = generateIsland();
     const scale = island.size / 600;
     const tower = island.props.find(prop => prop.kind === 'lighthouse')!;
     const sections = lighthouseAccess(tower, (x, z) => gridSample(island, x, z));
-    const ramp = accessPathVisual('test-ramp', [sections], [], .34 * scale, scale, 0xffffff, 0xffffff);
+    const gallery = lighthouseModelY(tower, 19.95);
+    const landing = sections.at(-1)!;
+    const at = tower.transform.position;
+    expect(landing.inner.y).toBeCloseTo(gallery, 5);
+    expect(landing.outer.y).toBeCloseTo(gallery, 5);
+    expect(Math.hypot(landing.inner.x - at.x, landing.inner.z - at.z)).toBeLessThan(3.35 * .98 * scale);
+    expect(sections.every(section => section.outer.y <= gallery)).toBe(true);
+    const ramp = accessPathVisual('test-ramp', [sections], [], .27 * scale, scale, 0xffffff, 0xffffff);
     const paint = accessArrows(sections, scale, 0xffffff).geometry;
     const positions = paint.getAttribute('position');
     const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, .5 * scale);
@@ -199,21 +221,20 @@ describe('Old Lighthouse painting rebuild', () => {
 
   it('contains a scene-complete fallback, faceted grey rocks and no flat cave cap', () => {
     const island = generateIsland({ seed: 'billy-isle', resolution: 97 });
-    const view = createWorldScene(island);
+    const view = createWorldScene(island, { cullingDistance: 340 });
     const hero = view.group.getObjectByName('old-lighthouse-hero') as THREE.Group;
     expect(hero).toBeInstanceOf(THREE.Group);
     for (const name of [
       'lighthouse-winding-dirt-path',
       'lighthouse-keeper-cottage',
-      'keeper-cottage-red-tiled-gable',
+      'keeper-cottage-kit-house',
       'lighthouse-glowing-lantern-room',
       'lighthouse-recessed-sea-cave',
       'lighthouse-golden-goat-relic',
-      'lighthouse-planked-dock-fallback',
-      'lighthouse-dock-piles',
+      'lighthouse-pirate-kit-dock',
       'lighthouse-red-white-life-ring',
-      'lighthouse-rowboat-fallback',
-      'lighthouse-leaning-shipwreck-fallback',
+      'lighthouse-watercraft-kit-rowboat',
+      'lighthouse-pirate-kit-shipwreck',
       'lighthouse-cliff-boulders',
       'lighthouse-lookout-cliff-braces-and-landing',
       'lighthouse-keeper-stair',
@@ -230,15 +251,70 @@ describe('Old Lighthouse painting rebuild', () => {
     expect(grey.geometry.getAttribute('normal').count).toBeGreaterThan(0);
     expect((grey.material as THREE.MeshLambertMaterial).color.getHex()).not.toBe(0x000000);
 
+    const tower = island.props.find(p => p.kind === 'lighthouse')!.transform.position;
+    const camera = new THREE.PerspectiveCamera(65, 16 / 9, .1, 1200);
+    camera.position.set(tower.x + 12, tower.y + 4, tower.z + 18);
+    camera.lookAt(tower.x, tower.y, tower.z);
+    view.updateCulling(camera);
     const meshes: THREE.Mesh[] = [];
-    view.group.traverse(item => {
-      if (item instanceof THREE.Mesh) meshes.push(item);
+    view.group.traverseVisible(item => {
+      if (item instanceof THREE.Mesh && (!(item instanceof THREE.InstancedMesh) || item.count)) meshes.push(item);
     });
     const shadows = meshes.filter(item => item.castShadow).length;
-    // New decorative pieces are merged/instanced, never a shadow pass per boulder.
+    // Include every active batch, even ones outside the lens. Models culled
+    // in distant districts cannot contribute draws to the lighthouse fallback.
+    expect(meshes).toContain(grey);
     expect(shadows).toBeLessThan(20);
     expect(meshes.length + shadows).toBeLessThan(180);
+    camera.position.set(40, 89, 218);
+    camera.lookAt(tower.x, tower.y, tower.z);
+    view.updateCulling(camera);
+    const towers: THREE.InstancedMesh[] = [];
+    view.group.traverseVisible(o => {
+      if (o instanceof THREE.InstancedMesh && /^(props|render-near|render-far)-lighthouse$/.test(o.name) && o.count)
+        towers.push(o);
+    });
+    expect(towers.length, 'the striped tower remains inside its stairs when seen from town').toBeGreaterThan(0);
     view.dispose();
+  });
+
+  it.each([
+    { seed: 'billy-isle', size: 600, resolution: 193 },
+    { seed: 'lighthouse-cape', size: 400, resolution: 97 },
+    { seed: 'sea-cave', size: 850, resolution: 193 },
+  ])('joins the dock planks and their collision across both seams at $size m', async options => {
+    await RAPIER.init();
+    const island = generateIsland(options);
+    const decks = island.props.filter(p => p.poiId === 'old-lighthouse' && p.kind === 'dock');
+    const scale = island.size / 600;
+    const view = createWorldScene(island);
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    try {
+      const { props } = buildRapierColliders(world, island);
+      const painted = view.group.getObjectByName('lighthouse-static-painted-landmarks')!;
+      view.group.updateMatrixWorld(true);
+      const art = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+      expect(decks).toHaveLength(3);
+      for (let i = 1; i < decks.length; i++) {
+        const before = decks[i - 1]!, after = decks[i]!;
+        const p = before.transform.position, q = after.transform.position;
+        const seam = p.z + before.size.z / 2;
+        const top = p.y + before.size.y / 2;
+        expect(q.x).toBe(p.x);
+        expect(q.z - after.size.z / 2).toBeCloseTo(seam, 6);
+        expect(q.y + after.size.y / 2).toBeCloseTo(top, 6);
+        for (const across of [-.35, 0, .35]) {
+          for (const [deck, dz] of [[before, -.06], [after, .06]] as const) {
+            const x = p.x + across * deck.size.x, z = seam + dz * scale;
+            art.ray.origin.set(x, top + scale, z);
+            const hit = art.intersectObject(painted)[0];
+            expect(hit?.point.y).toBeCloseTo(top, 4);
+            const ray = new RAPIER.Ray(art.ray.origin, art.ray.direction);
+            expect(props.get(deck.id)!.castRay(ray, 2 * scale, true)).toBeCloseTo(scale, 4);
+          }
+        }
+      }
+    } finally { view.dispose(); world.free(); }
   });
 
   it('replaces the opaque GLB pane at its real radius and lights it from the live sky phase', async () => {

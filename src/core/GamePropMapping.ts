@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { ROOFTOP_SPAN_PREFIX } from '../world/rooftop-course';
 import type { GigPropSpawn } from '../gigs';
 import type { PropDescriptor } from '../world';
+import { isSodaBarrel } from '../world/types';
 import {
   PropFactory, BUILD_PIECE_SIZES, DEFAULT_CRATE_SIZE, SURFACE_HALF_EXTENTS,
   type BuildPieceType, type Size3,
@@ -18,40 +20,12 @@ function fitRoot(root: THREE.Group, size: Size3, nominal: Size3): THREE.Group {
   return root;
 }
 
-/** Legacy PropFactory toy art is a failure fallback only, never the normal world view. */
-function legacyWorldProp(factory: PropFactory,
-  prop: Pick<PropDescriptor, 'kind' | 'size'>): THREE.Group {
-  switch (prop.kind) {
-    case 'crate':
-      return fitRoot(factory.createCrate(), prop.size, DEFAULT_CRATE_SIZE);
-    case 'barrel':
-      return fitRoot(factory.createGigProp(DEFAULT_CRATE_SIZE, 'barrel'),
-        prop.size, DEFAULT_CRATE_SIZE);
-    case 'hay-bale':
-      return fitRoot(factory.createGigProp(DEFAULT_CRATE_SIZE, 'hay'),
-        prop.size, DEFAULT_CRATE_SIZE);
-    case 'ramp':
-      return fitRoot(factory.createBuildPiece('ramp'), prop.size, BUILD_PIECE_SIZES.ramp);
-    case 'trampoline':
-      return fitRoot(factory.createTrampoline(), prop.size, {
-        x: SURFACE_HALF_EXTENTS.x * 2, y: SURFACE_HALF_EXTENTS.y * 2,
-        z: SURFACE_HALF_EXTENTS.z * 2,
-      });
-    default:
-      return fitRoot(factory.createCrate(), prop.size, DEFAULT_CRATE_SIZE);
-  }
-}
-
-/** World instances use the World Lab GLB, centred on their collider and yaw. */
 export function createWorldLibraryProp(factory: PropFactory,
   prop: Pick<PropDescriptor, 'kind' | 'size' | 'color'> & { id?: string }): THREE.Group | null {
-  if (!WORLD_LIBRARY_KINDS.has(prop.kind)) return null;
-  // Timber model rises toward local -Z. The main tread plane runs from
-  // 5.48% to 100.31% of its overall fitted height at the two ends.
-  const artFit = prop.kind === 'ramp' && prop.id?.startsWith('downtown-bleatsville-ramp-')
-    ? { yaw: Math.PI, treadElevations: [.0548, 1.0031] as const } : undefined;
-  return factory.createWorldProp(prop.kind as WorldLibraryPropKind, prop.size, prop.color,
-    () => legacyWorldProp(factory, prop), artFit);
+  if (!WORLD_LIBRARY_KINDS.has(prop.kind) || prop.id?.startsWith(ROOFTOP_SPAN_PREFIX)) return null;
+  const root = factory.createWorldProp(prop.kind as WorldLibraryPropKind, prop.size, prop.color);
+  if (isSodaBarrel(prop)) factory.addSodaLabel(root, prop.size);
+  return root;
 }
 
 export function createBoardLibraryProp(factory: PropFactory): THREE.Group {
@@ -59,10 +33,11 @@ export function createBoardLibraryProp(factory: PropFactory): THREE.Group {
 }
 
 export function createSurfaceLibraryProp(factory: PropFactory,
-  marker: Pick<SurfaceMarker, 'kind' | 'halfExtents' | 'artAtGround'>): THREE.Group {
+  marker: Pick<SurfaceMarker, 'kind' | 'halfExtents' | 'farmSpringboard'>): THREE.Group {
+  if (marker.farmSpringboard) return factory.createFarmSpringboard(marker.halfExtents);
   return marker.kind === 'trampoline'
     ? factory.createTrampoline(marker.halfExtents)
-    : factory.createLaunchPad(marker.halfExtents, marker.artAtGround);
+    : factory.createLaunchPad(marker.halfExtents);
 }
 
 export function createSpawnLibraryProp(factory: PropFactory,

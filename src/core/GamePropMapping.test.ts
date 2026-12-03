@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PropFactory, BUILD_PIECE_SIZES, DEFAULT_CRATE_SIZE } from '../props';
 import { HEIST_BALE_SIZE, type WorldLibraryPropKind } from '../props/PropFactory';
 import { buildRapierColliders, createWorldScene, generateIsland } from '../world';
+import { rooftopCatwalk } from '../world/visual-rooftop-course';
 import * as hoofingtonArt from '../world/visual-hoofington';
 import { PROP_LIBRARY_MODELS } from '../world/library-props';
 import { fitLibraryModel, isAuthoredLibraryAsset } from '../world/library-fit';
@@ -33,7 +34,7 @@ describe('GameView factory prop mapping', () => {
     const f = factory();
     try {
       const halfExtents = { x: 2.1, y: .23, z: 2.1 };
-      const root = createSurfaceLibraryProp(f, { kind: 'launch', halfExtents, artAtGround: true });
+      const root = createSurfaceLibraryProp(f, { kind: 'launch', halfExtents, farmSpringboard: true });
       const bounds = new THREE.Box3().setFromObject(root);
       expect(bounds.min.y).toBeCloseTo(-halfExtents.y, 3);
       expect(bounds.max.y).toBeGreaterThan(halfExtents.y);
@@ -233,8 +234,10 @@ describe('world props use World Lab art rather than gig/build toys', () => {
       })!;
       const placeholder = root.children[0]!.children[0] as THREE.Mesh;
       const material = placeholder.material as THREE.MeshToonMaterial;
-      expect(material.color.getHex()).toBe(kind === 'fence' ? 0xffffff : 0x728f43);
-      expect(material.vertexColors).toBe(kind === 'fence');
+      expect(material.vertexColors).toBe(true);
+      expect(placeholder.geometry.userData.sourceKit).toBe(PROP_LIBRARY_MODELS[kind]);
+      const tint = new THREE.Color(0x728f43).lerp(new THREE.Color(0xffffff), .82);
+      expect(material.color.getHex()).toBe(PROP_LIBRARY_MODELS[kind].includes('/kenney/') ? tint.getHex() : 0xffffff);
       expect(root.userData.assetStatus).toBe('loading');
     }
     await f.whenReady();
@@ -243,12 +246,12 @@ describe('world props use World Lab art rather than gig/build toys', () => {
     f.dispose();
   });
 
-  it('uses the Lab fit, footprint, floor and paint for every model', async () => {
+  it('fits the footprint, floor and paint of the props that sit on flat ground', async () => {
     const f = new PropFactory({
       loadModel: async url => mockWorldModel(url), assetBaseUrl: assetBase,
     });
     const size = { x: 9.2, y: 1.85, z: .35 };
-    const cases = worldKinds.map(kind => {
+    const cases = worldKinds.filter(kind => kind !== 'ramp').map(kind => {
       const root = createWorldLibraryProp(f, { kind, size, color: 0x8e6739 })!;
       root.position.set(12, 4, -8);
       return { kind, root };
@@ -292,7 +295,7 @@ describe('world props use World Lab art rather than gig/build toys', () => {
     f.dispose();
   });
 
-  it('aligns the four Downtown service ramp models with their walkable colliders', async () => {
+  it('places every timber tread on its walkable collider before and after the GLB loads', async () => {
     await RAPIER.init();
     const island = generateIsland();
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -302,37 +305,43 @@ describe('world props use World Lab art rather than gig/build toys', () => {
     const f = new PropFactory({ loadModel: async () => scene, assetBaseUrl: assetBase });
     try {
       const { props } = buildRapierColliders(world, island);
-      const ramps = island.props.filter(prop => prop.kind === 'ramp'
-        && prop.id.startsWith('downtown-bleatsville-ramp-'));
-      expect(ramps.map(prop => prop.id)).toEqual([41, 43, 51, 53]
-        .map(index => 'downtown-bleatsville-ramp-' + index));
+      const ramps = island.props.filter(prop => prop.kind === 'ramp');
+      expect(ramps.map(prop => prop.id)).toEqual(expect.arrayContaining([
+        ...[41, 43, 51, 53].map(index => 'downtown-bleatsville-ramp-' + index),
+        ...[0, 1, 2, 3].map(index => 'downtown-courier-span-' + index),
+        'roadside-yard-layby-runup-ramp',
+      ]));
       const models = ramps.map(prop => {
-        const root = createWorldLibraryProp(f, prop)!;
+        const root = createWorldLibraryProp(f, prop);
+        if (!root) return rooftopCatwalk({ ...island, props: [prop] })!.mesh;
         const { position, rotationY } = prop.transform;
         root.position.set(position.x, position.y, position.z);
         root.rotation.y = rotationY;
         return root;
       });
-      await f.whenReady();
       const down = new THREE.Vector3(0, -1, 0);
-      for (const [index, prop] of ramps.entries()) {
+      const checkTreads = (status: 'loading' | 'ready') => ramps.forEach((prop, index) => {
         const collider = props.get(prop.id)!;
         const root = models[index]!;
-        expect(root.userData.assetStatus, prop.id).toBe('ready');
+        if (root.name !== 'downtown-rooftop-catwalk') expect(root.userData.assetStatus, prop.id).toBe(status);
         root.updateMatrixWorld(true);
         const treads = [.005, .02, .05, .25, .75, .95, .98, .995].map(fraction => {
           const origin = new THREE.Vector3(0, prop.size.y, (fraction - .5) * prop.size.z)
-            .applyMatrix4(root.matrixWorld);
+            .applyAxisAngle(new THREE.Vector3(0, 1, 0), prop.transform.rotationY)
+            .add(prop.transform.position);
           const ray = new THREE.Raycaster(origin, down);
           const tread = ray.intersectObject(root, true)[0];
           const support = collider.castRay(new RAPIER.Ray(origin, down), prop.size.y * 2, false);
           expect(tread, prop.id).toBeDefined();
           expect(support, prop.id).toBeGreaterThan(0);
-          expect(Math.abs(tread!.distance - support), prop.id + ':' + fraction).toBeLessThan(.01);
+          expect(Math.abs(tread!.distance - support), status + ' ' + prop.id + ':' + fraction).toBeLessThan(.01);
           return tread!.point.y;
         });
         expect(treads.at(-1)!, prop.id).toBeGreaterThan(treads[0]!);
-      }
+      });
+      checkTreads('loading');
+      await f.whenReady();
+      checkTreads('ready');
     } finally {
       f.dispose();
       world.free();

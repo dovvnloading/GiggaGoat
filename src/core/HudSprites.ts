@@ -1,20 +1,25 @@
 /** Public HUD sprite names are centralized here; paths never depend on the page's URL. */
 export const HUD_SPRITES = {
-  sizeMeterFrame: 'hud/size_meter_frame',
+  sizeMeterFrame: 'player/growth_frame',
+  growthFill: 'player/growth_fill',
+  growthBanner: 'hud/banner_purple',
+  tierPurple: 'hud/tab_pill_purple',
+  tierBrown: 'hud/tab_pill_brown',
+  tierGold: 'hud/tab_pill_gold',
   scoreStarburst: 'hud/score_starburst',
   minimapRing: 'hud/minimap_ring',
   gigCard: 'hud/gig_card',
-  staminaRing: 'hud/stamina_ring',
+  staminaRing: 'player/stamina_dial',
   hotbarTray: 'hud/hotbar_tray',
   hotbarSlot: 'hud/hotbar_slot',
   hotbarSlotSelected: 'hud/hotbar_slot_selected',
   promptPill: 'hud/prompt_pill',
   keyBadge: 'hud/key_badge',
-  goatKid: 'icons/goat_kid',
-  goatBilly: 'icons/goat_billy',
-  goatBig: 'icons/goat_big',
-  goatGigga: 'icons/goat_gigga',
-  staminaHooves: 'icons/stamina_hooves',
+  goatKid: 'player/goat_kid',
+  goatBilly: 'player/goat_billy',
+  goatBig: 'player/goat_big',
+  goatGigga: 'player/goat_gigga',
+  staminaHooves: 'player/hoof_emblem',
   hayFloor: 'icons/hay_floor',
   fenceWall: 'icons/fence_wall',
   hayRamp: 'icons/hay_ramp',
@@ -50,7 +55,7 @@ export function hudSpriteImage(name: HudSpriteName, className: string): string {
     hudSpriteUrl(name) + '" alt="" aria-hidden="true" draggable="false">';
 }
 
-/** Set CSS custom properties once for the full-panel images and nine-slice pills. */
+/** Set CSS custom properties once for the painted HUD artwork. */
 export function hudSpriteVariables(): string {
   return Object.entries(HUD_SPRITES).map(([key, name]) =>
     '--gg-' + key + ':url("' + hudSpriteUrl(name) + '")').join(';');

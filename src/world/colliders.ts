@@ -1,17 +1,64 @@
+import { copperClawColliders } from './copper-claw';
+import { vergeLampColliders } from './verge-lamps';
+import { mountainShelfRoots } from './mountain-bedrock';
 import RAPIER from '@dimforge/rapier3d-compat';
 import type {
-  ColliderBuild, ColliderDescriptor, IslandData, PropColliderDescriptor, PropDescriptor,
+  ColliderBuild, ColliderDescriptor, HeightfieldColliderDescriptor, IslandData, PropColliderDescriptor, PropDescriptor,
 } from './types';
 import { makeDamColliderDescriptors } from './the-dam';
-import { makeGradedBridgeColliders } from './roads';
+import { makeGradedBridgeColliders, makeLocalStreets } from './roads';
+import { neighborhoodPaving } from './visual-neighborhoods';
+import { surfaceTrailBanks } from './route-terrain';
 import { roadRibbonData } from './road-ribbons';
+import { downtownVergeData, downtownFrontageData } from './downtown-verge';
+import { hoofingtonVergeData } from './hoofington-verge';
+import { hoofingtonFieldStacks } from './hoofington-entrances';
 import { accessSlabs } from './access-path';
 import { BOARDWALK_SHORE_GUARD_ID, BOARDWALK_SHORE_ID, boardwalkShoreEntry,
   boardwalkWheelSupports } from './boardwalk';
 import { pinesLogEntryColliders } from './pines-log-access';
 import { LIGHTHOUSE_ACCESS_GUARD_ID, LIGHTHOUSE_ACCESS_ID, keeperCottagePierColliders, lighthouseAccess,
-  lighthouseFoundationDepth, lighthouseOuterGuard } from './lighthouse-access';
+  lighthouseFoundationDepth, lighthouseGuards, lighthouseModelY, lighthouseUpperColliders } from './lighthouse-access';
 import { gridSample } from './terrain';
+import siloMesh from './silo-collision.json';
+import mountainCave from './mountain-cave-collision.json';
+import lookoutMesh from './lookout-collision.json';
+import { LANTERN_HEIGHT } from './lantern';
+
+function siloCollider(prop: PropDescriptor): PropColliderDescriptor {
+  // Same centred fit as the sourced district mesh. Preserve the wall facets,
+  // raised bands, pipe, ladder and roof as a single continuous contact surface.
+  const { size } = prop;
+  const scale = [size.x * .96, size.y * .98, size.z * .96];
+  const vertices = Float32Array.from(siloMesh.positions, (n, i) => n / siloMesh.units * scale[i % 3]!);
+  return { id: prop.id, shape: 'trimesh', transform: prop.transform, size, body: prop.body,
+    vertices, indices: Uint32Array.from(siloMesh.triangles) };
+}
+
+function lookoutCollider(prop: PropDescriptor): PropColliderDescriptor {
+  // Baked from the same 98%-fitted GLB used by the renderer. The original
+  // solid box filled the tower interior and made its deck inaccessible.
+  const scale = [prop.size.x, prop.size.y, prop.size.z];
+  const vertices = Float32Array.from(lookoutMesh.positions, (n, i) => n / lookoutMesh.units * scale[i % 3]!);
+  return { id: prop.id, shape: 'trimesh', transform: prop.transform, size: prop.size, body: prop.body,
+    vertices, indices: Uint32Array.from(lookoutMesh.triangles) };
+}
+
+function lookoutLadder(prop: PropDescriptor): PropColliderDescriptor {
+  const { position, rotationY } = prop.transform;
+  // Extend below the base so uneven ground cannot leave a gap under the ladder.
+  const belowBase = prop.size.y * 4 / 24;
+  const height = prop.size.y * 17.25 / 24 + belowBase;
+  // Keep the goat clear of the projecting floor lip while it crests the deck.
+  const offset = prop.size.z * 4.6 / 9;
+  return {
+    id: prop.id + '-ladder', shape: 'cuboid', body: prop.body, climbEffortScale: .2,
+    transform: { position: { x: position.x + Math.sin(rotationY) * offset,
+      y: position.y - prop.size.y / 2 - belowBase + height / 2,
+      z: position.z + Math.cos(rotationY) * offset }, rotationY },
+    size: { x: prop.size.x * 2.2 / 9, y: height, z: prop.size.z * .15 / 9 },
+  };
+}
 
 function hull(prop: PropDescriptor): Float32Array {
   const { x, y, z } = prop.size;
@@ -49,29 +96,24 @@ const SEA_CAVE_BLOCKS: readonly CaveBlock[] = [
   ['lintel', [-.54, .18, -.56], [.54, .50, .56]],
 ];
 
-// Solid rockDark blocks measured in cave-arch.glb. The rough perimeter
-// stones and hanging lantern can overhang these structural cores.
-const MOUNTAIN_CAVE_BLOCKS: readonly CaveBlock[] = [
-  ['left-jamb', [-5.06, 0, -3.05], [-2.86, 6.4, 2.05]],
-  ['right-jamb', [2.86, 0, -3.05], [5.06, 6.4, 2.05]],
-  ['lintel', [-5.225, 6.6, -2.75], [5.225, 8, 2.35]],
-];
-
-function fitMountainCavePoint([x, y, z]: CavePoint): CavePoint {
-  // Match bakeLibraryPropGeometry's centred 98% fit, including the
-  // lantern at +Z in the source bounds.
-  return [x * .98 / 11, (y - 4.005) * .98 / 8.01, (z - .385) * .98 / 6.87];
+function mountainCaveColliders(prop: PropDescriptor): PropColliderDescriptor[] {
+  const scale = [prop.size.x, prop.size.y, prop.size.z];
+  return (['arch', 'rear'] as const).map(part => {
+    const mesh = mountainCave[part];
+    return {
+      id: part === 'rear' ? prop.id : prop.id + '-arch',
+      shape: 'trimesh', size: prop.size, body: prop.body, transform: prop.transform,
+      vertices: Float32Array.from(mesh.positions, (n, i) => n * scale[i % 3]! / mountainCave.units),
+      indices: Uint32Array.from(mesh.triangles),
+    };
+  });
 }
 
-function caveArchColliders(prop: PropDescriptor): PropColliderDescriptor[] {
+function seaCaveColliders(prop: PropDescriptor): PropColliderDescriptor[] {
   const { position, rotationY } = prop.transform;
   const { size } = prop;
   const cos = Math.cos(rotationY), sin = Math.sin(rotationY);
-  const mountain = prop.poiId === 'mt-gigga';
-  const blocks = mountain ? MOUNTAIN_CAVE_BLOCKS : SEA_CAVE_BLOCKS;
-  return blocks.map(([part, low, high]) => {
-    const min = mountain ? fitMountainCavePoint(low) : low;
-    const max = mountain ? fitMountainCavePoint(high) : high;
+  return SEA_CAVE_BLOCKS.map(([part, min, max]) => {
     const x = (min[0] + max[0]) * size.x / 2;
     const y = (min[1] + max[1]) * size.y / 2;
     const z = (min[2] + max[2]) * size.z / 2;
@@ -88,19 +130,53 @@ function caveArchColliders(prop: PropDescriptor): PropColliderDescriptor[] {
   });
 }
 
+/** Shared primitive for ordinary scenery, including outer-street lots. */
+export function sceneryCollider(prop: PropDescriptor): PropColliderDescriptor {
+  const size = { ...prop.size };
+  let transform = prop.transform;
+  if (prop.kind === 'tree-pine' || prop.kind === 'tree-oak') {
+    size.z = size.x = Math.min(1.8, prop.size.x * .4);
+  } else if (prop.kind === 'lamp') {
+    size.z = size.x = Math.min(.76, prop.size.x);
+    size.y = LANTERN_HEIGHT;
+    const base = transform.position.y - prop.size.y / 2;
+    transform = { ...transform, position: { ...transform.position, y: base + size.y / 2 } };
+  }
+  const shape = prop.kind === 'ramp' ? 'convex' : prop.shape;
+  return { id: prop.id, shape, transform, size, body: prop.body,
+    ...(prop.restitution === undefined ? {} : { restitution: prop.restitution }),
+    ...(shape === 'convex' ? { vertices: hull(prop) } : {}) };
+}
+
 /** Plain geometry for the Rapier adapter and for debugging/integration. */
 export function makeColliderDescriptors(island: IslandData): ColliderDescriptor[] {
+  return [makeHeightfieldCollider(island), ...makePropColliderDescriptors(island), ...mountainShelfRoots(island), ...vergeLampColliders(island), ...copperClawColliders(island), ...fieldStackColliders(island)];
+}
+
+export function makeHeightfieldCollider(island: IslandData): HeightfieldColliderDescriptor {
   const n = island.resolution;
   // Rapier's heightfield buffer is column-major; the public height grid is row-major.
   const rapierHeights = new Float32Array(n * n);
   for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
     rapierHeights[x * n + z] = island.heights[z * n + x]!;
   }
-  const colliders: ColliderDescriptor[] = [{
+  return {
     shape: 'heightfield', rows: n - 1, cols: n - 1, heights: rapierHeights,
     scale: { x: island.size, y: 1, z: island.size },
     position: { x: 0, y: 0, z: 0 },
-  }];
+  };
+}
+
+export function fieldStackColliders(island: IslandData): PropColliderDescriptor[] {
+  return hoofingtonFieldStacks(island).map(({position, size, yaw}, i) => ({
+    id: 'hoofington-field-stack-' + i, shape: 'cylinder', surface: 'soft',
+    transform: {position, rotationY: yaw}, body: {type: 'static'},
+    size: {x: size.x * .96, y: size.y * .98, z: size.z * .96},
+  }));
+}
+
+export function makePropColliderDescriptors(island: IslandData): PropColliderDescriptor[] {
+  const colliders: PropColliderDescriptor[] = [];
   const bridgeDecks = makeGradedBridgeColliders(island);
   for (const deck of roadRibbonData(island, 'road').pavedBridgeDecks) bridgeDecks.set(deck.id, deck);
   for (const prop of island.props) {
@@ -109,40 +185,47 @@ export function makeColliderDescriptors(island: IslandData): ColliderDescriptor[
       continue;
     }
     if (!prop.collidable) continue;
+    if (prop.kind === 'silo' && prop.poiId === 'hoofington') {
+      colliders.push(siloCollider(prop));
+      continue;
+    }
+    if (prop.kind === 'lookout' && prop.poiId === 'whispering-pines') {
+      colliders.push(lookoutCollider(prop), lookoutLadder(prop));
+      continue;
+    }
     const bridgeDeck = bridgeDecks.get(prop.id);
     if (bridgeDeck) {
       colliders.push(bridgeDeck);
       continue;
     }
-    const shape = prop.kind === 'ramp' ? 'convex' : prop.shape;
-    const size = { ...prop.size };
-    if (prop.kind === 'tree-pine' || prop.kind === 'tree-oak') {
-      size.x = Math.min(1.8, prop.size.x * 0.4);
-      size.z = size.x;
-    } else if (prop.kind === 'lamp') {
-      size.x = Math.min(0.76, prop.size.x);
-      size.z = size.x;
-    }
-    let transform = prop.transform;
+    const collider = sceneryCollider(prop);
+    const { size } = collider;
+    let transform = collider.transform;
     if (prop.kind === 'lighthouse') {
       const depth = lighthouseFoundationDepth(island, prop);
-      size.y += depth;
+      const floor = transform.position.y - size.y / 2 - depth;
+      const top = lighthouseModelY(prop, 1.08);
+      size.y = top - floor;
       transform = {
         ...transform,
-        position: { ...transform.position, y: transform.position.y - depth / 2 },
+        position: { ...transform.position, y: (floor + top) / 2 },
       };
       const path = lighthouseAccess(prop, (x, z) => gridSample(island, x, z));
       const scale = island.size / 600;
-      const outerGuard = lighthouseOuterGuard(path, scale);
-      colliders.push(...accessSlabs(LIGHTHOUSE_ACCESS_ID, path, .34 * scale),
-        ...accessSlabs(LIGHTHOUSE_ACCESS_GUARD_ID, outerGuard, 1.22 * scale));
+      colliders.push(...lighthouseUpperColliders(prop), ...accessSlabs(LIGHTHOUSE_ACCESS_ID, path, .27 * scale),
+        ...lighthouseGuards(path, scale).flatMap((guard, index) =>
+          accessSlabs(LIGHTHOUSE_ACCESS_GUARD_ID + index + '-', guard, 1.22 * scale)));
     }
     if (prop.kind === 'cottage' && prop.poiId === 'old-lighthouse') {
       colliders.push(...keeperCottagePierColliders(island, prop));
     }
     if (prop.kind === 'cave-mouth') {
       // The jambs and lintel leave the centre open all the way to the existing back wall.
-      colliders.push(...caveArchColliders(prop));
+      if (prop.poiId === 'mt-gigga') {
+        colliders.push(...mountainCaveColliders(prop));
+        continue;
+      }
+      colliders.push(...seaCaveColliders(prop));
       size.x = prop.size.x * 0.65;
       size.y = prop.size.y * 0.72;
       size.z = prop.size.z * 0.12;
@@ -159,11 +242,7 @@ export function makeColliderDescriptors(island: IslandData): ColliderDescriptor[
     if (prop.kind === 'log-bridge' && prop.poiId === 'whispering-pines') {
       colliders.push(...pinesLogEntryColliders(island, prop));
     }
-    const collider: PropColliderDescriptor = {
-      id: prop.id, shape, transform, size, body: prop.body,
-      ...(prop.restitution === undefined ? {} : { restitution: prop.restitution }),
-      ...(shape === 'convex' ? { vertices: hull(prop) } : {}),
-    };
+    collider.transform = transform;
     colliders.push(collider);
   }
   const boardwalkEntry = boardwalkShoreEntry(island);
@@ -186,17 +265,20 @@ export function addRapierPropCollider(world: RAPIER.World,
   } else if (collider.shape === 'cylinder') {
     desc = RAPIER.ColliderDesc.cylinder(
       collider.size.y / 2, Math.max(collider.size.x, collider.size.z) / 2);
+  } else if (collider.shape === 'trimesh') {
+    desc = RAPIER.ColliderDesc.trimesh(collider.vertices!, collider.indices!, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES);
   } else {
     const hullDesc = RAPIER.ColliderDesc.convexHull(collider.vertices!);
     if (!hullDesc) throw new Error('Invalid convex collider for ' + collider.id);
     desc = hullDesc;
   }
-  const { position, rotationY, rotationX = 0 } = collider.transform;
+  const { position, rotationY, rotationX = 0, rotationZ = 0 } = collider.transform;
   const sinYaw = Math.sin(rotationY / 2), cosYaw = Math.cos(rotationY / 2);
   const sinPitch = Math.sin(rotationX / 2), cosPitch = Math.cos(rotationX / 2);
-  const rotation = rotationX === 0 ? { x: 0, y: sinYaw, z: 0, w: cosYaw } : {
-    x: cosYaw * sinPitch, y: sinYaw * cosPitch,
-    z: -sinYaw * sinPitch, w: cosYaw * cosPitch,
+  const sr = Math.sin(rotationZ / 2), cr = Math.cos(rotationZ / 2);
+  const rotation = rotationX === 0 && rotationZ === 0 ? { x: 0, y: sinYaw, z: 0, w: cosYaw } : {
+    x: cosYaw * sinPitch * cr + sinYaw * cosPitch * sr, y: sinYaw * cosPitch * cr - cosYaw * sinPitch * sr,
+    z: cosYaw * cosPitch * sr - sinYaw * sinPitch * cr, w: cosYaw * cosPitch * cr + sinYaw * sinPitch * sr,
   };
   desc.setFriction(0.78).setRestitution(collider.restitution ?? 0.12);
   if (collider.restitution !== undefined) desc.setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min);
@@ -250,10 +332,23 @@ export function buildRapierColliders(world: RAPIER.World, island: IslandData): C
     ).setFriction(0.92)));
   }
   for (const type of ['road', 'trail'] as const) {
-    const { positions, supportIndices, earthWalls } = roadRibbonData(island, type, { collision: ground });
-    addPath(positions, supportIndices);
-    if (earthWalls) addPath(earthWalls.positions, earthWalls.indices);
+    const ribbon = roadRibbonData(island, type, undefined, false, type === 'trail' ? ground : undefined);
+    if (type === 'trail') surfaceTrailBanks(island, ribbon);
+    addPath(ribbon.positions, ribbon.supportIndices);
+    if (ribbon.earthWalls) addPath(ribbon.earthWalls.positions, ribbon.earthWalls.indices);
   }
+  const streets = makeLocalStreets(island);
+  const street = streets.find(road => road.from === 'hoofington')!;
+  const verge = hoofingtonVergeData(island, street);
+  addPath(verge.positions, verge.supportIndices);
+  const downtown = streets.find(road => road.from === 'downtown-bleatsville')!;
+  const { walk, kerb } = downtownVergeData(island, downtown);
+  const frontages = downtownFrontageData(island, downtown);
+  addPath(walk.positions, walk.supportIndices);
+  addPath(kerb.positions, kerb.supportIndices);
+  addPath(frontages.positions, frontages.indices);
+  const { ramps } = neighborhoodPaving(island);
+  if (ramps.supportIndices.length) addPath(ramps.positions,ramps.supportIndices);
   const props = new Map<string, RAPIER.Collider>();
   const bodies = new Map<string, RAPIER.RigidBody>();
   for (const collider of island.colliders) {

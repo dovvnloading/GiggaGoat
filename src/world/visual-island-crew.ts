@@ -1,0 +1,309 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { CREW, type CrewMember, type IslandCrew } from '../core/IslandCrew';
+import { publicAssetUrl } from './public-assets';
+
+// Only these islanders have illustrated portrait art. The named human residents
+// speak through their animated character in the scene and a text caption.
+const illustratedPortraits = new Set<CrewMember['id']>(['pip', 'vesper', 'marlo', 'lux', 'tavi']);
+
+function release(scene: THREE.Object3D): void {
+  const materials = new Set<THREE.Material>(),
+    skeletons = new Set<THREE.Skeleton>();
+  scene.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      o.geometry.dispose();
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m);
+    }
+    if (o instanceof THREE.SkinnedMesh) skeletons.add(o.skeleton);
+  });
+  for (const m of materials) {
+    if (m instanceof THREE.MeshStandardMaterial) m.map?.dispose();
+    m.dispose();
+  }
+  for (const skeleton of skeletons) skeleton.dispose();
+}
+
+const joints = [
+  'chest',
+  'head',
+  'armL',
+  'armR',
+  'forearmL',
+  'forearmR',
+  'thighL',
+  'thighR',
+  'shinL',
+  'shinR',
+] as const;
+type Rig = Record<(typeof joints)[number], THREE.Object3D>;
+
+class WorkingFigure {
+  readonly root = new THREE.Group();
+  private scene?: THREE.Object3D;
+  private close?: THREE.Object3D;
+  private street?: THREE.SkinnedMesh;
+  private rig?: Rig;
+  private readonly elbows: { joint: THREE.Object3D; frame: THREE.Quaternion; inverse: THREE.Quaternion }[] = [];
+  private loading = false;
+  private disposed = false;
+  private retry = 0;
+
+  constructor(
+    readonly actor: CrewMember,
+    readonly scale: number,
+    private readonly prepareModel?: (scene: THREE.Object3D) => Promise<unknown>,
+  ) {
+    this.root.name = CREW[actor.id].name;
+    this.root.visible = false;
+    this.root.scale.setScalar(CREW[actor.id].height * scale);
+  }
+  private async load(): Promise<void> {
+    this.loading = true;
+    try {
+      const { scene } = await new GLTFLoader().loadAsync(
+        publicAssetUrl('assets/islanders/' + this.actor.id + '.glb'),
+      );
+      const close = scene.getObjectByName('close'),
+        street = scene.getObjectByName('street');
+      const bones = joints.map((j) => scene.getObjectByName(j));
+      if (this.disposed || !(close instanceof THREE.SkinnedMesh) || !(street instanceof THREE.SkinnedMesh) || bones.some((b) => !b)) {
+        release(scene);
+        this.retry = performance.now() + 30000;
+        return;
+      }
+      scene.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.receiveShadow = true;
+        // Keep faces legible in the deep shadow cast by the shop awnings.
+        if (o.material instanceof THREE.MeshStandardMaterial && o.material.map) {
+          o.material.emissiveMap = o.material.map;
+          o.material.emissive.set(0xffffff);
+          o.material.emissiveIntensity = .1;
+        }
+      });
+      await this.prepareModel?.(scene);
+      if (this.disposed) { release(scene); return; }
+      this.rig = Object.fromEntries(joints.map((j, i) => [j, bones[i]])) as Rig;
+      for (const joint of [this.rig.forearmL, this.rig.forearmR]) {
+        // Each A-pose sleeve has its own hinge across the arm, perpendicular to the upper arm.
+        const angle = Math.atan2(joint.position.x, -joint.position.y);
+        const frame = new THREE.Quaternion(0, 0, Math.sin(angle / 2), Math.cos(angle / 2));
+        this.elbows.push({ joint, frame, inverse: frame.clone().invert() });
+      }
+      this.scene = scene;
+      this.close = close;
+      this.street = street;
+      this.root.add(scene);
+      this.actor.ready = true;
+    } catch {
+      this.retry = performance.now() + 30000;
+    } finally {
+      this.loading = false;
+    }
+  }
+  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean, nearBoost = 1): void {
+    const a = this.actor,
+      dist = this.root.position.copy(a.position).distanceTo(camera.position) / this.scale;
+    if (enabled && dist < 72 && !this.scene && !this.loading && performance.now() >= this.retry)
+      void this.load();
+    this.root.visible = enabled && a.onDuty && dist < 56 && !!this.rig;
+    if (!this.root.visible || !this.close || !this.street || !this.rig) return;
+    this.root.rotation.y = a.heading;
+    const detailed = !reduced && dist < (this.close.visible ? 12 : 10) * nearBoost;
+    this.close.visible = detailed;
+    // The cheaper animated silhouette also casts the near character's sun shadow.
+    // Layer one is seen by the shadow camera only.
+    this.street.layers.set(detailed ? 1 : 0);
+    this.street.castShadow = !reduced && dist < 23;
+    this.street.visible = !detailed || this.street.castShadow;
+    const r = this.rig,
+      phase = time * 2.3 + a.id.length,
+      leg = Math.sin(a.gait) * a.walk;
+    const wave = THREE.MathUtils.clamp((time - a.greetedAt) / 1.6, 0, 1);
+    const salute = Math.sin(wave * Math.PI) ** 2,
+      work = (1 - a.walk) * (1 - salute);
+    const beat = Math.sin(phase * (a.work ? 1.9 : 1)),
+      lift = (0.5 + 0.5 * beat) * work;
+    r.thighL.rotation.x = -leg * 0.32;
+    r.thighR.rotation.x = leg * 0.32;
+    r.shinL.rotation.x = Math.max(0, -leg) * 0.4;
+    r.shinR.rotation.x = Math.max(0, leg) * 0.4;
+    r.armL.rotation.set(leg * 0.22, 0, -0.22);
+    r.armR.rotation.set(-leg * 0.22, 0, 0.22);
+    r.forearmL.rotation.set(-0.12, 0, 0);
+    r.forearmR.rotation.set(-0.12, 0, 0);
+    r.chest.rotation.set(0.025 * beat, 0, 0.025 * leg);
+    r.head.rotation.set(0.045 * beat, Math.sin(phase * 0.37) * 0.13 * (a.near ? 0.35 : 1), 0);
+    switch (a.id) {
+      case 'pip': // Knead with alternating hands, then lift the batch clear.
+        r.armL.rotation.x -= work * (0.42 + 0.16 * beat);
+        r.armR.rotation.x -= work * (0.42 - 0.16 * beat);
+        r.forearmL.rotation.x -= 0.52 * lift;
+        r.forearmR.rotation.x -= 0.52 * (work - lift);
+        break;
+      case 'vesper': // Cue the platter with one hand and mark the backbeat with the other.
+        r.head.rotation.x += 0.14 * lift;
+        r.armL.rotation.x -= 0.62 * work;
+        r.forearmL.rotation.x -= 0.37 * work;
+        r.forearmR.rotation.x -= 0.5 * lift;
+        r.chest.rotation.z += 0.055 * beat * work;
+        break;
+      case 'marlo': // A hand-over-hand line check beside the runabout.
+        r.forearmL.rotation.x -= work * (0.54 + 0.3 * beat);
+        r.forearmR.rotation.x -= work * (0.54 - 0.3 * beat);
+        r.armR.rotation.x -= 0.38 * lift;
+        r.chest.rotation.y += 0.095 * beat * work;
+        break;
+      case 'lux': // Scan the horizon, shading the eyes with one wing.
+        r.armR.rotation.z -= 0.52 * lift;
+        r.armR.rotation.x -= 0.87 * lift;
+        r.forearmR.rotation.x -= 0.93 * lift;
+        r.head.rotation.y += 0.3 * Math.sin(phase * 0.68) * work;
+        break;
+      case 'beth': // Check a wristwatch, then glance towards the breakfast bell.
+        r.forearmL.rotation.x -= work * (0.55 + 0.64 * lift);
+        r.armL.rotation.y -= 0.22 * lift;
+        r.head.rotation.x += 0.24 * lift;
+        break;
+      case 'erin': // Count out rolls to the customer and present the fresh batch.
+        r.armL.rotation.x -= 0.45 * work + 0.24 * lift;
+        r.forearmR.rotation.x -= 0.50 * work;
+        r.armR.rotation.z -= (a.work ? 0.72 : 0.28) * lift;
+        break;
+      case 'max': // Pump a fist for the solo; lean back into the answering beat.
+        r.armR.rotation.z -= (a.work ? 0.95 : 0.44) * lift;
+        r.armR.rotation.x -= 0.34 * lift;
+        r.forearmR.rotation.x -= (0.56 + 0.78 * lift) * work;
+        r.chest.rotation.z += 0.10 * beat * work;
+        r.head.rotation.x += 0.14 * beat * work;
+        break;
+      case 'matt': // Hunch over the gauge and count its pulses.
+        r.chest.rotation.x += 0.12 * lift;
+        r.armR.rotation.x -= work * 0.57;
+        r.forearmR.rotation.x -= work * (0.30 + 0.46 * lift);
+        r.head.rotation.y += 0.18 * work * beat;
+        break;
+      case 'noni': // Conduct the room with an overhead fist on the downbeat.
+        r.head.rotation.x += 0.18 * beat * work;
+        r.armR.rotation.z -= (a.work ? 1.58 : 0.55) * lift;
+        r.forearmR.rotation.x -= 0.7 * work;
+        r.chest.rotation.y += 0.10 * beat * work;
+        break;
+      case 'sailer': // Follow the gust down the row of pinwheels.
+        r.head.rotation.y += 0.40 * beat * work;
+        r.armL.rotation.z += (a.work ? 1.03 : 0.38) * lift;
+        r.forearmL.rotation.x -= 0.35 * lift;
+        break;
+      case 'skyler': // Tick off the shift and signal a break when the whistle sounds.
+        r.armL.rotation.x -= 0.48 * work;
+        r.forearmL.rotation.x -= 0.63 * work;
+        r.forearmR.rotation.x -= (0.45 + 0.20 * beat) * work;
+        r.armR.rotation.z -= (a.work ? 1.12 : 0.14) * lift;
+        break;
+      case 'tavi': // Signal clearance toward the cable, then bring the arm back in.
+        r.armL.rotation.z += (a.work ? 1.48 : 0.73) * lift;
+        r.forearmL.rotation.x -= 0.52 * work;
+        r.head.rotation.x -= 0.17 * lift;
+        break;
+    }
+    r.armL.rotation.z += 1.35 * salute;
+    r.forearmL.rotation.x -= 0.86 * salute;
+    r.forearmL.rotation.z += salute * (0.22 + 0.2 * Math.sin(wave * 24));
+    for (const { joint, frame, inverse } of this.elbows) {
+      joint.quaternion.premultiply(frame).multiply(inverse);
+    }
+  }
+  dispose(): void {
+    this.disposed = true;
+    this.actor.ready = false;
+    if (this.scene) release(this.scene);
+    this.root.clear();
+  }
+}
+
+export class IslandCrewVisual {
+  readonly root = new THREE.Group();
+  private readonly figures: WorkingFigure[];
+  private readonly bubble: HTMLDivElement;
+  private readonly portrait: HTMLImageElement;
+  private readonly name: HTMLElement;
+  private readonly words: HTMLElement;
+  private readonly point = new THREE.Vector3();
+  private lastGreeting = -Infinity;
+  private captionUntil = -Infinity;
+  constructor(crew: IslandCrew, host: HTMLElement, private readonly viewport: THREE.Vector2,
+    prepareModel?: (scene: THREE.Object3D) => Promise<unknown>) {
+    this.figures = crew.members.map((a) => new WorkingFigure(a, crew.scale, prepareModel));
+    for (const f of this.figures) this.root.add(f.root);
+    this.bubble = document.createElement('div');
+    this.bubble.className = 'gg-crew-caption';
+    this.bubble.hidden = true;
+    this.bubble.style.cssText =
+      'position:absolute;top:0;left:0;z-index:4;will-change:transform;width:max-content;max-width:min(270px,55%);box-sizing:border-box;padding:6px 10px 7px 46px;border:2px solid #ddb46d;border-radius:13px;background:#fff3dbee;color:#392518;font:600 13px/1.25 system-ui;box-shadow:0 2px 5px #38250f36;pointer-events:none';
+    this.portrait = document.createElement('img');
+    this.portrait.alt = '';
+    this.portrait.style.cssText =
+      'position:absolute;left:5px;top:50%;transform:translateY(-50%);width:35px;height:35px';
+    this.name = document.createElement('strong');
+    this.name.style.display = 'block';
+    this.words = document.createElement('span');
+    this.bubble.append(this.name, this.words);
+    host.append(this.bubble);
+  }
+  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean, nearBoost = 1): void {
+    let speaker: WorkingFigure | undefined;
+    for (const f of this.figures) {
+      f.update(time, camera, reduced, enabled, nearBoost);
+      if (f.root.visible && f.actor.near && (!speaker || f.actor.playerDistance < speaker.actor.playerDistance))
+        speaker = f;
+    }
+    if (!speaker) {
+      this.bubble.hidden = true;
+      return;
+    }
+    const { actor: a, scale } = speaker,
+      info = CREW[a.id];
+    this.point.copy(a.position);
+    this.point.y += (info.height + 0.24) * scale;
+    this.point.project(camera);
+    if (Math.abs(this.point.x) > 0.86 || Math.abs(this.point.y) > 0.82 || Math.abs(this.point.z) > 1) {
+      this.bubble.hidden = true;
+      return;
+    }
+    // Give the player time to read after turning toward a worker.
+    if (this.bubble.dataset.speaker !== a.id || a.greetedAt !== this.lastGreeting) {
+      this.lastGreeting = a.greetedAt;
+      this.captionUntil = time + 5.4;
+    }
+    if (time > this.captionUntil) {
+      this.bubble.hidden = true;
+      return;
+    }
+    if (this.bubble.dataset.speaker !== a.id) {
+      this.bubble.dataset.speaker = a.id;
+      if (illustratedPortraits.has(a.id)) {
+        this.portrait.src = publicAssetUrl('assets/islanders/' + a.id + '.webp');
+        this.bubble.prepend(this.portrait);
+        this.bubble.style.paddingLeft = '46px';
+      } else {
+        this.portrait.remove();
+        this.portrait.removeAttribute('src');
+        this.bubble.style.paddingLeft = '10px';
+      }
+      this.name.textContent = info.name;
+    }
+    const line = a.work ? info.working : info.hello;
+    if (this.words.textContent !== line) this.words.textContent = line;
+    // Keep the speech and portrait on one composited surface as the camera moves.
+    const x = Math.round(THREE.MathUtils.clamp((this.point.x + 1) / 2, .26, .74) * this.viewport.x);
+    const y = Math.round(THREE.MathUtils.clamp((1 - this.point.y) / 2, .25, .79) * this.viewport.y);
+    this.bubble.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-100%)`;
+    this.bubble.hidden = false;
+  }
+  dispose(): void {
+    for (const f of this.figures) f.dispose();
+    this.root.clear();
+    this.bubble.remove();
+  }
+}

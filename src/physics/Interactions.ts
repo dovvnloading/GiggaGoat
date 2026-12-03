@@ -20,7 +20,7 @@ export function applyExplosion(world: PhysicsWorld, center: Vec3, radius: number
   if (!(radius > 0) || !(impulse > 0)) return [];
   const affected: KnockedBody[] = [];
   world.raw.forEachRigidBody(body => {
-    if (!body.isDynamic() || ignore?.(body)) return;
+    if (!body.isEnabled() || !body.isDynamic() || ignore?.(body)) return;
     const delta = sub(body.translation(),center);
     const d = length(delta);
     if (d >= radius) return;
@@ -73,6 +73,10 @@ export class GoatInteractions {
     return target?.isValid() ? target : null;
   }
   get tongueJoint(): ImpulseJoint | null { return this.tether?.joint ?? null; }
+  get tongueAnchorPoint(): Vec3 | undefined {
+    const t = this.tether;
+    if (t?.target.isValid()) return worldPoint(t.target.translation(),t.target.rotation(),t.targetLocal);
+  }
   get tongueOrigin(): Vec3 {
     const g = this.goat;
     return worldPoint(g.head.translation(), g.head.rotation(), V(0, 0, -.2 * g.size));

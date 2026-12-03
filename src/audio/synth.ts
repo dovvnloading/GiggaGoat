@@ -2,6 +2,7 @@ import { AudioRandom, clamp, goatPitch } from './logic';
 import type { GoatVoice, SoundId } from './logic';
 
 export interface SfxOptions {
+  surface?: import('./logic').Surface;
   when?: number; intensity?: number; size?: number; pitch?: number;
   voice?: GoatVoice; combo?: number;
 }
@@ -148,6 +149,25 @@ export class ProceduralSynth {
         t(0, 490, .13, .25, 'triangle', 95);
         n(0, .16, .27, 2900, 'highpass');
         break;
+      case 'footstep-resident':
+        // A soft shoe contact; residents never reuse the goat's hard hoof recording.
+        n(0, .075, .07, 1100, 'lowpass');
+        t(.005, 155, .055, .025, 'sine', 95);
+        break;
+      case 'ambient-resident':
+        // Nonverbal breath/clothing response, with no synthetic words or goat bleat.
+        n(0, .20, .04, 720, 'bandpass');
+        n(.14, .12, .025, 1150, 'bandpass');
+        break;
+      case 'market-rustle':
+        n(0, .24, .13, 1200, 'bandpass');
+        t(.015, 140, .11, .08, 'triangle', 70);
+        n(.17, .17, .06, 650, 'lowpass');
+        break;
+      case 'ambient-fountain':
+        n(0, 1.35, .055, 1300, 'lowpass');
+        n(.22, .7, .025, 2300, 'bandpass');
+        break;
       case 'footstep-grass':
         n(0, .095, .17, 520, 'lowpass');
         n(.014, .07, .075, 2200, 'highpass');
@@ -233,6 +253,26 @@ export class ProceduralSynth {
       case 'build-place':
         t(0, 145, .22, .2, 'triangle', 85);
         n(0, .1, .17, 1400);
+        break;
+      case 'toy-gas':
+        for (let i=0;i<7;i++) t(i*.045,106-i*6,.074,.22,'sawtooth',54-i*2);
+        n(.05,.24,.11,320,'lowpass'); break;
+      case 'toy-glob':
+        t(0,410,.11,.25,'triangle',95); t(.065,142,.095,.16,'sine',230); break;
+      case 'toy-brew':
+        n(0,.26,.17,4900,'highpass');
+        arpeggio([0,7,12,16],310,.068,'sine',.15); break;
+      case 'toy-sock':
+        t(0,140,.42,.18,'triangle',320); t(.10,147,.33,.12,'sine',323); break;
+      case 'toy-pogo':
+        t(0,165,.23,.23,'triangle',470); t(.09,460,.19,.15,'sine',240); break;
+      case 'toy-duck':
+        t(0,640,.105,.17,'sawtooth',340); t(.125,550,.13,.14,'triangle',280); break;
+      case 'graze':
+        n(0, .09, .13, 1850); n(.07, .06, .08, 2300);
+        break;
+      case 'checkpoint':
+        t(0, 660, .11, .15, 'sine'); t(.07, 880, .20, .1, 'sine');
         break;
       case 'build-snap':
         t(0, 540, .15, .17, 'triangle', 310);

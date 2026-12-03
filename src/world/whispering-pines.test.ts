@@ -118,17 +118,18 @@ describe('Whispering Pines seeded glade dressing (WP-6)', () => {
       }
     });
 
-  it('replays both glade species and mushroom hero identically, without seed-dependent throws', () => {
+  it('replays both glade species and the mushroom hero identically for the same seed', () => {
     const select = (seed: string) => generateIsland({ seed, resolution: 97 }).props
       .filter(p => p.poiId === 'whispering-pines' &&
         (p.kind === 'fern' || p.kind === 'lily-pads' || p.kind === 'mushroom'))
       .map(p => ({ id: p.id, kind: p.kind, transform: p.transform, size: p.size }));
-    expect(select('billy-isle')).toEqual(select('billy-isle'));
-    expect(select('billy-isle')).not.toEqual(select('pines-alt'));
-    for (const seed of ['forest-low-1', 'forest-low-2', 'forest-low-3']) {
-      expect(() => generateIsland({ seed, resolution: 97 }),
-        seed + ' dressing should be best effort').not.toThrow();
-    }
+    const first = select('billy-isle');
+    expect(select('billy-isle')).toEqual(first);
+    expect(select('pines-alt')).not.toEqual(first);
+  });
+
+  it.each(['forest-low-1', 'forest-low-2', 'forest-low-3'])('completes best-effort dressing for %s', seed => {
+    expect(() => generateIsland({ seed, resolution: 97 })).not.toThrow();
   });
 });
 

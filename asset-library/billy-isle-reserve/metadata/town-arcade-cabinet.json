@@ -1,0 +1,53 @@
+{
+  "id": "town-arcade-cabinet",
+  "name": "Kid Arcade cabinet",
+  "family": "downtown",
+  "description": "Purple upright arcade with sloping controls, inset screen, marquee and chunky joystick.",
+  "tags": [
+    "arcade",
+    "play"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-arcade-cabinet.glb",
+  "thumbnail": "previews/downtown/town-arcade-cabinet.jpg",
+  "triangles": 1628,
+  "vertices": 2822,
+  "materials": 9,
+  "primitives": 9,
+  "bytes": 84868,
+  "dimensions_m": [
+    0.8,
+    1.78,
+    0.8963
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "cabinet_shell",
+    "base_plinth",
+    "screen_surround",
+    "screen",
+    "screen_ground",
+    "control_deck",
+    "joystick",
+    "joystick_ball",
+    "button",
+    "button.001",
+    "marquee",
+    "marquee_star",
+    "marquee_star.001",
+    "marquee_star.002",
+    "coin_panel",
+    "coin_slot"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

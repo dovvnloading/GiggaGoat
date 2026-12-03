@@ -1,0 +1,51 @@
+{
+  "id": "harbor-storm-hatch",
+  "name": "Keepers storm hatch",
+  "family": "harbor",
+  "description": "A raised coaming, thick hinged lid, wheel latch and two dog handles for a lighthouse service hatch.",
+  "tags": [
+    "keeper",
+    "modular"
+  ],
+  "tier": "prop",
+  "path": "models/harbor/harbor-storm-hatch.glb",
+  "thumbnail": "previews/harbor/harbor-storm-hatch.jpg",
+  "triangles": 3060,
+  "vertices": 5604,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 155616,
+  "dimensions_m": [
+    1.28,
+    0.6903,
+    1.075
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Coaming plinth",
+    "Raised dark seal",
+    "Heavy hatch lid",
+    "Hinge barrel",
+    "Hinge barrel.001",
+    "Latch stem",
+    "Wheel latch",
+    "Latch spoke",
+    "Latch spoke.001",
+    "Latch spoke.002",
+    "Dog handle leg",
+    "Dog handle grip",
+    "Dog handle leg.001",
+    "Dog handle grip.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

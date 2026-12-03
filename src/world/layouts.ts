@@ -9,6 +9,7 @@ import { DOWNTOWN_BUILDING_SIZES, DOWNTOWN_INFILL, SHOP_FRONTS,
 import { getDamPlacement } from './the-dam';
 import { buildRooftopCourse } from './rooftop-course';
 import { HOOFINGTON_HAUL_BALE_PREFIX, HOOFINGTON_HAUL_PARKING } from './hoofington-entrances';
+import { PINES_LOG_ENTRY_LENGTH, pinesGladePlan } from './pines-log-access';
 
 interface AddOptions {
   id?: string;
@@ -191,13 +192,13 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
   // end panels at the established entrance to the mowing lawn.
   const pickets = [
     // x, z, length, yaw
-    [-12.2, -34.5, 5.7, Math.PI / 2], [-14, -27.5, 3.2, 0],
-    [-12.2, -12.9, 4.4, Math.PI / 2], [-14, -3.4, 3, 0],
+    [-12.2, -34.5, 5.7, Math.PI / 2], [-13.7, -31.75, 3.2, 0],
+    [-12.2, -12.9, 4.4, Math.PI / 2], [-13.6, -14.98, 3, 0],
     [-11.6, 6.2, 4, Math.PI / 2], [-12.25, 17.25, 4.2, Math.PI / 2],
     [-11.6, 33, 9.2, Math.PI / 2],
     [11.6, -34, 4, Math.PI / 2], [11.45, -21.7, 6.1, Math.PI / 2],
-    [14, -10.6, 3.3, 0], [12.6, -3, 2.8, Math.PI / 2],
-    [11.45, 8.6, 3.6, Math.PI / 2], [13.4, 18, 3.2, 0],
+    [13, -24.63, 3.3, 0], [12.6, -3, 2.8, Math.PI / 2],
+    [11.45, 8.6, 3.6, Math.PI / 2], [12.95, 6.92, 3.2, 0],
     [11.6, 33, 9.2, Math.PI / 2],
   ] as const;
   for (const [x, z, length, yaw] of pickets) {
@@ -210,7 +211,9 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
   // The seven removed garden crates used three draws each. Preserve all later
   // Downtown/Pines/Lighthouse placements and relic positions on every seed.
   for (let i = 0; i < 7 * 3; i++) rng.next();
-  site(farm, 'sign', 7.5, 39, 5, 3, 0.5, { breakable: true });
+  // Face the village street from inside the end fence, leaving the walk
+  // from the job board to the mowing lawn clear for the goat.
+  site(farm, 'sign', 13.2, 35, 5, 3, 0.5, { yaw: -Math.PI / 2, breakable: true });
 
   // Set the mill supplies and the farm's loading stop on the grass verges.
   // Named IDs leave the existing numeric IDs and seeded bales in place.
@@ -286,8 +289,9 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
   }
   props.push(...buildRooftopCourse(byId.get(city)!.center, scale, props));
   site(city, 'tower', 39, -38, 8, 27, 8, { color: 0x95b4d8 });
-  for (let row = 0; row < 6; row++) for (const side of [-1, 1]) {
-    site(city, 'lamp', side * 10.8, -37 + row * 15, 0.6, 8, 0.6,
+  // The two shop entrances have clear cross-street views of their marquees.
+  for (const z of [-37, -22, -7, 3.5, 23, 43]) for (const side of [-1, 1]) {
+    site(city, 'lamp', side * 10.8, z, 0.6, 8, 0.6,
       { shape: 'cylinder', breakable: true });
   }
   for (let i = 0; i < 14; i++) {
@@ -460,9 +464,37 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
     });
     chosen.push({ ...placement, kind });
   }
-  supportElevatedDeck(site(forest, 'platform', 12, -13, 9, 1.1, 8, { lift: 4.5 }));
-  supportElevatedDeck(site(forest, 'platform', 19, -17, 8, 1.1, 7, { lift: 8.5 }));
-  site(forest, 'sign', -4, 8, 4, 3, 0.5);
+  // Keep both overlooks north of the gnome course and outside the full log crossing.
+  const { crossing } = pinesGladePlan(island, woods);
+  const logReach = Math.hypot(1.5 * scale, crossing.width / 2 + (3 + PINES_LOG_ENTRY_LENGTH) * scale);
+  const deckOffsets = [0, 2, -2, 4, -4, 6, -6, -8].flatMap(dz =>
+    [0, 2, -2, 4, -4, 6, -6, 8, -8, 10, -10, 12, -12, 14, -14, 16, -16].map(dx => [dx, dz] as const));
+  for (const [dx, dz, width, depth, lift] of [[22, -3, 6, 4.5, 1.2], [18, -8, 5, 4, 2.1]] as const) {
+    const radius = Math.hypot(width, depth) * scale / 2;
+    for (const [shiftX, shiftZ] of deckOffsets) {
+      const x = dx + shiftX, z = dz + shiftZ;
+      if (z >= 0) continue;
+      const point = at(forest, x, z);
+      const river = riverAt(point, island.river);
+      if (nearRoad(point.x, point.z, radius + 2 * scale) ||
+          Math.hypot(point.x - crossing.x, point.z - crossing.z) <= Math.max(14 * scale, logReach + radius) ||
+          river.distance < river.width / 2 + radius + 2 * scale ||
+          gridSample(island, point.x, point.z) < island.seaLevel + scale ||
+          props.some(prop => {
+            if (prop.poiId !== forest) return false;
+            const deltaX = Math.abs(prop.transform.position.x - point.x);
+            const deltaZ = Math.abs(prop.transform.position.z - point.z);
+            if (prop.kind === 'platform') {
+              return deltaX < (prop.size.x + width * scale) / 2 + .5 * scale &&
+                deltaZ < (prop.size.z + depth * scale) / 2 + .5 * scale;
+            }
+            return Math.hypot(deltaX, deltaZ) < radius + scale;
+          })) continue;
+      supportElevatedDeck(site(forest, 'platform', x, z, width, .48, depth, { lift }));
+      break;
+    }
+  }
+  site(forest, 'sign', 3, 8, 4, 3, 0.5, { yaw: -Math.PI / 3 });
 
   // THE DAM: one non-rendered marker preserves the Dam Bomb gig's walkway
   // contract. Its upper surface matches the custom GLB deck; the actual
@@ -492,7 +524,7 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
   // The original house remains part of the cape beside the hero cottage.
   site(cape, 'house', 15, -10, 9, 7, 9, { color: 0xf4e6d4 });
   site(cape, 'cottage', 16, 9, 10, 8, 9,
-    { yaw: -0.16, color: 0xf8ebd6 });
+    { yaw: -0.125, color: 0xf8ebd6 });
   // Keep the existing cliff lookout and its grounded timber supports.
   supportElevatedDeck(site(cape, 'platform', -19, -9, 7, 1, 6, { lift: 4 }));
   for (let i = 0; i < 20; i++) {

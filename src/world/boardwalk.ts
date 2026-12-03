@@ -181,7 +181,7 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
         ? { type: 'static' } : { type: 'dynamic', mass: detail.mass },
       shape: detail.shape ?? 'cuboid',
       collidable: detail.collidable ?? true,
-      breakable: detail.mass !== undefined,
+      breakable: detail.mass !== undefined && kind !== 'bumper',
       lickable: detail.lickable ?? true,
       climbable: detail.climbable ?? (detail.mass === undefined && detail.collidable !== false),
       ...(detail.color === undefined ? {} : { color: detail.color }),
@@ -256,25 +256,26 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
 
   // Alternate the kiosks across the promenade. The glTF +Z front always
   // faces the walking lane, regardless of which rail the stall backs onto.
-  const kioskKinds = [
-    'kiosk-icecream', 'kiosk-popcorn', 'kiosk-games',
-    'kiosk-prizes', 'kiosk-candy',
-  ] as const satisfies readonly PropKind[];
-  const kioskSigns = [
-    'kiosk-sign-icecream', 'kiosk-sign-popcorn', 'kiosk-sign-games',
-    'kiosk-sign-prizes', 'kiosk-sign-candy',
-  ] as const satisfies readonly PropKind[];
-  for (let i = 0; i < 5; i++) {
+  const concessions = [
+    { kiosk: 'kiosk-icecream', sign: 'kiosk-sign-icecream', height: 4.8, depth: 4.5 },
+    { kiosk: 'kiosk-popcorn', sign: 'kiosk-sign-popcorn', height: 4.95, depth: 4.8 },
+    { kiosk: 'kiosk-games', sign: 'kiosk-sign-games', height: 4.3, depth: 4.2 },
+    { kiosk: 'kiosk-prizes', sign: 'kiosk-sign-prizes', height: 5.25, depth: 4.65 },
+    { kiosk: 'kiosk-candy', sign: 'kiosk-sign-candy', height: 4.4, depth: 4.15 },
+  ] as const satisfies ReadonlyArray<{ kiosk: PropKind; sign: PropKind; height: number; depth: number }>;
+  for (const [i, { kiosk, sign, height, depth }] of concessions.entries()) {
     const z = -27 + i * 11;
     const side = i % 2 === 0 ? 1 : -1;
     const yaw = -side * Math.PI / 2;
     // Each GLB includes its own scalloped canopy, lanterns and counter goods.
-    place(kioskKinds[i]!, side * 8.55, z, 5.0, 4.8, 4.5, {
+    place(kiosk, side * 8.55, z, 5.0, height, depth, {
       floor: deckY, yaw,
     });
-    place(kioskSigns[i]!, side * 6.0, z, 4.6, 1.4, 0.3, {
-      centreY: deckY + 4.2 * scale, yaw,
-      color: 0xffe3a7, collidable: false,
+    // The fitted wall reaches 2.39 m. Seat the frame's back against it,
+    // with the lettering forward of the scalloped trim at 2.45 m.
+    place(sign, side * 8.55, z - 2.48, 3.0, 0.87, 0.21, {
+      centreY: deckY + 2.43 * height / 4.8 * scale, yaw: Math.PI,
+      collidable: false, lickable: false, climbable: false,
     });
   }
 
@@ -294,14 +295,15 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
       { floor: headY, shape: 'cylinder', color: 0xffedc2 });
   }
   const pennants = { yaw: Math.PI / 2, collidable: false, lickable: false, climbable: false };
-  // Keep the strings attached to the west-side lamps and rail posts so
-  // the approach opens onto the wheel and the full width of the promenade.
-  place('bunting', -11.3, -20, 18.0, 1.5, 0.22, {
-    ...pennants, centreY: deckY + 6.2 * scale,
+  // Seat the long cable in the iron lantern caps. The model's tall export
+  // bounds include invisible anchors, so use the visible height of the cap.
+  place('bunting', -11.3, -20, 18.37, 1.5, 0.22, {
+    ...pennants, centreY: deckY + 3.25 * scale,
   });
+  // The short strands tie into the visible 1.25 m balustrade posts.
   for (const z of [-25, -9]) {
-    place('bunting', -13.08, z, 7.6, 1.0, 0.16, {
-      ...pennants, centreY: deckY + 1.9 * scale,
+    place('bunting', -13.08, z, 7.6, .7, 0.16, {
+      ...pennants, centreY: deckY + .94 * scale,
     });
   }
 
@@ -309,14 +311,25 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
     place('bench', -8.2, z, 2.0, 0.95, 0.75,
       { floor: deckY, yaw: -Math.PI / 2, color: 0xa77853 });
   }
+  // Seating bays sit between the kiosks. Keep the dive board and trampoline
+  // approaches open, and turn the benches in toward the walking lane.
+  for (const [side, z] of [[-1, -32], [1, -18], [1, 1], [-1, 30], [1, 40]] as const) {
+    place('bench', 9.9 * side, z, 2, .95, .75,
+      { id: 'baa-ardwalk-promenade-bench-' + z, floor: deckY, yaw: -side * Math.PI / 2 });
+    for (const end of [-1, 1]) {
+      place('planter', 10.1 * side, z + end * 1.92, 1.42, .98, 1.42, {
+        id: 'baa-ardwalk-promenade-planter-' + z + '-' + end, floor: deckY,
+      });
+    }
+  }
   // Cargo occupies the gaps between stops, with two stacks on the west
   // and one between the games and the candy stall.
   for (const [x, z] of [[-6.5, -12], [7.2, 6], [-6.5, 27]] as const) {
-    place('crate', x, z, 1.0, 1.0, 1.0, { floor: deckY });
-    place('crate', x, z, 1.0, 1.0, 1.0, { floor: deckY + 1.0 * scale });
+    place('crate', x, z, 1.0, 1.0, 1.0, { floor: deckY, mass: 8 });
+    place('crate', x, z, 1.0, 1.0, 1.0, { floor: deckY + 1.0 * scale, mass: 8 });
   }
   for (const z of [-11, 2, 23, 34]) {
-    place('barrel', -9.6, z, 0.8, 1.0, 0.8, { floor: deckY });
+    place('barrel', -9.6, z, 0.8, 1.0, 0.8, { floor: deckY, mass: 7, shape: 'cylinder' });
   }
   // Game registers the spring surface at this art's bounds.
   place('trampoline', 7.8, 33, 3.6, 0.8, 3.6, {

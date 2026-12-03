@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { kitShape } from './kit-preview';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { IslandData } from './types';
 import { gridSample } from './terrain';
-import { DAM_ACCESS_ID, DAM_ACCESS_SUPPORT_ID, DAM_BACK_GUARD, DAM_FRONT_GUARD, DAM_PLATFORM_GUARD_ID,
+import { DAM_ACCESS_SUPPORT_ID, DAM_BACK_GUARD, DAM_FRONT_GUARD,
   damAccess, damAccessGuards, getDamPlacement, makeDamColliderDescriptors } from './the-dam';
 import { accessArrows, accessPathVisual, mergePaintedParts } from './visual-access-path';
 import { publicAssetUrl } from './public-assets';
@@ -12,6 +13,7 @@ import { damChannelAt } from './dam-landscape';
 import { buildDamBypassPaint } from './visual-dam-bypass';
 
 export interface DamVisuals {
+  updateCulling(position: THREE.Vector3): void;
   group: THREE.Group;
   update(seconds: number): void;
   setWaterLevel(tide: number): void;
@@ -31,6 +33,20 @@ function namedPart(object: THREE.Object3D, prefix: RegExp): boolean {
     if (prefix.test(part.name)) return true;
   }
   return false;
+}
+
+/** The splash route passes beside the water sheets at arm's length. */
+function softenNearSpillway(material: THREE.Material): void {
+  material.transparent = true;
+  material.depthWrite = false;
+  material.forceSinglePass = true;
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', [
+      // Perspective clip W is view-space depth in world metres.
+      'diffuseColor.a *= smoothstep(0.65, 2.60, 1.0 / gl_FragCoord.w);',
+      '#include <opaque_fragment>',
+    ].join('\n'));
+  };
 }
 
 /** The authored rocks are only needed where the island has no existing cliff. */
@@ -104,6 +120,7 @@ export function prepareDamModel(root: THREE.Object3D, island: IslandData): DamMe
     const material = original.clone();
     // GLTF's falling-water streaks have a texture. Isolate it before scrolling
     // so any shared reservoir/foam texture stays stationary.
+    softenNearSpillway(material);
     const textured = material as THREE.MeshStandardMaterial;
     if (textured.map) {
       textured.map = textured.map.clone();
@@ -200,33 +217,9 @@ export function scrollDamWaterfallUVs(maps: readonly THREE.Texture[], seconds: n
 }
 
 /** A collider-aligned stand-in until the GLB loads (or if it fails). */
-function buildProceduralDamFallback(island: IslandData): THREE.Group {
+function buildDamKitPreview(): THREE.Group {
   const fallback = new THREE.Group();
-  fallback.name = 'the-dam-procedural-fallback';
-  const { position, scale } = getDamPlacement(island);
-  const stone = new THREE.MeshToonMaterial({ color: 0xb9c3c7 });
-  const stoneParts: THREE.BufferGeometry[] = [];
-  const deckAndHouse: Array<{ geometry: THREE.BufferGeometry; color: number }> = [];
-
-  for (const collider of makeDamColliderDescriptors(island)) {
-    const platformRail = collider.id === DAM_PLATFORM_GUARD_ID;
-    if (!platformRail && [DAM_FRONT_GUARD.prefix, DAM_BACK_GUARD.prefix, DAM_ACCESS_ID]
-      .some(prefix => collider.id.startsWith(prefix))) continue;
-    const geometry = new THREE.BoxGeometry(
-      collider.size.x / scale, collider.size.y / scale, collider.size.z / scale,
-    );
-    geometry.translate(
-      (collider.transform.position.x - position.x) / scale,
-      (collider.transform.position.y - position.y) / scale,
-      (collider.transform.position.z - position.z) / scale,
-    );
-    const color = platformRail ? 0xf2c12e :
-      collider.id === 'the-dam-control-house' || collider.id === 'the-dam-control-house-roof' ? 0xf3eee0 :
-      collider.id === 'the-dam-deck' || collider.id === 'the-dam-control-house-platform' ? 0xd6d6c9 : undefined;
-    if (color === undefined) stoneParts.push(geometry);
-    else deckAndHouse.push({ geometry, color });
-  }
-
+  fallback.name = 'the-dam-kit-preview';
   function addBatch(name: string, material: THREE.Material,
     parts: THREE.BufferGeometry[], castShadow: boolean): void {
     const geometry = mergeGeometries(parts, false);
@@ -239,18 +232,17 @@ function buildProceduralDamFallback(island: IslandData): THREE.Group {
     fallback.add(mesh);
   }
   // Keep the masonry shadow pass separate from the roof and deck.
-  addBatch('dam-fallback-stone', stone, stoneParts, true);
-  const superstructure = new THREE.Mesh(mergePaintedParts(deckAndHouse),
-    new THREE.MeshToonMaterial({ vertexColors: true }));
-  superstructure.name = 'dam-fallback-house-and-deck';
-  superstructure.receiveShadow = true;
-  fallback.add(superstructure);
+  addBatch('dam-fallback-stone', new THREE.MeshToonMaterial({ vertexColors: true }),
+    [kitShape('damMasonry', true)], true);
+  addBatch('dam-fallback-house-and-deck', new THREE.MeshToonMaterial({ vertexColors: true }),
+    [kitShape('damWorks', true)], false);
   fallback.add(buildDamFrontRail(new THREE.MeshToonMaterial({ color: 0xf2c12e })));
 
   const water = new THREE.MeshToonMaterial({
     color: 0x40c9e6, transparent: true, opacity: 0.88,
     side: THREE.DoubleSide, depthWrite: false,
   });
+  softenNearSpillway(water);
   const { x: outlets, z: impactZ, halfWidth } = DAM_SPILLWAY_IMPACTS;
   const impactY = damChannelAt(impactZ).level + 0.20;
   const lipY = 12.68, lipZ = 3.7;
@@ -294,7 +286,7 @@ export function buildDamVisuals(island: IslandData,
   const placement = getDamPlacement(island);
   group.position.set(placement.position.x, placement.position.y, placement.position.z);
   group.scale.setScalar(placement.scale);
-  const fallback = buildProceduralDamFallback(island);
+  const fallback = buildDamKitPreview();
   const paths = damAccess(island);
   const supports = makeDamColliderDescriptors(island)
     .filter(collider => collider.id.startsWith(DAM_ACCESS_SUPPORT_ID))
@@ -331,11 +323,11 @@ export function buildDamVisuals(island: IslandData,
   const landscape = buildDamLandscape(island, () => {}, light);
   group.add(landscape.group);
 
-  let waterMeshes: Array<{ mesh: THREE.Mesh; highest: number }> = [];
-  let emissive = new Map<THREE.MeshStandardMaterial, number>();
+  let detailed: THREE.Group | undefined;
+  let distant = false;
+  const waterMeshes: Array<{ mesh: THREE.Mesh; highest: number }> = [];
+  const emissive = new Map<THREE.MeshStandardMaterial, number>();
   function trackWater(model: THREE.Group): void {
-    waterMeshes = [];
-    emissive = new Map();
     model.traverse(object => {
       if (!(object instanceof THREE.Mesh) || object.userData['damWater'] !== true) return;
       object.geometry.computeBoundingBox();
@@ -357,6 +349,15 @@ export function buildDamVisuals(island: IslandData,
   function refreshWaterLight(): void {
     for (const [material, intensity] of emissive) material.emissiveIntensity = intensity * light.x;
   }
+  function selectDamModel(): void {
+    if (!detailed) return;
+    const next = distant ? fallback : detailed;
+    if (next.parent === group) return;
+    group.remove(distant ? detailed : fallback);
+    group.add(next);
+    shadowChange = true;
+  }
+
   trackWater(fallback);
   setWaterLevel(tide);
 
@@ -365,7 +366,7 @@ export function buildDamVisuals(island: IslandData,
     const fail = (error: unknown): void => {
       if (!disposed) {
         console.error('Failed to load The Dam hero model from ' + url +
-          '; keeping procedural fallback visible:', error);
+          '; retaining the embedded Dam kit:', error);
       }
     };
     try {
@@ -380,13 +381,11 @@ export function buildDamVisuals(island: IslandData,
             throw new Error('Dam GLB contains no renderable meshes');
           }
           waterfallMaps = prepared.waterfallMaps;
-          group.add(prepared.group);
-          trackWater(prepared.group);
+          detailed = prepared.group;
+          trackWater(detailed);
+          selectDamModel();
           setWaterLevel(tide);
           refreshWaterLight();
-          group.remove(fallback);
-          disposeMeshes(fallback);
-          shadowChange = true;
         } catch (error) {
           fail(error);
         }
@@ -398,6 +397,13 @@ export function buildDamVisuals(island: IslandData,
 
   return {
     group,
+    updateCulling(cameraPosition): void {
+      // Across the island, the same Dam kit can be drawn in a handful of batches.
+      // Keep the detailed materials and animated sheets around the actual site.
+      const distance = group.position.distanceToSquared(cameraPosition);
+      distant = distance > ((distant ? 165 : 185) * scale) ** 2;
+      selectDamModel();
+    },
     update(seconds: number): void {
       scrollDamWaterfallUVs(waterfallMaps, seconds);
       landscape.update(seconds);
@@ -412,6 +418,8 @@ export function buildDamVisuals(island: IslandData,
     dispose(): void {
       disposed = true;
       landscape.dispose();
+      if (fallback.parent !== group) disposeMeshes(fallback);
+      if (detailed && detailed.parent !== group) disposeMeshes(detailed);
       disposeMeshes(group);
       group.clear();
       group.removeFromParent();

@@ -3,6 +3,9 @@ import { Game, FIXED_DT } from './Game';
 import { heightAt } from '../world';
 import { GROUND_QUERY_GROUPS, V } from '../physics';
 import { DEFAULT_SETTINGS, loadSave, saveGame, SAVE_KEY, type GameSave } from './Persistence';
+import { reuseIslandLayouts } from '../../scripts/tests/island-fixture';
+
+reuseIslandLayouts();
 
 const create = (): Promise<Game> => Game.create({ seed: 'full-loop-core-test', resolution: 97 });
 function ticks(game: Game, n: number, input: Parameters<Game['step']>[0] = {}): void {
@@ -123,6 +126,22 @@ describe('Core game loop — production adapters on real Rapier ticks', () => {
     } finally { game.dispose(); }
   });
 
+  it('keeps the party countdown on time while dropping excess physics work', async () => {
+    const game = await create();
+    try {
+      const match = game.party.start('rising-tide', 3, 'normal');
+      const budget = game.physics.maxSubsteps;
+      expect(game.advance(1.005).steps).toBe(budget);
+      expect(match.toJSON()).toMatchObject({ phase: 'countdown', phaseTicks: 60 });
+      expect(game.advance(.995).steps).toBe(budget);
+      expect(match.toJSON()).toMatchObject({ phase: 'countdown', phaseTicks: 120 });
+      expect(game.advance(1.2).steps).toBe(budget);
+      expect(match.toJSON()).toMatchObject({ phase: 'playing', playTicks: 0 });
+      expect(game.advance(1).steps).toBe(budget);
+      expect(match.toJSON().playTicks).toBe(budget);
+    } finally { game.dispose(); }
+  });
+
   it('supports seven bots without proxy bodies and disposes all 49 extra rigid bodies', async () => {
     const game = await create();
     try {
@@ -180,7 +199,7 @@ describe('Core game loop — production adapters on real Rapier ticks', () => {
       game.rules.wallet.credit(267, 'core-test');
       expect(game.rules.unlocks.purchase('glide')).toEqual({ ok: true });
       const walletBeforeSave = game.rules.wallet.coins;
-      const settings = { mouseSensitivity: 1.75, invertY: true, fov: 81,
+      const settings = { ...DEFAULT_SETTINGS, season: 'winter' as const, mouseSensitivity: 1.75, invertY: true, fov: 81,
         graphics: 'medium' as const, volume: .35, musicVolume: .45, effectsVolume: .72 };
       expect(saveGame(game, settings, storage)).toBe(true);
       const restored = loadSave(storage)!;

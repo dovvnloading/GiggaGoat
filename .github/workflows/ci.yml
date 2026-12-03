@@ -3,8 +3,89 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  ci:
+  promote:
+    name: Find tested Pages build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      reused: ${{ steps.publish.outcome == 'success' }}
+    steps:
+      - name: Match the merged PR and exact tested Git tree
+        id: match
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          tree=$(gh api "$repo/git/commits/$GITHUB_SHA" --jq '.tree.sha')
+          head=$(gh api "$repo/commits/$GITHUB_SHA/pulls" | jq -r \
+            --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" \
+            'first(.[] | select(.base.ref == "main" and .merged_at and .merge_commit_sha == $sha and .head.repo.full_name == $repo) | .head.sha) // empty')
+          if [[ -z "$head" ]]; then exit 0; fi
+          runs=$(gh api "$repo/actions/workflows/ci.yml/runs?event=pull_request&status=success&head_sha=$head")
+          for run in $(jq -r --arg repo "$GITHUB_REPOSITORY" '.workflow_runs[] | select(.head_repository.full_name == $repo) | .id' <<< "$runs"); do
+            name="pages-tree-$tree"
+            count=$(gh api "$repo/actions/runs/$run/artifacts?name=$name" --jq '[.artifacts[] | select(.expired == false)] | length')
+            if [[ "$count" == 1 ]]; then
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              echo "name=$name" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+      - name: Download the verified Pages archive
+        if: steps.match.outputs.run
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.match.outputs.run }}
+          name: ${{ steps.match.outputs.name }}
+          path: tested
+      - name: Stage the identical archive for deployment
+        if: steps.download.outcome == 'success'
+        id: publish
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: github-pages
+          path: tested/artifact.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  unit:
+    needs: promote
+    if: ${{ !cancelled() && needs.promote.outputs.reused != 'true' }}
+    name: Unit ${{ matrix.shard }}/8
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test -- --shard=${{ matrix.shard }}/8
+
+  chrome:
+    needs: promote
+    if: ${{ !cancelled() && needs.promote.outputs.reused != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,15 +93,144 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install
-        run: npm install --no-audit --no-fund
-      - name: Typecheck
-        run: npm run typecheck
-      - name: Test (unit)
-        run: npm test
+      - run: npm ci --no-audit --no-fund
       - name: Test (headless Chrome, serial)
         env:
           BROWSER_SMOKE: '1'
+          WORLD_DETAIL_PREVIEWS: ${{ github.event_name == 'pull_request' && '1' || '0' }}
         run: npm run test:chrome
-      - name: Build
-        run: npm run build
+      - name: Upload world art review screenshots
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: world-detail-previews
+          path: .world-detail-previews/*.jpg
+          if-no-files-found: ignore
+          include-hidden-files: true
+
+  build:
+    needs: promote
+    if: ${{ !cancelled() && needs.promote.outputs.reused != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run test:living-world-qa
+      - run: npm run build
+      - id: tree
+        run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - name: Package Pages build
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+          name: ${{ github.ref == 'refs/heads/main' && 'github-pages' || format('pages-tree-{0}', steps.tree.outputs.sha) }}
+          retention-days: 2
+
+  ci:
+    needs: [promote, unit, chrome, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every check or the identical verified release
+        env:
+          REUSED: ${{ needs.promote.outputs.reused }}
+          PROMOTE: ${{ needs.promote.result }}
+          UNIT: ${{ needs.unit.result }}
+          CHROME: ${{ needs.chrome.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          if [[ "$PROMOTE" == success && "$REUSED" == true ]]; then
+            [[ "$UNIT" == skipped && "$CHROME" == skipped && "$BUILD" == skipped ]]
+          else
+            [[ "$UNIT" == success && "$CHROME" == success && "$BUILD" == success ]]
+          fi
+
+  living-world-evidence:
+    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 330 || contains(github.event.pull_request.labels.*.name, 'living-world-evidence'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - name: Check out the recorded pre-implementation baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 92001c7ec3f851be8468590b237833e0d0e007f8
+          path: .living-world-baseline
+      - name: Capture recorded baseline
+        run: |
+          ln -s ../node_modules .living-world-baseline/node_modules
+          npm run capture:living-world -- --root .living-world-baseline --out .living-world-captures/before --label before --samples 12 --allow-legacy-goat
+      - name: Capture implemented game in matching views
+        if: always()
+        run: npm run capture:living-world -- --out .living-world-captures/after --label after --samples 12
+      - name: Upload raw profiles and matching views
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: living-world-evidence
+          path: .living-world-captures/
+          include-hidden-files: true
+          if-no-files-found: warn
+
+  living-world-walkthrough:
+    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 330 || contains(github.event.pull_request.labels.*.name, 'living-world-evidence'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - name: Record production software fallback traversal and audio
+        run: npm run capture:living-world -- --out .living-world-captures/tour --label software-walkthrough --software-renderer --tour-only --tour 100 --tour-quality low --tour-width 640 --tour-height 360 --require-tour-route
+      - name: Upload continuous video and capture diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: living-world-walkthrough
+          path: .living-world-captures/tour/
+          include-hidden-files: true
+          if-no-files-found: warn
+
+  deploy:
+    needs: ci
+    if: ${{ !cancelled() && needs.ci.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check that this build is still current
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$main_sha" == "$GITHUB_SHA" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping $GITHUB_SHA because main has advanced to $main_sha."
+          fi
+      - id: deployment
+        if: steps.current.outputs.publish == 'true'
+        uses: actions/deploy-pages@v4

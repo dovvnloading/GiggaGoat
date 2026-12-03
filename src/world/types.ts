@@ -6,6 +6,7 @@ export interface Transform {
   rotationY: number;
   /** Local pitch before yaw for sloping static scenery. */
   rotationX?: number;
+  rotationZ?: number;
 }
 export type Seed = string | number;
 
@@ -43,6 +44,10 @@ export type PropKind =
   | 'palm-tree' | 'floodlight' | 'life-ring' | 'cable-spool'
   | 'pallet-stack' | 'log-bridge' | 'fern' | 'lily-pads' | 'cascade' | 'cascade-tall';
 
+/** Special soda stock shares the ordinary barrel model and has a fizzy label. */
+export const isSodaBarrel = (prop: { kind: PropKind; id?: string }): boolean =>
+  prop.kind === 'barrel' && prop.id?.endsWith('0') === true;
+
 export type BodyDescriptor =
   | { type: 'static' }
   | { type: 'dynamic'; mass: number };
@@ -51,6 +56,8 @@ export interface PropDescriptor {
   id: string;
   kind: PropKind;
   poiId?: PoiId;
+  /** Outer streets share district art and activities. The original POI owns its mission props. */
+  streetDistrict?: PoiId;
   transform: Transform;
   /** Visual bounds, in metres. */
   size: Vec3;
@@ -65,6 +72,11 @@ export interface PropDescriptor {
   /** Optional upper bound on the bounce of a contact with this prop. */
   restitution?: number;
   color?: number;
+  /** Painted facades on the outer streets have their own addresses and orientation. */
+  homeStyle?: 'pinkHome' | 'creamHome' | 'yellowHome' | 'farmhouse' | 'cottage';
+  shopStyle?: keyof typeof import('./visual-downtown').DOWNTOWN_BUILDING_SIZES;
+  /** Seeded meadow dressing can be replanted when a street occupies its patch. */
+  wildPlant?: true;
 }
 
 export interface PlotDescriptor {
@@ -96,7 +108,11 @@ export interface ReservoirDescriptor {
   radiusZ: number;
   level: number;
 }
-export interface RoadPoint extends Vec3 { bridge: boolean }
+export interface RoadPoint extends Vec3 {
+  bridge: boolean;
+  /** Additional paved shoulder leading from the Dam carriageway to its service stairs. */
+  stairApron?: number;
+}
 export interface RoadDescriptor {
   id: string;
   from: PoiId;
@@ -129,15 +145,21 @@ export interface HeightfieldColliderDescriptor {
   scale: Vec3;
   position: Vec3;
 }
+export type ScenerySurface = 'wood' | 'metal' | 'stone' | 'soft';
+
 export interface PropColliderDescriptor {
-  shape: 'cuboid' | 'cylinder' | 'convex';
+  surface?: ScenerySurface;
+  /** Relative exertion of climbing this surface; ladders provide extra support. */
+  climbEffortScale?: number;
+  shape: 'cuboid' | 'cylinder' | 'convex' | 'trimesh';
   id: string;
   transform: Transform;
   size: Vec3;
   body: BodyDescriptor;
   restitution?: number;
-  /** Hull vertices are local metres, in x/y/z triples. */
+  /** Hull and triangle vertices are local metres, in x/y/z triples. */
   vertices?: Float32Array;
+  indices?: Uint32Array;
 }
 export type ColliderDescriptor = HeightfieldColliderDescriptor | PropColliderDescriptor;
 
@@ -157,7 +179,16 @@ export interface IslandData {
   river: RiverPoint[];
   reservoir: ReservoirDescriptor;
   roads: RoadDescriptor[];
+  /** The finished town centreline grades before cutting the underlying terrain. */
+  localStreets?: RoadDescriptor[];
+  /** Finished driving alignment around the stairs. The public route graph still reaches the Dam board. */
+  damCarriageways?: RoadDescriptor[];
+  vergeLamps?: import('./verge-lamps').VergeLamp[];
+  townSites?: import('./town-details').TownSite[];
+  streets?: import('./neighborhoods').NeighborhoodStreet[];
   props: PropDescriptor[];
+  /** Bottom-aligned kit meshes and their matching physical scenery. */
+  districtSets?: import('./district-sets').DistrictSet[];
   /** Original anchors for offers stored before blocked climbing shelves moved. */
   legacySummitLedgePositions?: Readonly<Record<string, Vec3>>;
   colliders: ColliderDescriptor[];

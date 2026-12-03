@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { PropKind } from './types';
 import { publicAssetUrl } from './public-assets';
-import { isAuthoredLibraryAsset } from './library-fit';
+import { fitTimberRamp, isAuthoredLibraryAsset } from './library-fit';
 
 /**
  * Every procedural prop has a sourced CC0 replacement. All paths are checked
@@ -54,7 +54,7 @@ export const PROP_LIBRARY_MODELS = {
   'buoy': 'assets/library/custom/props/buoy.glb',
   'platform': 'assets/library/custom/pines/timber-deck.glb',
   'deck-stilts': 'assets/library/custom/pines/deck-stilts.glb',
-  'silo': 'assets/library/custom/hoofington-props/silo.glb',
+  'silo': 'assets/library/custom/hoofington-props/climbable-silo.glb',
   'mailbox': 'assets/library/custom/hoofington-props/mailbox.glb',
   'gnome': 'assets/library/custom/town/gnome.glb',
   'trampoline': 'assets/library/custom/baaardwalk/trampoline.glb',
@@ -155,8 +155,11 @@ export function bakeLibraryPropGeometry(
   kind: PropKind, root: THREE.Object3D,
 ): THREE.BufferGeometry | null {
   const authored = isAuthoredLibraryAsset(PROP_LIBRARY_MODELS[kind]);
-  return bakeLibraryGeometry(root, authored, kind === 'planter' && !authored,
+  const geometry = bakeLibraryGeometry(root, authored, kind === 'planter' && !authored,
     kind === 'lighthouse' ? 'glass' : undefined);
+  if (geometry && kind === 'ramp') fitTimberRamp(geometry);
+  if (geometry && kind === 'silo') geometry.userData.preserveSilhouette = true;
+  return geometry;
 }
 
 /** Clouds retain their native metres, flat base, and baked source material colours. */
@@ -260,7 +263,7 @@ function bakeLibraryGeometry(root: THREE.Object3D, authored: boolean,
 }
 
 /** Release transient GLTF resources once their colour and geometry are baked. */
-function disposeLoadedModel(root: THREE.Object3D): void {
+export function disposeLoadedModel(root: THREE.Object3D): void {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
@@ -312,10 +315,15 @@ export async function loadLibraryPropGeometry(
 export async function loadLibraryCloudGeometry(
   path: CloudLibraryModelPath, loader: GLTFLoader,
 ): Promise<THREE.BufferGeometry> {
+  return loadGroundedKitGeometry(path, loader);
+}
+
+/** Retain native proportions, palette and foot placement for instanced kit scenery. */
+export async function loadGroundedKitGeometry(path: string, loader: GLTFLoader): Promise<THREE.BufferGeometry> {
   const model = await loader.loadAsync(publicAssetUrl(path));
   try {
     const geometry = bakeLibraryCloudGeometry(model.scene);
-    if (!geometry) throw new Error('Library cloud has no visible triangles: ' + path);
+    if (!geometry) throw new Error('Library model has no visible triangles: ' + path);
     return geometry;
   } finally {
     disposeLoadedModel(model.scene);

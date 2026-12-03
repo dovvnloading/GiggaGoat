@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { updateSail } from './mesh';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import type { GoatRagdoll } from '../physics';
@@ -8,6 +9,7 @@ import {
 } from './motion';
 import { LegacyGoatCharacter } from './LegacyGoatCharacter';
 import { SkinnedRagdollPose } from './skinned-ragdoll-pose';
+import { SkinnedLegPose } from './skinned-leg-pose';
 import {
   GOAT_CLIPS, GOAT_GLB_FILES, clipForAction, goatPublicAssetUrl,
   locomotionBlend, selectGoatVariant, type GoatCharacterOptions,
@@ -30,6 +32,20 @@ const IDLE_SOLES: Readonly<Record<GoatVariant, readonly (readonly [number, numbe
   bell: [[-.218, -.251], [.217, -.237], [-.217, .457], [.222, .458]],
 };
 
+// Left, right, withers, rump and centre contact vertices on each shipped fleece.
+const SADDLE_CONTACTS: Record<GoatVariant, readonly [number,number,number,number,number]> = {
+  hero: [6664,6675,2216,12043,6668],
+  bandana: [9298,10459,3470,9309,10457],
+  bell: [14734,3174,2847,12227,3061],
+};
+
+// Centre, tangent and upper neck landmarks at the collar pin.
+const COLLAR_CONTACTS: Record<GoatVariant, readonly [number,number,number]> = {
+  hero: [6436,6438,8142],
+  bandana: [5509,11970,12114],
+  bell: [3091,7198,7212],
+};
+
 type AnchorHome = {
   parent: THREE.Object3D;
   position: THREE.Vector3;
@@ -40,11 +56,13 @@ type Shot = { clip: GoatOneShot; duration: number; elapsed: number };
 type Rig = {
   model: THREE.Group;
   skeleton: THREE.Object3D;
+  fleece?: THREE.SkinnedMesh;
   mixer: THREE.AnimationMixer;
   actions: Record<GoatClip, THREE.AnimationAction>;
   weights: { Idle: number; Walk: number; Run: number };
   shot: Shot | null;
   ragdoll: SkinnedRagdollPose | null;
+  legs: SkinnedLegPose | null;
   previewing: boolean;
 };
 
@@ -113,11 +131,15 @@ export class GoatCharacter {
   private previewAction: CharacterAction = 'stand';
   private previewClip: GoatClip = 'Idle';
   private override: { action: CharacterAction; remaining: number } | null = null;
-  private lastGrounded = false;
+  private flightBlend = 0;
+  private arcVelocity = 1;
   private clock = 0;
   private generation = 0;
   private disposed = false;
   private readonly offset = new THREE.Vector3();
+  private readonly contactPoints = [new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()] as const;
+  private readonly contactBasis = new THREE.Matrix4();
+  private readonly torsoCentre = new THREE.Vector3();
   private idleSolesGrounded = false;
   private readonly supportNormal = new THREE.Vector3();
   private readonly supportBack = new THREE.Vector3();
@@ -160,7 +182,8 @@ export class GoatCharacter {
     this.bound = goat;
     this.legacy.bind(goat);
     this.override = null;
-    this.lastGrounded = goat?.locomotion.grounded ?? false;
+    this.flightBlend = 0;
+    this.arcVelocity = 1;
     if (goat) {
       this.tierValue = tierFromPhysicsScale(goat.size);
       const variant = selectGoatVariant(goat, this.options);
@@ -235,6 +258,50 @@ export class GoatCharacter {
     return this.mounts[name].getWorldPosition(out);
   }
 
+  /** A single bone cannot reproduce the blended fleece surface in a tucked jump.
+   * Sample the skinned contact patches after the locomotion and leg poses settle. */
+  fitWearables(pack: THREE.Object3D | undefined, collar: THREE.Object3D | undefined): void {
+    const rig=this.rig, fleece=rig?.fleece;
+    if (!rig || !fleece || (!pack && !collar)) return;
+    // SkinnedMesh.updateMatrixWorld also refreshes the inverse bind transform.
+    rig.model.updateMatrixWorld(true);
+    const [left,right,front,rear,centre]=this.contactPoints;
+    if (pack){
+      this.sampleContacts(fleece,this.mounts.back,SADDLE_CONTACTS[this.variantValue]);
+      right.sub(left).normalize();
+      rear.sub(front).normalize();
+      const up=left.crossVectors(rear,right).normalize();
+      rear.crossVectors(right,up);
+      pack.quaternion.setFromRotationMatrix(this.contactBasis.makeBasis(right,up,rear));
+      pack.position.copy(centre);
+      pack.translateZ(-.145);
+      pack.translateY(.026);
+    }
+    if (collar){
+      this.sampleContacts(fleece,this.mounts.neck,COLLAR_CONTACTS[this.variantValue]);
+      const pin=left, tangent=right.sub(pin).normalize(), up=front.sub(pin);
+      const inward=rear.crossVectors(tangent,up).normalize();
+      up.crossVectors(inward,tangent);
+      collar.quaternion.setFromRotationMatrix(this.contactBasis.makeBasis(tangent,up,inward));
+      collar.position.copy(pin);
+      // The rosette pins through its backing. The lantern hangs by its leather tab.
+      if(collar.name==='lamp-charm'){
+        collar.translateY(-.088*collar.scale.y);
+        collar.translateZ(.125*collar.scale.z);
+      }else{
+        collar.translateY(.075*collar.scale.y);
+        collar.translateZ(.145*collar.scale.z);
+      }
+    }
+  }
+
+  private sampleContacts(fleece: THREE.SkinnedMesh, mount: THREE.Group, indices: readonly number[]): void {
+    const toMount=this.contactBasis.copy(mount.matrixWorld).invert().multiply(fleece.matrixWorld);
+    for(let i=0;i<indices.length;i++){
+      fleece.getVertexPosition(indices[i]!,this.contactPoints[i]!).applyMatrix4(toMount);
+    }
+  }
+
   /** World position for the rig's idle contact marks. The fallback uses Rapier legs. */
   idleSolePosition(index: number, out: THREE.Vector3): boolean {
     const sole = IDLE_SOLES[this.variantValue][index];
@@ -264,6 +331,7 @@ export class GoatCharacter {
     let selected = goat ? actionFromPhysics({
       ragdoll: goat.isRagdoll,
       tongueAttached: goat.interactions.isTongueAttached,
+      gliding: goat.locomotion.isGliding,
       clinging: goat.locomotion.isClinging,
       pose: goat.pose,
       sprinting: goat.pose === 'gallop',
@@ -274,15 +342,13 @@ export class GoatCharacter {
       // Carry locomotion, jumps and flops with the interpolated torso. For
       // idle, the support plane below supplies the render rig's foot frame.
       const transform = goat.world.getInterpolatedTransform(goat.torso, interpolation);
+      this.torsoCentre.copy(transform.translation);
       rig.model.quaternion.set(transform.rotation.x, transform.rotation.y,
         transform.rotation.z, transform.rotation.w);
       rig.model.position.set(transform.translation.x, transform.translation.y,
         transform.translation.z).add(this.offset.set(0, -.92 * goat.size, 0)
           .applyQuaternion(rig.model.quaternion));
       rig.model.scale.setScalar(goat.size);
-      if (!goat.locomotion.grounded && this.lastGrounded && goat.pose === 'jumpTuck' &&
-          !rig.shot && !rig.ragdoll?.weight) this.startShot(rig, 'Jump', 1);
-      this.lastGrounded = goat.locomotion.grounded;
     } else {
       rig.model.position.set(0, 0, 0);
       rig.model.quaternion.identity();
@@ -292,10 +358,8 @@ export class GoatCharacter {
     if (this.override) selected = this.override.action;
     this.actionValue = selected;
     this.tickOverride(frameDt);
-    // The legacy cosmetic glider lives on the stable back mount, so the
-    // existing glide cue still has a visible result with a rigged goat.
     const glider = this.mounts.back.getObjectByName('optional hang-glider cosmetic');
-    if (glider) glider.visible = selected === 'glide';
+    if (glider) updateSail(glider, goat ? goat.locomotion.isGliding : selected === 'glide', goat ? frameDt : 0);
 
     let shotWeight = 0;
     if (rig.shot) {
@@ -317,7 +381,30 @@ export class GoatCharacter {
       // cadence size-independent while still responding to actual ground speed.
       const velocity = goat.torso.linvel();
       const speed = Math.hypot(velocity.x, velocity.z) / goat.size ** .16;
-      const groundedStride = goat.locomotion.grounded && !goat.isRagdoll;
+      const groundedStride = !goat.isRagdoll && (goat.locomotion.grounded ||
+        goat.pose === 'walk' || goat.pose === 'gallop');
+      const airborne = !groundedStride && !goat.isRagdoll && goat.pose === 'jumpTuck';
+      const launch = Math.sqrt(2 * 9.81 * goat.locomotion.tuning.jumpHeight * goat.size);
+      if (airborne) {
+        this.arcVelocity = Math.min(this.arcVelocity, velocity.y / launch);
+        const floor = goat.locomotion.groundHit;
+        if (floor && velocity.y < -.35) {
+          const clearance = floor.distance / goat.size - goat.balance.tuning.rideHeight;
+          this.arcVelocity = Math.min(this.arcVelocity, -(1 - THREE.MathUtils.smoothstep(clearance, .16, .70)));
+        }
+      } else this.arcVelocity = 1;
+      this.flightBlend = THREE.MathUtils.damp(this.flightBlend, airborne ? 1 : 0, airborne ? 24 : 20, frameDt);
+      if (rig.shot?.clip !== 'Jump') {
+        const jump = rig.actions.Jump;
+        if (airborne || this.flightBlend > .002) {
+          jump.play();
+          jump.paused = true;
+          const phase = airborne ? .12 + .68 * clamp01((1 - this.arcVelocity) * .5) : .90;
+          jump.time = phase * jump.getClip().duration;
+          jump.setEffectiveWeight(this.flightBlend * (1 - shotWeight));
+          shotWeight += this.flightBlend * (1 - shotWeight);
+        } else if (jump.paused) jump.stop();
+      }
       const desired = locomotionBlend(groundedStride ? speed : 0, goat.pose === 'gallop');
       const smoothing = frameDt ? 1 - Math.exp(-12 * frameDt) : 1;
       for (const clip of LOCOMOTION) {
@@ -331,12 +418,27 @@ export class GoatCharacter {
       rig.actions[this.previewClip].setEffectiveWeight(1);
     }
 
+    rig.legs?.restore();
     rig.ragdoll?.restore();
-    rig.ragdoll?.blend(goat, frameDt);
+    if (goat?.locomotion.climbSurface && !goat.isRagdoll) rig.ragdoll?.reset();
+    else rig.ragdoll?.blend(goat, frameDt);
     rig.mixer.update(frameDt);
-    if (goat) {
+    // Seated passengers follow the moving footplate. Their last terrain contact belongs to the embarkation point.
+    if (goat?.torso.isEnabled()) {
       if (selected === 'stand') this.settleIdleRig(rig, goat, 1 - (rig.ragdoll?.weight ?? 0));
+      if (goat.isRagdoll || rig.ragdoll?.weight) rig.legs?.reset();
+      else if (rig.legs) {
+        rig.legs.applyClimb(rig.model, this.torsoCentre, goat.locomotion.climbSurface,
+          goat.locomotion.climbPhaseAt(this.torsoCentre), goat.size, frameDt, goat.world, goat.locomotion.climbStride,
+          Math.hypot(goat.locomotion.input.x, goat.locomotion.input.z) > .1);
+        rig.legs.applyLocomotion(rig.model, goat, frameDt, this.arcVelocity, goat.locomotion.isGliding);
+      }
       rig.ragdoll?.apply(rig.model, goat, interpolation);
+    } else if (!goat && selected === 'wall-climb') {
+      const size = rig.model.scale.x;
+      this.torsoCentre.set(0, size, 0);
+      rig.legs?.applyClimb(rig.model, this.torsoCentre, { point: { x: 0, y: 0, z: 0 },
+        normal: { x: 0, y: 0, z: 1 } }, this.clock * 2.4, size, frameDt);
     }
     return sampleMotion(selected, this.clock);
   }
@@ -406,7 +508,9 @@ export class GoatCharacter {
       if (!clip) throw new Error(this.variantValue + ' GLB is missing clip ' + name);
       actions[name] = mixer.clipAction(clip);
     }
+    let fleece: THREE.SkinnedMesh | undefined;
     skeleton.traverse(object => {
+      if (object instanceof THREE.SkinnedMesh && !fleece) fleece=object;
       if (object instanceof THREE.Mesh) {
         object.castShadow = true;
         object.receiveShadow = true;
@@ -431,8 +535,9 @@ export class GoatCharacter {
         this.mounts[name].scale.setScalar(1);
       }
       this.rig = {
-        model, skeleton, mixer, actions, shot: null, previewing: !this.bound,
+        model, skeleton, fleece, mixer, actions, shot: null, previewing: !this.bound,
         ragdoll: SkinnedRagdollPose.create(model, this.variantValue),
+        legs: SkinnedLegPose.create(model, this.variantValue, IDLE_SOLES[this.variantValue]),
         weights: { Idle: 1, Walk: 0, Run: 0 },
       };
       this.configureActions(this.rig);
@@ -453,6 +558,7 @@ export class GoatCharacter {
   }
 
   private configureActions(rig: Rig): void {
+    rig.legs?.reset();
     rig.ragdoll?.reset();
     rig.mixer.stopAllAction();
     rig.shot = null;

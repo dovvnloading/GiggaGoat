@@ -24,6 +24,7 @@ function cameraFixture(physics: PhysicsWorld) {
     camera, input, currentSettings: { fov: 67 }, titleCamera: false, cameraDistance: Infinity,
     cameraAim: new THREE.Vector3(), cameraTarget: new THREE.Vector3(),
     cameraOffset: new THREE.Vector3(), cameraDirection: new THREE.Vector3(),
+    clearBoom: new THREE.Vector3(), probeBoom: new THREE.Vector3(), obstructionFraming: 0,
     cameraCollisionShape: new RAPIER.Ball(.25), cameraCollisionRotation: Q(),
     cameraCollisionFilter: {},
     game: { physics: Object.assign(Object.create(physics) as PhysicsWorld, {
@@ -37,6 +38,53 @@ function cameraFixture(physics: PhysicsWorld) {
 }
 
 describe('free-roam camera / compact HUD reference framing', () => {
+  it('changes the lens aboard each ride when the player adjusts the field of view', async () => {
+    const game = await Game.create({ resolution: 65 });
+    try {
+      const { view, camera } = cameraFixture(game.physics);
+      Object.assign(view, { game });
+      for (const ride of ['boat', 'plane', 'balloon', 'tram'] as const) {
+        game.travel.active = ride;
+        for (const fov of [95, 55]) {
+          view.currentSettings.fov = fov;
+          for (let i = 0; i < 120; i++) view.updateCamera(0, 1 / 60);
+          expect(camera.fov).toBeCloseTo(fov, 1);
+          expect(camera.projectionMatrix.elements[5]).toBeCloseTo(1 / Math.tan(fov * Math.PI / 360), 2);
+        }
+      }
+    } finally {
+      game.dispose();
+    }
+  });
+
+  it('snaps the camera pivot for a short teleport while retaining normal follow smoothing', async () => {
+    const physics = await PhysicsWorld.create();
+    try {
+      const { view } = cameraFixture(physics);
+      const pose = { translation: V(0, -CAMERA_TARGET_HEIGHT, 0) };
+      const game = {
+        teleportVersion: 0,
+        physics: Object.assign(Object.create(physics) as PhysicsWorld, {
+          getInterpolatedTransform: () => pose,
+        }),
+        rules: { style: { scale: 1 } },
+        goat: { ownsBody: () => false, locomotion: { input: { sprint: false } },
+          torso: { linvel: () => V() } },
+      };
+      const target = new THREE.Vector3();
+      Object.assign(view, { game, cameraTarget: target, cameraTeleportVersion: 0 });
+      view.updateCamera(0, 1 / 60);
+      pose.translation.x = 3;
+      view.updateCamera(0, 1 / 60);
+      expect(target.x).toBeGreaterThan(0);
+      expect(target.x).toBeLessThan(3);
+      pose.translation.x = 8;
+      game.teleportVersion++;
+      view.updateCamera(0, 1 / 60);
+      expect(target.x).toBeCloseTo(8, 8);
+    } finally { physics.dispose(); }
+  });
+
   it.each([0, .24])('keeps the chase camera clear of a close obstacle at x=%s', async x => {
     const physics = await PhysicsWorld.create();
     try {
@@ -46,9 +94,16 @@ describe('free-roam camera / compact HUD reference framing', () => {
       const { view, camera, player } = cameraFixture(physics);
       if (x > 0) expect(physics.raycast(V(), offset, 5)).toBeNull();
       view.updateCamera(0, 1 / 60);
-      expect(camera.position.z).toBeLessThan(.36);
-      expect(camera.position.z).toBeGreaterThan(0);
-      expect(player.visible).toBe(false);
+      expect(camera.position.length()).toBeGreaterThan(2.35);
+      expect(player.visible).toBe(true);
+      const towardsCamera = camera.position.clone().normalize();
+      expect(physics.shapeCast(V(), Q(), towardsCamera, new RAPIER.Ball(.25),
+        camera.position.length())).toBeNull();
+      camera.updateMatrixWorld();
+      for (const y of [-.7, .7]) {
+        const hoofOrHorn = new THREE.Vector3(0, y, 0).project(camera);
+        expect(Math.abs(hoofOrHorn.y)).toBeLessThan(.9);
+      }
 
       physics.removeBody(wall);
       physics.step(physics.fixedDt);

@@ -1,8 +1,10 @@
 # Gigga-Goat — core game loop
 
-Run `npm run dev` and open the Vite root URL. The island now opens behind a **title menu**. Choose **Play** for free roam, **Party** to start a bot round, or **Settings** to tune controls/graphics. The first playable physics, style/GIGGA, tongue, climbing, Hay-Build, chaos props, water and rescues remain in `Game.ts`.
+Run `npm run dev` and open the Vite root URL. Choose **Free roam** to explore Billy Isle, **Party** to start a bot round, or **Field guide** to choose a district or relic before setting out. **Settings** opens the control, graphics and sound options.
 
 ## Free roam and Goat Gigs
+
+Open the field guide with **M** or the gamepad **View / Select** button. Choose a district to see its painting, clue and collection progress. Track a relic to place a gold diamond on the minimap and in the world. The HUD shows its bearing, distance and elevation. Touch a golden goat to claim 5 Cud Coins. Collecting every relic in a district pays a 20-coin bonus. The 50 relics span all eight districts.
 
 Eight bright yellow **E · GIGS** boards mark the island POIs. Walk within 9 metres of a board (same height) and press **E** (gamepad **X**) to inspect the currently posted contracts; offers refresh every three minutes of free-roam simulation. Choose an offer with mouse/keyboard/gamepad. The director only accepts the real posted offer ID after the in-world proximity check, not developer practice runs.
 
@@ -21,10 +23,10 @@ Rising Tide's scheduled levels set both `WaterSystem.setSeaLevel` (after steppin
 - **Keyboard/mouse:** WASD / arrows move; Shift sprint; Space jump or flip; hold LMB charged headbutt; hold RMB tongue; R reel; F fling; E bleat or open a nearby gig board; G graze; Q flop; B Hay-Build; 1–4 pieces; P party; Esc pause/back; F3 debug. Move the mouse to look; click the game view to reacquire pointer lock.
 - **Gamepad:** left stick move, right stick camera, A jump; RB sprint; RT headbutt (place in build mode); LT/LB tongue; X bleat / nearby board / graze; B flop; Y toggle build; stick clicks fling/reel; D-pad picks build pieces. In menus: D-pad/left stick up/down focuses controls, D-pad/left stick left/right changes sliders and choices, A selects or cycles choices, B goes back and Start pauses/back. Native keyboard Tab, Enter and arrow controls work on every menu.
 - **Settings:** mouse sensitivity, invert camera Y, FOV and low/medium/high graphics (shadows/pixel ratio) apply immediately. Master/music/effects volumes are saved and applied through core's `GameAudio` bridge to the audio lane.
-- **Menus:** title screen Play / Party / Settings; pause Resume / Settings / Party (free roam) / Quit to Title; gig board offers; gig results; round placements with Return to Free Roam. Menus stop simulation ticks without freezing the island render.
+- The title and pause menus both open the field guide. Back returns to the screen that opened it. Tracking a destination enters free roam. Menus pause simulation ticks, and the opaque title screen also suspends world rendering after its first frame.
 
 ## Persistence and boundaries
 
-`Persistence.ts` serializes versioned **gameplay** and **gig director** snapshots with temporary gig-body transforms plus settings into one `localStorage` record (`gigga-goat/save/v1`). It saves every 10 seconds of simulation, on gig payout/menus and page hide. Invalid versions, damaged JSON, missing storage and blocked storage all fall back safely to defaults; no cookies or server accounts. Wallet, unlocks, gig bests and cosmetics restore through the public lane serializers. A pending award is settled exactly once on restore. Multiplayer authority remains outside core; synthesis stays in `src/audio`, with core's `GameAudio` bridging events and settings.
+`Persistence.ts` saves gameplay, the gig director, temporary gig bodies, exploration and settings in one `localStorage` record (`gigga-goat/save/v1`). Changes to visits, pickups and waypoints save alongside the wallet. The game also saves every 10 seconds of simulation, at gig payout, in menus and on page hide. Older saves begin with an empty field guide and keep existing wallet, unlocks, gig bests and cosmetics. A pending gig award settles once on restore. Invalid saves and unavailable storage fall back to defaults. `GameAudio` bridges gameplay events and settings to `src/audio`.
 
 `Game` is still headless (no Three, DOM, storage or browser global). `GameView`, `GameInput`, `GameHud`, `GameMenu` and `boot.ts` own the browser shell. Physics and gameplay retain the shared fixed 1/60-second clock; do not advance modes/gigs per render frame. The only imports from other lanes use their public indexes. `npm run ci` typechecks, runs all Vitest suites (including `game-loop.test.ts`) and builds the Vite bundle. Boundary caveats and workarounds are in `LANE_ISSUES.md`.

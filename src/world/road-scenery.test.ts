@@ -2,9 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { Game } from '../core/Game';
 import { RAPIER } from '../physics';
 import { generateIsland } from './island';
-import { pavedRoadOverlap } from './road-scenery';
+import { clearPavedRoadScenery, pavedRoadOverlap } from './road-scenery';
+import { gridSample } from './terrain';
 
 describe('paved road scenery', () => {
+  it.each([
+    { seed: 'billy-isle', size: 600 },
+    { seed: 'hoofington-geometry', size: 320 },
+    { seed: 'pier-run', size: 900 },
+  ])('leaves a pole and mirror allowance outside the final pavement on $seed', ({ seed, size }) => {
+    const island = generateIsland({ seed, size, resolution: 97 });
+    const overlaps = pavedRoadOverlap(island), unit = size / 600;
+    const lamps = island.props.filter(prop => prop.kind === 'lamp' && !prop.poiId && prop.id.startsWith('scenery-'));
+    expect(lamps.length).toBeGreaterThan(0);
+    const blocked = lamps.filter(prop => overlaps(prop.transform.position, prop.size.x / 2 + .15 * unit));
+    expect(blocked.map(prop => prop.id), JSON.stringify(blocked.map(prop => ({ ...prop,
+      ground: gridSample(island, prop.transform.position.x, prop.transform.position.z) })))).toEqual([]);
+    const positions = lamps.map(prop => ({ ...prop.transform.position }));
+    clearPavedRoadScenery(island);
+    expect(lamps.map(prop => prop.transform.position)).toEqual(positions);
+  });
+
   it.each(['billy-isle', 'hoofington-geometry', 'full-loop-core-test'])(
     'keeps the full solid footprint of generic plants off the asphalt on %s', seed => {
       const island = generateIsland({ seed });
@@ -17,6 +35,15 @@ describe('paved road scenery', () => {
       expect(blocked).toEqual([]);
     },
   );
+
+  it('keeps a single lantern at the shopfront on the Downtown approach', () => {
+    const island = generateIsland({ seed: 'billy-isle', resolution: 193 });
+    const shopfront = island.props.find(p => p.id === 'downtown-bleatsville-lamp-75')!;
+    const a = shopfront.transform.position;
+    const adjacent = island.props.filter(p => p.kind === 'lamp' &&
+      Math.hypot(p.transform.position.x - a.x, p.transform.position.z - a.z) < 2.5);
+    expect(adjacent).toEqual([shopfront]);
+  });
 
   it('preserves the seeded Crane bypass bushes and clears the center and edge for a sprint', async () => {
     const game = await Game.create();

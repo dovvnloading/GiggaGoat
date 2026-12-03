@@ -1,3 +1,4 @@
+import { gigBoardPosition } from '../world/gig-board-sites';
 import type { Collider, CoefficientCombineRule, RigidBody } from '@dimforge/rapier3d-compat';
 import { GigCatalog, GigDirector, GigGameplayBridge, type AbilityFact, type GigEvent,
   type GigOffer, type GigRun, type GigPropSpawn, type GigSetup, type GigSnapshot,
@@ -32,7 +33,7 @@ interface SummitAscent {
   peak: number;
   previous: Vec3 | null;
   respawns: number;
-  interrupted: boolean;
+  recovery: 'on-trail' | 'stumble' | 'interrupted';
 }
 const SUMMIT_TRAIL_ID = 'mt-gigga--hoofington';
 const COURIER_SHRINK_SETTLE_TICKS = 24;
@@ -127,35 +128,8 @@ export class GigSession {
   get active() { return this.director.active; }
   get boards(): { poiId: PoiId; position: { x: number; y: number; z: number }; name: string }[] {
     const { island } = this.game;
-    const scale = island.size / 600;
-    return island.pois.filter(poi => this.director.board(poi.id).offers.length > 0).map(poi => {
-      const position = { ...poi.center };
-      if (poi.id === 'hoofington') {
-        // Put the introductory board beyond the sidewalk, beside the start lane.
-        position.x += 6.4 * scale;
-        position.z += 3 * scale;
-        position.y = heightAt(island, position.x, position.z);
-      } else if (poi.id === 'downtown-bleatsville') {
-        position.x += 8.1 * scale;
-        position.z += 2.2 * scale;
-        position.y = heightAt(island, position.x, position.z);
-      } else if (poi.id === 'crane-yard') {
-        // Open apron beside the public gate, clear of both switchback lanes.
-        position.x += 7.6 * scale;
-        position.z += 2 * scale;
-        position.y = heightAt(island, position.x, position.z);
-      } else if (poi.id === 'mt-gigga') {
-        // South shoulder of the last Hoofington switchback, clear of the summit ring.
-        position.x -= scale;
-        position.z += 17.5 * scale;
-        position.y = heightAt(island, position.x, position.z);
-      } else if (poi.id === 'old-lighthouse') {
-        position.x += 7.2 * scale;
-        position.z += 4.8 * scale;
-        position.y = heightAt(island, position.x, position.z);
-      }
-      return { poiId: poi.id, position, name: poi.name };
-    });
+    return island.pois.filter(poi => this.director.board(poi.id).offers.length > 0)
+      .map(poi => ({ poiId:poi.id, position:gigBoardPosition(island,poi), name:poi.name }));
   }
   nearBoard(radius = 9): PoiId | null {
     if (this.game.party.match || this.active?.status === 'running') return null;
@@ -559,11 +533,11 @@ export class GigSession {
       peak: startY + run.metrics.climbed,
       previous: null,
       respawns: this.game.respawns,
-      interrupted: true,
+      recovery: 'interrupted',
     };
   }
 
-  private measuredSummitAscent(position: Vec3, run: GigRun): number {
+  private measuredSummitAscent(position: Vec3, run: GigRun, flopped: boolean): number {
     const ascent = this.summitAscent ??= this.beginSummitAscent(run);
     if (!ascent) return 0;
     const { goat, colliders, respawns } = this.game;
@@ -583,19 +557,24 @@ export class GigSession {
     }
     const onTrail = nearest <= radius;
     const scale = Math.max(1, goat.size);
-    ascent.interrupted ||= ascent.respawns !== respawns || !onTrail || goat.isRagdoll || !previous ||
-      travel >= .45 * scale || Math.abs(position.y - previous.y) >= .35 * scale;
+    if (flopped || ascent.respawns !== respawns || !onTrail || !previous ||
+        travel >= .45 * scale || Math.abs(position.y - previous.y) >= .35 * scale) {
+      ascent.recovery = 'interrupted';
+    } else if (goat.isRagdoll && ascent.recovery === 'on-trail') {
+      ascent.recovery = 'stumble';
+    }
     ascent.respawns = respawns;
     if (!onTrail || goat.isRagdoll) return 0;
     const support = goat.locomotion.groundHit;
     if (!goat.locomotion.grounded || !support || (support.collider.handle !== colliders.terrain.handle &&
         !colliders.paths.some(path => path.handle === support.collider.handle))) return 0;
 
-    // Reconnect within a step of previously earned ascent after a rescue or reload.
-    // A player who skipped a section can still walk back and earn it.
-    if (ascent.interrupted) {
-      if (support.point.y > ascent.peak + .1 * scale) return 0;
-      ascent.interrupted = false;
+    // A runner can slide uphill before regaining footing after an incidental trip.
+    // Rescues, deliberate flops and route skips must rejoin at the earned height.
+    if (ascent.recovery !== 'on-trail') {
+      const rejoinHeight = (ascent.recovery === 'stumble' ? 1 : .1) * scale;
+      if (support.point.y > ascent.peak + rejoinHeight) return 0;
+      ascent.recovery = 'on-trail';
     }
 
     // Credit supported progress toward the summit. Reconnecting to a higher
@@ -615,7 +594,7 @@ export class GigSession {
     const abilities = this.abilities.splice(0);
     if (run?.status === 'running' && run.setup.offer.gigId === 'summit-sprint' &&
         run.setup.markers[0]?.type === 'start') {
-      climbed = this.measuredSummitAscent(p, run);
+      climbed = this.measuredSummitAscent(p, run, abilities.some(action => action.type === 'flop'));
     }
     if (climbed > 0) abilities.push({ type: 'climb', metres: climbed });
     const style = this.style.splice(0);

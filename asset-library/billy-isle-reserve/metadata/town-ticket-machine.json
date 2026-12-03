@@ -1,0 +1,48 @@
+{
+  "id": "town-ticket-machine",
+  "name": "Island transit ticket machine",
+  "family": "downtown",
+  "description": "Blue ticket terminal with tilted cream fascia, route screen, purchase button and delivery slot.",
+  "tags": [
+    "transit",
+    "civic"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-ticket-machine.glb",
+  "thumbnail": "previews/downtown/town-ticket-machine.jpg",
+  "triangles": 1724,
+  "vertices": 3396,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 96136,
+  "dimensions_m": [
+    0.63,
+    1.58,
+    0.62
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "base",
+    "body",
+    "fascia",
+    "screen",
+    "route_dot",
+    "route_dot.001",
+    "route_dot.002",
+    "ticket_slot",
+    "ticket",
+    "purchase_button",
+    "card_slot"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

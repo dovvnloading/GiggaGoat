@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Game } from '../core/Game';
+import { generateIsland } from '../world/island';
+import { addRapierPropCollider } from '../world/colliders';
 import { CollisionLayer, collisionGroups, GROUND_QUERY_GROUPS } from './CollisionGroups';
 import { GoatRagdoll, GOAT_SIZES, type GoatSize } from './GoatRagdoll';
 import { PhysicsWorld } from './PhysicsWorld';
@@ -28,6 +30,20 @@ afterEach(() => {
 });
 
 describe('real Rapier physics simulation', () => {
+  it.each([-Math.PI, -Math.PI / 2, -.37, 0, .37, Math.PI / 2, Math.PI])(
+    'starts and settles facing its steering heading at spawn yaw %f', async yaw => {
+      const w = await scene();
+      const g = new GoatRagdoll(w, { position: V(), size: .6, yaw });
+      goats.push(g);
+      const spawnFacing = rotate(g.torso.rotation(), V(0, 0, -1));
+      expect(dot(spawnFacing, forward(g.locomotion.heading))).toBeCloseTo(1, 5);
+      simulate(w, 1);
+      const settledFacing = rotate(g.torso.rotation(), V(0, 0, -1));
+      expect(dot(settledFacing, spawnFacing)).toBeGreaterThan(.95);
+      expect(g.isRagdoll).toBe(false);
+    },
+  );
+
   it('stands unaided for ten seconds with a motor-driven torso and four legs', async () => {
     const w = await scene(), g = goat(w);
     expect(g.bodies).toHaveLength(7);
@@ -200,6 +216,20 @@ describe('real Rapier physics simulation', () => {
     expect(g.torso.translation().y).toBeLessThan(3.4);
   });
 
+  it('lets a Kid fall when its torso moves beyond a high ledge', async () => {
+    const w = await scene();
+    const scale = .2;
+    w.raw.createCollider(RAPIER.ColliderDesc.cuboid(4 * scale, .15 * scale, 9 * scale)
+      .setTranslation(-4 * scale, 2.85 * scale, 0).setCollisionGroups(collisionGroups('terrain')));
+    const g = new GoatRagdoll(w, { size: .6, position: V(-.16 * scale, 3 * scale, 0) });
+    goats.push(g);
+    simulate(w, 1.75);
+    g.flop();
+    simulate(w, 3.5);
+    expect(g.torso.translation().x).toBeGreaterThan(.9 * scale);
+    expect(g.torso.translation().y).toBeLessThan(3.4 * scale);
+  });
+
   it('still enters ragdoll when a moving crate strikes a planted goat', async () => {
     const w = await scene();
     const g = goat(w, .6);
@@ -213,6 +243,25 @@ describe('real Rapier physics simulation', () => {
     simulate(w, .65);
     expect(knockdowns).toEqual(['impact']);
     expect(g.isRagdoll).toBe(true);
+  });
+
+  it('steps across the raised silo bands from an angled contact without hanging under the first lip', async () => {
+    const w = await scene();
+    const silo = generateIsland().colliders.find(collider => collider.shape === 'trimesh')!;
+    if (silo.shape !== 'trimesh') throw Error('Missing the silo collision mesh');
+    addRapierPropCollider(w.raw, { props: new Map(), bodies: new Map() }, {
+      ...silo, transform: { position: V(0, silo.size.y / 2, 0), rotationY: 0 },
+    });
+    const climber = new GoatRagdoll(w, { size: .6, position: V(5.64, .02, .45), yaw: -1.8 });
+    goats.push(climber);
+    simulate(w, 1);
+    climber.locomotion.setInput({ x: -1, z: 0, cameraYaw: -.45, canClimb: true });
+    simulate(w, 2);
+    const firstBand = climber.torso.translation().y;
+    expect(firstBand).toBeGreaterThan(2);
+    simulate(w, 2);
+    expect(climber.torso.translation().y - firstBand).toBeGreaterThan(3);
+    expect(climber.locomotion.isClinging).toBe(true);
   });
 
   it('clings and climbs measurable height on a steep vertical wall', async () => {
@@ -231,6 +280,26 @@ describe('real Rapier physics simulation', () => {
     }
     expect(wallClingCount).toBeGreaterThan(0);
     expect(maxHeight).toBeGreaterThan(2);
+  });
+
+  it('releases immediately when the last foothold disappears while movement is held', async () => {
+    const w = await scene(), g = goat(w);
+    const wall = w.raw.createCollider(RAPIER.ColliderDesc.cuboid(3, 8, .2)
+      .setTranslation(0, 7.9, -2).setCollisionGroups(collisionGroups('terrain')));
+    simulate(w, 1);
+    g.locomotion.setInput({ z: 1 });
+    for (let i = 0; i < 180; i++) {
+      w.step(1 / 60);
+      if (g.locomotion.isClinging && g.torso.translation().y > 2.4) break;
+    }
+    expect(g.locomotion.climbSurface?.collider.handle).toBe(wall.handle);
+    const rising = g.torso.linvel().y;
+    w.raw.removeCollider(wall, true);
+    w.step(1 / 60);
+    expect(g.locomotion.isClinging).toBe(false);
+    expect(g.locomotion.climbSurface).toBeNull();
+    simulate(w, .2);
+    expect(g.torso.linvel().y).toBeLessThan(rising - 1);
   });
 
   it.each([[58, .55], [58, 1], [65, .55], [65, 1]])(
@@ -255,6 +324,9 @@ describe('real Rapier physics simulation', () => {
       expect(surfaces[0]).toBeCloseTo(Math.cos(angle * Math.PI / 180), 3);
       expect(g.isRagdoll).toBe(false);
       g.locomotion.setInput({ z: 0 });
+      w.step(1 / 60);
+      expect(g.locomotion.isClinging).toBe(true);
+      g.locomotion.setInput({ canClimb: false });
       w.step(1 / 60);
       expect(g.locomotion.isClinging).toBe(false);
     });

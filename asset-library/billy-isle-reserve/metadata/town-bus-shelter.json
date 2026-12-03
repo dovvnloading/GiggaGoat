@@ -1,0 +1,55 @@
+{
+  "id": "town-bus-shelter",
+  "name": "Billy Isle bus shelter",
+  "family": "downtown",
+  "description": "Mint shelter, open front, blue back panels, timber bench and readable bus roundel.",
+  "tags": [
+    "transit",
+    "civic"
+  ],
+  "tier": "hero",
+  "path": "models/downtown/town-bus-shelter.glb",
+  "thumbnail": "previews/downtown/town-bus-shelter.jpg",
+  "triangles": 2408,
+  "vertices": 4760,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 133724,
+  "dimensions_m": [
+    2.66,
+    2.49,
+    1.342
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "post",
+    "post.001",
+    "post.002",
+    "post.003",
+    "roof",
+    "roof_band",
+    "back_glazing",
+    "back_glazing.001",
+    "back_glazing.002",
+    "bench_leg",
+    "bench_leg.001",
+    "bench_seat",
+    "bench_back",
+    "route_panel",
+    "bus_roundel",
+    "bus_symbol",
+    "bus_wheel",
+    "bus_wheel.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

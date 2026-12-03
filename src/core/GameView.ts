@@ -1,24 +1,46 @@
 import * as THREE from 'three';
+import { TownVisuals } from './TownVisuals';
+import { NpcCapsules } from './NpcCapsules';
+import { PrizeVisuals } from './PrizeVisuals';
+import { LandSharkVisuals } from './LandSharkVisuals';
+import { buildSnotCounter } from './SnotCounter';
+import { KeepsakeVisuals } from './KeepsakeVisuals';
 import {
   createWorldScene, heightAt, type PropDescriptor, type WorldScene,
+  buildAmbientLifeVisuals, buildMarketFruitVisuals, islandWeather,
 } from '../world';
 import { Q, RAPIER, type Vec3 } from '../physics';
+import { WinterVisuals } from './WinterVisuals';
+import { IslandAtmosphere } from './IslandAtmosphere';
 import { SKY_HORIZON_COLOR } from '../world/visual-sky';
 import { DEFAULT_SETTINGS, type GameSettings } from './Persistence';
 import { AdaptiveResolution } from './AdaptiveResolution';
-import { GRAPHICS_PRESETS, type GraphicsQuality } from './GraphicsQuality';
+import { GRAPHICS_PRESETS, nearSceneryBoost, sceneryDetailScale, type GraphicsQuality } from './GraphicsQuality';
 import type { GameAudio } from './GameAudio';
 import { PropFactory, InstancedPropRenderer } from '../props';
 import { HEIST_BALE_SIZE } from '../props/PropFactory';
 import { Game } from './Game';
+import { LANTERN_HEIGHT } from '../world/lantern';
+import { HappeningVisuals } from './HappeningVisuals';
+import type { GameRenderer } from './game-renderer';
 import { GameCharacters } from './GameCharacters';
 import { GameVfx } from './GameVfx';
+import { RelicDisplay } from './RelicDisplay';
 import { GameInput } from './GameInput';
 import { BuildPlacementGhost } from './BuildPlacementGhost';
 import { CAMERA_TARGET_HEIGHT, PLAY_CAMERA_PITCH, SPAWN_CAMERA_PITCH, SPAWN_CAMERA_YAW_OFFSET,
   goatCameraLookAhead, goatCameraOffset, goatCameraVerticalOffset, goatOrbitOffset,
   goatViewDirection } from './GoatCamera';
+import { isMidway } from './MidwayRides';
+import type { Ride } from './IslandTravel';
+import { MarketCartVisuals } from './MarketCartVisuals';
+import { TravelVisuals } from './TravelVisuals';
+import { TrafficVisuals } from '../world/visual-traffic';
+import { IslandCrewVisual } from '../world/visual-island-crew';
+import { PostmasterVisual } from '../world/visual-postmaster';
 import { GameHud, type FramePerformance } from './GameHud';
+import { GOAT_GLB_FILES } from '../character/rigged';
+import { buildShortfall } from './GameHudState';
 import { createSplashDiveMarkers, createSummitTrailMarker, hayHaulGuidance, type HayHaulGuidance } from './GigPresentation';
 import { MowDownPresentation } from './MowDownPresentation';
 import {
@@ -44,20 +66,53 @@ interface LibraryWorldVisual {
 const lerpAlpha = (speed: number, dt: number): number => 1 - Math.exp(-speed * dt);
 const vec = (p: Vec3): THREE.Vector3 => new THREE.Vector3(p.x, p.y, p.z);
 const CAMERA_COLLISION_SKIN = .04;
+const CAMERA_ESCAPE_ANGLES = [
+  [.72, 0], [1.05, 0], [1.38, 0], [1.52, 0],
+  [.48, .85], [.48, -.85], [.34, 1.6], [.34, -1.6], [.34, Math.PI],
+] as const;
 const PAUSED_SCENE_INTERVAL_MS = 1000 / 12;
 
 /** All graphics, time sampling, DOM and input live outside the headless Game. */
+import { ToyEffects } from './ToyEffects';
+
 export class GameView {
-  readonly renderer: THREE.WebGLRenderer;
-  readonly camera = new THREE.PerspectiveCamera(67, 1, .07, 2200);
+  private readonly winter: WinterVisuals;
+  private readonly atmosphere: IslandAtmosphere;
+  private clearFogDensity = .0016;
+  private readonly toyEffects: ToyEffects;
+  private skylineBudgetOrigin: THREE.Vector3 | null = null;
+  private cameraRide: Ride | 'cart' | null = null;
+  private lastCraftHeading = 0;
+  private readonly vehicles: TravelVisuals;
+  private readonly cartVisuals: MarketCartVisuals;
+  private readonly traffic: TrafficVisuals;
+  private readonly postmaster: PostmasterVisual;
+  private readonly crew: IslandCrewVisual;
+  private framedClawDepth=0;
+  readonly townVisuals: TownVisuals;
+  readonly prizeVisuals: PrizeVisuals;
+  readonly sharkVisuals: LandSharkVisuals;
+  private readonly snotCounter?: ReturnType<typeof buildSnotCounter>;
+  readonly keepsakeVisuals: KeepsakeVisuals;
+  private readonly happeningVisuals: HappeningVisuals;
+  private readonly residents: ReturnType<typeof buildAmbientLifeVisuals>;
+  private readonly marketVisuals: ReturnType<typeof buildMarketFruitVisuals>;
+  readonly camera = new THREE.PerspectiveCamera(DEFAULT_SETTINGS.fov, 1, .07, 2200);
   readonly scene = new THREE.Scene();
   readonly world: WorldScene;
+  private readonly sceneCapsules: NpcCapsules;
+  private readonly stopPeople: () => void;
   readonly input: GameInput;
   readonly hud: GameHud;
   readonly characters: GameCharacters;
   readonly vfx: GameVfx;
+  private readonly relics: RelicDisplay;
   private readonly boardRoots: THREE.Group[] = [];
   private readonly boardMarkers = new THREE.Group();
+  private readonly playgroundSigns = new THREE.Group();
+  private readonly playgroundCourse = new THREE.Group();
+  private readonly playgroundRings: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[] = [];
+  private readonly playgroundProps = new Map<number, THREE.Group>();
   private readonly gigMarkers = new THREE.Group();
   private readonly partyMarkers = new THREE.Group();
   private readonly gigProps = new Map<string, THREE.Group>();
@@ -72,6 +127,7 @@ export class GameView {
   private displayedMode: string | null = null;
   private currentSettings: GameSettings = { ...DEFAULT_SETTINGS };
   paused = false;
+  menuCoversScene = false;
   onFrame: (() => void) | null = null;
   onInteract: (() => boolean) | null = null;
   private readonly propFactory = new PropFactory();
@@ -84,6 +140,7 @@ export class GameView {
   private readonly activeBuildIds = new Set<number>();
   private readonly activeDebrisIds = new Set<number>();
   private readonly changedPropMeshes = new Set<THREE.InstancedMesh>();
+  private readonly shadowSilhouettes = new THREE.Group();
   private readonly shadowDefaults = new WeakMap<THREE.Mesh, boolean>();
   private readonly resolution = new AdaptiveResolution('high', 1);
   private appliedGraphics: GraphicsQuality | null = null;
@@ -93,18 +150,25 @@ export class GameView {
   private showingTideRoutes = false;
   private readonly perfStats: FramePerformance = {
     fps: 60, frameMs: 16.67, renderMs: 0, physicsMs: 0,
-    drawCalls: 0, triangles: 0, textures: 0, pixelRatio: 1,
+    drawCalls: 0, triangles: 0, triangleBudget: GRAPHICS_PRESETS.high.triangleBudget, nearDetailScale: 1, textures: 0, pixelRatio: 1,
   };
   private readonly cameraTarget = new THREE.Vector3();
   private readonly cameraOffset = new THREE.Vector3();
   private readonly cameraDirection = new THREE.Vector3();
+  private readonly clearBoom = new THREE.Vector3();
+  private readonly probeBoom = new THREE.Vector3();
+  private obstructionFraming = 0;
   private readonly cameraAim = new THREE.Vector3();
   private cameraDistance = Infinity;
+  private cameraTeleportVersion = 0;
   private titleCamera = true;
   private readonly cameraCollisionShape = new RAPIER.Ball(.25);
   private readonly cameraCollisionRotation = Q();
   private readonly cameraCollisionFilter = {
     predicate: (collider: RAPIER.Collider) => !this.game.goat.ownsBody(collider.parent()),
+  };
+  private readonly cartCameraFilter = {
+    predicate: (collider: RAPIER.Collider) => collider.parent()?.isFixed() ?? true,
   };
   private readonly audioForward = new THREE.Vector3();
   private readonly audioPose = {
@@ -125,14 +189,14 @@ export class GameView {
   private frameMs = 16.67;
   private renderMs = 0;
   private disposed = false;
+  private travelShadersPrepared = false;
 
   constructor(private readonly host: HTMLElement, readonly game: Game,
-    private readonly audio?: GameAudio) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    readonly renderer: GameRenderer, private readonly audio?: GameAudio) {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setPixelRatio(1); // The saved graphics preset is applied by GameMenu.
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = !('isSoftwareRenderer' in renderer);
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // Colour renders at 60 Hz; only refresh the shadow pass periodically.
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;outline:none;touch-action:none';
@@ -140,15 +204,30 @@ export class GameView {
     this.camera.position.set(0, 5, 8);
     this.scene.background = new THREE.Color(0x87c5f0);
     this.scene.fog = new THREE.FogExp2(SKY_HORIZON_COLOR, .0016);
+    this.sceneCapsules = new NpcCapsules(game.physics);
     this.world = createWorldScene(game.island, {
+      syncNpcCapsule: this.sceneCapsules.sync.bind(this.sceneCapsules),
+      gameplaySelectsCasters: true,
+      bitmapGroundTextures: !('isSoftwareRenderer' in renderer),
       chunkSegments: 24,
       cullingDistance: 340,
       externallyRenderedPropKinds: WORLD_LIBRARY_KINDS,
+      destroyedProps: game.destroyedProps,
+      townActivities: game.townActivities,
     });
-    this.scene.add(this.world.group);
+    this.stopPeople = game.physics.onBeforeStep(dt =>
+      this.world.updatePeople(game.physics.time + dt, game.water.seaLevel, game.delivery.renderTime));
+    this.winter = new WinterVisuals(game.island, game.snowGoats);
+    this.scene.add(this.winter.root);
+    this.atmosphere = new IslandAtmosphere(game);
+    this.scene.add(this.world.group, this.atmosphere.group, this.shadowSilhouettes);
+    // Layer 1 is drawn by the sun's shadow camera only.
+    this.world.sun.shadow.camera.layers.enable(1);
+    this.relics = new RelicDisplay(game.island, this.world.group);
+    this.scene.add(this.relics.root);
     if (this.scene.fog) this.scene.fog.color.copy(this.world.fogColor);
     this.renderer.setClearColor(this.world.fogColor);
-    this.world.sun.castShadow = true;
+    this.world.sun.castShadow = this.renderer.shadowMap.enabled;
     this.world.sun.shadow.mapSize.set(1024, 1024);
     this.world.sun.shadow.camera.left = -42;
     this.world.sun.shadow.camera.right = 42;
@@ -164,16 +243,50 @@ export class GameView {
       game.goat.locomotion.heading + SPAWN_CAMERA_YAW_OFFSET);
     this.input.pitch = SPAWN_CAMERA_PITCH;
     this.hud = new GameHud(host);
+    this.vehicles = new TravelVisuals(game.travel,game.island);
+    this.cartVisuals = new MarketCartVisuals(game.cart);
+    this.scene.add(this.vehicles.root,this.cartVisuals.root);
+    const prepareModel = 'compileAsync' in renderer && renderer.extensions.has('KHR_parallel_shader_compile')
+      ? async (model: THREE.Object3D) => {
+        try { await renderer.compileAsync(model, this.camera, this.scene); }
+        catch (error) { console.warn('Could not precompile a streamed model. Its first draw will compile it.', error); }
+      }
+      : undefined;
+    this.traffic = new TrafficVisuals(game.traffic, prepareModel);
+    this.scene.add(this.traffic.root);
+    this.crew = new IslandCrewVisual(game.crew, host, this.cameraViewport, prepareModel);
+    this.scene.add(this.crew.root);
+    this.postmaster = new PostmasterVisual(game.postmaster, prepareModel);
+    this.scene.add(this.postmaster.root);
+    this.toyEffects = new ToyEffects(game.toys);
+    this.scene.add(this.toyEffects.root);
+    this.happeningVisuals = new HappeningVisuals(game.island, game.happenings, game.roadsideBreaks, game.life.bakeryDelivery);
+    this.scene.add(this.happeningVisuals.root);
+    this.residents = buildAmbientLifeVisuals(game.life.residents, { surfaceAt: game.life.plan.navigation.surfaceAt });
+    this.marketVisuals = buildMarketFruitVisuals(game.market.items);
+    this.scene.add(this.residents.root, this.marketVisuals.root);
     this.characters = new GameCharacters(this.scene, game);
+    this.keepsakeVisuals = new KeepsakeVisuals(game.keepsakes, this.characters.player, game.island.size/600,game);
+    if (game.prankCounter) {
+      this.snotCounter = buildSnotCounter(game.prankCounter,this.keepsakeVisuals);
+      this.scene.add(this.snotCounter.root);
+    }
+    this.sharkVisuals = new LandSharkVisuals(game.landShark);
+    this.prizeVisuals=new PrizeVisuals(game,game.prizes,this.keepsakeVisuals.material);
+    this.townVisuals=new TownVisuals(game.island,game.town);
+    this.scene.add(this.townVisuals.root);
+    this.scene.add(this.keepsakeVisuals.root,this.sharkVisuals.root,this.prizeVisuals.root);
     this.vfx = new GameVfx(this.scene, game,
       this.characters.player.root, this.characters.player.mounts.neck);
     this.bindWorldProps();
     this.createSurfaceMarkers();
     this.createBoardMarkers();
+    this.createPlaygroundMarkers();
     this.scene.add(this.gigMarkers);
     this.scene.add(this.partyMarkers, this.buildGhost.root);
     const p = vec(game.goat.torso.translation());
     const size = game.rules.style.scale;
+    this.cameraTeleportVersion = game.teleportVersion;
     this.cameraTarget.copy(p).add(new THREE.Vector3(0, CAMERA_TARGET_HEIGHT * size, 0));
     // Keep the presentation view ready for the first title frame.
     this.camera.position.copy(this.cameraTarget).add(vec(
@@ -195,7 +308,19 @@ export class GameView {
     this.renderer.setAnimationLoop(time => { this.frame(time); });
   }
 
+  /** First-time departures can expose several districts at once. Link their programs in the travel menu. */
+  prepareTravel(): void {
+    const renderer = this.renderer;
+    if (this.travelShadersPrepared || !('compileAsync' in renderer) ||
+        !renderer.extensions.has('KHR_parallel_shader_compile')) return;
+    this.travelShadersPrepared = true;
+    void renderer.compileAsync(this.scene, this.camera).catch(() => { this.travelShadersPrepared = false; });
+  }
+
   alignCameraForPlay(): void {
+    this.resetFrameClock();
+    this.clearBoom.set(0, 0, 0);
+    this.obstructionFraming = 0;
     const { x, y, z } = this.game.goat.torso.translation();
     this.titleCamera = false;
     this.input.yaw = this.game.goat.locomotion.heading;
@@ -270,7 +395,7 @@ export class GameView {
         const pose = this.game.physics.getInterpolatedTransform(live, alpha);
         this.dummy.position.set(pose.translation.x, pose.translation.y, pose.translation.z);
         this.dummy.quaternion.set(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w);
-        this.dummy.scale.set(prop.size.x, prop.size.y, prop.size.z);
+        this.dummy.scale.set(prop.size.x, prop.kind === 'lamp' ? LANTERN_HEIGHT : prop.size.y, prop.size.z);
       } else {
         this.dummy.position.set(0, -1000, 0);
         this.dummy.quaternion.identity();
@@ -288,6 +413,8 @@ export class GameView {
       if (marker.hasWorldArt) continue;
       const root = createSurfaceLibraryProp(this.propFactory, marker);
       root.position.copy(vec(marker.position));
+      if (marker.kind === 'launch' && marker.direction)
+        root.rotation.y = Math.atan2(-marker.direction.x, -marker.direction.z);
       this.instancedProps.add(root);
     }
   }
@@ -302,33 +429,93 @@ export class GameView {
       const lighthouse = board.poiId === 'old-lighthouse';
       const craneYard = board.poiId === 'crane-yard';
       const smallBadge = mountain || craneYard;
-      const compact = board.poiId === 'hoofington' || board.poiId === 'downtown-bleatsville' ||
-        lighthouse || smallBadge;
-      if (compact) {
-        root.scale.multiplyScalar(.58);
-        // The summit notice faces the last climb from Hoofington.
-        if (!craneYard) root.rotation.y = mountain ? 2.67 : lighthouse ? Math.PI / 2 : -Math.PI / 2;
+      const roadside = board.poiId === 'the-dam' || board.poiId === 'baa-ardwalk' ||
+        board.poiId === 'whispering-pines';
+      root.scale.multiplyScalar(.58);
+      const lane = roadside && this.game.traffic.lanes[0];
+      if (lane) {
+        const index = Math.round(lane.nearest(board.position) / lane.step) % lane.poses.length;
+        const road = lane.poses[index]!;
+        root.rotation.y = Math.atan2(road.x - board.position.x, road.z - board.position.z);
+      } else if (!craneYard) {
+        root.rotation.y = mountain ? 2.67 : lighthouse ? Math.PI / 2 : -Math.PI / 2;
       }
-      const base = smallBadge || lighthouse ? 0 : .15;
+      const base = smallBadge || lighthouse || roadside ? 0 : .15;
       root.position.set(board.position.x, board.position.y + base, board.position.z);
       this.instancedProps.add(root);
       this.boardRoots.push(root);
-      if (compact && !smallBadge) continue;
+      if (!smallBadge) continue;
 
       const overlay = new THREE.Group();
       overlay.position.copy(root.position);
-      if (smallBadge) {
-        overlay.add(this.textSprite('E · GIGS', 2.4, .64, 2.9));
-      } else {
-        overlay.add(this.textSprite('E · GIGS', 4.8, 1.2, 3.4));
-        const ring = new THREE.Mesh(new THREE.RingGeometry(3.8, 4.25, 28),
-          new THREE.MeshBasicMaterial({ color: 0xffd833, side: THREE.DoubleSide,
-            transparent: true, opacity: .7 }));
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.y = .09;
-        overlay.add(ring);
-      }
+      overlay.add(this.textSprite('E · GIGS', 2.4, .64, 2.9));
       this.boardMarkers.add(overlay);
+    }
+  }
+
+  private createPlaygroundMarkers(): void {
+    this.playgroundSigns.name = 'free-roam-playground-signs';
+    this.playgroundCourse.name = 'toybox-stunt-course';
+    this.scene.add(this.playgroundSigns, this.playgroundCourse);
+    for (const site of this.game.playgrounds.sites) {
+      const sign = new THREE.Group();
+      sign.position.copy(vec(site.position));
+      sign.name = site.id;
+      const label = this.textSprite(site.id === 'chain' ? 'CHAIN REACTION' : 'TOYBOX STUNTS', 3.2, .8, 2.4);
+      label.name = 'station-label';
+      sign.add(label);
+      const mat = new THREE.MeshBasicMaterial({color:0x43d8e8,transparent:true,opacity:.65,depthWrite:false});
+      const pad = new THREE.Mesh(new THREE.RingGeometry(1.1*site.scale,1.3*site.scale,32),mat);
+      pad.rotation.x = -Math.PI/2;pad.position.y=.05;
+      sign.add(pad);this.playgroundSigns.add(sign);
+      if (site.id !== 'stunt') continue;
+      for (const gate of site.gates) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.65*site.scale,.09*site.scale,8,32),
+          new THREE.MeshBasicMaterial({color:0xffd833}));
+        ring.position.copy(vec(gate));ring.rotation.y=Math.atan2(site.direction.x,site.direction.z);
+        this.playgroundRings.push(ring);this.playgroundCourse.add(ring);
+      }
+      const last=site.gates[site.gates.length-1];
+      if (last) {
+        const land = new THREE.Mesh(new THREE.RingGeometry(3.25*site.scale,3.5*site.scale,40),
+          new THREE.MeshBasicMaterial({color:0x43e3b0,transparent:true,opacity:.7,depthWrite:false}));
+        land.rotation.x=-Math.PI/2;land.position.set(last.x,heightAt(this.game.island,last.x,last.z)+.1,last.z);
+        this.playgroundCourse.add(land);
+      }
+    }
+    this.playgroundCourse.visible=false;
+  }
+
+  private updatePlaygrounds(alpha:number):void {
+    const activities=this.game.playgrounds;
+    if (!activities) return;
+    this.playgroundSigns.visible=this.game.ambientLifeEnabled;
+    for (const sign of this.playgroundSigns.children) {
+      const label = sign.getObjectByName('station-label');
+      if (label) label.visible = sign.name !== activities.activeId;
+    }
+    this.playgroundCourse.visible=this.game.ambientLifeEnabled && activities.activeId==='stunt';
+    for (const [index,ring] of this.playgroundRings.entries()) {
+      ring.material.color.setHex(index<activities.gateIndex?0x61e997:index===activities.gateIndex?0xffd833:0x74d8ff);
+    }
+    for (const [handle,root] of this.playgroundProps) {
+      const target=activities.targets.get(handle);
+      if (!target || !target.body.isValid() || root.userData.playgroundBody!==target.body) {
+        this.releaseLibraryProp(root);this.playgroundProps.delete(handle);
+      }
+    }
+    for (const [handle,target] of activities.targets) {
+      if (!target.body.isValid()) continue;
+      let root=this.playgroundProps.get(handle);
+      if (!root) {
+        root=createWorldLibraryProp(this.propFactory,target) ?? undefined;
+        if (!root) continue;
+        root.userData.playgroundBody=target.body;
+        this.instancedProps.add(root);this.playgroundProps.set(handle,root);
+      }
+      const pose=this.game.physics.getInterpolatedTransform(target.body,alpha);
+      root.position.copy(vec(pose.translation));
+      root.quaternion.set(pose.rotation.x,pose.rotation.y,pose.rotation.z,pose.rotation.w);
     }
   }
 
@@ -635,16 +822,19 @@ export class GameView {
   /** Settings now control the same render budgets, including draw distance. */
   applySettings(settings: GameSettings): void {
     if (this.currentSettings.fov !== settings.fov) this.nextPausedRender = 0;
+    this.game.season = settings.season;
     this.currentSettings = { ...settings };
     this.input.sensitivity = settings.mouseSensitivity;
     this.input.invertY = settings.invertY;
     if (this.appliedGraphics === settings.graphics) return;
     this.appliedGraphics = settings.graphics;
+    this.skylineBudgetOrigin = null;
     const preset = GRAPHICS_PRESETS[settings.graphics];
-    const ratio = this.resolution.configure(settings.graphics, window.devicePixelRatio || 1);
+    const ratio = this.resolution.configure(settings.graphics, window.devicePixelRatio || 1,
+      'isSoftwareRenderer' in this.renderer ? 30 : 60);
     this.renderer.setPixelRatio(ratio);
-    this.renderer.shadowMap.enabled = preset.shadowMapSize > 0;
-    this.world.sun.castShadow = preset.shadowMapSize > 0;
+    this.renderer.shadowMap.enabled = preset.shadowMapSize > 0 && !('isSoftwareRenderer' in this.renderer);
+    this.world.sun.castShadow = this.renderer.shadowMap.enabled;
     if (this.world.sun.shadow.mapSize.x !== Math.max(1, preset.shadowMapSize)) {
       this.world.sun.shadow.map?.dispose();
       this.world.sun.shadow.map = null;
@@ -664,24 +854,12 @@ export class GameView {
     this.world.sun.shadow.bias = -0.0005;
     this.world.sun.shadow.radius = 1;
     if (this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.density = settings.graphics === 'low' ? .0032 :
+      this.clearFogDensity = settings.graphics === 'low' ? .0032 :
         settings.graphics === 'medium' ? .0023 : .0016;
     }
     this.shadowTimer = 1;
     this.renderer.shadowMap.needsUpdate = true;
     this.onResize();
-  }
-
-  /** Apply the quality draw distance to the world's existing terrain chunks. */
-  private limitDrawDistance(): void {
-    const range = GRAPHICS_PRESETS[this.currentSettings.graphics].drawDistance;
-    const x = this.camera.position.x, z = this.camera.position.z;
-    for (const chunk of this.world.chunks) {
-      if (!chunk.visible) continue;
-      const radius = chunk.geometry.boundingSphere?.radius ?? 25;
-      const dx = chunk.position.x - x, dz = chunk.position.z - z;
-      if (dx * dx + dz * dz > (range + radius) * (range + radius)) chunk.visible = false;
-    }
   }
 
   /** Select only meshes whose world-space bounds overlap the shadow area.
@@ -711,9 +889,29 @@ export class GameView {
       const dist = worldBounds.center.distanceTo(this.cameraTarget) - worldBounds.radius;
       if (dist <= preset.shadowDistance) candidates.push({ mesh: object, dist });
     });
+    for (const proxy of this.shadowSilhouettes.children) proxy.visible = false;
+    let used = 0;
     candidates.sort((a, b) => a.dist - b.dist);
     for (let i = 0; i < Math.min(candidates.length, preset.maxShadowCasters); i++) {
-      candidates[i]!.mesh.castShadow = true;
+      const { mesh } = candidates[i]!;
+      const silhouette = mesh.userData.shadowSilhouette as THREE.BufferGeometry | undefined;
+      if (!silhouette || silhouette === mesh.geometry) {
+        mesh.castShadow = true;
+        continue;
+      }
+      let proxy = this.shadowSilhouettes.children[used++] as THREE.Mesh | undefined;
+      if (!proxy) {
+        proxy = new THREE.Mesh(silhouette,mesh.material);
+        proxy.layers.set(1);
+        proxy.castShadow = true;
+        proxy.matrixAutoUpdate = false;
+        this.shadowSilhouettes.add(proxy);
+      }
+      proxy.visible = true;
+      proxy.geometry = silhouette;
+      proxy.material = mesh.material;
+      proxy.matrix.copy(mesh.matrixWorld);
+      proxy.matrixWorldNeedsUpdate = true;
     }
   }
 
@@ -742,7 +940,9 @@ export class GameView {
     }
     const preview = this.paused ? null : this.game.buildPreview(this.input.yaw);
     this.buildGhost.update(preview);
-    this.hud.setBuildPreview(preview?.validation ?? null, this.input.device);
+    const missing = preview && !preview.validation.valid && preview.validation.reason === 'cost'
+      ? buildShortfall(preview.placement.type, this.game.rules.inventory.all) : '';
+    this.hud.setBuildPreview(preview?.validation ?? null, this.input.device, missing);
   }
 
   private updateDebris(alpha: number): void {
@@ -760,8 +960,14 @@ export class GameView {
       if (!body) continue;
       let root = this.debrisVisuals.get(handle);
       if (!root) {
-        const radius = Math.max(.12, Math.min(.65, Math.cbrt(body.mass()) * .24));
-        root = createDebrisLibraryProp(this.propFactory, radius);
+        const post = this.game.breakables.postSection(handle);
+        if (post) {
+          const collider = body.collider(0);
+          root = this.propFactory.createPostSection(collider.radius(), 2 * collider.halfHeight(), post.index, post.count);
+        } else {
+          const radius = Math.max(.12, Math.min(.65, Math.cbrt(body.mass()) * .24));
+          root = createDebrisLibraryProp(this.propFactory, radius);
+        }
         this.instancedProps.add(root);
         this.debrisVisuals.set(handle, root);
       }
@@ -771,9 +977,9 @@ export class GameView {
     }
   }
 
-  private cameraTravel(direction: THREE.Vector3, distance: number): number {
+  private cameraTravel(direction: THREE.Vector3, distance: number, filter = this.cameraCollisionFilter): number {
     const hit = this.game.physics.shapeCast(this.cameraTarget, this.cameraCollisionRotation,
-      direction, this.cameraCollisionShape, distance, this.cameraCollisionFilter);
+      direction, this.cameraCollisionShape, distance, filter);
     return hit ? Math.max(0, hit.distance - CAMERA_COLLISION_SKIN) : distance;
   }
 
@@ -796,33 +1002,117 @@ export class GameView {
   }
 
   private updateHud(): void {
+    if (this.input.debugVisible) {
+      const player = this.characters.player;
+      this.perfStats.playerRig = player.isReady ? GOAT_GLB_FILES[player.variant] + ' / ' + player.action : 'Legacy sculpt';
+    }
     const tideTarget = this.showingTideRoutes
       ? this.world.tideRouteTarget(this.game.goat.torso.translation()) : undefined;
     this.hud.update(this.game, this.fps, this.simMs, this.input.debugVisible,
       document.pointerLockElement === this.renderer.domElement, this.perfStats, this.hayHaul,
-      this.input.device, this.input.pointerLockUnavailable, tideTarget, this.input.lookHintNeeded);
+      this.input.device, this.input.pointerLockUnavailable, tideTarget, this.input.lookHintNeeded, this.input.yaw);
   }
 
   private updateCamera(alpha: number, dt: number): void {
+    const ride = this.game.cart?.ridden ? 'cart' : this.game.travel?.active;
+    if (ride) {
+      const craft = ride === 'cart' ? this.game.cart : this.game.travel.craft[ride];
+      const midway = isMidway(ride);
+      const p = ride === 'cart' ? this.game.physics.getInterpolatedTransform(this.game.cart.body,alpha).translation : craft.position;
+      if (this.cameraRide !== ride) {
+        this.cameraRide = ride;
+        this.input.yaw = craft.heading + (midway || ride === 'cart' || ride === 'tram' ? .72 : .28);
+        this.input.pitch = ride === 'cart' || midway ? .11 : PLAY_CAMERA_PITCH;
+      } else {
+        this.input.yaw += craft.heading - this.lastCraftHeading;
+      }
+      this.lastCraftHeading = craft.heading;
+      const yaw = this.input.yaw;
+      const radius = midway ? 6.3*Math.max(1,this.game.goat.size/1.15) : { boat: 8, plane: 12.5, balloon: 16, tram: 9, cart: 4.8+this.game.goat.size*1.06 }[ride];
+      const pitch = Math.max(-.17, Math.min(1.36, this.input.pitch + .2));
+      const reach = radius * Math.cos(pitch);
+      const aim = ride === 'balloon' ? 4.1 : midway ? (.82+.64*this.game.goat.size) : ride === 'cart' ? .65+this.game.goat.size*.61 : 1.15;
+      this.cameraOffset.set(p.x - Math.sin(yaw) * reach, p.y + aim + radius * Math.sin(pitch),
+        p.z + Math.cos(yaw) * reach);
+      this.cameraOffset.y = Math.max(this.cameraOffset.y, this.game.water.seaLevel + .55,
+        heightAt(this.game.island, this.cameraOffset.x, this.cameraOffset.z) + 1.1);
+      if (this.camera.position.distanceToSquared(this.cameraOffset) > 38 ** 2) this.camera.position.copy(this.cameraOffset);
+      else this.camera.position.lerp(this.cameraOffset, lerpAlpha(7, dt));
+      this.cameraTarget.set(p.x, p.y + aim, p.z);
+      if (ride === 'cart'||midway) {
+        this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
+        const distance = this.cameraDirection.length();
+        this.cameraDirection.normalize();
+        let clear = this.cameraTravel(this.cameraDirection, distance, this.cartCameraFilter);
+        if (clear < distance && clear < radius * .68) {
+          this.probeBoom.set(-Math.sin(yaw) * .6, .8, Math.cos(yaw) * .6);
+          const raised = this.cameraTravel(this.probeBoom, distance, this.cartCameraFilter);
+          if (raised > clear) { this.cameraDirection.copy(this.probeBoom); clear = raised; }
+        }
+        this.camera.position.copy(this.cameraTarget).addScaledVector(this.cameraDirection, clear);
+      }
+      this.camera.lookAt(p.x + Math.sin(yaw), p.y + aim, p.z - Math.cos(yaw));
+      this.updateFieldOfView(this.currentSettings.fov, dt);
+      return;
+    }
+    this.cameraRide = null;
     const pose = this.game.physics.getInterpolatedTransform(this.game.goat.torso, alpha);
     const size = this.game.rules.style.scale;
     const { yaw, pitch } = this.input;
-    this.cameraAim.set(pose.translation.x, pose.translation.y + CAMERA_TARGET_HEIGHT * size,
+    const flyingClaw = !this.titleCamera && this.game.prizes?.active === 'ufo-claw';
+    const clawLoad=flyingClaw ? this.game.prizes.cargo.held ?? this.game.prizes.lowering?.cargo ?? this.game.prizes.cargo.target : undefined;
+    const loadDepth=clawLoad?.body.isValid() ? Math.max(size,pose.translation.y-clawLoad.body.translation().y) : 1.65*size;
+    this.framedClawDepth=flyingClaw ? this.framedClawDepth+(loadDepth-this.framedClawDepth)*lerpAlpha(6,dt) : 0;
+    const cableDepth=this.framedClawDepth;
+    this.cameraAim.set(pose.translation.x, pose.translation.y + (flyingClaw ? 0 : CAMERA_TARGET_HEIGHT) * size,
       pose.translation.z);
-    if (this.cameraTarget.distanceToSquared(this.cameraAim) > 16 * 16) {
+    if (this.cameraTeleportVersion !== this.game.teleportVersion ||
+        this.cameraTarget.distanceToSquared(this.cameraAim) > 16 * 16) {
+      this.cameraTeleportVersion = this.game.teleportVersion;
       this.cameraTarget.copy(this.cameraAim);
       this.cameraDistance = Infinity;
+      this.clearBoom.set(0, 0, 0);
+      this.obstructionFraming = 0;
     } else {
       this.cameraTarget.lerp(this.cameraAim, lerpAlpha(12, dt));
     }
     const offset = this.titleCamera ? goatCameraOffset(size, yaw, pitch) :
-      goatOrbitOffset(size, yaw, pitch);
+      goatOrbitOffset(size, yaw, flyingClaw?Math.min(1.22,pitch+.12):pitch);
     this.cameraOffset.set(offset.x, offset.y, offset.z);
+    if(flyingClaw)this.cameraOffset.setLength(Math.max(5.1,6.1*size)+Math.min(8.4,cableDepth)*.78);
     const desiredDistance = this.cameraOffset.length();
     this.cameraDirection.copy(this.cameraOffset).normalize();
     // Follow position and obstruction recovery can ease independently of aim.
     // Keep the camera on the current boom so it shares the movement heading.
-    const travel = this.cameraTravel(this.cameraDirection, desiredDistance);
+    let travel = this.cameraTravel(this.cameraDirection, desiredDistance);
+    const room = Math.min(desiredDistance, Math.max(2.35 * size, desiredDistance * .72));
+    const blocked = travel < room;
+    if (blocked) {
+      // Sweep from the actual player. A lagging follow pivot can be on the
+      // opposite side of a bale when the goat runs through a narrow gap.
+      this.cameraTarget.copy(this.cameraAim);
+      travel = this.cameraTravel(this.cameraDirection, desiredDistance);
+      for (const [elevation, turn] of CAMERA_ESCAPE_ANGLES) {
+        if (travel >= room) break;
+        this.probeBoom.set(-Math.sin(yaw + turn) * Math.cos(elevation), Math.sin(elevation),
+          Math.cos(yaw + turn) * Math.cos(elevation));
+        const clear = this.cameraTravel(this.probeBoom, desiredDistance);
+        if (clear > travel) {
+          travel = clear;
+          this.cameraDirection.copy(this.probeBoom);
+        }
+      }
+    }
+    if (this.clearBoom.lengthSq() && (blocked || this.obstructionFraming > .01)) {
+      this.probeBoom.copy(this.clearBoom).lerp(this.cameraDirection, lerpAlpha(8, dt)).normalize();
+      const clear = this.cameraTravel(this.probeBoom, desiredDistance);
+      if (clear >= Math.min(room, travel)) {
+        this.cameraDirection.copy(this.probeBoom);
+        travel = clear;
+      }
+    }
+    this.clearBoom.copy(this.cameraDirection);
+    this.obstructionFraming = blocked ? 1 : this.obstructionFraming * Math.exp(-8 * dt);
     this.cameraDistance = travel <= this.cameraDistance ? travel :
       this.cameraDistance + (travel - this.cameraDistance) * lerpAlpha(9, dt);
     this.camera.position.copy(this.cameraTarget).addScaledVector(this.cameraDirection,
@@ -835,10 +1125,19 @@ export class GameView {
       if (this.cameraDistance < .05) {
         this.cameraAim.addScaledVector(this.cameraDirection, -.05);
       }
+    } else if(flyingClaw){
+      this.cameraAim.copy(this.cameraTarget);this.cameraAim.y-=Math.min(5.3,cableDepth*.45);
     } else {
       const direction = goatViewDirection(yaw, pitch);
       this.cameraAim.copy(this.camera.position)
         .add(this.cameraOffset.set(direction.x, direction.y, direction.z));
+    }
+    if (this.obstructionFraming > .001) {
+      // Blend directions of equal length. Keep a rising or side-on camera
+      // looking at the goat without changing the player's movement heading.
+      this.cameraOffset.copy(this.cameraTarget).sub(this.camera.position).normalize();
+      this.cameraAim.sub(this.camera.position).normalize()
+        .lerp(this.cameraOffset, this.obstructionFraming).add(this.camera.position);
     }
     this.camera.lookAt(this.cameraAim);
 
@@ -846,20 +1145,15 @@ export class GameView {
     const speed = Math.hypot(velocity.x, velocity.z);
     const kick = this.game.goat.locomotion.input.sprint ?
       7 : Math.min(14, Math.max(0, speed - 8) * 1.4);
-    const fov = this.currentSettings.fov + kick;
-    const nextFov = this.camera.fov + (fov - this.camera.fov) * lerpAlpha(5, dt);
+    this.updateFieldOfView(this.currentSettings.fov + kick, dt);
+  }
+
+  private updateFieldOfView(target: number, dt: number): void {
+    const nextFov = this.camera.fov + (target - this.camera.fov) * lerpAlpha(5, dt);
     if (Math.abs(this.camera.fov - nextFov) > .001) {
       this.camera.fov = nextFov;
       this.camera.updateProjectionMatrix();
     }
-    const goat = this.characters.player.root;
-    // In a tight squeeze the camera may enter the goat's body. Keep the route visible
-    // until there is room for the full model again.
-    goat.visible = this.cameraDistance > (goat.visible ? .85 : 1) * size;
-    this.world.sun.position.set(this.cameraTarget.x + 70, this.cameraTarget.y + 125,
-      this.cameraTarget.z - 65);
-    this.world.sun.target.position.copy(this.cameraTarget);
-    this.world.sun.target.updateMatrixWorld();
   }
 
   private frame(timestamp: number): void {
@@ -881,17 +1175,18 @@ export class GameView {
       if (!this.paused) {
         this.audio?.onInput(intent);
         const start = performance.now();
-        const result = this.game.advance(dt, intent);
+        const result = this.game.advance(elapsed, intent);
         alpha = result.alpha;
         this.simMs += (performance.now() - start - this.simMs) * lerpAlpha(5, dt);
       }
     }
-    const dayPhase = .5 + Math.sin(this.game.physics.time / 150) * .035;
+    const weather = islandWeather(this.game.physics.time, this.game.season);
+    const dayPhase = weather.phase;
     const night = dayPhase < .25 || dayPhase > .75;
     const throttleScene = this.paused && !this.titleCamera;
-    if (throttleScene && timestamp < this.nextPausedRender) {
+    if ((this.menuCoversScene && this.lastSceneTimestamp > 0) || (throttleScene && timestamp < this.nextPausedRender)) {
       // Keep menu gamepad input and audio context transitions on the browser frame loop.
-      this.audio?.frame(dt, this.audioPose, night);
+      this.audio?.frame(dt, this.audioPose, night, weather, this.atmosphere.playerUnderCover);
       this.onFrame?.();
       return;
     }
@@ -900,13 +1195,21 @@ export class GameView {
     const sceneDt = throttleScene && this.lastSceneTimestamp ?
       Math.min(.1, (timestamp - this.lastSceneTimestamp) / 1000) : dt;
     this.lastSceneTimestamp = timestamp;
-    const range = GRAPHICS_PRESETS[this.currentSettings.graphics].drawDistance;
+    const preset = GRAPHICS_PRESETS[this.currentSettings.graphics];
+    const range = preset.drawDistance;
+    const software = 'isSoftwareRenderer' in this.renderer;
+    const triangleBudget = software ? GRAPHICS_PRESETS.low.triangleBudget : preset.triangleBudget;
     this.characters.update(sceneDt, alpha, this.camera, range);
     this.vfx.frame(sceneDt, this.camera, range);
+    const goat = this.game.goat;
+    const playerPosition = goat.torso.translation();
+    this.relics.update(this.game.exploration, playerPosition, this.game.physics.time, this.game.exploring, range);
+    this.toyEffects.update(this.game.physics.time, playerPosition, goat.size, goat.locomotion.heading, goat.locomotion.grounded);
     this.updatePartyVisuals(alpha);
     this.updateBoardMarkers();
     this.updateGigVisuals(alpha);
     this.updateProps(alpha);
+    this.updatePlaygrounds(alpha);
     this.updateBuildings();
     this.updateDebris(alpha);
     const match = this.game.party.match;
@@ -916,21 +1219,78 @@ export class GameView {
       this.showingTideRoutes = showTideRoutes;
       this.world.setTideLevel(this.lastTide, showTideRoutes);
     }
-    this.world.update(this.game.physics.time);
-    this.world.setDayNight(dayPhase);
+    this.world.setDayNight(dayPhase, weather);
+    const recordSet = this.game.happenings.records;
+    const recordAge = recordSet?.age(this.game.physics.time);
+    // One soft swell per two-second bar. The encore opens the rehearsal room lights further.
+    const recordGlow = recordAge === undefined ? 0 :
+      (.6 + .4 * Math.cos(recordAge * Math.PI)) * (recordSet?.side === 1 ? 1 : .65);
+    const baking = this.game.ambientLifeEnabled && (this.game.happenings.bakery?.active(this.game.physics.time) ?? false);
+    this.world.setShopLighting(baking, recordGlow);
+    const ambientPlayer = !this.paused && !this.titleCamera && this.game.ambientLifeEnabled ? playerPosition : undefined;
+    this.world.update(this.game.physics.time, ambientPlayer, this.game.delivery.renderTime);
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.density = this.clearFogDensity + weather.mist * .0062 + weather.cloud * .0009;
+    }
     if (this.scene.fog) this.scene.fog.color.copy(this.world.fogColor);
     this.renderer.setClearColor(this.world.fogColor);
     this.updateCamera(alpha, sceneDt);
+    this.world.sun.position.setLength(145).add(this.cameraTarget);
+    this.world.sun.target.position.copy(this.cameraTarget);
+    this.world.sun.target.updateMatrixWorld();
+    const ball=this.game.physics.getInterpolatedTransform(this.game.midwayBall,alpha);
+    this.vehicles.pinball.position.copy(ball.translation);this.vehicles.pinball.quaternion.copy(ball.rotation);
+    this.vehicles.pinball.visible=this.vehicles.pinball.position.distanceToSquared(this.camera.position)<80**2;
+    this.vehicles.update(this.game.physics.time,this.camera.position);
+    this.cartVisuals.update(this.game.physics,this.game.physics.alpha,this.camera.position);
     this.updateCameraFraming(sceneDt);
+    this.snotCounter?.update(this.camera);
+    const sharkRoam=!match && !this.titleCamera && this.game.ambientLifeEnabled;
+    this.characters.player.root.visible=!(sharkRoam && (this.game.landShark.diving || (this.game.prizes.active==='ghost-sheet' && !!this.game.prizes.cargo.held)));
+    this.keepsakeVisuals.update(this.camera.position,sharkRoam,this.game.stuntGear,this.game.physics.time,
+      this.game.prizes.trial?.id || (this.game.landShark.loan && 'land-shark'),this.currentSettings.graphics==='low' || software);
+    this.townVisuals.update(this.camera.position, playerPosition, sharkRoam, this.game.physics.time,
+      this.perfStats.triangles > triangleBudget * .88);
+    this.prizeVisuals.update(this.camera.position,sharkRoam,alpha);
+    this.sharkVisuals.update(sharkRoam,this.game.physics.getInterpolatedTransform(goat.torso,alpha).translation,
+      goat.locomotion.heading,goat.size,this.game.physics.time,this.camera.position);
+    this.happeningVisuals.update(this.game.physics.time, this.camera.position, !match, this.game.ambientLifeEnabled);
+    this.residents.update(this.game.life.residents, this.game.physics.time, this.camera.position, this.currentSettings.graphics);
+    this.traffic.update(this.game.physics.time,alpha,this.camera.position,this.currentSettings.graphics,night);
+    this.postmaster.update(this.game.physics.time, sceneDt, this.camera.position, playerPosition,
+      !this.titleCamera && this.game.ambientLifeEnabled, this.currentSettings.graphics === 'low' || 'isSoftwareRenderer' in this.renderer);
+    this.marketVisuals.update(this.game.market.items, this.camera.position);
+    this.winter.update(!!weather.snow, weather.time, this.camera.position);
+    this.atmosphere.update(weather, this.camera.position, playerPosition, this.currentSettings.graphics === 'low');
+    if ('isSoftwareRenderer' in this.renderer) {
+      this.renderer.setEnvironment(weather, this.world.sun.position, this.world.sun.target.position);
+    }
     // Keep live HUD text and counters current without rebuilding them every frame.
     this.hudTimer += sceneDt;
     if (this.hudTimer >= .05) {
       this.hudTimer = 0;
       this.updateHud();
     }
-    this.world.updateCulling(this.camera);
-    this.limitDrawDistance();
-    this.instancedProps.update(this.camera, range);
+    // A street or pier can see as much distant architecture as the floatplane.
+    // Reuse its distant meshes when a natural view crosses the island budget.
+    const triangles = this.perfStats.triangles;
+    if (triangles > triangleBudget) {
+      (this.skylineBudgetOrigin ??= new THREE.Vector3()).copy(this.camera.position);
+    } else if (triangles < triangleBudget * .68 && this.skylineBudgetOrigin &&
+        this.skylineBudgetOrigin.distanceToSquared(this.camera.position) > 45 ** 2) {
+      this.skylineBudgetOrigin = null;
+    }
+    const detailScale = sceneryDetailScale(this.camera.fov, this.camera.aspect);
+    const distantView = this.game.traffic.enabled || this.game.buildMode ||
+      !!this.game.travel.active || !!this.skylineBudgetOrigin || detailScale < .8;
+    const nearBoost = software || this.skylineBudgetOrigin ? 1 :
+      nearSceneryBoost(this.currentSettings.graphics, this.resolution.ratio, this.resolution.maximum);
+    this.perfStats.triangleBudget = triangleBudget;
+    this.perfStats.nearDetailScale = nearBoost;
+    this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || software,
+      !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active), nearBoost);
+    this.world.updateCulling(this.camera, distantView, range, detailScale, nearBoost);
+    this.instancedProps.update(this.camera, range * detailScale);
     this.shadowTimer += sceneDt;
     if (this.shadowTimer >= .1 && this.renderer.shadowMap.enabled) {
       this.shadowTimer = 0;
@@ -938,7 +1298,7 @@ export class GameView {
       this.renderer.shadowMap.needsUpdate = true;
     }
     this.camera.getWorldDirection(this.audioForward);
-    this.audio?.frame(dt, this.audioPose, night);
+    this.audio?.frame(dt, this.audioPose, night, weather, this.atmosphere.playerUnderCover);
     const renderStart = performance.now();
     this.renderer.render(this.scene, this.camera);
     const renderElapsed = performance.now() - renderStart;
@@ -966,14 +1326,37 @@ export class GameView {
     if (this.disposed) return;
     this.disposed = true;
     this.renderer.setAnimationLoop(null);
+    this.stopPeople();
+    this.sceneCapsules.dispose();
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('visibilitychange', this.resetFrameClock);
     this.input.dispose();
     this.hud.dispose();
+    this.relics.dispose();
     this.buildGhost.dispose();
+    this.winter.dispose();
+    this.atmosphere.dispose();
+    this.toyEffects.dispose();
+    this.vehicles.dispose();
+    this.cartVisuals.dispose();
+    this.traffic.dispose();
+    this.crew.dispose();
+    this.postmaster.dispose();
+    this.townVisuals.dispose();
+    this.prizeVisuals.dispose();
+    this.sharkVisuals.dispose();
+    this.snotCounter?.dispose();
+    this.keepsakeVisuals.dispose();
+    this.happeningVisuals.dispose();
+    this.residents.dispose();
+    this.marketVisuals.dispose();
     this.vfx.dispose();
     this.characters.dispose();
     this.clearGroup(this.boardMarkers);
+    this.clearGroup(this.playgroundSigns);
+    this.clearGroup(this.playgroundCourse);
+    for (const root of this.playgroundProps.values()) this.releaseLibraryProp(root);
+    this.playgroundProps.clear();
     this.boardRoots.length = 0;
     this.clearGroup(this.gigMarkers);
     this.clearGroup(this.partyMarkers);

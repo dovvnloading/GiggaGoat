@@ -3,6 +3,40 @@
 A wobbly-physics goat sandbox for the browser: lick, headbutt, climb and build your way across
 Billy Isle, and grow GIGGA by causing stylish chaos. See [docs/DESIGN.md](docs/DESIGN.md).
 
+## Local discoveries
+
+Look for animated roadside vignettes around Billy Isle, from the Hoofington breakfast bell to the keeper's signal lantern. Get close and bleat (E / gamepad X) to trigger a little scene and earn Cud Coins on your first discovery. You can revisit for another reaction after a short cooldown; discoveries persist with your normal save. They are optional and stay out of active gigs and party modes.
+
+## Free-roam playgrounds (FR-001 first slice)
+
+Look for the Chain Reaction and Toybox Stunts signs near Crane Yard and the Boardwalk. Bleat to start or retry. Knock a domino row with one headbutt, or use Pogo Pickle / Toe Jam Brew to fly through three rings and land. Each trial keeps a local personal record without repeat coin payouts. See [the feature request report](docs/feature-requests/FR-001.md).
+
+## Living Downtown
+
+Downtown Bleatsville now has a resident cast with market, shopping, café, delivery and walking routines. Follow the main street into the square, watch the fountain and shop windows as the day changes, or bleat near a resident to get a local response. Rain sends residents toward shelter; ordinary activity resumes when it clears. Headbutt the produce crate at the market to scatter a small, physical display of apples and oranges. Residents and the market respect active gigs, party matches and build mode.
+
+Trees, grass, fabric, café steam and harbor motion share a seeded wind field. Residents use the shipped animated character models; nearby footsteps, reactions and fountain water use the existing spatial audio engine and sound settings.
+
+Implementation scope, reproducible captures and remaining acceptance work are documented in
+[the Downtown pilot review](docs/art/qa/living-world-pilot.md).
+
+## Extraordinary traffic
+
+Five rare local customs now join Billy Isle's ordinary traffic: the horned, twin-turbine **Starfall GT** near the Dam; the six-wheel **Lawnmageddon** around Hoofington; **Sundae Afterburner**, a rocket ice cream van from the boardwalk; **The Royal Baa**, a crown-topped limousine with a rear spa in Downtown; and **Bass Cathedral**, a rolling speaker stack from the record shop district. Bleat near Bass Cathedral for a brief musical acknowledgement.
+
+Their first appearance opportunity occurs after roughly a minute of free roam, with further opportunities about every three to four minutes. At most two are active, and a sighting stays around while you follow it. Appearances wait for a clear home road outside your view; active gigs, party modes and other traffic-disabled modes pause the schedule.
+
+The [specialty vehicle review](docs/art/qa/specialty-vehicle-review.md) records the visual critiques, corrections and mechanical checks. For a closer look during development, open `/src/core/specialty-lab/` after starting the game server.
+
+## Living Billy Isle roadmap
+
+Track the living-world work, district backlog, milestone acceptance criteria and adversarial quality gates in
+[docs/art/LIVING_WORLD_ROADMAP.md](docs/art/LIVING_WORLD_ROADMAP.md). Its acceptance boxes remain open until the implementation, evidence and independent reviews meet the stated gates.
+
+Choose **Free roam** to play. Open the **Field guide** with **M** or the gamepad **View / Select**
+button. Pick a district on the map to pin it or track a Goat Relic. Follow the minimap diamond
+and the HUD bearing, then touch the golden goat to collect it. The guide remembers your visits
+and all 50 finds. Each relic earns 5 Cud Coins, with 20 extra for finishing a district.
 ## Develop
 
 ```bash

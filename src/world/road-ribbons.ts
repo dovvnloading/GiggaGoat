@@ -2,26 +2,56 @@ import * as THREE from 'three';
 import type { IslandData, PropColliderDescriptor, RoadDescriptor, RoadPoint } from './types';
 import { DAM_EAST_ROAD, DAM_MOUNTAIN_TRAIL, DAM_PINES_BRIDGE_PREFIX, DAM_PINES_ROAD,
   damMountainTrailDirt, makeLocalStreets, MOUNTAIN_SPIRAL_TRAIL } from './roads';
+import { addSummitJunction } from './summit-junction';
+import { fitTrailJunctions, type TrailCuts } from './trail-junctions';
+import { exposeRoadBed, gridSample, terrainFaceHeight } from './terrain';
 
 const SURFACE_LIFT = { road: .2, trail: .19 } as const;
 const PAVED_DECK_THICKNESS = .7;
 const PAVED_DECK_CLEARANCE = .07;
+
+/** Cut only dry sections where a terrain triangle breaks through the finished pavement. */
+export function uncoverPavedLanes(island: IslandData): void {
+  const scale = island.size / 600;
+  island.localStreets = makeLocalStreets(island);
+  const vegetation = new Set(['rock', 'bush', 'flower', 'grass-tuft', 'tree-pine', 'tree-oak',
+    'palm-tree', 'mushroom', 'fern', 'sign']);
+  const grounded = island.props.flatMap(prop => {
+    const position = prop.transform.position;
+    const ground = gridSample(island, position.x, position.z);
+    const seated = prop.body.type === 'static' && Math.abs(position.y - prop.size.y / 2 - ground) < .12 * scale;
+    return seated || vegetation.has(prop.kind) || prop.id.startsWith('downtown-square-') ||
+      prop.id.startsWith('downtown-market-') ? [{ position, ground }] : [];
+  });
+  for (const road of roadRibbonRuns(island,'road')) {
+    for (let i = 1; i < road.points.length; i++) {
+      const a = road.points[i-1]!, b = road.points[i]!;
+      if (a.bridge || b.bridge) continue;
+      const dx = b.x-a.x, dz = b.z-a.z, length = Math.hypot(dx,dz);
+      if (length < .01) continue;
+      const width = Math.max(road.widths?.[i-1] ?? road.width,road.widths?.[i] ?? road.width);
+      const steps = Math.ceil(length / (1.2 * scale));
+      let buried = false;
+      for (let step = 0; step <= steps && !buried; step++) {
+        const t = step/steps, cx = a.x+dx*t, cz = a.z+dz*t;
+        const grade = a.y+(b.y-a.y)*t+SURFACE_LIFT.road;
+        for (const portion of [-.47,-.25,0,.25,.47]) {
+          const offset = portion*width/length;
+          if (terrainFaceHeight(island,cx-dz*offset,cz+dx*offset) > grade-.045) {
+            buried = true;
+            break;
+          }
+        }
+      }
+      if (buried) exposeRoadBed(island,[a,b],width);
+    }
+  }
+  for (const { position, ground } of grounded) {
+    position.y += gridSample(island,position.x,position.z)-ground;
+  }
+}
+export const SUMMIT_JOIN_SEGMENTS = 8;
 export const SUMMIT_ASCENT_TRAIL = 'mt-gigga--hoofington';
-
-const EARTH_SAMPLE_LENGTH = .30;
-const EARTH_TOE_DEPTH = .12;
-const MIN_EARTH_WALL_EXPOSURE = .48;
-
-type GroundHeight = (x: number, z: number) => number;
-interface SummitGround {
-  visual?: GroundHeight;
-  collision?: GroundHeight;
-  entrance?: GroundHeight;
-}
-interface TriangleMesh {
-  positions: number[];
-  indices: number[];
-}
 
 /**
  * The POI road network and the authored Downtown high street both terminate
@@ -65,15 +95,19 @@ export function isHoofingtonTrailOverlay(
 }
 
 interface RoadRibbonRun {
+  id: string;
   points: RoadPoint[];
+  carriageway?: { points: RoadPoint[]; widths?: number[] };
   width: number;
   widths?: number[];
   squareNorthStart?: boolean;
+  squareSouthEnd?: boolean;
 }
 interface RibbonSegment {
   a: RoadPoint;
   b: RoadPoint;
-  tangent: THREE.Vector3;
+  firstVertex: number;
+  station: number;
 }
 
 /** Join Hoofington's two regional roads and village street into one surface. */
@@ -85,8 +119,9 @@ function hoofingtonThroughStreet(allRoads: readonly RoadDescriptor[], scale: num
   if (!street || !north || !south) return null;
   const northEnd = street.points[0]!, southEnd = street.points.at(-1)!;
   const fromFarm = [...north.points].reverse().findIndex(point => point.z <= northEnd.z - 3 * scale);
-  const northIndex = north.points.length - 1 - fromFarm;
-  const southIndex = south.points.findIndex(point => point.z >= southEnd.z + 3 * scale);
+  let northIndex = north.points.length - 1 - fromFarm;
+  const southIndex = south.points.findIndex(point => point.z >= southEnd.z + 3 * scale &&
+    Math.hypot(point.x - southEnd.x, point.z - southEnd.z) >= 13 * scale);
   if (fromFarm < 0 || southIndex < 0) return null;
 
   const points: RoadPoint[] = [];
@@ -98,24 +133,54 @@ function hoofingtonThroughStreet(allRoads: readonly RoadDescriptor[], scale: num
       widths.push(width);
     }
   }
-  function taper(edge: RoadPoint, anchor: RoadPoint, width: number, inward: boolean): void {
-    for (const t of inward ? [.75, .50, .25] : [.25, .50, .75]) {
-      const eased = t * t * (3 - 2 * t);
-      points.push({
-        x: THREE.MathUtils.lerp(edge.x, anchor.x, eased),
-        y: THREE.MathUtils.lerp(edge.y, anchor.y, t),
-        z: THREE.MathUtils.lerp(edge.z, anchor.z, t),
-        bridge: false,
-      });
-      widths.push(THREE.MathUtils.lerp(streetWidth, width, eased));
-    }
+  // Start turning before the old regional spline overshoots the high street.
+  // Both full-size vehicles can then round the corner at the same time.
+  let approachLength = 0;
+  while (northIndex > 1 && approachLength < 14 * scale) {
+    const p = north.points[northIndex]!, previous = north.points[northIndex - 1]!;
+    if (previous.bridge || p.bridge) break;
+    approachLength += Math.hypot(p.x - previous.x, p.z - previous.z);
+    northIndex--;
   }
   append(north.points.slice(0, northIndex + 1), north.width);
-  taper(northEnd, north.points[northIndex]!, north.width, true);
-  append(street.points, street.width);
-  taper(southEnd, south.points[southIndex]!, south.width, false);
+  const anchor = north.points[northIndex]!, incoming = north.points[Math.max(0, northIndex - 1)]!;
+  const tangent = new THREE.Vector2(anchor.x - incoming.x, anchor.z - incoming.z).normalize();
+  const handle = Math.min(11 * scale, .46 * Math.hypot(northEnd.x - anchor.x, northEnd.z - anchor.z));
+  const turn = new THREE.CubicBezierCurve(
+    new THREE.Vector2(anchor.x, anchor.z),
+    new THREE.Vector2(anchor.x + tangent.x * handle, anchor.z + tangent.y * handle),
+    new THREE.Vector2(northEnd.x, northEnd.z - handle),
+    new THREE.Vector2(northEnd.x, northEnd.z)
+  );
+  // Coarse terrain can put the village plot several metres above the
+  // incoming road. Cut a gradual approach into the bank up to the matching grade.
+  function addGraded(point: RoadPoint, width: number): void {
+    const previous = points.at(-1)!;
+    const rise = .16 * Math.hypot(point.x - previous.x, point.z - previous.z);
+    const y = THREE.MathUtils.clamp(point.y, previous.y - rise, previous.y + rise);
+    points.push(y === point.y ? point : { ...point, y });
+    widths.push(width);
+  }
+  for (let i = 1; i < 8; i++) {
+    const t = i / 8, p = turn.getPointAt(t);
+    addGraded({ x: p.x, z: p.y, y: THREE.MathUtils.lerp(anchor.y, northEnd.y, t), bridge: false },
+      THREE.MathUtils.lerp(north.width, street.width, t));
+  }
+  for (const p of street.points) addGraded(p, street.width);
+  const exit = south.points[southIndex]!, next = south.points[southIndex + 1] ?? exit;
+  const outgoing = new THREE.Vector2(next.x-exit.x,next.z-exit.z).normalize();
+  const exitHandle = .43*Math.hypot(exit.x-southEnd.x,exit.z-southEnd.z);
+  const southTurn = new THREE.CubicBezierCurve(
+    new THREE.Vector2(southEnd.x,southEnd.z), new THREE.Vector2(southEnd.x,southEnd.z+exitHandle),
+    new THREE.Vector2(exit.x-outgoing.x*exitHandle,exit.z-outgoing.y*exitHandle),new THREE.Vector2(exit.x,exit.z),
+  );
+  for(let i=1;i<8;i++){
+    const t=i/8,p=southTurn.getPointAt(t);
+    addGraded({x:p.x,z:p.y,y:THREE.MathUtils.lerp(southEnd.y,exit.y,t),bridge:false},
+      THREE.MathUtils.lerp(street.width,south.width,t));
+  }
   append(south.points.slice(southIndex), south.width);
-  return { run: { points, width: street.width, widths }, replaced: new Set([street.id, north.id, south.id]) };
+  return { run: { id: street.id, points, width: street.width, widths }, replaced: new Set([street.id, north.id, south.id]) };
 }
 
 /**
@@ -132,7 +197,7 @@ function downtownNorthApproach(road: RoadDescriptor, points: readonly RoadPoint[
   const inside = points[rest - 1]!, outside = points[rest]!;
   if (inside.bridge || outside.bridge) return null;
 
-  const z = edge.z + .04 * scale;
+  const z = edge.z;
   const factor = (z - outside.z) / (inside.z - outside.z);
   const x = THREE.MathUtils.lerp(outside.x, inside.x, factor);
   const pavementHalfWidth = street.width / 2;
@@ -141,12 +206,39 @@ function downtownNorthApproach(road: RoadDescriptor, points: readonly RoadPoint[
   if (right - left < road.width * .35) return null;
 
   const streetY = THREE.MathUtils.lerp(edge.y, inner.y, (z - edge.z) / (inner.z - edge.z));
-  const y = streetY + SURFACE_LIFT.road - SURFACE_LIFT[road.type] - .02 * scale;
+  const y = streetY + SURFACE_LIFT.road - SURFACE_LIFT[road.type];
   return { point: { x: (left + right) / 2, y, z, bridge: false }, width: right - left, rest };
 }
 
+/** Round the dry hairpin where the last mountain spiral turns toward the farm.
+ * Preserve the route graph and all bridge and summit checkpoint stations. */
+function farmTrailBend(points: RoadPoint[], scale: number): RoadPoint[] {
+  const i=points.findIndex((p,i)=>{
+    if(i<2 || i+2>=points.length || p.bridge)return false;
+    const a=points[i-1]!,b=points[i+1]!;
+    const dx=p.x-a.x,dz=p.z-a.z,ex=b.x-p.x,ez=b.z-p.z;
+    return dx*ex+dz*ez < -.15*Math.hypot(dx,dz)*Math.hypot(ex,ez);
+  });
+  if(i<0)return points;
+  const turn=points[i]!;
+  let left=i-1,right=i+1;
+  const distance=(p:RoadPoint)=>Math.hypot(p.x-turn.x,p.z-turn.z);
+  while(left>0 && distance(points[left]!)<10*scale)left--;
+  while(right+1<points.length && distance(points[right]!)<10*scale)right++;
+  if(points.slice(left,right+1).some(p=>p.bridge))return points;
+  const start=points[left]!,end=points[right]!;
+  const curve=new THREE.QuadraticBezierCurve(new THREE.Vector2(start.x,start.z),
+    new THREE.Vector2(turn.x,turn.z),new THREE.Vector2(end.x,end.z));
+  const arc=Array.from({length:7},(_,k)=>{
+    const t=(k+1)/8,p=curve.getPointAt(t);
+    return {x:p.x,z:p.y,y:THREE.MathUtils.lerp(start.y,end.y,t),bridge:false};
+  });
+  return [...points.slice(0,left+1),...arc,...points.slice(right)];
+}
+
 export function roadRibbonRuns(island: IslandData, type: RoadDescriptor['type']): RoadRibbonRun[] {
-  const allRoads = [...island.roads, ...makeLocalStreets(island)];
+  const regional = island.roads.map(road => island.damCarriageways?.find(lane => lane.id === road.id) ?? road);
+  const allRoads = [...regional, ...makeLocalStreets(island)];
   const runs: RoadRibbonRun[] = [];
   const scale = island.size / 600;
   const downtown = allRoads.find(road => road.id === 'downtown-bleatsville-main-street');
@@ -164,18 +256,37 @@ export function roadRibbonRuns(island: IslandData, type: RoadDescriptor['type'])
   for (const road of allRoads) {
     if (road.type !== type || throughStreet?.replaced.has(road.id)) continue;
     if (joinedDamRoad && road === damWest) continue;
-    const original = road.id === DAM_MOUNTAIN_TRAIL ? damMountainTrailDirt(island, road) :
+    const original = road.id === SUMMIT_ASCENT_TRAIL ? farmTrailBend(road.points,scale) :
+      road.id === DAM_MOUNTAIN_TRAIL ? damMountainTrailDirt(island, road) :
       joinedDamRoad && road === damEast ? joinedDamRoad : road.points;
     const approach = road.id === MOUNTAIN_SPIRAL_TRAIL || road.id === DAM_EAST_ROAD ?
       downtownNorthApproach(road, original, downtown, scale) : null;
-    const points = approach ? [approach.point, ...original.slice(approach.rest)] : original;
+    let points = approach ? [approach.point, ...original.slice(approach.rest)] : original;
+    if (road.type === 'road' && approach && downtown) {
+      const x = downtown.points[0]!.x, z = approach.point.z;
+      approach.point.x = x;
+      approach.width = Math.min(road.width, downtown.width);
+      points = points.map(p => {
+        if (p === approach.point || z-p.z >= 14*scale || p.bridge) return p;
+        const t = Math.min(1, Math.max(0,(z-p.z)/(14*scale)));
+        return {...p, x:x+(p.x-x)*t*t*(3-2*t)};
+      });
+    }
+    // The pier approach used to end half a lane east of the southern street
+    // cap, leaving turf between the two decks. Give both lanes a flush seam.
+    const southCap = road.id === 'baa-ardwalk--downtown-bleatsville' ? downtown?.points.at(-1) : undefined;
+    if (southCap) {
+      const back = [...points].reverse().findIndex(p => p.z > southCap.z + 6 * scale);
+      if (back > 0) points = [...points.slice(0, points.length - back), southCap];
+    }
     let kept: RoadPoint[] = [];
     const finish = () => {
       if (kept.length < 2) return;
       if (approach && kept[0] === approach.point) {
-        runs.push({ points: kept, width: road.width, squareNorthStart: true,
+        runs.push({ id: road.id, points: kept, width: road.width, squareNorthStart: true,
           widths: kept.map((_, i) => i === 0 ? approach.width : road.width) });
-      } else runs.push({ points: kept, width: road.width });
+      } else runs.push({ id: road.id, points: kept, width: road.width,
+        squareSouthEnd: !!southCap && kept.at(-1) === southCap });
     };
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1]!, b = points[i]!;
@@ -191,11 +302,19 @@ export function roadRibbonRuns(island: IslandData, type: RoadDescriptor['type'])
     }
     finish();
   }
+  for (const run of runs) {
+    if (!run.points.some(p => p.stairApron)) continue;
+    // Share an uninterrupted asphalt surface with the marked pedestrian fork.
+    // The through lanes occupy the landward strip and stop short of the stair rails.
+    run.carriageway = { points: run.points, widths: run.widths };
+    run.widths = run.points.map((p, i) => (run.widths?.[i] ?? run.width) + (p.stairApron ?? 0));
+    run.points = run.points.map(p => p.stairApron ? { ...p, z: p.z + p.stairApron / 2 } : p);
+  }
   return runs;
 }
 
 /** Read the top of the shared road mesh without using a renderer or road skirts. */
-function pavementAt(positions: readonly number[], faces: readonly number[], x: number, z: number): number {
+export function pavementAt(positions: readonly number[], faces: readonly number[], x: number, z: number): number {
   let height = -Infinity;
   for (let i = 0; i < faces.length; i += 3) {
     const a = faces[i]! * 3, b = faces[i + 1]! * 3, c = faces[i + 2]! * 3;
@@ -212,34 +331,24 @@ function pavementAt(positions: readonly number[], faces: readonly number[], x: n
   return height;
 }
 
-/** Bridge openings stay clear, including their adjoining abutment panels. */
-function hasBridgeAtEdge(points: readonly RoadPoint[], start: number): boolean {
-  return points.slice(Math.max(0, start - 1), start + 3).some(point => point.bridge);
-}
-
-/** The right edge of the terminal span is the opening from the summit. */
-function summitEntranceEdge(span: number, side: number): boolean {
-  return span === 0 && side === 1;
-}
-
 /** Extend only existing side panels; their top edge and road support stay put. */
 function fitSummitEarth(
   points: readonly RoadPoint[], positions: number[], first: number, scale: number,
   ground: (x: number, z: number) => number,
 ): void {
   for (let i = 1; i < points.length; i++) {
-    if (hasBridgeAtEdge(points, i - 1)) continue;
-    for (const side of [0, 1]) {
-      if (summitEntranceEdge(i - 1, side)) continue;
-      const a = (first + (i - 1) * 6 + side + 4) * 3, b = a + 18;
+    // Leave the whole bridge opening and its adjoining abutment panels alone.
+    if (points[i - 2]?.bridge || points[i - 1]!.bridge || points[i]!.bridge || points[i + 1]?.bridge) continue;
+    for (const side of [4, 5]) {
+      const a = (first + (i - 1) * 6 + side) * 3, b = a + 18;
       const x = positions[a]!, z = positions[a + 2]!;
       const dx = positions[b]! - x, dz = positions[b + 2]! - z;
-      const steps = Math.max(2, Math.ceil(Math.hypot(dx, dz) / (EARTH_SAMPLE_LENGTH * scale)));
+      const steps = Math.max(2, Math.ceil(Math.hypot(dx, dz) / (.30 * scale)));
       let toe = Infinity;
       for (let step = 0; step <= steps; step++) {
         const t = step / steps;
         const floor = ground(x + dx * t, z + dz * t);
-        if (Number.isFinite(floor)) toe = Math.min(toe, floor - EARTH_TOE_DEPTH * scale);
+        if (Number.isFinite(floor)) toe = Math.min(toe, floor - .12 * scale);
       }
       positions[a + 1] = Math.min(positions[a + 1]!, toe);
       positions[b + 1] = Math.min(positions[b + 1]!, toe);
@@ -247,87 +356,38 @@ function fitSummitEarth(
   }
 }
 
-/** Splay the first right toe out into the summit clearing and anchor its ends to native ground. */
-function fitSummitEntrance(
-  points: readonly RoadPoint[], positions: number[], first: number,
-  width: number, scale: number, ground: GroundHeight,
-): boolean {
-  const crest = (first + 1) * 3, toe = (first + 5) * 3;
-  const dx = positions[crest]! - points[0]!.x;
-  const dz = positions[crest + 2]! - points[0]!.z;
-  const length = Math.hypot(dx, dz);
-  if (length < 1e-6) return false;
-  const reach = 1.05 * width;
-  const rx = reach * dx / length, rz = reach * dz / length;
-  const x = positions[toe]! + rx, z = positions[toe + 2]! + rz;
-  const end = toe + 18;
-  const endX = positions[end]! + rx, endZ = positions[end + 2]! + rz;
-  const startFloor = ground(x, z), endFloor = ground(endX, endZ);
-  if (!Number.isFinite(startFloor) || !Number.isFinite(endFloor)) return false;
-  // A straight edge between two grounded endpoints can still bridge a
-  // hollow. Embed the toe through the whole opening so the slope has
-  // no leading lip for the goat's hooves to strike.
-  const { lerp } = THREE.MathUtils;
-  const steps = Math.max(2, Math.ceil(Math.hypot(endX - x, endZ - z) / (EARTH_SAMPLE_LENGTH * scale)));
-  let overhang = 0;
-  for (let i = 1; i < steps; i++) {
-    const t = i / steps;
-    const floor = ground(lerp(x, endX, t), lerp(z, endZ, t));
-    if (Number.isFinite(floor)) overhang = Math.max(overhang, lerp(startFloor, endFloor, t) - floor);
-  }
-  const inset = overhang + .035 * scale;
-  positions[toe] = x;
-  positions[toe + 1] = startFloor - inset;
-  positions[toe + 2] = z;
-  positions[end] = endX;
-  positions[end + 1] = endFloor - inset;
-  positions[end + 2] = endZ;
-  return true;
-}
+interface SummitBanks { positions: number[]; indices: number[] }
 
-/**
- * Add faces only where both ends of the sample span have an exposed dry bank.
- * The edge line is identical to the drawn side panel, but the toe only needs
- * to overlap the native terrain. Separate triangles keep the crest mesh intact.
- */
-function summitEarthWalls(
-  points: readonly RoadPoint[], ribbon: readonly number[], first: number,
-  ground: GroundHeight, seaLevel: number, scale: number,
-): TriangleMesh {
-  const positions: number[] = [], indices: number[] = [];
-  const minExposure = MIN_EARTH_WALL_EXPOSURE * scale;
-  const toeDepth = EARTH_TOE_DEPTH * scale;
-  const { lerp } = THREE.MathUtils;
-  for (let i = 0; i < points.length - 1; i++) {
-    if (hasBridgeAtEdge(points, i)) continue;
-    for (const side of [0, 1]) {
-      if (summitEntranceEdge(i, side)) continue;
-      const a = (first + i * 6 + side) * 3, b = a + 18;
-      const length = Math.hypot(ribbon[b]! - ribbon[a]!, ribbon[b + 2]! - ribbon[a + 2]!);
-      const steps = Math.max(2, Math.ceil(length / (EARTH_SAMPLE_LENGTH * scale)));
-      const sample = (t: number) => {
-        const x = lerp(ribbon[a]!, ribbon[b]!, t);
-        const y = lerp(ribbon[a + 1]!, ribbon[b + 1]!, t);
-        const z = lerp(ribbon[a + 2]!, ribbon[b + 2]!, t);
-        const floor = ground(x, z);
-        return { x, y, z, floor, exposed: floor > seaLevel && y - floor >= minExposure };
-      };
-      let last = sample(0);
-      for (let step = 1; step <= steps; step++) {
-        const next = sample(step / steps);
-        if (last.exposed && next.exposed) {
-          const v = positions.length / 3;
-          positions.push(last.x, last.y, last.z, last.x, last.floor - toeDepth, last.z,
-            next.x, next.y, next.z, next.x, next.floor - toeDepth, next.z);
-          // Same outward winding as the side faces in the rendered ribbon.
-          if (side === 0) indices.push(v, v + 1, v + 2, v + 2, v + 1, v + 3);
-          else indices.push(v, v + 2, v + 1, v + 2, v + 3, v + 1);
-        }
-        last = next;
+/** Extend exposed sides to the physical terrain while leaving walkable surfaces unchanged. */
+function appendSummitBank(
+  banks: SummitBanks, ribbon: readonly number[], first: number,
+  ground: (x: number, z: number) => number, seaLevel: number, scale: number,
+): void {
+  const { positions, indices } = banks;
+  for (const side of [0, 1]) {
+    const a = (first + side) * 3, b = a + 18;
+    const length = Math.hypot(ribbon[b]! - ribbon[a]!, ribbon[b + 2]! - ribbon[a + 2]!);
+    const steps = Math.max(2, Math.ceil(length / (.30 * scale)));
+    const sample = (t: number) => {
+      const x = THREE.MathUtils.lerp(ribbon[a]!, ribbon[b]!, t);
+      const y = THREE.MathUtils.lerp(ribbon[a + 1]!, ribbon[b + 1]!, t);
+      const z = THREE.MathUtils.lerp(ribbon[a + 2]!, ribbon[b + 2]!, t);
+      const floor = ground(x, z);
+      return { x, y, z, floor, exposed: floor > seaLevel && y - floor >= .48 * scale };
+    };
+    let last = sample(0);
+    for (let step = 1; step <= steps; step++) {
+      const next = sample(step / steps);
+      if (last.exposed && next.exposed) {
+        const v = positions.length / 3;
+        positions.push(last.x, last.y, last.z, last.x, last.floor - .12 * scale, last.z,
+          next.x, next.y, next.z, next.x, next.floor - .12 * scale, next.z);
+        if (side === 0) indices.push(v, v + 1, v + 2, v + 2, v + 1, v + 3);
+        else indices.push(v, v + 2, v + 1, v + 2, v + 3, v + 1);
       }
+      last = next;
     }
   }
-  return { positions, indices };
 }
 
 /** Solid deck under the exact asphalt surface, including its two shoulders. */
@@ -361,17 +421,34 @@ function pavedBridgeDeck(id: string, p: RoadPoint, q: RoadPoint, width: number,
  * separate skirt vertices so side normals cannot tilt the asphalt normals.
  */
 export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
-  summitGround: SummitGround = {}): {
+  summitGround?: (x: number, z: number) => number, omitTimber = false,
+  physicalGround?: (x: number, z: number) => number): {
   positions: number[]; indices: number[]; supportIndices: number[]; segments: RibbonSegment[];
-  crossSections: number[]; pavedBridgeDecks: PropColliderDescriptor[]; earthWalls?: TriangleMesh;
+  crossSections: number[]; pavedBridgeDecks: PropColliderDescriptor[]; skirtVertices: number[]; trailCuts?:TrailCuts; earthWalls?: SummitBanks;
 } {
   const runs = roadRibbonRuns(island, type);
+  // A pair of flat caps at an angled district boundary leaves an unpaved wedge in the outside lane.
+  const seamTangents = new Map<RoadPoint, THREE.Vector2>();
+  if (type === 'road') for (const [before, after] of [
+    ['hoofington-main-street','baa-ardwalk--downtown-bleatsville'],
+    [DAM_EAST_ROAD,'hoofington-main-street'],
+  ]) {
+    const a = runs.find(r=>r.id===before)?.points, b = runs.find(r=>r.id===after)?.points;
+    if (!a || !b) continue;
+    const end=a.at(-1)!, start=b[0]!;
+    if (Math.hypot(end.x-start.x,end.z-start.z)>1e-4) continue;
+    const prev=a.at(-2)!, next=b[1]!;
+    const tangent=new THREE.Vector2(end.x-prev.x,end.z-prev.z).normalize()
+      .add(new THREE.Vector2(next.x-start.x,next.z-start.z).normalize()).normalize();
+    seamTangents.set(end,tangent);seamTangents.set(start,tangent);
+  }
   const topOffset = SURFACE_LIFT[type];
   const positions: number[] = [];
   const indices: number[] = [];
   const supportIndices: number[] = [];
   const segments: RibbonSegment[] = [];
   const crossSections: number[] = [];
+  const skirtVertices: number[] = [];
   const scale = island.size / 600;
   const pavedBridgeDecks: PropColliderDescriptor[] = [];
   const bridgePoints = new Set<RoadPoint>();
@@ -384,15 +461,58 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
     bridgePoints.add(q);
     bridgeSpans.set(p, { end: q, index });
   }
+  const timberStarts = new Set<RoadPoint>();
+  if (omitTimber && type === 'trail') {
+    for (const road of island.roads) {
+      if (road.id !== MOUNTAIN_SPIRAL_TRAIL && road.to !== 'old-lighthouse' && road.from !== 'old-lighthouse') continue;
+      for (let i = 0; i + 1 < road.points.length; i++) {
+        if (road.points[i]!.bridge || road.points[i + 1]!.bridge) timberStarts.add(road.points[i]!);
+      }
+    }
+  }
   const damTrail = type === 'trail' ? island.roads.find(road => road.id === DAM_MOUNTAIN_TRAIL) : undefined;
   const damTrailEnd = damTrail ? damMountainTrailDirt(island, damTrail).at(-1) : undefined;
   const pavement = damTrailEnd ? roadRibbonData(island, 'road') : undefined;
-  const summitStart = type === 'trail' && (summitGround.visual || summitGround.collision)
+  const earthWalls: SummitBanks | undefined = physicalGround && type === 'trail' ? { positions: [], indices: [] } : undefined;
+  const summitStart = (summitGround || earthWalls) && type === 'trail'
     ? island.roads.find(road => road.id === SUMMIT_ASCENT_TRAIL)?.points[0] : undefined;
-  let earthWalls: TriangleMesh | undefined;
+  const summit = type === 'trail' ? island.pois.find(p => p.id === 'mt-gigga')?.center : undefined;
+  const joinSegments = SUMMIT_JOIN_SEGMENTS;
+  const summitSide = new Map<RoadRibbonRun, 'start' | 'end'>();
+  if (summit) for (const run of runs) {
+    const near = (p: RoadPoint) => Math.hypot(p.x - summit.x, p.z - summit.z) < 1e-5;
+    if (run.points.length > joinSegments + 1 && near(run.points[0]!)) summitSide.set(run, 'start');
+    else if (run.points.length > joinSegments + 1 && near(run.points.at(-1)!)) summitSide.set(run, 'end');
+  }
+  // Oversized worlds can have grade-separated switchback crossings here.
+  // Preserve those independent surfaces rather than flattening them together.
+  if (summitSide.size !== 3 || island.size > 1200) summitSide.clear();
+  const junctionFaces: number[] = [];
+  const junctionCuts: [number, number][] = [];
+  const junctionAnchors: { x: number; z: number }[] = [];
 
-  for (const { points, width, widths, squareNorthStart } of runs) {
+  // Give adjoining regional runs the same corner at a district boundary.
+  // Their graph endpoints can coincide while independent square caps leave a V.
+  const joins = new Map<RoadPoint, THREE.Vector2>();
+  if (type === 'road') {
+    const caps = runs.flatMap(run => [0, run.points.length - 1].map(i => ({
+      point: run.points[i]!, inner: run.points[i ? i - 1 : 1]!, width: run.widths?.[i] ?? run.width,
+    })));
+    for (const cap of caps) {
+      const matches = caps.filter(other => other !== cap && cap.width === other.width &&
+        Math.hypot(cap.point.x - other.point.x, cap.point.z - other.point.z, cap.point.y - other.point.y) < .001);
+      if (matches.length !== 1) continue;
+      const inner = matches[0]!.inner;
+      joins.set(cap.point, new THREE.Vector2(cap.point.x - inner.x, cap.point.z - inner.z).normalize());
+    }
+  }
+  let gate: { start:number; count:number; visualStart:number; visualEnd:number; floorStart:number; floorEnd:number } | undefined;
+  for (const run of runs) {
+    const { points, width, widths, squareNorthStart, squareSouthEnd } = run;
+    const side = summitSide.get(run);
     const firstVertex = positions.length / 3;
+    const visualStart=indices.length, floorStart=supportIndices.length;
+    let station = 0;
     const directions = points.slice(1).map((b, i) => {
       const a = points[i]!;
       const dx = b.x - a.x, dz = b.z - a.z;
@@ -400,11 +520,11 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
       return length > 1e-6 ? new THREE.Vector2(dx / length, dz / length) :
         new THREE.Vector2(0, 0);
     });
-    const tangents: THREE.Vector2[] = [];
     for (let i = 0; i < points.length; i++) {
       const point = points[i]!;
-      const prev = directions[Math.max(0, i - 1)]!;
-      const next = directions[Math.min(i, directions.length - 1)]!;
+      const prev = (i === 0 ? joins.get(point) : undefined) ?? directions[Math.max(0, i - 1)]!;
+      const next = (i === points.length - 1 ? joins.get(point)?.clone().negate() : undefined) ??
+        directions[Math.min(i, directions.length - 1)]!;
       // Coincident horizontal points and 180-degree turns must stay finite.
       const incoming = prev.lengthSq() > 1e-12 ? prev :
         next.lengthSq() > 1e-12 ? next : new THREE.Vector2(0, 1);
@@ -412,13 +532,14 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
       const tangent = incoming.clone().add(outgoing);
       if (tangent.lengthSq() < 1e-12) tangent.copy(outgoing);
       tangent.normalize();
-      const squareStart = !!squareNorthStart && i === 0;
-      if (squareStart) tangent.set(0, -1);
-      tangents.push(tangent);
+      const seam = seamTangents.get(point);
+      if (seam) tangent.copy(seam);
+      const squareCap = (!!squareNorthStart && i === 0) || (!!squareSouthEnd && i === points.length - 1);
+      if (squareCap) tangent.set(0, -1);
 
       const perp = new THREE.Vector2(-tangent.y, tangent.x);
       const perpIn = new THREE.Vector2(-incoming.y, incoming.x);
-      const mitre = squareStart ? 1 : Math.min(2, 1 / Math.max(0.5, perpIn.dot(perp)));
+      const mitre = squareCap ? 1 : Math.min(2, 1 / Math.max(0.5, perpIn.dot(perp)));
       // Use the existing deck's half-metre shoulders along the bridge.
       const bridge = bridgePoints.has(point);
       const halfWidth = (widths?.[i] ?? width) / 2 + (bridge ? .5 : 0);
@@ -446,19 +567,27 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
         point.x + x, bottom + (leftTop - top), point.z + z,
         point.x - x, bottom + (rightTop - top), point.z - z,
       );
+      const base = positions.length / 3 - 6;
+      skirtVertices.push(base + 2, base + 3, base + 4, base + 5);
       // Signed width coordinates are shared by the asphalt top and its skirts.
       if (type === 'road') crossSections.push(-1, halfWidth, 1, halfWidth,
         -1, halfWidth, 1, halfWidth, -1, halfWidth, 1, halfWidth);
     }
-    let summitEntrance = false;
-    if (points[0] === summitStart) {
-      if (summitGround.visual)
-        fitSummitEarth(points, positions, firstVertex, scale, summitGround.visual);
-      const native = summitGround.entrance ?? summitGround.collision;
-      if (native) summitEntrance = fitSummitEntrance(points, positions, firstVertex, width, scale, native);
-      if (summitGround.collision)
-        earthWalls = summitEarthWalls(points, positions, firstVertex, summitGround.collision,
-          island.seaLevel, scale);
+    if (summitGround && points[0] === summitStart) {
+      fitSummitEarth(points, positions, firstVertex, island.size / 600, summitGround);
+    }
+    if (side) {
+      // Keep the joined and unjoined edges identical while removing tiny
+      // floating-point differences before the polygon sweep.
+      const step = 1e-5 * scale;
+      const start = side === 'start' ? 0 : points.length - 1 - joinSegments;
+      for (let point = start; point <= start + joinSegments; point++) {
+        for (let part = 0; part < 6; part++) {
+          const vertex = (firstVertex + point * 6 + part) * 3;
+          positions[vertex] = Math.round(positions[vertex]! / step) * step;
+          positions[vertex + 2] = Math.round(positions[vertex + 2]! / step) * step;
+        }
+      }
     }
 
     for (let i = 0; i < points.length - 1; i++) {
@@ -466,36 +595,90 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
       // Two top triangles and one quad (two triangles) for each outside skirt.
       // Shared indexed vertices at b are reused as a in the next segment.
       const top = [a, b, a + 1, a + 1, b, b + 1];
-      indices.push(
+      const joinsSummit = side === 'start' ? i < joinSegments :
+        side === 'end' ? i >= points.length - 1 - joinSegments : false;
+      if (joinsSummit) {
+        junctionFaces.push(...top);
+        const center = (first: number) => ({
+          x: (positions[first * 3]! + positions[(first + 1) * 3]!) / 2,
+          z: (positions[first * 3 + 2]! + positions[(first + 1) * 3 + 2]!) / 2,
+        });
+        const pa = center(a), pb = center(b);
+        junctionAnchors.push(pa, { x: (pa.x + pb.x) / 2, z: (pa.z + pb.z) / 2 });
+        if (side === 'start' && i === joinSegments - 1) junctionCuts.push([b, b + 1]);
+        if (side === 'end' && i === points.length - 1 - joinSegments) junctionCuts.push([a, a + 1]);
+      } else if (!timberStarts.has(points[i]!)) indices.push(
         ...top,
         a + 2, a + 4, b + 2, b + 2, a + 4, b + 4,
         a + 3, b + 3, a + 5, b + 3, b + 5, a + 5,
       );
       const p = points[i]!, q = points[i + 1]!;
+      if (earthWalls && physicalGround && points[0] === summitStart && !joinsSummit &&
+        !points[i - 1]?.bridge && !p.bridge && !q.bridge && !points[i + 2]?.bridge) {
+        appendSummitBank(earthWalls, positions, a, physicalGround, island.seaLevel, scale);
+      }
       const pavedBridge = bridgeSpans.get(p);
-      if (pavedBridge?.end === q) {
+      if (joinsSummit) {
+        // The union below supplies both the visual top and walkable collider.
+      } else if (pavedBridge?.end === q) {
         // Close the visible underside between the two side skirts.
         indices.push(a + 4, a + 5, b + 4, a + 5, b + 5, b + 4);
         supportIndices.push(...top);
         pavedBridgeDecks.push(pavedBridgeDeck(DAM_PINES_BRIDGE_PREFIX + pavedBridge.index,
           p, q, width + 1, positions, [a, b, a + 1, b + 1], scale));
       } else if (!p.bridge && !q.bridge) {
-        // Trail bridges retain their original deck supports. The summit
-        // entrance is a walkable shoulder; ordinary skirts remain visual.
+        // Trail bridges retain their original deck supports. Other road
+        // skirts stay visual so they cannot block lateral entry from terrain.
         supportIndices.push(...top);
-        if (summitEntrance && i === 0) supportIndices.push(a + 1, b + 1, a + 5, b + 1, b + 5, a + 5);
       }
-      const tangent = tangents[i]!.clone().add(tangents[i + 1]!);
-      if (tangent.lengthSq() < 1e-12) tangent.copy(directions[i]!);
-      if (tangent.lengthSq() < 1e-12) tangent.set(0, 1);
-      tangent.normalize();
       const horizontal = Math.hypot(q.x - p.x, q.z - p.z);
-      segments.push({
-        a: p, b: q,
-        tangent: new THREE.Vector3(tangent.x,
-          horizontal > 1e-6 ? (q.y - p.y) / horizontal : 0, tangent.y).normalize(),
-      });
+      segments.push({ a: p, b: q, firstVertex: a, station });
+      station += horizontal;
     }
+    if (run.id === 'crane-yard-gate-spur') gate = { start:firstVertex, count:points.length*6,
+      visualStart, visualEnd:indices.length, floorStart, floorEnd:supportIndices.length };
   }
-  return { positions, indices, supportIndices, segments, crossSections, pavedBridgeDecks, earthWalls };
+  if (gate) {
+    const {start,count,visualStart,visualEnd,floorStart,floorEnd}=gate;
+    const local = {positions:positions.slice(start*3,(start+count)*3),
+      indices:indices.slice(visualStart,visualEnd).map(i=>i-start),
+      supportIndices:supportIndices.slice(floorStart,floorEnd).map(i=>i-start)};
+    const shoulders=skirtVertices.filter(i=>i>=start && i<start+count).map(i=>i-start);
+    const bypass = {positions,indices:[],supportIndices:supportIndices.filter(i=>i<start || i>=start+count)};
+    const boundary=fitTrailJunctions(local,bypass,shoulders,scale);
+    const firstExtra=positions.length/3;
+    for(let i=0;i<3*count;i++)positions[start*3+i]=local.positions[i]!;
+    positions.push(...local.positions.slice(3*count));
+    const half=crossSections[start*2+1]!;
+    for(let i=count;i<boundary.across.length;i++)crossSections.push(boundary.across[i]!,half);
+    const index=(i:number)=>i<count ? start+i : firstExtra+i-count;
+    indices.splice(visualStart,visualEnd-visualStart,...local.indices.map(index));
+    supportIndices.splice(floorStart,floorEnd-floorStart,...local.supportIndices.map(index));
+  }
+  if (junctionFaces.length) {
+    const junctionHeight = (x: number, z: number): number => {
+      const y = pavementAt(positions, junctionFaces, x, z);
+      if (Number.isFinite(y)) return y;
+      // Union vertices on a shared edge can differ by floating-point rounding.
+      // Interpolate the nearest original edge if the triangle test misses it.
+      let nearest = Infinity, result = summit!.y + topOffset;
+      for (let i = 0; i < junctionFaces.length; i += 3) for (let edge = 0; edge < 3; edge++) {
+        const a = junctionFaces[i + edge]! * 3, b = junctionFaces[i + (edge + 1) % 3]! * 3;
+        const dx = positions[b]! - positions[a]!, dz = positions[b + 2]! - positions[a + 2]!;
+        const length2 = dx * dx + dz * dz;
+        const t = length2 ? THREE.MathUtils.clamp(((x - positions[a]!) * dx + (z - positions[a + 2]!) * dz) / length2, 0, 1) : 0;
+        const distance2 = (x - positions[a]! - t * dx) ** 2 + (z - positions[a + 2]! - t * dz) ** 2;
+        if (distance2 < nearest) { nearest = distance2; result = THREE.MathUtils.lerp(positions[a + 1]!, positions[b + 1]!, t); }
+      }
+      return result;
+    };
+    addSummitJunction(positions, indices, supportIndices, skirtVertices, junctionFaces, junctionCuts, junctionAnchors,
+      junctionHeight, summitGround, scale);
+  }
+  const result={positions,indices,supportIndices,segments,crossSections,pavedBridgeDecks,skirtVertices,earthWalls};
+  if(type==='trail'){
+    const cuts=fitTrailJunctions(result,pavement??roadRibbonData(island,'road'),skirtVertices,scale);
+    return {...result,trailCuts:cuts};
+  }
+  return result;
 }

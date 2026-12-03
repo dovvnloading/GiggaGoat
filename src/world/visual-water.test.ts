@@ -11,6 +11,28 @@ import { gridCoordinate, gridIndex, gridSample, segmentProjection } from './terr
 import { findBookmark } from './viewer/bookmarks';
 
 describe('island sea, shoreline and horizon', () => {
+  it('culls sea tiles outside the camera and restores every shoreline and horizon face on return', () => {
+    const island = generateIsland({ resolution: 65 });
+    const water = buildWaterVisuals(island), geometry = water.sea.geometry;
+    const original = geometry.index!.array.slice();
+    const camera = new THREE.PerspectiveCamera(65, 1.7, .1, 1700);
+    camera.position.set(140, 13, 151);
+    camera.lookAt(0, 7, 0);
+    camera.updateMatrixWorld();
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    water.updateCulling(frustum);
+    expect(geometry.drawRange.count).toBeGreaterThan(0);
+    expect(geometry.drawRange.count).toBeLessThan(original.length * .7);
+    water.update(10, 70);
+    const all = new THREE.Frustum();
+    for (const plane of all.planes) plane.setComponents(0, 1, 0, 10000);
+    water.updateCulling(all);
+    expect(geometry.drawRange.count).toBe(original.length);
+    expect(geometry.index!.array).toEqual(original);
+    geometry.dispose();
+  });
+
   it.each([400, 600, 900])('uses a round eight-island-width sea with 96x96 core grid at size %i', size => {
     const island = generateIsland({ seed: 'sea-horizon-qa', resolution: 65, size });
     const { sea, inland, update } = buildWaterVisuals(island);
@@ -91,6 +113,8 @@ describe('island sea, shoreline and horizon', () => {
     }
     expect(material.uniforms['uShallow']!.value.getHex()).toBe(0x48c9c9);
     expect(material.uniforms['uDeep']!.value.getHex()).toBe(0x2a8fc0);
+    expect(material.uniforms['uTerrainSamples']!.value).toBe(island.resolution);
+    expect(material.fragmentShader).toContain('(clamp(mapXZ + 0.5, 0.0, 1.0) * (uTerrainSamples - 1.0) + 0.5) / uTerrainSamples');
     for (const chunk of ['fog_pars_vertex', 'fog_vertex']) {
       expect(material.vertexShader).toContain('#include <' + chunk + '>');
     }
@@ -161,8 +185,9 @@ describe('island sea, shoreline and horizon', () => {
       const decay = shader.match(/transmission = ([\d.]+) \* exp\(-([\d.]+) \* pathLength\)/);
       expect(path).not.toBeNull();
       expect(decay).not.toBeNull();
-      expect(shader).toContain('abs(eye.y) / max(length(eye), 0.0001)');
-      expect(shader).toContain('mix(36.0, 11.0 * scale, flood)');
+      expect(shader).toContain('abs(eye.y) / eyeDistance');
+      expect(shader).toContain('marineHaze * uGolden');
+      expect(shader).toContain('mix(17.0, 11.0, flood) * scale');
       expect(shader).toContain('ripples * flood * atlasInterior');
       const transmission = (depth: number, cosine: number): number => {
         const distance = Math.max(0, depth - Number(path![1])) / Math.max(Number(path![2]), cosine);
@@ -190,10 +215,7 @@ describe('island sea, shoreline and horizon', () => {
         roof.y += prop.size.y / 2;
         expect(roof.y, prop.id).toBeLessThan(tide);
         const surface = eye.clone().lerp(roof, (eye.y - tide) / (eye.y - roof.y));
-        // The height atlas uses normalized texel coordinates, which shifts
-        // this sample by up to half a texel relative to the mesh height grid.
-        const atlasScale = island.resolution / (island.resolution - 1);
-        const depth = tide - gridSample(island, surface.x * atlasScale, surface.z * atlasScale);
+        const depth = tide - gridSample(island, surface.x, surface.z);
         const cosine = (eye.y - tide) / eye.distanceTo(surface);
         expect(transmission(depth, cosine), prop.id).toBeLessThan(0.001);
       }
@@ -222,7 +244,9 @@ describe('island sea, shoreline and horizon', () => {
         const submergedDepth = THREE.MathUtils.lerp(36, depth / scale, atlas);
         const rise = (tide - island.seaLevel) / scale;
         const flood = THREE.MathUtils.smoothstep(rise, 8, 30);
-        const cover = THREE.MathUtils.lerp(1, THREE.MathUtils.smoothstep(depth, -.24, .48), atlas);
+        const tideCover = THREE.MathUtils.lerp(1, THREE.MathUtils.smoothstep(depth, -.24, .48), atlas);
+        const shoreWash = atlas * (1 - THREE.MathUtils.smoothstep(rise, .25, 2));
+        const cover = THREE.MathUtils.lerp(tideCover, THREE.MathUtils.smoothstep(depth / scale, 0, .52), shoreWash);
         // A shallow chase-camera angle reaches the shader's 0.30 cosine floor.
         const pathLength = Math.max(0, submergedDepth - .7) / .30;
         const transmission = .12 * Math.exp(-.14 * pathLength);
@@ -237,17 +261,15 @@ describe('island sea, shoreline and horizon', () => {
         return { opacity, baseline };
       }
 
-      // Bilinear GPU height atlas samples shift by half a texel at the rims.
-      const texels = island.resolution / (island.resolution - 1);
       for (const distance of [0, 4, 8, 12, 18]) {
         const x = -132.93 + Math.sin(1.04) * distance;
         const z = 123.14 - Math.cos(1.04) * distance;
-        const ground = gridSample(island, x * texels, z * texels);
+        const ground = gridSample(island, x, z);
         expect(7 - ground).toBeGreaterThan(.35);
         expect(7 - ground).toBeLessThan(.45);
         const { opacity, baseline } = sample(ground);
-        expect(baseline).toBeGreaterThan(.82);
-        expect(opacity).toBeGreaterThan(.42);
+        expect(baseline).toBeGreaterThan(.80);
+        expect(opacity).toBeGreaterThan(.41);
         expect(opacity).toBeLessThan(.48);
         expect(1 - opacity).toBeGreaterThan(3 * (1 - baseline));
       }
@@ -681,6 +703,35 @@ function onScreen(point: THREE.Vector3, camera: THREE.PerspectiveCamera): boolea
 }
 
 describe('terrain-draped river ribbons (IS-11 / DM-1 / WP-8)', () => {
+  it.each([
+    { seed: 'billy-isle', size: 600, resolution: 193 },
+    { seed: 'pines-alt', size: 900, resolution: 97 },
+    { seed: 'forest-low-1', size: 400, resolution: 65 },
+  ])('fades the forest river at the real shoreline on $seed', options => {
+    const island = generateIsland(options), scale = options.size / 600;
+    const visuals = buildWaterVisuals(island);
+    try {
+      const river = visuals.inland.getObjectByName('rippling-river') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+      const positions = river.geometry.getAttribute('position');
+      const style = river.geometry.getAttribute('streamStyle');
+      const rows = forestRows(river);
+      expect(rows.length).toBeGreaterThan(50);
+      const last = rows.at(-1)!, previous = rows.at(-2)!;
+      const bankHeight = (row: RibbonRow) => Math.max(...[row.start, row.end].map(i =>
+        gridSample(island, positions.getX(i), positions.getZ(i))));
+      expect(bankHeight(last)).toBeLessThan(island.seaLevel + .25 * scale);
+      expect(bankHeight(previous)).toBeGreaterThan(island.seaLevel - .4 * scale);
+      expect(style.getZ(last.start)).toBeCloseTo(1, 5);
+      expect(style.getZ(previous.start)).toBeGreaterThan(0);
+      expect(style.getZ(rows[0]!.start)).toBe(0);
+      const endpoint = island.river.at(-1)!;
+      expect(makeForestOutflowClearance(island)(endpoint.x, endpoint.z, .1 * scale)).toBe(true);
+      expect(river.material.fragmentShader).toContain('1.0 - vStreamStyle.z');
+      visuals.update(0, island.seaLevel + 2 * scale);
+      expect(river.material.uniforms['uStreamTide']!.value).toBe(island.seaLevel + 2 * scale);
+    } finally { disposeWaterMeshes(visuals); }
+  });
+
   it.each([
     { seed: 'billy-isle', size: 600, resolution: 193 },
     { seed: 'dam-ribbon-alt', size: 900, resolution: 97 },

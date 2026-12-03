@@ -1,18 +1,22 @@
-import RAPIER, { type ImpulseJoint, type RevoluteImpulseJoint, type RigidBody, type ColliderDesc } from '@dimforge/rapier3d-compat';
+import RAPIER, { type ImpulseJoint, type RevoluteImpulseJoint, type RigidBody } from '@dimforge/rapier3d-compat';
+import { TUNING } from '../gameplay/config';
+import { goatBodyGeometry, HIPS } from './GoatGeometry';
 import { collisionGroups } from './CollisionGroups';
 import { PhysicsEventBus, type PhysicsContact } from './events';
-import { add, clamp, cross, dot, mul, rotate, V, yawQuaternion, type Vec3 } from './math';
+import { add, clamp, cross, dot, mul, rotate, sub, V, yawQuaternion, type Vec3 } from './math';
 import type { PhysicsWorld } from './PhysicsWorld';
 import { BalanceController, LocomotionController } from './Controllers';
 import { GoatInteractions } from './Interactions';
 
 export const GOAT_SIZES = [0.6, 1, 1.6, 3] as const;
 export type GoatSize = (typeof GOAT_SIZES)[number];
+const SIZE_SPEED = new Map<number, number>(Object.values(TUNING.size).map(({ scale, speed }) => [scale, speed]));
 export type GoatPart = 'torso' | 'neck' | 'head' | 'frontLeft' | 'frontRight' | 'backLeft' | 'backRight';
 export type GoatPose = 'stand' | 'walk' | 'gallop' | 'jumpTuck' | 'climb' | 'flop';
 export interface GoatOptions {
   /** Ground-level spawn position, not the torso's center. */
   position?: Vec3;
+  /** Physical rotation about +Y; steering heading uses the opposite sign. */
   yaw?: number;
   size?: GoatSize;
   id?: string;
@@ -28,7 +32,6 @@ type Motor = {
   joint: RevoluteImpulseJoint;
   recoveryAngle: number | undefined;
 };
-const HIP_NAMES = ['frontLeft','frontRight','backLeft','backRight'] as const;
 let nextGoatId = 1;
 
 /**
@@ -53,6 +56,7 @@ export class GoatRagdoll {
   private detachAfter: () => void;
   private detachContact: () => void;
   private plantedAtWalkingSpeed = false;
+  private hasStepped = false;
   private destroyed = false;
 
   constructor(world: PhysicsWorld, options: GoatOptions = {}) {
@@ -63,9 +67,12 @@ export class GoatRagdoll {
     this.createBodies(options.position ?? V(), options.yaw ?? 0);
     this.balance = new BalanceController(this);
     this.locomotion = new LocomotionController(this);
-    this.locomotion.heading = options.yaw ?? 0;
+    // yawQuaternion rotates local -Z toward -X; forward(heading) uses +X.
+    this.locomotion.heading = -(options.yaw ?? 0);
     this.interactions = new GoatInteractions(this);
     this.detachBefore = this.world.onBeforeStep(dt => {
+      if (!this.torso.isEnabled()) return;
+      this.hasStepped = true;
       this.locomotion.update(dt);
       this.balance.update(dt);
       this.interactions.update(dt);
@@ -74,23 +81,33 @@ export class GoatRagdoll {
       // walking into scenery can generate a large impulse as its legs and
       // torso are stopped together, even during an ordinary walking bump.
       const velocity = this.torso.linvel();
-      const walkSpeed = this.locomotion.tuning.walkSpeed * this.size ** .16;
+      const walkSpeed = this.locomotion.tuning.walkSpeed * this.movementSpeedScale;
       this.plantedAtWalkingSpeed = this.locomotion.grounded && !this.isRagdoll &&
         Math.abs(velocity.y) < 2 * Math.sqrt(this.size) &&
         Math.hypot(velocity.x, velocity.z) <= walkSpeed * 1.05;
     });
-    this.detachAfter = this.world.onAfterStep(dt => { this.locomotion.afterStep(dt); });
+    this.detachAfter = this.world.onAfterStep(dt => { if (this.torso.isEnabled()) this.locomotion.afterStep(dt); });
     this.detachContact = this.world.onContact(contact => { this.handleContact(contact); });
   }
   get torso(): RigidBody { return this.getPart('torso'); }
   get neck(): RigidBody { return this.getPart('neck'); }
   get head(): RigidBody { return this.getPart('head'); }
-  get legs(): readonly RigidBody[] { return HIP_NAMES.map(name => this.getPart(name)); }
+  get legs(): readonly RigidBody[] { return HIPS.map(hip => this.getPart(hip.name)); }
   get bodies(): readonly RigidBody[] { return [...this.parts.values()]; }
   get joints(): readonly ImpulseJoint[] { return this.hinges.map(h => h.joint); }
   get mass(): number { return 27 * this.size ** 3; }
+  get movementSpeedScale(): number {
+    const speed = SIZE_SPEED.get(this.size);
+    if (speed === undefined) throw new RangeError('Missing movement speed for goat size');
+    return speed;
+  }
   get isRagdoll(): boolean { return this.balance.isRagdoll; }
   get balanceValue(): number { return this.balance.value; }
+  /** Apply a gameplay velocity change to the linked body without consuming a jump. */
+  applyVelocityChange(delta: Vec3): void {
+    if (delta.y > 0) this.balance.noteIntentionalLift();
+    for (const body of this.bodies) body.applyImpulse(mul(delta, body.mass()), true);
+  }
   getPart(part: GoatPart): RigidBody {
     const body = this.parts.get(part);
     if (!body) throw new Error('Goat has no body part: ' + part);
@@ -107,23 +124,21 @@ export class GoatRagdoll {
   private createBodies(origin: Vec3, yaw: number): void {
     const s = this.size;
     const orientation = yawQuaternion(yaw);
-    const addBody = (name: GoatPart, offset: Vec3, shape: ColliderDesc, mass: number): RigidBody => {
-      const at = add(origin, rotate(orientation,mul(offset, s)));
+    for (const { part, offset, colliders } of goatBodyGeometry(s)) {
+      const at = add(origin, rotate(orientation, offset));
       const body = this.world.raw.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic().setTranslation(at.x, at.y, at.z)
           .setRotation(orientation).setLinearDamping(0.45).setAngularDamping(0.75)
           .setCcdEnabled(true),
       );
-      this.world.raw.createCollider(shape.setMass(mass * s ** 3).setFriction(1.15)
-        .setRestitution(0.04).setCollisionGroups(collisionGroups('goat'))
-        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS | RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS), body);
-      this.world.registerBody(body, { kind: 'goat', owner: this.id, data: { part: name } });
-      this.parts.set(name, body);
-      return body;
-    };
-    const torso = addBody('torso', V(0, .92, 0), RAPIER.ColliderDesc.cuboid(.29*s,.27*s,.52*s),14);
-    const neck = addBody('neck', V(0, 1.24, -.62), RAPIER.ColliderDesc.cuboid(.15*s,.22*s,.19*s),2);
-    const head = addBody('head', V(0, 1.48, -.84), RAPIER.ColliderDesc.ball(.23*s),3);
+      for (const collider of colliders) {
+        this.world.raw.createCollider(collider.setFriction(1.15).setRestitution(0.04)
+          .setCollisionGroups(collisionGroups('goat'))
+          .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS | RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS), body);
+      }
+      this.world.registerBody(body, { kind: 'goat', owner: this.id, data: { part } });
+      this.parts.set(part, body);
+    }
     const attach = (name: Motor['name'], a: RigidBody, b: RigidBody, anchorA: Vec3, anchorB: Vec3): void => {
       const desc = RAPIER.JointData.revolute(mul(anchorA,s),mul(anchorB,s),V(1,0,0));
       const joint = this.world.raw.createImpulseJoint(desc,a,b,true) as RevoluteImpulseJoint;
@@ -131,14 +146,10 @@ export class GoatRagdoll {
       joint.setLimits(-.95,.95);
       this.hinges.push({ name, joint, recoveryAngle: undefined });
     };
-    attach('neck',torso,neck,V(0,.17,-.5),V(0,-.15,.12));
-    attach('head',neck,head,V(0,.13,-.12),V(0,-.11,.10));
-    for (const [i, name] of HIP_NAMES.entries()) {
-      const x = i % 2 === 0 ? -.24 : .24;
-      const z = i < 2 ? -.40 : .40;
-      const leg = addBody(name,V(x,.44,z),
-        RAPIER.ColliderDesc.cuboid(.10*s,.38*s,.115*s),2);
-      attach(name,torso,leg,V(x,-.23,z),V(0,.25,0));
+    attach('neck', this.torso, this.neck, V(0, .17, -.5), V(0, -.15, .12));
+    attach('head', this.neck, this.head, V(0, .13, -.12), V(0, -.11, .10));
+    for (const { name, x, z } of HIPS) {
+      attach(name, this.torso, this.getPart(name), V(x, -.23, z), V(0, .25, 0));
     }
     this.driveMotors();
   }
@@ -178,7 +189,10 @@ export class GoatRagdoll {
     if (name === 'head') return this.pose === 'climb' ? -.12 : -.06;
     const front = name.startsWith('front');
     if (this.pose === 'jumpTuck') return front ? .58 : -.53;
-    if (this.pose === 'climb') return front ? .43 : -.38;
+    if (this.pose === 'climb') {
+      const diagonal = name === 'frontLeft' || name === 'backRight' ? 0 : Math.PI;
+      return (front ? .28 : -.21) + .38 * Math.sin(this.phase + diagonal);
+    }
     if (this.pose === 'stand') return front ? .03 : -.03;
     const gallop = this.pose === 'gallop';
     const amplitude = gallop ? .61 : .33;
@@ -194,13 +208,17 @@ export class GoatRagdoll {
     if (mineA === mineB) return; // self-contact and non-goat contacts are not damage.
     const other = mineA ? contact.bodyB : contact.bodyA;
     const fixed = other === null || this.world.raw.getRigidBody(other)?.isFixed();
+    const otherCollider = mineA ? contact.colliderB : contact.colliderA;
+    // The fixed face currently carrying the climbing gait pushes back on its
+    // planted limbs. That support impulse is expected and must not trigger a flop.
+    if (fixed && this.locomotion.climbSurface?.collider.handle === otherCollider) return;
     // Keep the real solid-body stop. Only hard collisions can knock the goat
     // down, so holding movement against a rail cannot chain ragdolls.
     if (fixed && this.plantedAtWalkingSpeed) return;
     this.balance.handleImpact(contact.impulse, other);
   }
 
-  /** Live size progression: rebuild joints/colliders, preserving heading and velocity. */
+  /** Live size progression: rebuild joints/colliders without interrupting traversal. */
   resize(size: GoatSize, keepDynamicTether = false): void {
     if (!GOAT_SIZES.includes(size)) throw new RangeError('Unsupported goat size');
     if (size === this.size) return;
@@ -208,6 +226,24 @@ export class GoatRagdoll {
     const position = torso.translation();
     const velocity = { ...torso.linvel() };
     const rotation = torso.rotation();
+    const oldSize = this.size;
+    // A newly spawned standing goat has not had a ground query yet. Rebuild
+    // it around its feet as before, unless it already has active motion.
+    const angular = torso.angvel();
+    const initialStand = !this.hasStepped && this.pose === 'stand' &&
+      Math.hypot(velocity.x, velocity.y, velocity.z, angular.x, angular.y, angular.z) < .001;
+    const preservePose = this.isRagdoll || this.locomotion.isClinging ||
+      (!this.locomotion.grounded && !initialStand);
+    const previous = preservePose ? [...this.parts].map(([name, body]) => ({
+      name, position: { ...body.translation() }, rotation: { ...body.rotation() },
+      linear: { ...body.linvel() }, angular: { ...body.angvel() },
+    })) : [];
+    let nextPosition = { ...position };
+    const wall = this.locomotion.isClinging ? this.locomotion.climbSurface : null;
+    if (wall) {
+      const clearance = Math.max(0, dot(sub(position, wall.point), wall.normal));
+      nextPosition = add(position, mul(wall.normal, clearance * (size / oldSize - 1)));
+    }
     const yaw = Math.atan2(2*(rotation.w*rotation.y+rotation.x*rotation.z),
       1-2*(rotation.y*rotation.y+rotation.z*rotation.z));
     const groundOrigin = add(position,V(0,-.92*this.size,0));
@@ -215,7 +251,20 @@ export class GoatRagdoll {
       this.clearBodies();
       this.size = size;
       this.createBodies(groundOrigin,yaw);
-      for (const body of this.bodies) body.setLinvel(velocity,true);
+      if (preservePose) {
+        const ratio = size / oldSize;
+        for (const old of previous) {
+          const body = this.getPart(old.name);
+          body.setTranslation(add(nextPosition, mul(sub(old.position, position), ratio)), true);
+          body.setRotation(old.rotation, true);
+          body.setLinvel(add(velocity, mul(sub(old.linear, velocity), ratio)), true);
+          body.setAngvel(old.angular, true);
+          this.world.resetInterpolation(body);
+        }
+        this.world.raw.propagateModifiedBodyPositionsToColliders();
+      } else {
+        for (const body of this.bodies) body.setLinvel(velocity,true);
+      }
     };
     if (keepDynamicTether) this.interactions.rebuildHeadWithDynamicTether(rebuild);
     else {
@@ -237,6 +286,12 @@ export class GoatRagdoll {
     const curl = mul(rotate(this.torso.rotation(), V(1, 0, 0)), 3.7 * this.size ** (5 / 3));
     for (const leg of this.legs) leg.applyTorqueImpulse(mul(curl, .10 * leg.mass()), true);
     this.torso.applyTorqueImpulse(mul(curl, -.035 * this.mass), true);
+  }
+  resetForRespawn(): void {
+    this.locomotion.resetForRespawn();
+    this.balance.resetForRespawn();
+    this.plantedAtWalkingSpeed = false;
+    this.setPose('stand', 0);
   }
   dispose(): void {
     if (this.destroyed) return;
