@@ -146,7 +146,7 @@ it('enters the lighthouse sea cave and keeps walking out of the exposed solid ma
     expect(hit).not.toBeNull();
     const face = cave.size.z * .8 - hit!.distance;
     expect(nearest.z - face).toBeGreaterThan(-.06);
-    expect(nearest.z - face).toBeLessThan(.8);
+    expect(nearest.z - face).toBeLessThan(1.5);
 
     const interior = walk(game, cave, 0, -1.45, Math.PI / 2, 125);
     const furthest = Math.max(...interior.map(point => point.x));

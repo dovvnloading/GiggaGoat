@@ -6,7 +6,7 @@ import { buildDowntownLifeVisuals } from './visual-downtown-life';
 import type { Biome, IslandData, PropKind, Vec2, Vec3 } from './types';
 import { BIOMES } from './types';
 import { clamp, smoothstep } from './random';
-import { gridCoordinate, gridIndex, segmentProjection, terrainSurfaceHeight } from './terrain';
+import { gridCoordinate, gridIndex, MOUNTAIN_CAVE_ANCHOR, segmentProjection, terrainSurfaceHeight } from './terrain';
 import { groundGrain, groundGrainTexture } from './ground-kit-grain';
 import { terrainCliffMaps, terrainRockAtlas } from './terrain-paint';
 import { paintDowntownGround } from './downtown-public-space';
@@ -250,7 +250,8 @@ function terrainGeometry(
       const shelf = smoothstep(41, 58, h / scale), peak = smoothstep(80, 96, h / scale);
       const grassy = COLORS.grass.clone().lerp(COLORS.pine, .12 + .045 * shelf).lerp(COLORS.sand, .015 * peak);
       color.copy(grassy).lerp(base, 1 - mountain);
-      const caveFloor = 1 - smoothstep(2.7, 5.2, Math.hypot((x - 57 * scale) / scale, (z - 2 * scale) / scale));
+      const caveFloor = 1 - smoothstep(2.7, 5.2,
+        Math.hypot(x / scale - MOUNTAIN_CAVE_ANCHOR.x, z / scale - MOUNTAIN_CAVE_ANCHOR.z));
       color.lerp(MT_GIGGA_STONE, caveFloor * .88);
     }
     // Cap the beacon's headland in grass, but keep the steep sea-facing
@@ -923,6 +924,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     ['pines-road-bridge-guard-and-abutments', 240], ['pines-lookout-embedded-piers-and-ladder-toe', 130],
     ['dam-headwater-concrete-intake-and-trash-rack', 130], ['downtown-fountain-square-arch', 144],
     ['baa-ardwalk-pier-seam-and-arrival-trim', 76], ['baa-ardwalk-boarding-docks', 130],
+    ['crane-yard-bay-markings', 125], ['ground-detail-crane-puddles', 90],
   ] as const).flatMap(([name, reach]) => {
     const detail = group.getObjectByName(name);
     if (!(detail instanceof THREE.Mesh)) return [];
@@ -938,9 +940,9 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     const pos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
     townDetails.update(pos,elapsed,daylight);
     for(const {mark,bounds} of surfaceMarks)
-      mark.visible=bounds.distanceToPoint(pos)<105*island.size/600*detailScale;
+      mark.visible=bounds.distanceToPoint(pos)<82*island.size/600*detailScale;
     for (const { mark, bounds } of streetDecals)
-      mark.visible = bounds.distanceToPoint(pos) < 115 * island.size / 600 * detailScale;
+      mark.visible = bounds.distanceToPoint(pos) < 95 * island.size / 600 * detailScale;
     for (const { detail, bounds, reach } of fittedDetails)
       detail.visible = bounds.distanceToPoint(pos) < reach * detailScale;
     frustum.setEye(pos, camera instanceof THREE.PerspectiveCamera);

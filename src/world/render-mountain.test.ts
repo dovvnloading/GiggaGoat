@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createWorldScene, generateIsland } from './index';
-import { gridIndex, gridSample, segmentProjection } from './terrain';
+import { gridIndex, gridSample, MOUNTAIN_CAVE_ANCHOR, segmentProjection } from './terrain';
 import { groundGrain } from './ground-kit-grain';
 import { paintCliffVertex } from './terrain-paint';
 import { mountainCuts } from './visual-mountain';
@@ -43,6 +43,8 @@ describe('Mt. Gigga grassy tiers and fragment stone (MG-7 / IS-15)', () => {
         for (let i = 0; i < pos.count; i++) {
           const x = pos.getX(i) + chunk.position.x;
           const z = pos.getZ(i) + chunk.position.z;
+          // The cave landing uses stone paint through the mouth of the cave.
+          if (Math.hypot(x / scale - MOUNTAIN_CAVE_ANCHOR.x, z / scale - MOUNTAIN_CAVE_ANCHOR.z) < 5.2) continue;
           const r = Math.hypot(x, z) / scale;
           const greenCandidate = r > 12 && r < 94;
           const rockCandidate = [[19, 26], [38, 45], [56, 63], [74, 81]]

@@ -313,7 +313,8 @@ export class SkinnedLegPose {
         this.target.y = p.y - ((this.target.x - p.x) * n.x + (this.target.z - p.z) * n.z) / n.y;
         const hit = this.groundUnderHoof(goat.world, size);
         if (hit && hit.normal.y >= .65) this.target.y = this.origin.y - hit.distance - this.hoofContact.halfHeight;
-        this.target.y += size * (.014 + (plant ? 0 : stepAmount * (gallop ? .34 : .23) * Math.sin(Math.PI * swing)));
+        const soleLift = idleSlope && !stride ? .029 : .014;
+        this.target.y += size * (soleLift + (plant ? 0 : stepAmount * (gallop ? .34 : .23) * Math.sin(Math.PI * swing)));
         if (plant) {
           if (!hit || hit.normal.y < .65) { leg.planted = false; continue; }
           if (this.groundedGait && leg.planted && leg.supportHandle === hit.collider.handle &&

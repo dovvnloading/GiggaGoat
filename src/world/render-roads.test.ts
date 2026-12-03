@@ -48,6 +48,7 @@ function inspectRibbon(island: IslandData, group: THREE.Group, type: Surface): v
   else expect(crossSections).toBeUndefined();
   const normals = surface.geometry.getAttribute('normal');
   const indices = surface.geometry.getIndex()!;
+  const fitted = roadRibbonData(island, type, undefined, type === 'trail');
   const timber = new Set(island.roads.filter(r => type === 'trail' && (MOUNTAIN_BRIDGE_PREFIXES.some(prefix => prefix === 'bridge-' + r.id + '-') ||
     r.from === 'old-lighthouse' || r.to === 'old-lighthouse')).flatMap(r =>
     r.points.slice(0, -1).filter((p, i) => p.bridge || r.points[i + 1]!.bridge)));
@@ -100,6 +101,11 @@ function inspectRibbon(island: IslandData, group: THREE.Group, type: Surface): v
     return false;
   };
   const starts = new Map<number, number>();
+  const fittedStarts = new Set<number>();
+  for (let i = 0; i < fitted.indices.length; i += 3) {
+    const a = fitted.indices[i]!;
+    if (fitted.indices[i + 1] === a + 6 && fitted.indices[i + 2] === a + 1) fittedStarts.add(a);
+  }
   for (let i = 0; i < indices.count; i += 3) {
     const a = indices.getX(i);
     if (indices.getX(i+1) === a+6 && indices.getX(i+2) === a+1) starts.set(a, i);
@@ -134,7 +140,7 @@ function inspectRibbon(island: IslandData, group: THREE.Group, type: Surface): v
           run.id === 'lighthouse-mainland-entry' || touchesAsphalt(positions.getX(vertex + side), positions.getZ(vertex + side), 0))
           expect(Math.abs(top - point.y - lift)).toBeLessThan(1.5 * island.size / 600);
         else if (damTerminal) expect(top).toBeLessThanOrEqual(point.y + lift + .0001);
-        else expect(Math.abs(top - point.y - lift)).toBeLessThan(.004 * island.size / 600);
+        else expect(top).toBeCloseTo(fitted.positions[(vertex + side) * 3 + 1]!, 4);
         expect(positions.getY(vertex + side + 2)).toBe(top);
         const toe = positions.getY(vertex + side + 4);
         if (run.points[0] === summitStart) expect(toe).toBeLessThanOrEqual(top - lift - .15 + .0001);
@@ -177,8 +183,14 @@ function inspectRibbon(island: IslandData, group: THREE.Group, type: Surface): v
           priorLeft = -1;
           continue;
         }
-        index = starts.get(first + i * 6)!;
-        expect(index).toBeDefined();
+        const key = first + i * 6;
+        const start = starts.get(key);
+        if (start === undefined) {
+          expect(fittedStarts.has(key), run.id + ' segment ' + i).toBe(false);
+          priorLeft = -1;
+          continue;
+        }
+        index = start;
       }
       const startLeft = indices.getX(index);
       const endLeft = indices.getX(index + 1);

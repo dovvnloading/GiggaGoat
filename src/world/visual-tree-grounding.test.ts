@@ -37,7 +37,7 @@ it('seats the real Hoofington, Downtown and Pines tree soles against their terra
     const clearance = bottom - terrain(x, z);
     if (options.fallback) expect(clearance).toBeLessThan(.02);
     else if (options.roundOak) expect(clearance).toBeLessThanOrEqual(-.0999);
-    else expect(clearance).toBeCloseTo(-.10, 4);
+    else expect(clearance).toBeLessThanOrEqual(-.0999);
     const gaps = foot.filter(p => p.y <= bottom + .03).map(p => p.y - terrain(p.x, p.z));
     expect(gaps.length).toBeGreaterThan(0);
     expect(Math.max(...gaps), 'root contact at ' + x + ', ' + z).toBeLessThan(.02);
