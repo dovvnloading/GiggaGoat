@@ -14,15 +14,16 @@ import { downtownVergeData, downtownFrontageData } from './downtown-verge';
 import { hoofingtonVergeData } from './hoofington-verge';
 import { hoofingtonFieldStacks } from './hoofington-entrances';
 import { accessSlabs } from './access-path';
-import { BOARDWALK_SHORE_GUARD_ID, BOARDWALK_SHORE_ID, boardwalkShoreEntry,
+import { BOARDWALK_BERTH_ID, BOARDWALK_SHORE_GUARD_ID, BOARDWALK_SHORE_ID, boardwalkBerths, boardwalkShoreEntry,
   boardwalkWheelSupports } from './boardwalk';
 import { pinesLogEntryColliders } from './pines-log-access';
-import { LIGHTHOUSE_ACCESS_GUARD_ID, LIGHTHOUSE_ACCESS_ID, keeperCottagePierColliders, lighthouseAccess,
+import { LIGHTHOUSE_ACCESS_GUARD_ID, LIGHTHOUSE_ACCESS_ID, LIGHTHOUSE_DOCK_LANDING, keeperCottagePierColliders, lighthouseAccess, lighthouseDockGuard, lighthouseDockLanding,
   lighthouseFoundationDepth, lighthouseGuards, lighthouseModelY, lighthouseUpperColliders } from './lighthouse-access';
 import { gridSample } from './terrain';
 import siloMesh from './silo-collision.json';
 import mountainCave from './mountain-cave-collision.json';
 import lookoutMesh from './lookout-collision.json';
+import { lookoutFootings } from './lookout-footings';
 import { LANTERN_HEIGHT } from './lantern';
 
 function siloCollider(prop: PropDescriptor): PropColliderDescriptor {
@@ -86,9 +87,10 @@ function hull(prop: PropDescriptor): Float32Array {
 type CavePoint = readonly [x: number, y: number, z: number];
 type CaveBlock = readonly [part: string, min: CavePoint, max: CavePoint];
 
-// The sea cave's visible jambs, liners and lintel in makeSeaCave. Y here is
-// measured from the descriptor centre (the renderer starts at its floor).
+// The sea cave's straight interior passage under its irregular rock shell.
+// Y is measured from the descriptor centre (the renderer starts at its floor).
 const SEA_CAVE_BLOCKS: readonly CaveBlock[] = [
+  ['floor', [-.51, -.64, -.55], [.51, -.50, .54]],
   ['left-jamb', [-.51, -.5, -.535], [-.31, .22, .535]],
   ['right-jamb', [.31, -.5, -.535], [.51, .22, .535]],
   ['left-liner', [-.335, -.47, -.43], [-.265, .15, .07]],
@@ -190,7 +192,7 @@ export function makePropColliderDescriptors(island: IslandData): PropColliderDes
       continue;
     }
     if (prop.kind === 'lookout' && prop.poiId === 'whispering-pines') {
-      colliders.push(lookoutCollider(prop), lookoutLadder(prop));
+      colliders.push(lookoutCollider(prop), lookoutLadder(prop), ...lookoutFootings(island, prop).filter(piece => piece.footing));
       continue;
     }
     const bridgeDeck = bridgeDecks.get(prop.id);
@@ -216,7 +218,7 @@ export function makePropColliderDescriptors(island: IslandData): PropColliderDes
         ...lighthouseGuards(path, scale).flatMap((guard, index) =>
           accessSlabs(LIGHTHOUSE_ACCESS_GUARD_ID + index + '-', guard, 1.22 * scale)));
     }
-    if (prop.kind === 'cottage' && prop.poiId === 'old-lighthouse') {
+    if ((prop.kind === 'cottage' || prop.kind === 'house') && prop.poiId === 'old-lighthouse') {
       colliders.push(...keeperCottagePierColliders(island, prop));
     }
     if (prop.kind === 'cave-mouth') {
@@ -245,7 +247,18 @@ export function makePropColliderDescriptors(island: IslandData): PropColliderDes
     collider.transform = transform;
     colliders.push(collider);
   }
+  const capeLanding = lighthouseDockLanding(island);
+  if (capeLanding.length > 1) {
+    const scale = island.size / 600;
+    colliders.push(...accessSlabs(LIGHTHOUSE_DOCK_LANDING, capeLanding, .27 * scale),
+      ...accessSlabs(LIGHTHOUSE_DOCK_LANDING + 'guard-', lighthouseDockGuard(capeLanding, scale), 1.22 * scale));
+  }
   const boardwalkEntry = boardwalkShoreEntry(island);
+  for (const berth of boardwalkBerths(island)) {
+    const scale = island.size / 600, prefix = BOARDWALK_BERTH_ID + berth.side + '-';
+    colliders.push(...berth.piles, ...accessSlabs(prefix + 'deck-', berth.sections, .32 * scale),
+      ...berth.guards.flatMap((guard, index) => accessSlabs(BOARDWALK_SHORE_GUARD_ID + prefix + index + '-', guard, 1.22 * scale)));
+  }
   if (boardwalkEntry) {
     const { sections, guards, thickness, piles, scale } = boardwalkEntry;
     colliders.push(...accessSlabs(BOARDWALK_SHORE_ID + 'deck-', sections, thickness),

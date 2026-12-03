@@ -6,8 +6,9 @@ export interface TrailCuts {
 }
 
 /** Clip gravel tops and banks together, retaining UVs and the walkable faces. */
-export function fitTrailJunctions(trail: Surface, road: Surface, skirts: number[], scale: number): TrailCuts {
-  const { cut, grade: approach } = routeBoundary([road], scale);
+export function fitTrailJunctions(trail: Surface, road: Surface, skirts: number[], scale: number,
+  adjoining: Pick<Surface, 'positions' | 'supportIndices'>[] = []): TrailCuts {
+  const { cut, grade: approach } = routeBoundary([road, ...adjoining], scale);
   const across: number[] = Array.from({ length: trail.positions.length / 3 }, (_, i) => (i % 2 ? 1 : -1));
   const banks: [number, number][] = [],
     depths = new Map<number, number>();

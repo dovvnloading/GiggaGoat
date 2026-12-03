@@ -31,7 +31,7 @@ const finishes: Record<PoiId, Finish> = {
       [4, 7, 32, 15, -17], [-10, -1, 30, 10, 30], [-60, 28, 42, 14, -67], [-50, 41, 29, 13, -12]]
   },
   'whispering-pines': {
-    tile: 4.2, strength: .89, swaths: [
+    tile: 4.8, strength: .69, swaths: [
       [-8, 23, 43, 19, 70], [9, 20, 33, 16, -22], [-16, -4, 48, 19, -48], [3, -19, 35, 11, -5]]
   },
   'the-dam': {
@@ -83,6 +83,7 @@ export function buildDistrictGround(island: IslandData, bitmapGroundTextures = f
   }
   for (const poi of island.pois) {
     const finish = finishes[poi.id];
+    const camp = poi.id === 'whispering-pines' ? island.districtSets?.find(set => set.name === 'Ranger bivouac') : undefined;
     const patches = finish.swaths.map(([x, z, length, width, degrees]) => ({
       x, z, a: length / 2, b: width / 2, cos: Math.cos(degrees * Math.PI / 180), sin: Math.sin(degrees * Math.PI / 180)
     }));
@@ -100,7 +101,7 @@ export function buildDistrictGround(island: IslandData, bitmapGroundTextures = f
     }
     // The working side of a kit follows its accepted site on alternate island seeds.
     for (const set of island.districtSets ?? []) {
-      if (set.district !== poi.id) continue;
+      if (set.district !== poi.id || set === camp) continue;
       const first = set.pieces[0]!, start = set.approach.from;
       const dx = (first.bottom.x - start.x) / scale, dz = (first.bottom.z - start.z) / scale;
       const d = Math.hypot(dx, dz);
@@ -140,6 +141,12 @@ export function buildDistrictGround(island: IslandData, bitmapGroundTextures = f
         w = Math.max(w, (1 - smoothstep(perimeter, .3, 4.8 + edge * 5)) * smoothstep(perimeter, -6, -2));
       }
       const h = island.heights[index]!;
+      if (camp) {
+        const px = poi.center.x + x * scale, pz = poi.center.z + z * scale;
+        const distance = Math.min(...camp.pieces.map(piece =>
+          Math.hypot(px - piece.bottom.x, pz - piece.bottom.z) / scale));
+        w = Math.max(.24 * (1 - smoothstep(distance, 1.1, 3.0)), w * (.15 + .85 * smoothstep(distance, 3.1, 8.5)));
+      }
       const span = (ax: number, az: number) => island.heights[gridIndex(n,
         THREE.MathUtils.clamp(ix + ax, 0, n - 1), THREE.MathUtils.clamp(iz + az, 0, n - 1))]!;
       const slope = Math.hypot(span(1, 0) - span(-1, 0), span(0, 1) - span(0, -1)) / (2 * step);

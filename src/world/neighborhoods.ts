@@ -1,10 +1,10 @@
-import { COURTS, STREET_PLANS, type Lot, type StreetPlan } from './neighborhood-plans';
+import { ADDRESS_FIXTURES, COURTS, STREET_PLANS, type Lot, type StreetPlan } from './neighborhood-plans';
 import type { DistrictSet } from './district-sets';
 import { catmullRom, makeLocalStreets } from './roads';
 import { TOWN_SCENES, type TownSite } from './town-details';
 import { terrainFaceHeight } from './terrain';
 import { ROADSIDE_GRAVEL, roadsideStops } from './roadside-stops';
-import { gridCoordinate, gridSample, riverAt, segmentProjection } from './terrain';
+import { gridCoordinate, gridSample, riverAt, segmentProjection, stampRoad } from './terrain';
 import { DOWNTOWN_BUILDING_SIZES } from './visual-downtown';
 import { downtownPublicSpaceAt, downtownPublicSpaces } from './downtown-public-space';
 import { POI_IDS, type IslandData, type PoiId, type PropDescriptor, type PropKind, type Vec2 } from './types';
@@ -248,7 +248,7 @@ function layOutLot(island: IslandData, street: NeighborhoodStreet, parcel: Parce
   if (lot === 'playYard') {
     prop('trampoline', 0, -1, 4.8, .85, 4.8);
     prop('bench', -4, 1.8, 2, .95, .75, Math.PI / 2);
-    prop('tree-oak', 4.1, -3.7, 4.2, 6.5, 4.2);
+    prop('tree-oak', 4.9, -4.3, 4.2, 6.5, 4.2);
     return;
   }
   if (lot === 'freight') {
@@ -259,10 +259,11 @@ function layOutLot(island: IslandData, street: NeighborhoodStreet, parcel: Parce
     return;
   }
   const kit = COURTS[lot as keyof typeof COURTS];
-  const pieces = kit.map(([model, x, z, length, turn]) => {
+  const fixtures = ADDRESS_FIXTURES[street.id + '-' + address] ?? [];
+  const pieces = [...kit, ...fixtures].map(([model, x, z, length, turn, mount]) => {
     const p = local(parcel, x * scale, z * scale);
     return { model, bottom: { ...p, y: gridSample(island, p.x, p.z) }, length: length * scale,
-      yaw: parcel.yaw + (turn ?? 0) * Math.PI / 180 };
+      yaw: parcel.yaw + (turn ?? 0) * Math.PI / 180, ...(mount && { mount }) };
   });
   street.courts.push({ name: street.name + ' ' + address, district: street.district, pieces,
     approach: { from: walk.from, to: walk.to, landmark: street.name } });
@@ -303,6 +304,22 @@ export function expandNeighborhoods(island: IslandData): void {
   const streets: NeighborhoodStreet[] = [];
   for (const plan of STREET_PLANS) streets.push(makeStreet(island, plan, streets, fixed));
   island.streets = streets;
+  const landing = streets.find(street => street.id === 'landing');
+  if (landing && landing.points.length > 8) {
+    const approach = landing.points.slice(-8);
+    const stations = [0];
+    for (let i = 1; i < approach.length; i++) {
+      const a = approach[i - 1]!, b = approach[i]!;
+      stations.push(stations[i - 1]! + Math.hypot(b.x - a.x, b.z - a.z));
+    }
+    const start = gridSample(island, approach[0]!.x, approach[0]!.z);
+    const endPoint = approach.at(-1)!;
+    const end = gridSample(island, endPoint.x, endPoint.z);
+    const span = stations.at(-1)!;
+    const profile = approach.map((point, i) => ({ ...point, y: start + (end - start) * stations[i]! / span }));
+    for (let i = 1; i < profile.length; i++) stampRoad(island, profile[i - 1]!, profile[i]!,
+      landing.width + 2 * landing.sidewalk, []);
+  }
   const roads = island.roads.flatMap(road => strips(road.points, road.width / 2 + .8 * scale));
   const streetStrips = streets.map(street => strips(street.points, street.width / 2 + street.sidewalk));
   const lanes = streetStrips.flat();

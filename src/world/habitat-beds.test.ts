@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { generateIsland } from './island';
 import { buildHabitatBeds, planHabitatBeds } from './habitat-beds';
+import { plantingPaving } from './planting-paving';
 import * as library from './library-props';
 import { plantKitBatches } from './plant-palette';
 import { gridSample, terrainSurfaceHeight } from './terrain';
@@ -44,8 +45,10 @@ describe('planted island habitats', () => {
     const beds = planHabitatBeds(island);
     const crops = ['crop_turnip', 'crops_wheatStageB', 'crops_cornStageD'] as const;
     const dirt = beds.get('crops_dirtSingle')!;
+    const onPaving = plantingPaving(island);
     expect(dirt.length).toBeGreaterThanOrEqual(60);
     expect(dirt.length % 15).toBe(0);
+    expect(dirt.filter(plant => onPaving(plant, .45))).toEqual([]);
     expect(crops.reduce((n, crop) => n + beds.get(crop)!.length, 0)).toBe(dirt.length);
     expect(beds.get('mushroom_tanGroup')!.length).toBeGreaterThan(0);
     expect(beds.get('grass_leafsLarge')!.length).toBeGreaterThan(0);

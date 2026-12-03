@@ -156,7 +156,7 @@ export function bakeLibraryPropGeometry(
 ): THREE.BufferGeometry | null {
   const authored = isAuthoredLibraryAsset(PROP_LIBRARY_MODELS[kind]);
   const geometry = bakeLibraryGeometry(root, authored, kind === 'planter' && !authored,
-    kind === 'lighthouse' ? 'glass' : undefined);
+    kind === 'lighthouse' ? 'glass' : kind === 'log-bridge' ? 'moss' : undefined);
   if (geometry && kind === 'ramp') fitTimberRamp(geometry);
   if (geometry && kind === 'silo') geometry.userData.preserveSilhouette = true;
   return geometry;
@@ -200,7 +200,7 @@ function bakeLibraryGeometry(root: THREE.Object3D, authored: boolean,
       while (groupIndex + 1 < groups.length &&
         triangle >= groups[groupIndex]!.start + groups[groupIndex]!.count) groupIndex++;
       const material = materials[groups[groupIndex]?.materialIndex ?? 0] ?? materials[0]!;
-      // The Lighthouse renderer paints this source pane with phase-dependent light.
+      // Glass and log moss are painted by their district materials.
       if (separateMaterial !== undefined && material.name === separateMaterial) continue;
       for (let corner = 0; corner < 3; corner++) {
         const at = triangle + corner;

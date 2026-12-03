@@ -10,7 +10,7 @@ import { instantiateLibraryModel, keeperCottageFoundationGeometry,
 import { BUILDING_RAMP, TOON_RAMP } from './visual-props';
 import { bakeLibraryPropGeometry } from './library-props';
 import { gridSample } from './terrain';
-import { keeperCottagePiers, lighthouseAccess, lighthouseModelY } from './lighthouse-access';
+import { keeperCottagePiers, lighthouseAccess, lighthouseModelY, onLighthouseDockRoute } from './lighthouse-access';
 import { buildRapierColliders } from './colliders';
 import { accessArrows, accessPathVisual } from './visual-access-path';
 
@@ -674,6 +674,7 @@ describe('Old Lighthouse painting rebuild', () => {
           if (Math.hypot(x - (centre.x + 2 * scale),
             z - (centre.z + 23 * scale)) < 8 * scale) continue;
           const size = (3.2 + (i % 3) * 1.15) * scale;
+          if (onLighthouseDockRoute(island, { x, z }, size * .43)) continue;
           expected.push({ x, z, y: Math.max(-1.8 * scale,
             gridSample(island, x, z) - size * 0.12), height: size });
           shoreCount++;
@@ -688,8 +689,8 @@ describe('Old Lighthouse painting rebuild', () => {
               Math.hypot(x - (centre.x + 2 * scale),
                 z - (centre.z + 23 * scale)) < 8.5 * scale) continue;
           const extent = (3.1 + (i % 4) * 0.8) * scale;
-          expected.push({ x, z, y: surface - extent * 0.37,
-            height: extent * 0.96 });
+          if (onLighthouseDockRoute(island, { x, z }, extent * 1.16 * .43)) continue;
+          expected.push({ x, z, y: surface - extent * .52, height: extent });
           shoulderCount++;
         }
         expect(shoreCount).toBeGreaterThan(0);

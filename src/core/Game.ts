@@ -275,6 +275,9 @@ export class Game {
     this.landShark = new LandShark(island);
     this.snowGoats = new SnowGoats(island, options.progress?.snowGoats);
     this.colliders = colliders;
+    for (const t of [0, .25, .5, .75, 1]) for (const mount of this.travel.cableSupports(t)) {
+      addRapierPropCollider(this.physics.raw, colliders, mount);
+    }
     this.delivery = new SeafoodDelivery(physics, island);
     this.craneCenter = island.pois.find(poi => poi.id === 'crane-yard')!.center;
     const noClimbGuardPrefixes = [DAM_FRONT_GUARD.prefix, DAM_BACK_GUARD.prefix,

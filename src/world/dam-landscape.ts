@@ -1,8 +1,9 @@
 import type { IslandData, RoadPoint } from './types';
-import { gridCoordinate, gridIndex, gridSample, segmentProjection } from './terrain';
+import { gridCoordinate, gridIndex, gridSample, segmentProjection, terrainFaceHeight } from './terrain';
 import { lerp, smoothstep } from './random';
 import { getDamPlacement, type DamPlacement } from './the-dam';
 import { DAM_MOUNTAIN_TRAIL, damMountainTrailDirt, fitDamMountainTrail } from './roads';
+import { accessGuard, type AccessSection } from './access-path';
 
 /** Metres in the Dam model's +Z (downstream) coordinates, at island size 600. */
 export interface DamChannelSection {
@@ -32,6 +33,67 @@ export const DAM_WATER_SURFACE_LIFT = .20;
 export const DAM_UPSTREAM_RIVER_END = 5;
 export const DAM_FOREST_RIVER_START = 11;
 export const DAM_POOL_EXIT = { left: 21, right: 48, near: 21, far: 27 } as const;
+
+export const DAM_BANK_PATH: readonly [number, number][] = [
+  [-31, 111], [-29, 98], [-27, 88], [-26.3, 81.5], [-24, 63.5], [-23, 53], [-24, 40], [-25, 30],
+];
+export const DAM_BANK_CROSSING_INDEX = 3;
+export const DAM_TAILRACE_BRIDGE_ID = 'dam-tailrace-footbridge-';
+
+export function damBankBridge(island: IslandData) {
+  const { position, scale } = getDamPlacement(island);
+  const knots = DAM_BANK_PATH.slice(DAM_BANK_CROSSING_INDEX, DAM_BANK_CROSSING_INDEX + 2);
+  const sections: AccessSection[] = knots.map(([x, z]) => {
+    const centreX = position.x + x * scale, centreZ = position.z + z * scale;
+    const left = centreX - 3.12 * scale, right = centreX + 3.12 * scale;
+    const wet = damChannelAt(z).level + DAM_WATER_SURFACE_LIFT;
+    const y = Math.max(position.y + (wet + .54) * scale, terrainFaceHeight(island, centreX, centreZ) + .13 * scale);
+    return { outer: { x: left, z: centreZ, y }, inner: { x: right, z: centreZ, y } };
+  });
+  return { sections, guards: [accessGuard(sections, 'outer', scale), accessGuard(sections, 'inner', scale)], thickness: .40 * scale };
+}
+
+/** The tailrace turns west through the bank to feed the existing Pines river. */
+export function damTailrace(island: IslandData) {
+  const placement = getDamPlacement(island);
+  const { position, scale } = placement;
+  const forest = island.river[DAM_FOREST_RIVER_START]!;
+  const localZ = (forest.z - position.z) / scale;
+  const channel = damChannelAt(localZ);
+  const level = damOutflowWaterY(placement, forest.z) - .10 * scale;
+  return [
+    { x: position.x + (channel.x - channel.halfWidth + 2.4) * scale,
+      z: forest.z, level, width: 6.0 * scale },
+    { x: position.x - 29 * scale, z: forest.z, level: (level + forest.level) / 2, width: 7.2 * scale },
+    forest,
+  ];
+}
+
+export function cutDamTailrace(island: IslandData): void {
+  const points = damTailrace(island);
+  const { heights, resolution, size } = island;
+  const scale = size / 600, cell = size / (resolution - 1);
+  const shoulder = Math.max(2 * scale, cell);
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!;
+    const margin = Math.max(a.width, b.width) / 2 + shoulder * 2;
+    for (let iz = 0; iz < resolution; iz++) {
+      const z = gridCoordinate(size, resolution, iz);
+      if (z < Math.min(a.z, b.z) - margin || z > Math.max(a.z, b.z) + margin) continue;
+      for (let ix = 0; ix < resolution; ix++) {
+        const x = gridCoordinate(size, resolution, ix);
+        if (x < Math.min(a.x, b.x) - margin || x > Math.max(a.x, b.x) + margin) continue;
+        const { t, distance } = segmentProjection({ x, z }, a, b);
+        const half = lerp(a.width, b.width, t) * .39;
+        const depth = lerp(a.level, b.level, t) - 1.15 * scale;
+        const ixz = gridIndex(resolution, ix, iz);
+        const ground = heights[ixz]!;
+        heights[ixz] = lerp(ground, Math.min(ground, depth),
+          1 - smoothstep(half + shoulder * .35, half + shoulder * 1.5, distance));
+      }
+    }
+  }
+}
 
 /** The surface drawn by the plunge pool and downstream channel. */
 export function damOutflowWaterY({ position, scale }: DamPlacement, z: number): number {

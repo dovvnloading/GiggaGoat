@@ -72,6 +72,18 @@ const STOPS: SignedStopPlan[] = [
       { name: 'weathered-barrel', kind: 'barrel', along: -5.2, across: 16.4, width: 1.15, height: 1.35, depth: 1.15, mass: 12, shape: 'cylinder' },
     ],
   },
+  {
+    id: 'pines-coast', title: 'PINES COAST PULL-OFF', road: 'the-dam--whispering-pines',
+    near: { x: -82, z: -207 }, side: 1, sign: '#305b51', gravel: 0xb7a48a,
+    props: [
+      { name: 'bench', kind: 'bench', along: -3.4, across: 17.5, width: 2.65, height: .97, depth: .91 },
+      { name: 'seat-stone', kind: 'rock', along: 3.2, across: 17.3,
+        width: 1.85, height: .85, depth: 1.65, shape: 'convex', yaw: .6 },
+      { name: 'trail-crate', kind: 'crate', along: 4.9, across: 19.2,
+        width: .98, height: .92, depth: .92, mass: 9, yaw: .27 },
+      { name: 'lookout-rail', kind: 'fence', along: 0, across: 22.2, width: 7.5, height: 1.45, depth: .48 },
+    ],
+  },
 ];
 
 const COAST_TURNOUT: StopPlan = {
@@ -243,7 +255,7 @@ export function roadsideStops(island: IslandData): RoadsideStop[] {
 }
 
 export const ROADSIDE_GRAVEL = {
-  laneHalfWidth: 1.9, laneStart: 3.6, laneEnd: 15,
+  laneHalfWidth: 2.4, laneStart: 3.15, laneEnd: 15,
   padAlongRadius: 8.6, padAcrossCentre: 16.5, padAcrossRadius: 7.9,
 } as const;
 

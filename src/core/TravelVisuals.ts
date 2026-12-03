@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { gridSample } from '../world/terrain';
+import { boardwalkBerths } from '../world/boardwalk';
 import type { IslandData, Vec3 } from '../world/types';
 import { midwayModel, type RideModel } from './MidwayModels';
 import { isMidway, type MidwayId } from './MidwayRides';
@@ -305,30 +305,31 @@ export class TravelVisuals {
         cable.rod(dark, v(prev.x, prev.y + 3.84, prev.z), top, 0.057);
       }
       if (i % 8 === 0) {
-        const yaw = travel.craft.tram.homeHeading,
-          dx = Math.cos(yaw) * 2.12,
-          dz = Math.sin(yaw) * 2.12;
-        for (const s of [-1, 1]) {
-          const x = p.x + s * dx,
-            z = p.z + s * dz;
-          cable.rod(wood, v(x, gridSample(island, x, z) - 0.5, z), v(x, top.y + 0.23, z), 0.16);
+        const mounts = travel.cableSupports(i / 32);
+        for (const { transform: { position }, size } of mounts) {
+          const { x, y, z } = position;
+          const crown = v(x, y + size.y / 2, z);
+          cable.rod(wood, v(x, y - size.y / 2, z), crown, size.x / 2);
+          cable.rod(dark, crown, top.clone().add(v(0, .23, 0)), size.x / 2);
+          const brace = v(x, crown.y - .85 * island.size / 600, z);
+          cable.rod(wood, brace, crown.clone().lerp(top, .46), size.x * .27);
         }
-        cable.rod(dark, v(p.x - dx, top.y + 0.23, p.z - dz), v(p.x + dx, top.y + 0.23, p.z + dz), 0.16);
       }
     }
     this.root.add(cable.finish(this.paint));
+    const berths = boardwalkBerths(island);
     for (const id of rideIds) if(!isMidway(id))
       this.sign(
-        travel.craft[id].stop,
+        id === 'boat' ? berths[0]!.sign : id === 'plane' ? berths[1]!.sign : travel.stationSignPoint(travel.craft[id].stop),
         { boat: 'MARINA', plane: 'SEAPLANES', balloon: 'BALLOON FIELD', tram: 'SUMMIT LINE' }[id],
       );
-    this.sign(travel.summit, 'SUMMIT LINE');
+    this.sign(travel.stationSignPoint(travel.summit), 'SUMMIT LINE');
   }
   private sign(p: Vec3, title: string) {
     const a = new Assembly();
-    a.box(wood, 0, 0.92, 0, 0.15, 1.88, 0.15);
+    a.box(wood, 0, .775, 0, 0.15, 1.65, 0.15);
     const post = a.finish(this.paint);
-    post.position.set(p.x + 2.1, p.y, p.z);
+    post.position.set(p.x, p.y, p.z);
     this.root.add(post);
     const canvas = document.createElement('canvas');
     canvas.width = 384;
@@ -352,7 +353,7 @@ export class TravelVisuals {
     const placard = new T.Sprite(mat);
     placard.scale.set(2.55, 0.61, 1);
     placard.position.copy(post.position);
-    placard.position.y += 1.66;
+    placard.position.y += 1.92;
     this.root.add(placard);
   }
   update(time: number, camera: T.Vector3) {

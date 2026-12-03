@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGroundedKitGeometry } from './library-props';
 import { SeededRandom } from './random';
 import { makeLocalStreets } from './roads';
+import { plantingPaving } from './planting-paving';
 import { gridSample, riverAt, segmentProjection, terrainFaceHeight, terrainSurfaceHeight } from './terrain';
 import type { IslandData, PropDescriptor } from './types';
 
@@ -90,6 +91,7 @@ export function planHabitatBeds(island: IslandData): Beds {
   // intact and move it as a unit on seeds with a different obstacle layout.
   const farm = island.pois.find(p => p.id === 'hoofington')!.center;
   const used: { x: number; z: number }[] = [];
+  const onPaving = plantingPaving(island);
   const plots: [number, number, BedModel][] = [
     [-13, 13, 'crop_turnip'], [14, 5, 'crops_wheatStageB'], [-25, -12, 'crops_cornStageD'],
     [25, 19, 'crop_turnip'], [-32, 22, 'crops_wheatStageB'], [30, -22, 'crops_cornStageD'],
@@ -102,7 +104,8 @@ export function planHabitatBeds(island: IslandData): Beds {
       const reach = ring * 3.2 * scale;
       const angle = attempt * Math.PI / 8 + ring * .23;
       const x = farm.x + dx * scale + Math.cos(angle) * reach, z = farm.z + dz * scale + Math.sin(angle) * reach;
-      if (used.some(p => Math.hypot(x - p.x, z - p.z) < radius * 2) || !safe(x, z, radius)) continue;
+      if (onPaving({ x, z }, radius) || used.some(p => Math.hypot(x - p.x, z - p.z) < radius * 2) ||
+          !safe(x, z, radius)) continue;
       const h = gridSample(island, x, z);
       if ([[-1, -1], [1, -1], [-1, 1], [1, 1]].some(([a, b]) =>
         Math.abs(gridSample(island, x + a! * 2.8 * scale, z + b! * 2.8 * scale) - h) > .34 * scale)) continue;

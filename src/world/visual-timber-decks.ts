@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { IslandData } from './types';
 
-export function timberDeckGeometry(island: IslandData, prefix: string): THREE.BufferGeometry | undefined {
+export function timberDeckGeometry(island: IslandData, prefix: string | readonly string[]): THREE.BufferGeometry | undefined {
   const positions: number[] = [], colors: number[] = [];
   const timber = new THREE.Color(0x996841), alternate = new THREE.Color(0xa6744c);
   const seams = new THREE.Color(0x765135);
@@ -12,8 +12,9 @@ export function timberDeckGeometry(island: IslandData, prefix: string): THREE.Bu
       colors.push(color.r, color.g, color.b);
     }
   }
+  const prefixes = typeof prefix === 'string' ? [prefix] : prefix;
   for (const deck of island.colliders) {
-    if (deck.shape !== 'convex' || !deck.vertices || !deck.id.startsWith(prefix)) continue;
+    if (deck.shape !== 'convex' || !deck.vertices || !prefixes.some(prefix => deck.id.startsWith(prefix))) continue;
     const origin = new THREE.Vector3().copy(deck.transform.position);
     // Lift the timber skin slightly over the dirt ribbon that reaches the abutments.
     origin.y += .018 * island.size / 600;

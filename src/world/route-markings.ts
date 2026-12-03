@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { roadRibbonData } from './road-ribbons';
 import { segmentProjection } from './terrain';
+import { makeLocalStreets } from './roads';
 import type { IslandData, Vec2 } from './types';
 
 type Ribbon = ReturnType<typeof roadRibbonData>;
@@ -12,6 +13,8 @@ export function routeMarkings(island: IslandData, ribbon: Ribbon): THREE.Mesh {
   const positions: number[] = [], colors: number[] = [];
   const amber = new THREE.Color(0xf1c575), chalk = new THREE.Color(0xdad8c9);
   const farm = island.pois.find(p => p.id === 'hoofington')!.center;
+  const farmStreet = makeLocalStreets(island).find(road => road.from === 'hoofington')!;
+  const farmNorth = farmStreet.points[0]!.z, farmSouth = farmStreet.points.at(-1)!.z;
   const city = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
   const mouths = (island.streets ?? []).flatMap(s => [0, s.points.length - 1].map(i => ({
     p: s.points[i]!, into: s.points[i === 0 ? 2 : i - 2]!, radius: s.width / 2 + .65 * scale,
@@ -52,7 +55,8 @@ export function routeMarkings(island: IslandData, ribbon: Ribbon): THREE.Mesh {
       }
     }
     // Paved village sidewalks already carry their own flush verge detailing.
-    const inTown = [farm, city].some(p => Math.abs(midX - p.x) < 6 * scale && Math.abs(midZ - p.z) < 44 * scale);
+    const inFarm = a.x === farm.x && b.x === farm.x && a.z >= farmNorth && b.z <= farmSouth;
+    const inTown = inFarm || Math.abs(midX - city.x) < 6 * scale && Math.abs(midZ - city.z) < 44 * scale;
     if (inTown) continue;
     const inner = .47 * scale / (2 * half), outer = .33 * scale / (2 * half);
     for (const right of [false, true]) {

@@ -1,4 +1,4 @@
-import { footprintOverlaps, type Footprint } from './footprints';
+import { buildingFootprints, foliageHitsBuilding, footprintOverlaps, type Footprint } from './footprints';
 import { frontagePlantClearance } from './frontage-layout';
 import { makeLocalStreets } from './roads';
 import { gridSample, riverAt, terrainFaceHeight } from './terrain';
@@ -18,7 +18,9 @@ import {
 import { PINES_LOG_ENTRY_LENGTH } from './pines-log-access';
 import { placeIslandHappenings } from '../core/IslandHappenings';
 import { gigBoardPosition } from './gig-board-sites';
-import collision from './district-kit-collision.json';
+import { collision } from './district-kit';
+import { isIslandTree, treePaving } from './tree-paving';
+import { plantingPaving } from './planting-paving';
 
 interface Space extends Footprint {
   bottom: number;
@@ -35,6 +37,7 @@ const plants = new Set<PropKind>([
   'stump',
 ]);
 const tree = (p: PropDescriptor) => p.kind === 'tree-pine' || p.kind === 'tree-oak';
+const looseBale = (p: PropDescriptor) => p.kind === 'hay-bale' && /^(detail-)?hoofington-hay-bale-\d+$/.test(p.id);
 
 /** Loose pieces are placed after the fixed architecture, street furniture and
  * walkways are known. Keep their identities, mission anchors and RNG sequence. */
@@ -83,19 +86,20 @@ export function spaceLooseScenery(island: IslandData) {
     bottom: p.transform.position.y - p.size.y / 2,
     top: p.transform.position.y + p.size.y / 2,
   });
-  // The original haul bales, scripted scenery and planted street addresses retain
-  // their assigned sites. Their complete envelopes take precedence over scatter.
-  const loose = island.props.filter(
-    (p) =>
-      !p.streetDistrict &&
-      !p.id.startsWith('roadside-') &&
-      !(p.poiId === 'whispering-pines' && p.kind === 'fern') &&
-      (plants.has(p.kind) ||
-        p.kind === 'gnome' ||
-        (p.kind === 'planter' && p.poiId === 'hoofington') ||
-        p.kind === 'stepping-stone' ||
-        (p.kind === 'rock' && p.id.startsWith('detail-old-lighthouse-')))
-  );
+  const ground = (p: Vec2) => terrainFaceHeight(island, p.x, p.z);
+  const paved = treePaving(island);
+  const onPaving = plantingPaving(island);
+  const buildings = buildingFootprints(island.props);
+  const trunkOnPaving = (p: Vec2) => paved(p.x, p.z, ground(p), .25 * scale);
+  // Reserved delivery stock and clear street addresses retain their sites.
+  const loose = island.props.filter(p => {
+    if (isIslandTree(p) && trunkOnPaving(p.transform.position)) return true;
+    if (p.streetDistrict || p.id.startsWith('roadside-') || (p.poiId === 'whispering-pines' && p.kind === 'fern'))
+      return false;
+    return plants.has(p.kind) || p.kind === 'gnome' || looseBale(p) || p.kind === 'stepping-stone' ||
+      (p.kind === 'planter' && p.poiId === 'hoofington') ||
+      (p.kind === 'rock' && p.id.startsWith('detail-old-lighthouse-'));
+  });
   const moving = new Set(loose);
   for (const solid of island.colliders) {
     if (solid.shape === 'heightfield' || !solid.id.startsWith('the-dam-wall')) continue;
@@ -188,7 +192,6 @@ export function spaceLooseScenery(island: IslandData) {
       corridor(a, b, r.width, a.y, b.y);
     }
   }
-  const ground = (p: Vec2) => terrainFaceHeight(island, p.x, p.z);
   for (const set of [...(island.districtSets ?? []), ...(island.streets?.flatMap((s) => s.courts) ?? [])]) {
     const { from, to } = set.approach;
     corridor(from, to, 3.2 * scale, ground(from), ground(to));
@@ -334,7 +337,13 @@ export function spaceLooseScenery(island: IslandData) {
       gap = 0.09 * scale,
       box = { ...original, sx: original.sx + gap, sz: original.sz + gap };
     const radius = Math.hypot(box.sx, box.sz) / 2;
-    if (!occupied(box) && !onCourt(box.x, box.z, radius)) {
+    const needsSoil = isIslandTree(prop);
+    const lowPlant = !needsSoil && plants.has(prop.kind);
+    const surfaceBlocked = (site: Space) => onCourt(site.x, site.z, radius) ||
+      (needsSoil && !!trunkOnPaving(site)) ||
+      (lowPlant && Math.abs(site.bottom - ground(site)) < .5 * scale && onPaving(site, radius)) ||
+      ((needsSoil || prop.kind === 'bush') && foliageHitsBuilding(site, buildings, .15 * scale));
+    if (!occupied(box) && !surfaceBlocked(box)) {
       reserve(original);
       continue;
     }
@@ -364,7 +373,7 @@ export function spaceLooseScenery(island: IslandData) {
         const score = dist + 4 * (y - originGround) ** 2;
         if (score >= best) continue;
         const test = { ...box, ...p, bottom: y, top: y + prop.size.y };
-        if (occupied(test) || onCourt(p.x, p.z, radius)) continue;
+        if (occupied(test) || surfaceBlocked(test)) continue;
         best = score;
         seat = { ...p, y: y + prop.size.y / 2 };
       }
@@ -394,7 +403,8 @@ export function spaceLooseScenery(island: IslandData) {
           y < island.seaLevel + 0.35 * scale ||
           Math.abs(y - originGround) > Math.max(2 * scale, reach * 0.38) ||
           occupied(box) ||
-          onCourt(box.x, box.z, radius)
+          surfaceBlocked(box) ||
+          (looseBale(prop) && box.x > farm.x - 27 * scale)
         )
           continue;
         if (onTier && !tierSite(box.x, box.z)) continue;

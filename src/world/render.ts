@@ -6,7 +6,7 @@ import { buildDowntownLifeVisuals } from './visual-downtown-life';
 import type { Biome, IslandData, PropKind, Vec2, Vec3 } from './types';
 import { BIOMES } from './types';
 import { clamp, smoothstep } from './random';
-import { gridCoordinate, gridIndex, segmentProjection } from './terrain';
+import { gridCoordinate, gridIndex, segmentProjection, terrainSurfaceHeight } from './terrain';
 import { groundGrain, groundGrainTexture } from './ground-kit-grain';
 import { terrainCliffMaps, terrainRockAtlas } from './terrain-paint';
 import { paintDowntownGround } from './downtown-public-space';
@@ -15,7 +15,7 @@ import { meadowTrailWear, roadsideStops, type RoadsideStop } from './roadside-st
 import { makeVillageGroundPaint, paintAsphalt, paintTrail } from './surface-paint';
 import { routeMarkings } from './route-markings';
 import { routeDetailCells, surfaceTrailBanks } from './route-terrain';
-import { roadRibbonData, SUMMIT_ASCENT_TRAIL } from './road-ribbons';
+import { pinesRoadBridge, roadRibbonData, SUMMIT_ASCENT_TRAIL } from './road-ribbons';
 import { buildPropVisuals, TOON_RAMP } from './visual-props';
 import { buildBoardwalkRailVisuals } from './visual-boardwalk-rails';
 import { createEnvironmentLod } from './environment-lod';
@@ -48,7 +48,9 @@ import { buildDowntownVisuals } from './visual-downtown';
 import { buildMountainWayfinding } from './visual-mountain';
 import { paintPinesLogAprons } from './visual-pines-log-access';
 import { isPinesDeckStilt } from './visual-pines-deck-stilts';
-import { LIGHTHOUSE_BRIDGE_PREFIX, DAM_PINES_BRIDGE_PREFIX, MOUNTAIN_SPIRAL_BRIDGE_PREFIX } from './roads';
+import { lookoutFootings } from './lookout-footings';
+import { accessPathVisual } from './visual-access-path';
+import { LIGHTHOUSE_BRIDGE_PREFIX, DAM_PINES_BRIDGE_PREFIX, MOUNTAIN_BRIDGE_PREFIXES } from './roads';
 import type { IslandWeather } from './island-weather';
 import { buildCopperClaw } from './visual-copper-claw';
 import type { Dinner } from './copper-claw';
@@ -63,6 +65,7 @@ export { isDowntownRoadOverlay, isHoofingtonTrailOverlay } from './road-ribbons'
 
 export interface WorldSceneOptions {
   townActivities?: TownActivities;
+  strikerLift?: (piece: import('./district-sets').SetPiece) => number;
   syncNpcCapsule?: SyncNpcCapsule;
   /** Segments per terrain chunk, default 32. */
   chunkSegments?: number;
@@ -133,7 +136,7 @@ const DISTRICT_GROUND = {
   'crane-yard': new THREE.Color('#938b7e'),
   'downtown-bleatsville': new THREE.Color('#ac9c85'),
   'mt-gigga': new THREE.Color('#9a8b77'),
-  'whispering-pines': new THREE.Color('#866e50'),
+  'whispering-pines': new THREE.Color('#9a8b5c'),
   'the-dam': new THREE.Color('#97948a'),
   'old-lighthouse': new THREE.Color('#b4a38a'),
 } as const;
@@ -195,7 +198,8 @@ function terrainGeometry(
   const lighthouse = island.pois.find(p => p.id === 'old-lighthouse')!.center;
   const scale = island.size / 600;
   const workingGround = (island.districtSets ?? []).flatMap(set => set.pieces.map(piece => ({
-    centre: piece.bottom, radius: piece.length * .67 + 2.8 * scale, paint: DISTRICT_GROUND[set.district],
+    centre: piece.bottom, radius: set.name === 'Ranger bivouac' ? piece.length * .61 + .8 * scale : piece.length * .67 + 2.8 * scale,
+    strength: set.name === 'Ranger bivouac' ? .54 : 1, paint: DISTRICT_GROUND[set.district],
     paved: ['downtown-bleatsville', 'crane-yard', 'the-dam'].includes(set.district),
   }))).filter(p => Math.abs(p.centre.x - cx) <= countX * metres / 2 + p.radius &&
     Math.abs(p.centre.z - cz) <= countZ * metres / 2 + p.radius);
@@ -243,8 +247,11 @@ function terrainGeometry(
     // risers and stratified stone are blended per fragment in the shader.
     const mountain = 1 - smoothstep(99, 113, radius);
     if (mountain > 0) {
-      const grassy = COLORS.grass.clone().lerp(COLORS.pine, 0.12);
+      const shelf = smoothstep(41, 58, h / scale), peak = smoothstep(80, 96, h / scale);
+      const grassy = COLORS.grass.clone().lerp(COLORS.pine, .10 + .25 * shelf).lerp(COLORS.sand, .24 * peak);
       color.copy(grassy).lerp(base, 1 - mountain);
+      const caveFloor = 1 - smoothstep(2.7, 5.2, Math.hypot((x - 57 * scale) / scale, (z - 2 * scale) / scale));
+      color.lerp(MT_GIGGA_STONE, caveFloor * .88);
     }
     // Cap the beacon's headland in grass, but keep the steep sea-facing
     // walls visibly pale grey rather than the generic low sand/beach palette.
@@ -279,7 +286,7 @@ function terrainGeometry(
       const px = x - patch.centre.x, pz = z - patch.centre.z;
       const ratio = (px * px + pz * pz) / (patch.radius * patch.radius);
       if (ratio >= 1) continue;
-      const weight = 1 - smoothstep(.09, 1, ratio);
+      const weight = patch.strength * (1 - smoothstep(.09, 1, ratio));
       if (weight > wear) { wear = weight; soil = patch.paint; paved = patch.paved; }
     }
     // Paint the surveyed route from the public path to the pad, including the verge.
@@ -446,6 +453,9 @@ if (rock > 0.0) {
   // samples one strip of the overhead grass texture all the way to its foot.
   wall = mountain * smoothstep(.18, .52, cliffPaint.r);
   vec3 uStone = mix(uRockStone, uMountainStone, mountain);
+  vec3 tierHue = mix(vec3(1.07, .90, .78), vec3(.83, .94, 1.03), smoothstep(34.0, 51.0, elevation));
+  tierHue = mix(tierHue, vec3(1.11, 1.065, .92), smoothstep(70.0, 87.0, elevation));
+  uStone *= mix(vec3(1.0), tierHue, mountain);
   // World-height strata cross triangles and continue round the cliff.
   // Two phases and lateral warp avoid uniform stripes on successive terraces.
   float bedding = elevation + 2.8 * sin(dot(terrainXZ, vec2(0.05, 0.026)))
@@ -616,7 +626,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   group.add(streets.group);
   const kitSets = districtSetVisuals(island.districtSets ?? [], options.gameplaySelectsCasters, island);
   const streetYards = districtSetVisuals((island.streets ?? []).flatMap(street => street.courts),
-    options.gameplaySelectsCasters, island, true);
+    options.gameplaySelectsCasters, island, true, options.strikerLift);
   group.add(kitSets.group, streetYards.group);
   const roadsideSigns = buildRoadsideSigns(island);
   if (roadsideSigns) group.add(roadsideSigns);
@@ -682,7 +692,10 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     : island;
   const waterVisuals = buildWaterVisuals(island, sky.atmosphere);
   const boardwalkRails = buildBoardwalkRailVisuals(scenery);
-  if (boardwalkRails) group.add(boardwalkRails.mesh);
+  if (boardwalkRails) {
+    group.add(boardwalkRails.mesh, boardwalkRails.trimMesh, ...boardwalkRails.berths);
+    if (boardwalkRails.wheelLights) group.add(boardwalkRails.wheelLights);
+  }
   const replacedProps = new Set(waterVisuals.replacedCascadeIds);
   const catwalk = rooftopCatwalk(island);
   const catwalkBounds = catwalk && new THREE.Box3().setFromObject(catwalk.mesh);
@@ -693,6 +706,41 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   // The lookout model (and its packed fallback) already contains a deck.
   // Keep the co-located platform descriptor for physics, but do not draw it.
   const lookouts = scenery.props.filter(p => p.poiId === 'whispering-pines' && p.kind === 'lookout');
+  const pinesBridge = pinesRoadBridge(scenery);
+  if (pinesBridge.guards.length) {
+    const scale = scenery.size / 600;
+    const mesh = accessPathVisual('pines-road-bridge-guard-and-abutments', [], pinesBridge.guards,
+      .28 * scale, scale, 0x948d80, 0x71848a, pinesBridge.bays.flatMap(span => {
+        const ends = [span[0]!, span.at(-1)!];
+        return ends.map(({ inner, outer }) => {
+          const dx = inner.x - outer.x, dz = inner.z - outer.z;
+          const x = (inner.x + outer.x) / 2, z = (inner.z + outer.z) / 2;
+          const ground = terrainSurfaceHeight(scenery, x, z) - .4 * scale;
+          const top = (inner.y + outer.y) / 2 - .42 * scale;
+          const height = Math.max(.36 * scale, top - ground);
+          return { geometry: new THREE.BoxGeometry(Math.hypot(dx, dz), height, 1.42 * scale)
+            .rotateY(Math.atan2(-dz, dx)).translate(x, top - height / 2, z), color: 0x8c8b81 };
+        });
+      }));
+    group.add(mesh);
+  }
+  const lookoutMasonry = lookouts.flatMap(lookout => lookoutFootings(scenery, lookout));
+  if (lookoutMasonry.length) {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(),
+      new THREE.MeshToonMaterial({ gradientMap: TOON_RAMP }), lookoutMasonry.length);
+    mesh.name = 'pines-lookout-embedded-piers-and-ladder-toe';
+    const dummy = new THREE.Object3D();
+    lookoutMasonry.forEach(({ transform, size, color }, i) => {
+      dummy.position.copy(transform.position);
+      dummy.rotation.y = transform.rotationY;
+      dummy.scale.copy(size);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, new THREE.Color(color));
+    });
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+  }
   for (const deck of scenery.props) {
     if (deck.poiId !== 'whispering-pines' || deck.kind !== 'platform') continue;
     if (lookouts.some(tower => Math.hypot(deck.transform.position.x - tower.transform.position.x,
@@ -702,7 +750,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   }
   for (const deck of island.colliders) {
     if (deck.shape === 'convex' &&
-      (deck.id.startsWith(MOUNTAIN_SPIRAL_BRIDGE_PREFIX) || deck.id.startsWith(DAM_PINES_BRIDGE_PREFIX) ||
+      (MOUNTAIN_BRIDGE_PREFIXES.some(prefix => deck.id.startsWith(prefix)) || deck.id.startsWith(DAM_PINES_BRIDGE_PREFIX) ||
        deck.id.startsWith(LIGHTHOUSE_BRIDGE_PREFIX))) {
       replacedProps.add(deck.id);
     }

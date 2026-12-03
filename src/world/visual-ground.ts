@@ -1,11 +1,14 @@
 import * as THREE from 'three';
-import type { IslandData, PoiId } from './types';
+import type { IslandData, PoiId, Vec2 } from './types';
 import { groundUV, type ApplyGroundMap } from './district-ground';
 import { makeLocalStreets } from './roads';
-import { HOOFINGTON_FRONT_WALKS, HOOFINGTON_WALK_WIDTH } from './hoofington-entrances';
-import { HOOFINGTON_SIDEWALK_LIFT, HOOFINGTON_VERGE_WIDTH } from './hoofington-verge';
+import { hoofingtonFrontWalkPaths } from './hoofington-entrances';
+import { HOOFINGTON_SIDEWALK_LIFT } from './hoofington-verge';
+import { CRANE_YARD_PLAN } from './crane-yard';
 import { capeSurface } from './lighthouse-access';
-import { gridCoordinate, gridSample } from './terrain';
+import { gridCoordinate, gridSample, terrainFaceHeight } from './terrain';
+import { boardwalkShoreEntry } from './boardwalk';
+import { visitTerrainFaces } from './route-terrain';
 import { TOON_RAMP } from './visual-props';
 import { downtownFrontageData } from './downtown-verge';
 
@@ -42,6 +45,7 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96,
   const beds: ChunkBuffer = { positions: [], colors: [], indices: [] };
   const gardenWalks: ChunkBuffer = { positions: [], colors: [], indices: [] };
   const stripes: ChunkBuffer = { positions: [], colors: [], indices: [] };
+  const pierWalk: ChunkBuffer = { positions: [], colors: [], indices: [] };
   const water: ChunkBuffer = { positions: [], colors: [], indices: [] };
   const scale = island.size / 600;
   const streets = makeLocalStreets(island);
@@ -132,8 +136,9 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96,
   // Clip each slab to the two actual terrain faces in every cell it covers.
   // Large corner-fitted quads used to sink through the gravel near the gates.
   const toCell = (m: number) => Math.max(0, Math.min(n - 2, Math.floor((m + island.size / 2) / cell)));
-  for (let sx = 0; sx < 10; sx++) for (let sz = 0; sz < 9; sz++) {
-    const x0 = yard.x + (8 * sx - 40) * scale, z0 = yard.z + (8 * sz - 36) * scale;
+  const { halfWidth, halfDepth } = CRANE_YARD_PLAN;
+  for (let sx = 0; sx < halfWidth / 4; sx++) for (let sz = 0; sz < halfDepth / 4; sz++) {
+    const x0 = yard.x + (8 * sx - halfWidth) * scale, z0 = yard.z + (8 * sz - halfDepth) * scale;
     const x1 = x0 + 8 * scale, z1 = z0 + 8 * scale;
     const shade = .988 + .012 * ((sx * 7 + sz * 3) % 3) / 2;
     for (let ix = toCell(x0); ix <= toCell(x1); ix++) for (let iz = toCell(z0); iz <= toCell(z1); iz++) {
@@ -189,39 +194,37 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96,
   // The old alternating dirt strips read as brown stripes from the street.
   const farm = site('hoofington');
   const village = streets.find(road => road.from === 'hoofington')!;
-  const vergeOffset = village.width / 2 + HOOFINGTON_VERGE_WIDTH * scale;
-  for (const { side, entryZ, points } of HOOFINGTON_FRONT_WALKS) {
-    const vergeX = farm.x + side * vergeOffset;
-    const route = [[vergeOffset / scale, entryZ], ...points] as const;
-    const row = (distance: number, centreZ: number, shade: number, edge: boolean) => {
-      const x = farm.x + side * distance * scale;
+  for (const { side, halfWidth: walkHalfWidth, points } of hoofingtonFrontWalkPaths(island, village)) {
+    const row = ({ x, z: centreZ }: Vec2, shade: number, edge: boolean) => {
       for (const sign of [-1, 1]) {
-        const z = farm.z + (centreZ + sign * HOOFINGTON_WALK_WIDTH / 2) * scale;
+        const z = centreZ + sign * walkHalfWidth;
         let y = gridSample(island, x, z) + .075 * scale;
         if (edge) {
           const next = village.points.findIndex(point => point.z >= z);
           const a = village.points[next - 1]!, b = village.points[next]!;
-          y = THREE.MathUtils.lerp(gridSample(island, vergeX, a.z),
-            gridSample(island, vergeX, b.z), (z - a.z) / (b.z - a.z)) +
+          y = THREE.MathUtils.lerp(gridSample(island, x, a.z),
+            gridSample(island, x, b.z), (z - a.z) / (b.z - a.z)) +
             HOOFINGTON_SIDEWALK_LIFT * scale;
         }
         gardenWalks.positions.push(x, y, z);
         gardenWalks.colors.push(...colour(STONE_PATH, shade));
       }
     };
-    for (let i = 1; i < route.length; i++) {
-      const [fromX, fromZ] = route[i - 1]!, [toX, toZ] = route[i]!;
-      const slabs = Math.ceil((toX - fromX) / 1.15);
+    for (let i = 1; i < points.length; i++) {
+      const from = points[i - 1]!, to = points[i]!;
+      const span = Math.abs(to.x - from.x);
+      const slabs = Math.ceil(span / (1.15 * scale));
+      const at = (t: number) => ({ x: THREE.MathUtils.lerp(from.x, to.x, t), z: THREE.MathUtils.lerp(from.z, to.z, t) });
       const segment = (start: number, end: number, shade: number, edge = false) => {
         const a = gardenWalks.positions.length / 3;
-        row(THREE.MathUtils.lerp(fromX, toX, start), THREE.MathUtils.lerp(fromZ, toZ, start), shade, edge);
-        row(THREE.MathUtils.lerp(fromX, toX, end), THREE.MathUtils.lerp(fromZ, toZ, end), shade, false);
+        row(at(start), shade, edge);
+        row(at(end), shade, false);
         if (side > 0) gardenWalks.indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
         else gardenWalks.indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
       };
       for (let j = 0; j < slabs; j++) {
         const end = (j + 1) / slabs;
-        const seam = end - .035 / (toX - fromX);
+        const seam = end - .035 * scale / span;
         segment(j / slabs, seam, .93 + ((i + j * 3) % 5) * .022, i === 1 && j === 0);
         segment(seam, end, .75);
       }
@@ -257,6 +260,32 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96,
     quad(city.x + 37 * scale, city.z + z * scale,
       6 * scale, 5 * scale, GRAVEL, -0.09);
   }
+  const shoreEntry = boardwalkShoreEntry(island);
+  const ring = island.roads.find(road => road.id === 'baa-ardwalk--downtown-bleatsville');
+  if (shoreEntry && ring) {
+    const toe = shoreEntry.sections[0];
+    const x = (toe.inner.x + toe.outer.x) / 2;
+    const street = ring.points.reduce((a, b) => Math.abs(a.x - x) < Math.abs(b.x - x) ? a : b);
+    const z0 = street.z + 1.8 * scale, z1 = toe.outer.z + .75 * scale;
+    const walkHalf = 2.15 * scale;
+    const bands = [
+      [-walkHalf, -walkHalf + .18 * scale, 0xb6a086],
+      [-walkHalf + .18 * scale, walkHalf - .18 * scale, 0xcfbc9b],
+      [walkHalf - .18 * scale, walkHalf, 0xb6a086],
+    ] as const;
+    for (const [left, right, tone] of bands) {
+      visitTerrainFaces(island, [{ x: x + left, z: z0 }, { x: x + right, z: z0 },
+        { x: x + right, z: z1 }, { x: x + left, z: z1 }], polygon => {
+        const start = pierWalk.positions.length / 3;
+        const tint = new THREE.Color(tone);
+        for (const { x, z } of polygon) {
+          pierWalk.positions.push(x, terrainFaceHeight(island, x, z) + .052 * scale, z);
+          pierWalk.colors.push(...colour(tint, .96 + .05 * Math.cos(z / scale * 1.56)));
+        }
+        for (let i = 2; i < polygon.length; i++) pierWalk.indices.push(start, start + i, start + i - 1);
+      });
+    }
+  }
 
   const material = new THREE.MeshToonMaterial({
     vertexColors: true, gradientMap: TOON_RAMP,
@@ -285,6 +314,7 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96,
   applyMap?.(bedMaterial, 'hoofington');
   draw(beds, 'ground-detail-orchard-beds', bedMaterial);
   draw(gardenWalks, 'ground-detail-village-walks', material);
+  if (pierWalk.indices.length) draw(pierWalk, 'ground-detail-pier-arrival-walk', material);
   const plazaMaterial = material.clone();
   applyMap?.(plazaMaterial, 'downtown-bleatsville');
   draw(storefronts, 'ground-detail-city-frontages', plazaMaterial);

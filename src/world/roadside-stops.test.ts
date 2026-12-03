@@ -132,7 +132,7 @@ describe('Billy Isle roadside stops', () => {
     const props = island.props.filter(p => p.id.startsWith('roadside-coast-turnout-'));
     expect(props.map(p => p.kind)).toEqual(['bench', 'gnome']);
     expect(roadsideStops(island).map(stop => stop.plan.id))
-      .toEqual(['meadow-picnic', 'yard-layby', 'bay-overlook']);
+      .toEqual(['meadow-picnic', 'yard-layby', 'bay-overlook', 'pines-coast']);
     const [bench, gnome] = props;
     expect(gnome).toMatchObject({ body: { type: 'dynamic' }, lickable: true });
     const stop = coastFrame(island);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { terrainSurfaceHeight as terrainTop, segmentProjection } from './terrain';
 import { timberDeckGeometry } from './visual-timber-decks';
-import { MOUNTAIN_SPIRAL_BRIDGE_PREFIX } from './roads';
+import { MOUNTAIN_BRIDGE_PREFIXES } from './roads';
 import type { IslandData, Vec2, Vec3 } from './types';
 import { TOON_RAMP } from './visual-props';
 
@@ -248,6 +248,40 @@ export function buildMountainWayfinding(island: IslandData): THREE.Group {
     if (cut.jump) parts.push(['box', 0, .83, 0, .34, .14, .34, 0xe39740, yaw]);
     add({ id: cut.id, markers: cut.markers, parts });
   }
+  for (const ledge of island.props) {
+    if (!ledge.id.startsWith('mt-gigga-ledge-')) continue;
+    const { position, rotationY } = ledge.transform;
+    const lower = position.y - ledge.size.y / 2;
+    const start = vertices;
+    for (let i = 0; i < 5; i++) {
+      const angle = rotationY + i * 2 * Math.PI / 5;
+      const x = position.x + Math.cos(angle) * ledge.size.x * .34;
+      const z = position.z + Math.sin(angle) * ledge.size.z * .36;
+      const floor = terrainTop(island, x, z) - .16 * scale;
+      const height = lower - floor + .21 * scale;
+      if (height < .5 * scale) continue;
+      const geometry = colourGeometry(['rock', 0, height / (2 * scale), 0,
+        ledge.size.x * .31 / scale, height / scale, ledge.size.z * .45 / scale,
+        i % 2 ? 0x827f70 : 0x8e8b7d, angle], scale, { x, y: floor, z });
+      pieces.push(geometry);
+      vertices += geometry.getAttribute('position').count;
+    }
+    if (vertices !== start) features[ledge.id + '-stone-footing'] = { start, count: vertices - start };
+  }
+  const cave = island.props.find(prop => prop.poiId === 'mt-gigga' && prop.kind === 'cave-mouth');
+  if (cave) {
+    const p = cave.transform.position, base = p.y - cave.size.y / 2;
+    const seam: Part[] = [[ 'box', 0, .12, -2.44, 5.7, .51, 1.16, 0x656365 ]];
+    for (const side of [-1, 1]) seam.push(['rock', side * 2.57, .36, -2.10,
+      1.93, 1.04, 1.53, 0x6b6870, side * .43]);
+    const start = vertices;
+    for (const part of seam) {
+      const geometry = colourGeometry(part, scale, { ...p, y: base });
+      pieces.push(geometry);
+      vertices += geometry.getAttribute('position').count;
+    }
+    features['cave-interior-stone-sill'] = { start, count: vertices - start };
+  }
   // Draw the actual collision triangles so the exposed sides and the hooves agree.
   const bedrock = mountainBedrockGeometry(island);
   if (bedrock) {
@@ -256,7 +290,7 @@ export function buildMountainWayfinding(island: IslandData): THREE.Group {
     vertices += count;
     pieces.push(bedrock);
   }
-  const bridgeDecks = timberDeckGeometry(island, MOUNTAIN_SPIRAL_BRIDGE_PREFIX);
+  const bridgeDecks = timberDeckGeometry(island, MOUNTAIN_BRIDGE_PREFIXES);
   if (bridgeDecks) {
     features['mountain-spiral-bridge-decks'] = {
       start: vertices, count: bridgeDecks.getAttribute('position').count,

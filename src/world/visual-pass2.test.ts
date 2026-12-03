@@ -10,6 +10,7 @@ import { PINES_GLADE_CASCADE } from './visual-water';
 import { PINES_LOG_ENTRY_LENGTH, pinesLogEntries } from './pines-log-access';
 import { CRANE_RAMP_GUARD_PREFIX, CRANE_SWITCHBACK_PREFIX } from './crane-yard';
 import { planVerges } from './visual-verges';
+import { plantingPaving } from './planting-paving';
 import { harborPassages } from './visual-harbor-life';
 import { ROOFTOP_DECK_PREFIX, ROOFTOP_SPAN_PREFIX } from './rooftop-course';
 import { LANTERN_HEIGHT } from './lantern';
@@ -28,6 +29,9 @@ describe('World visuals pass 2: geometry, streets and draw budget', () => {
     const verges = planVerges(island, () => false);
     expect(verges.length).toBeGreaterThan(1000);
     expect(new Set(verges.map(plant => plant.model)).size).toBe(9);
+    const onPaving = plantingPaving(island);
+    const looseDebris = new Set(['vergeSlate', 'vergeShingle', 'vergeDriftwood']);
+    expect(verges.filter(p => !looseDebris.has(p.model) && onPaving(p.position, .71 * p.length))).toEqual([]);
     const clearances = [...island.roads, ...makeLocalStreets(island)].flatMap(road =>
       road.points.slice(1).map((end, i) => ({
         start: road.points[i]!, end, width: road.width / 2 + (road.type === 'road' ? 2.55 : .9),

@@ -1,6 +1,6 @@
 import type { IslandData, PoiId, PropColliderDescriptor, RoadDescriptor, RoadPoint, Vec2 } from './types';
 import { clamp, lerp, SeededRandom, smoothstep } from './random';
-import { exposeRoadBed, gridSample, riverAt, stampRoad } from './terrain';
+import { exposeRoadBed, gridSample, riverAt, segmentProjection, stampRoad } from './terrain';
 import { CRANE_YARD_PLAN } from './crane-yard';
 import { getDamPlacement } from './the-dam';
 
@@ -172,6 +172,22 @@ export function separateLighthouseFork(island: IslandData): void {
   for (const { position, ground } of planted) {
     position.y += gridSample(island, position.x, position.z) - ground;
   }
+
+  const cape = island.roads.find(route => route.to === 'old-lighthouse');
+  const firstSpan = cape?.points.findIndex(point => point.bridge) ?? -1;
+  if (!cape || firstSpan < 1) return;
+  const landing = cape.points[firstSpan - 1]!;
+  const pavement = road.points.filter(point => point.z < landing.z + 6 * scale).at(-1);
+  if (!pavement) return;
+  const points = catmullRom([landing, { x: (landing.x + pavement.x) / 2,
+    z: (landing.z + pavement.z) / 2 }, pavement], 2.3 * scale).map(position => ({
+    ...position,
+    y: lerp(landing.y, pavement.y, segmentProjection(position, landing, pavement).t),
+    bridge: false,
+  }));
+  const width = 3.8 * scale;
+  island.roads.push({ id: 'lighthouse-mainland-entry', from: cape.from, to: cape.to, type: 'trail', width, points });
+  for (let i = 1; i < points.length; i++) stampRoad(island, points[i - 1]!, points[i]!, width, []);
 }
 
 /** Generates a connected, readable road graph, stamps graded beds and marks real bridge spans. */
@@ -269,7 +285,19 @@ export function makeRoads(island: IslandData, rng: SeededRandom): RoadDescriptor
             { x: to.center.x, z: to.center.z },
           ], 4.5 * scale);
     }
-    addRoad(link, waypoints, from.center.y, to.center.y);
+    const route = addRoad(link, waypoints, from.center.y, to.center.y);
+    if (link.to === 'old-lighthouse') {
+      const angle = .42, radius = 8.15 * scale;
+      const entry = { x: to.center.x - 2 * scale + Math.cos(angle) * radius,
+        z: to.center.z + scale + Math.sin(angle) * radius };
+      const startIndex = route.points.length - [...route.points].reverse().findIndex(point => point.bridge);
+      const start = route.points[startIndex]!;
+      if (start) {
+        const end = { ...entry, y: gridSample(island, entry.x, entry.z), bridge: false };
+        route.points.splice(startIndex + 1, route.points.length, end);
+        stampRoad(island, start, end, route.width, []);
+      }
+    }
   }
 
   // A single short asphalt spur joins the bypass to the front gate gap.
@@ -482,10 +510,12 @@ export function damMountainTrailDirt(island: IslandData, trail: RoadDescriptor):
 export const MOUNTAIN_SPIRAL_TRAIL = 'downtown-bleatsville--mt-gigga';
 export const LIGHTHOUSE_BRIDGE_PREFIX = 'bridge-whispering-pines--old-lighthouse-';
 export const MOUNTAIN_SPIRAL_BRIDGE_PREFIX = 'bridge-' + MOUNTAIN_SPIRAL_TRAIL + '-';
+export const MOUNTAIN_BRIDGE_PREFIXES = [MOUNTAIN_SPIRAL_BRIDGE_PREFIX, 'bridge-mt-gigga--hoofington-',
+  'bridge-mt-gigga--the-dam-'] as const;
 
 /** Sloped decks on the coastal and mountain grades share a cross section at each seam. */
 export function makeGradedBridgeColliders(island: IslandData): Map<string, PropColliderDescriptor> {
-  const roads = island.roads.filter(road => road.id === MOUNTAIN_SPIRAL_TRAIL ||
+  const roads = island.roads.filter(road => MOUNTAIN_BRIDGE_PREFIXES.some(prefix => prefix === 'bridge-' + road.id + '-') ||
     road.to === 'old-lighthouse' || road.from === 'old-lighthouse');
   const colliders = new Map<string, PropColliderDescriptor>();
   const thickness = 0.7 * island.size / 600;

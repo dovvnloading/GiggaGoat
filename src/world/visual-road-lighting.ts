@@ -44,7 +44,7 @@ function lightField(island: IslandData, emitters: Emitter[]) {
         if (r2 >= 1) continue;
         const energy = (1 - r2) ** 2 / (1 + 3 * r2);
         const i = (z * n + x) * 4,
-          strength = Math.round(255 * energy * (lamp.intensity ?? 1));
+          strength = Math.min(255, Math.round(255 * energy * (lamp.intensity ?? 1)));
         if (strength <= texels[i]!) continue;
         texels[i] = strength;
         texels[i + 1] = Math.round(strength * lamp.color.g);
@@ -207,12 +207,12 @@ export function buildRoadLighting(island: IslandData, playable: boolean) {
         const spec = FIXTURES[style],
           v = new THREE.Vector3(spec.lensX, spec.lensY, 0).applyMatrix4(dummy.matrix);
         emitters.push({
-          x: v.x,
+          x: l.groundAim?.x ?? v.x,
           y: v.y,
-          z: v.z,
-          base: l.foot.y,
+          z: l.groundAim?.z ?? v.z,
+          base: l.groundAim?.y ?? l.foot.y,
           color: new THREE.Color(CCT[style]),
-          radius: (style === 'trail' ? 5.6 : style === 'works' ? 14 : 12) * scale,
+          radius: (style === 'trail' ? 3.65 : style === 'works' ? 14 : 12) * scale,
         });
         return {
           matrix: dummy.matrix.clone(),
@@ -258,6 +258,15 @@ export function buildRoadLighting(island: IslandData, playable: boolean) {
     const { x, y, z } = p.transform.position,
       base = y - p.size.y / 2;
     emitters.push({ x, y: base + 3.55, z, base, radius: 11 * scale, color: new THREE.Color(CCT.village) });
+  }
+  const gate = island.roads.find(road => road.id === 'crane-yard-gate-spur');
+  if (gate) {
+    const lane = gate.points.at(-1)!;
+    const preceding = gate.points.at(-2)!;
+    for (const [point, intensity] of [[lane, 1.28], [preceding, 1.04]] as const) {
+      emitters.push({ x: point.x, z: point.z, y: point.y + 4.1 * scale, base: point.y,
+        radius: 10.1 * scale, intensity, color: new THREE.Color(0xffdea9) });
+    }
   }
   const notices = makeNotices(lamps, scale);
   if (notices) group.add(notices);
@@ -321,7 +330,7 @@ export function buildRoadLighting(island: IslandData, playable: boolean) {
               if(uLampNight>.001){
                 vec4 lamp=texture2D(uLampField,vLampWorld.xz/uLampSize+.5);
                 float rise=abs(vLampWorld.y*600./uLampSize-(lamp.a*159.375-8.));
-                outgoingLight+=uLampNight*(1.-smoothstep(2.5,6.,rise))*lamp.rgb*(diffuseColor.rgb*1.35+vec3(.105));
+                outgoingLight+=uLampNight*(1.-smoothstep(1.5,4.,rise))*lamp.rgb*(diffuseColor.rgb*1.35+vec3(.105));
               }
               #include <opaque_fragment>`,
             );

@@ -10,6 +10,7 @@ export interface VergeLamp {
   yaw: number;
   style: LampStyle;
   ornament: boolean;
+  groundAim?: Vec3;
 }
 
 // The optical centre, post height and footing are shared by art, lighting and physics.
@@ -169,6 +170,9 @@ export function planVergeLamps(island: IslandData): VergeLamp[] {
           style: trail ? 'trail' : districtStyle(district),
           yaw: Math.atan2(-side * dx, -side * dz),
           ornament: count % 3 !== 1,
+          groundAim: trail || route.id === 'crane-yard-gate-spur' ? {
+            x: b.x, z: b.z, y: 'y' in b ? Number(b.y) : terrainSurfaceHeight(island, b.x, b.z),
+          } : undefined,
         });
         next = station + pitch;
         count++;

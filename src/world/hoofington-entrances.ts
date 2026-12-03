@@ -1,5 +1,6 @@
 import { gridSample } from './terrain';
-import type { IslandData } from './types';
+import { HOOFINGTON_VERGE_WIDTH } from './hoofington-verge';
+import type { IslandData, RoadDescriptor } from './types';
 
 /** Bound field bales are permanent stacks. The movable haul stock seats around them. */
 export function hoofingtonFieldStacks(island: IslandData) {
@@ -21,8 +22,8 @@ export const HOOFINGTON_FIELD_RAILS = [-1, 1].map(side =>
     x: side === -1 && index < 2 ? -36.8
       : side === -1 && index === 2 ? -36
       : side === 1 && index === 0 ? 37.5 : side * 34.5,
-    z: -36 + index * 10,
-    length,
+    z: side === -1 && index === 0 ? -34.9 : side === -1 && index === 1 ? -26.9 : -36 + index * 10,
+    length: side === -1 && index === 0 ? 7.6 : side === -1 && index === 1 ? 8.42 : length,
   })),
 );
 
@@ -42,6 +43,21 @@ export const HOOFINGTON_FRONT_WALKS = [
   { side: 1, entryZ: 12, mailbox: [6.9, 1.55], points: [[18.18, 12]] },
   { side: 1, entryZ: 26.45, mailbox: [9.45, -1.45], points: [[12.8, 26.45], [17.75, 29]] },
 ] as const;
+
+/** The walk slabs are swept along X with a constant width in Z. */
+export function hoofingtonFrontWalkPaths(island: IslandData, road: RoadDescriptor) {
+  const farm = island.pois.find(p => p.id === 'hoofington')!.center;
+  const scale = island.size / 600;
+  const verge = road.width / 2 + HOOFINGTON_VERGE_WIDTH * scale;
+  return HOOFINGTON_FRONT_WALKS.map(({ side, entryZ, points }) => ({
+    side,
+    halfWidth: HOOFINGTON_WALK_WIDTH * scale / 2,
+    points: [
+      { x: farm.x + side * verge, z: farm.z + entryZ * scale },
+      ...points.map(([x, z]) => ({ x: farm.x + side * x * scale, z: farm.z + z * scale })),
+    ],
+  }));
+}
 
 export const HOOFINGTON_FIELD_ENTRANCES = HOOFINGTON_FIELD_RAILS.flatMap(rails =>
   rails.slice(1).flatMap((after, index) => {

@@ -3,8 +3,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { IslandData } from './types';
 import { SeededRandom } from './random';
-import { gridSample, segmentProjection } from './terrain';
-import { damChannelAt, DAM_CHANNEL, DAM_POOL_EXIT, DAM_WATER_SURFACE_LIFT } from './dam-landscape';
+import { gridSample, segmentProjection, terrainFaceHeight } from './terrain';
+import { visitTerrainFaces } from './route-terrain';
+import { damBankBridge, damChannelAt, DAM_BANK_CROSSING_INDEX, DAM_BANK_PATH, DAM_CHANNEL, DAM_POOL_EXIT,
+  DAM_WATER_SURFACE_LIFT } from './dam-landscape';
+import { accessPathVisual } from './visual-access-path';
 import { getDamPlacement } from './the-dam';
 import { cascadePoolCentre, makeForestOutflowClearance } from './visual-water';
 import { publicAssetUrl } from './public-assets';
@@ -79,12 +82,14 @@ function channelWater(light: THREE.Vector3, tide: { value: number }, scale: numb
   const time = { value: 0 };
   const material = new THREE.ShaderMaterial({
     uniforms: {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       uTime: time, uLight: { value: light }, uTide: tide, uScale: { value: scale },
       uOutlets: { value: new THREE.Vector4(...DAM_SPILLWAY_IMPACTS.x) },
       uImpact: { value: new THREE.Vector2(DAM_SPILLWAY_IMPACTS.z, DAM_SPILLWAY_IMPACTS.halfWidth) },
     },
-    transparent: true, depthWrite: true, side: THREE.DoubleSide,
+    transparent: true, depthWrite: true, side: THREE.DoubleSide, fog: true,
     vertexShader: [
+      '#include <fog_pars_vertex>',
       'varying vec2 vUv;',
       'varying vec2 vChannel;',
       'varying float vHeight;',
@@ -92,10 +97,13 @@ function channelWater(light: THREE.Vector3, tide: { value: number }, scale: numb
       ' vUv = uv;',
       ' vChannel = position.xz;',
       ' vHeight = (modelMatrix * vec4(position, 1.0)).y;',
-      ' gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+      ' vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
+      ' gl_Position = projectionMatrix * mvPosition;',
+      ' #include <fog_vertex>',
       '}',
     ].join('\n'),
     fragmentShader: [
+      '#include <fog_pars_fragment>',
       'uniform float uTime, uTide, uScale;',
       'uniform vec3 uLight;',
       'uniform vec4 uOutlets;',
@@ -129,7 +137,7 @@ function channelWater(light: THREE.Vector3, tide: { value: number }, scale: numb
       ' float centre = min(min(lanes.x, lanes.y), min(lanes.z, lanes.w));',
       ' float laneMask = 1.0 - smoothstep(0.78, 1.17, centre / uImpact.y);',
       ' float entry = smoothstep(-1.35, 0.5, run) * laneMask;',
-      ' float impact = entry * (1.0 - smoothstep(1.8, 9.5, run));',
+      ' float impact = entry * (1.0 - smoothstep(2.1, 11.5, run));',
       ' float trail = entry * (1.0 - smoothstep(7.0, 34.0, run));',
       ' vec2 moving = vec2(vChannel.x, vChannel.y - 3.1 * uTime);',
       ' float broad = foamNoise(moving * vec2(0.92, 0.31));',
@@ -138,14 +146,15 @@ function channelWater(light: THREE.Vector3, tide: { value: number }, scale: numb
       ' float mottle = mix(broad, fine, 0.35 * (1.0 - smoothstep(0.3, 1.3, pixel)));',
       ' float clumps = smoothstep(0.23, 0.73, mottle);',
       ' float threads = smoothstep(0.49, 0.80, mottle + 0.12 * wash);',
-      ' float foam = clamp(impact * (0.17 + 0.74 * clumps) + trail * 0.26 * threads',
+      ' float foam = clamp(impact * (0.30 + 0.68 * clumps) + trail * 0.37 * threads',
       '   + edge * 0.10 * threads, 0.0, 0.96);',
-      ' foam *= mix(0.42, 1.0, smoothstep(0.16, 1.0, uLight.x));',
       ' vec3 turquoise = mix(vec3(0.01, 0.50, 0.61), vec3(0.13, 0.79, 0.86),',
       '   0.52 + 0.085 * flow + 0.035 * wash);',
-      ' vec3 color = mix(turquoise, vec3(0.91, 0.99, 0.98), foam);',
-      ' gl_FragColor = sRGBTransferEOTF(vec4(color * uLight, 0.98 * exposed));',
+      ' vec3 foamLight = max(uLight, vec3(0.58, 0.66, 0.75));',
+      ' vec3 color = mix(turquoise * uLight, vec3(0.91, 0.99, 0.98) * foamLight, foam);',
+      ' gl_FragColor = sRGBTransferEOTF(vec4(color, 0.98 * exposed));',
       ' #include <colorspace_fragment>',
+      ' #include <fog_fragment>',
       '}',
     ].join('\n'),
   });
@@ -157,53 +166,39 @@ function channelWater(light: THREE.Vector3, tide: { value: number }, scale: numb
   return { mesh, time };
 }
 
-const PATH: readonly [number, number][] = [
-  [-31, 111], [-29, 98], [-27, 83], [-24, 68],
-  [-23, 53], [-24, 40], [-25, 30],
-];
+const PATH = DAM_BANK_PATH;
 
 function pathAndFence(
   island: IslandData, group: THREE.Group, origin: THREE.Vector3, scale: number,
 ): Placement[] {
   const localHeight = (x: number, z: number): number =>
-    (gridSample(island, origin.x + x * scale, origin.z + z * scale) - origin.y) / scale;
+    (terrainFaceHeight(island, origin.x + x * scale, origin.z + z * scale) - origin.y) / scale;
   const positions: number[] = [], colors: number[] = [], indices: number[] = [];
-  const tint = [
-    new THREE.Color('#B98C5A'), new THREE.Color('#C99B62'),
-    new THREE.Color('#D1AB70'), new THREE.Color('#B78650'),
-  ];
-  let row = 0;
-  for (let j = 0; j < PATH.length - 1; j++) {
-    const a = PATH[j]!, b = PATH[j + 1]!;
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const length = Math.hypot(dx, dz);
-    const nx = -dz / length, nz = dx / length;
-    const steps = Math.max(2, Math.ceil(length / 2));
-    for (let k = 0; k < steps; k++) {
-      const t = k / steps;
-      const centreX = a[0] + dx * t, centreZ = a[1] + dz * t;
-      for (const side of [-1, 1]) {
-        const x = centreX + nx * side * 3.2;
-        const z = centreZ + nz * side * 3.2;
-        positions.push(x, localHeight(x, z) + 0.18, z);
-        const c = tint[(row + (side > 0 ? 1 : 0)) % tint.length]!;
-        colors.push(c.r, c.g, c.b);
+  const dirt = new THREE.Color('#BE9564');
+  const edges = PATH.map(([x, z], index) => {
+    const a = PATH[Math.max(0, index - 1)]!, b = PATH[Math.min(index + 1, PATH.length - 1)]!;
+    const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+    return [-1, 1].map(side => ({
+      x: origin.x + (x - side * dz * 3.2 / length) * scale,
+      z: origin.z + (z + side * dx * 3.2 / length) * scale,
+    }));
+  });
+  for (let i = 1; i < edges.length; i++) {
+    if (i === DAM_BANK_CROSSING_INDEX + 1) continue;
+    const a = edges[i - 1]!, b = edges[i]!;
+    visitTerrainFaces(island, [a[0]!, b[0]!, b[1]!, a[1]!], polygon => {
+      const start = positions.length / 3;
+      for (const { x, z } of polygon) {
+        const lift = (terrainFaceHeight(island, x, z) - origin.y) / scale + .08;
+        positions.push((x - origin.x) / scale, lift, (z - origin.z) / scale);
+        const shade = .97 + .04 * Math.sin(x / (3.1 * scale)) * Math.cos(z / (2.5 * scale));
+        colors.push(dirt.r * shade, dirt.g * shade, dirt.b * shade);
       }
-      if (row) {
-        const i = row * 2;
-        indices.push(i - 2, i, i - 1, i - 1, i, i + 1);
+      for (let vertex = 2; vertex < polygon.length; vertex++) {
+        indices.push(start, start + vertex, start + vertex - 1);
       }
-      row++;
-    }
+    });
   }
-  const end = PATH[PATH.length - 1]!;
-  for (const x of [end[0] - 3.2, end[0] + 3.2]) {
-    positions.push(x, localHeight(x, end[1]) + 0.18, end[1]);
-    const c = tint[0]!;
-    colors.push(c.r, c.g, c.b);
-  }
-  const i = row * 2;
-  indices.push(i - 2, i, i - 1, i - 1, i, i + 1);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -219,6 +214,7 @@ function pathAndFence(
 
   const fence: Placement[] = [];
   for (let j = 0; j < PATH.length - 1; j++) {
+    if (j === DAM_BANK_CROSSING_INDEX) continue;
     const a = PATH[j]!, b = PATH[j + 1]!;
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const length = Math.hypot(dx, dz);
@@ -235,6 +231,31 @@ function pathAndFence(
     }
   }
   return fence;
+}
+
+function reservoirIntake(): THREE.Mesh {
+  const pieces: THREE.BufferGeometry[] = [];
+  const box = (x: number, y: number, z: number, width: number, height: number, depth: number, paint: number) => {
+    const geometry = new THREE.BoxGeometry(width, height, depth).translate(x, y, z);
+    const color = new THREE.Color(paint);
+    const colors = new Float32Array(geometry.attributes.position!.count * 3);
+    for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    pieces.push(geometry);
+  };
+  for (const side of [-1, 1]) {
+    box(4 + side * 2.5, 6.4, -24.4, .72, 4.48, 6.9, 0x999b94);
+    box(4 + side * 2.5, 8.63, -24.4, 1.01, .37, 7.1, 0xb1b1a1);
+  }
+  box(4, 8.35, -21.17, 5.15, .65, .85, 0xa1a398);
+  box(4, 6.04, -21.21, 4.68, 4.54, .76, 0x415258);
+  for (let j = -5; j <= 5; j++) box(4 + j * .4, 6.30, -21.68, .11, 3.98, .16, 0x627779);
+  box(4, 9.35, -21.13, 1.35, 1.6, .64, 0x6b7775);
+  box(4, 9.99, -21.11, 1.42, .21, .78, 0xb4b2a0);
+  const result = new THREE.Mesh(mergeGeometries(pieces)!, new THREE.MeshToonMaterial({ vertexColors: true }));
+  pieces.forEach(piece => piece.dispose());
+  result.name = 'dam-headwater-concrete-intake-and-trash-rack';
+  return result;
 }
 
 function reeds(group: THREE.Group): void {
@@ -512,10 +533,13 @@ export function buildDamLandscape(
   const rng = new SeededRandom(String(island.seed) + ':dam-stylized-assets');
   const tide = { value: island.seaLevel };
   const water = channelWater(light, tide, scale);
-  group.add(water.mesh);
+  group.add(water.mesh, reservoirIntake());
   cliffUnderpainting(island, group, origin, scale);
   reeds(group);
   const fence = pathAndFence(island, group, origin, scale);
+  const bridge = damBankBridge(island);
+  const footbridge = accessPathVisual('dam-west-bank-tailrace-bridge', [bridge.sections], bridge.guards,
+    bridge.thickness, scale, 0x998065, 0x69767c);
   const sign = { x: -28, z: 36, yaw: 1.1 };
   const signY = Math.max(height(sign.x, sign.z), damChannelAt(sign.z).level + 1.1);
   signLabel(group, sign.x, signY, sign.z, sign.yaw);
@@ -712,6 +736,12 @@ export function buildDamLandscape(
     }
   }
 
+  const crossing = new THREE.Group();
+  crossing.name = 'dam-tailrace-footbridge-world-frame';
+  crossing.position.copy(origin).multiplyScalar(-1 / scale);
+  crossing.scale.setScalar(1 / scale);
+  crossing.add(footbridge);
+  group.add(crossing);
   return {
     group,
     update(seconds: number): void { water.time.value = Math.max(0, seconds); },

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { winterSurface } from './winter-surfaces';
 import { LANTERN_HEIGHT } from './lantern';
-import { isTerrainTreeAnchor, roundOakArtCenterY, treeArtCenterY } from './visual-tree-grounding';
+import { isTerrainTreeAnchor, roundOakArtCenterY, treeArtCenterOnSole, treeSole } from './visual-tree-grounding';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { fitPlantGeometry, plantKitBatches } from './plant-palette';
 import { loadGroundedKitGeometry, loadLibraryPropGeometry, PROP_LIBRARY_MODELS } from './library-props';
@@ -180,6 +180,17 @@ function poseSummitLandmark(prop: PropDescriptor, art: THREE.Object3D): void {
 export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 96,
   island?: IslandData, replacedPropIds?: ReadonlySet<string>, distantPinesGround?: TerrainHeight,
   sharedWind?: WindUniforms, winter?: { value: number }): PropVisuals {
+  const mastPositions = props.filter(prop => prop.kind === 'crane' && prop.poiId === 'crane-yard')
+    .map(prop => new THREE.Vector3().copy(prop.transform.position));
+  const rigParts = new Set<PropKind>(['crane', 'crane-jib', 'crane-cab', 'crane-cable', 'red-girder', 'beam']);
+  const rigAnchors = new Map<PropDescriptor, THREE.Vector3>();
+  for (const prop of props) {
+    if (prop.poiId !== 'crane-yard' || !rigParts.has(prop.kind) || !mastPositions.length) continue;
+    const z = prop.transform.position.z;
+    const mast = mastPositions.reduce((nearest, candidate) =>
+      Math.abs(candidate.z - z) < Math.abs(nearest.z - z) ? candidate : nearest);
+    if (Math.abs(mast.z - z) <= 4 * (island?.size ?? 600) / 600) rigAnchors.set(prop, mast);
+  }
   const group = new THREE.Group();
   group.name = 'handcrafted-props';
   // A full-detail far batch uses the near mesh. Preserve existing far-name
@@ -267,6 +278,22 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
       });
       if (kind === 'pier' && island) {
         material.onBeforeCompile = shader => paintPierBoards(shader, island.size / 600, pierGrain);
+      } else if (kind === 'log-bridge') {
+        material.onBeforeCompile = shader => {
+          shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMoss;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMoss = position;');
+          shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMoss;')
+            .replace('#include <color_fragment>', `#include <color_fragment>
+              float barkGrain = .55 * sin(vMoss.x * 109.0 + vMoss.z * 11.0) + .45 * sin(vMoss.x * 196.0 + vMoss.z * 28.0);
+              float islands = sin(vMoss.x * 35.0 + vMoss.z * 83.0) * cos(vMoss.z * 61.0 - vMoss.x * 20.0);
+              float specks = .58 * islands + .42 * sin(vMoss.z * 159.0 - vMoss.y * 52.0);
+              vec3 logPaint = diffuseColor.rgb;
+              float bark = 1.0 - smoothstep(.27, .41, logPaint.r);
+              float crown = smoothstep(.25, .46, vMoss.y) * (1.0 - smoothstep(.35, .46, abs(vMoss.z)));
+              float moss = bark * crown * smoothstep(-.05, .60, specks + .35 * sin(vMoss.z * 25.0 + vMoss.x * 19.0));
+              vec3 forestMoss = mix(vec3(.102, .128, .044), vec3(.166, .214, .075), smoothstep(-.23, .77, specks));
+              diffuseColor.rgb = mix(logPaint * (1.0 + .10 * barkGrain * bark), forestMoss, .83 * moss);`);
+        };
       } else if (sways(kind)) {
         material.onBeforeCompile = shader => {
           shader.uniforms['uWorldWind'] = windUniforms.uWorldWind;
@@ -300,7 +327,7 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
       const p = prop.transform.position;
       dummy.position.set(p.x, p.y, p.z);
       if (kind === 'lamp') dummy.position.y += (LANTERN_HEIGHT - prop.size.y) / 2;
-      dummy.rotation.set(prop.transform.rotationX ?? 0, prop.transform.rotationY, 0, 'YXZ');
+      dummy.rotation.set(prop.transform.rotationX ?? 0, prop.transform.rotationY, prop.transform.rotationZ ?? 0, 'YXZ');
       const switchMember = prop.id.startsWith(CRANE_SWITCHBACK_PREFIX);
       const rampGuard = prop.id.startsWith(CRANE_RAMP_GUARD_PREFIX);
       // The rail model runs along its local X. The ramp runs along local Z.
@@ -410,10 +437,13 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
         job.slots = job.slots.filter(i => !claimed.has(i));
         job.originalVersion = -1;
         const adjustments: THREE.Matrix4[] = [];
-        if (trunk) for (const i of slots) {
-          const p = job.entries[i]!;
-          const y = treeArtCenterY(island, p.transform.position, p.size.y, -.49);
-          adjustments[i] = new THREE.Matrix4().makeTranslation(0, (y - p.transform.position.y) / p.size.y, 0);
+        if (trunk) {
+          const sole = treeSole(geometry);
+          for (const i of slots) {
+            const p = job.entries[i]!;
+            const y = treeArtCenterOnSole(island, p, sole);
+            adjustments[i] = new THREE.Matrix4().makeTranslation(0, (y - p.transform.position.y) / p.size.y, 0);
+          }
         }
         jobs.push({ ...job, slots, adjustments, near: draw, far: draw, nearIndices: [], farIndices: [] });
         shadowChanged = true;
@@ -467,12 +497,12 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
                   fit.scale.x, fit.scale.y, fit.scale.z));
             });
           } else if (island && (job.kind === 'tree-oak' || job.kind === 'tree-pine')) {
-            const base = libraryGeometry.boundingBox!.min.y;
+            const sole = job.kind === 'tree-pine' ? treeSole(libraryGeometry) : [];
             job.adjustments = job.entries.map(prop => {
               if (prop.body.type !== 'static') return new THREE.Matrix4();
               const anchor = prop.transform.position;
               const y = prop.kind === 'tree-oak' ? roundOakArtCenterY(island, anchor, prop.size) :
-                treeArtCenterY(island, anchor, prop.size.y, base);
+                treeArtCenterOnSole(island, prop, sole);
               return new THREE.Matrix4().makeTranslation(0, (y - anchor.y) / prop.size.y, 0);
             });
           } else if (job.entries.some(prop => prop.id.startsWith(CRANE_SWITCHBACK_PREFIX))) {
@@ -490,6 +520,11 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
             const color = prop.color;
             if (color !== undefined && prop.id.startsWith(CRANE_SWITCHBACK_PREFIX)) {
               job.mesh.setColorAt(i, tint.setHex(color));
+              continue;
+            }
+            if (job.kind === 'bench' && prop.poiId === 'baa-ardwalk') {
+              // Cool the slats against the warm deck using the existing batch.
+              job.mesh.setColorAt(i, tint.setHex(0x6bd0f1));
               continue;
             }
             job.mesh.setColorAt(i,
@@ -698,7 +733,8 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
           const distance = position.distanceTo(test.center) - test.radius;
           // A large object can still occupy dozens of pixels in a wide view.
           const visibleRange = Math.min(range, Math.max(detailRange, test.radius * 24));
-          if (distance > visibleRange) continue;
+          const rig = rigAnchors.get(prop);
+          if (rig ? position.distanceTo(rig) > propDistance + 24 : distance > visibleRange) continue;
           if (!frustum.intersectsSphere(test)) continue;
           (distance <= WORLD_LOD.detailedDistance * detailScale * nearBoost ?
             nearIndices : farIndices).push(i);
