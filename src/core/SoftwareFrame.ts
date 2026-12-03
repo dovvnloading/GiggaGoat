@@ -10,6 +10,7 @@ export interface SoftwareTexture {
   mipmaps?: SoftwareTexture[];
   finish?: SoftwareGroundLayers;
   flipY: boolean; repeatU: boolean; repeatV: boolean;
+  vertexTint?: boolean;
 }
 
 interface ScreenVertex { x: number; y: number; iz: number; uz: number; vz: number; opacity: number; r: number; g: number; b: number }
@@ -181,6 +182,7 @@ export class SoftwareFrame {
     const coverage = a.opacity !== undefined;
     const da = coverage ? ((middle.opacity - top.opacity) * acy - (bottom.opacity - top.opacity) * aby) / det : 0;
     const smooth = a.tint !== undefined && b.tint !== undefined && c.tint !== undefined;
+    const tintTexels = smooth && texture?.vertexTint;
     const dr = smooth ? ((middle.r - top.r) * acy - (bottom.r - top.r) * aby) / det : 0;
     const dg = smooth ? ((middle.g - top.g) * acy - (bottom.g - top.g) * aby) / det : 0;
     const db = smooth ? ((middle.b - top.b) * acy - (bottom.b - top.b) * aby) / det : 0;
@@ -245,6 +247,9 @@ export class SoftwareFrame {
       let uz = top.uz + (bottom.uz - top.uz) * t + offset * du;
       let vz = top.vz + (bottom.vz - top.vz) * t + offset * dv;
       let alphaZ = top.opacity + (bottom.opacity - top.opacity) * t + offset * da;
+      const rowR = top.r + (bottom.r - top.r) * t;
+      const rowG = top.g + (bottom.g - top.g) * t;
+      const rowB = top.b + (bottom.b - top.b) * t;
       for (; i < endIndex; i++, iz += dz, uz += du, vz += dv, alphaZ += da) {
         const depth = iz * bias;
         if (depthTest && depth <= this.depth[i]!) continue;
@@ -261,6 +266,12 @@ export class SoftwareFrame {
         if (texelAlpha < (coverage ? 1 : 96)) continue;
         let alpha = coverage ? Math.min(1, Math.max(0, alphaZ / iz)) * texelAlpha / 255 : 1;
         let r = texels[k]!, g = texels[k + 1]!, b = texels[k + 2]!;
+        if (tintTexels) {
+          const dx = (i - rowStart) + .5 - x1;
+          r *= (rowR + dx * dr) / 255;
+          g *= (rowG + dx * dg) / 255;
+          b *= (rowB + dx * db) / 255;
+        }
         if (finish && cache) {
           const sx = cache.side === texture.width ? tx : Math.min(cache.side - 1, Math.floor(u * cache.side));
           const sy = cache.side === texture.height ? ty : Math.min(cache.side - 1, Math.floor((texture.flipY ? 1 - v : v) * cache.side));

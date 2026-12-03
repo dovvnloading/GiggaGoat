@@ -5,7 +5,6 @@ export class StuntVisuals {
   private rotorAngle = 0;
   private lastTime = 0;
   private readonly exhaust = new T.Group();
-  private readonly foam = new T.Group();
   private readonly captured = new T.Group();
   private readonly cone = new T.ConeGeometry(1,1,14).translate(0,.5,0);
   private readonly pearl = new T.SphereGeometry(1,20,14);
@@ -76,7 +75,6 @@ export class StuntVisuals {
     const glint = new T.Mesh(this.rim,this.glint);
     glint.position.z=.4;glint.rotation.z=.55;
     this.captured.add(shell,glint);
-    for(let i=0;i<6;i++)this.foam.add(this.captured.clone());
     world.add(this.captured);
     this.captured.visible=false;
   }
@@ -99,18 +97,6 @@ export class StuntVisuals {
         nozzle.children[0]!.scale.y=.39*length;
         nozzle.children[1]!.scale.y=.21*length;
       }
-    }
-    const age=time-state.blowingAt;
-    this.foam.visible=roam && back?.name==='bubble-organ' && age<1.25;
-    if(this.foam.visible && back){
-      if(this.foam.parent!==back)back.add(this.foam);
-      this.foam.children.forEach((bubble,i)=>{
-        const t=age-i*.09,side=i%2?1:-1;
-        bubble.visible=t>=0 && t<.75;
-        if(!bubble.visible)return;
-        bubble.position.set(side*(.30+.27*t), (side<0?.42:.33)+t*.84,.15+t*.42);
-        bubble.scale.setScalar((.04+.074*t)*(i%3===0?1.3:1));
-      });
     }
     const target=state.bubble;
     this.captured.visible=roam && !!target;
@@ -185,7 +171,7 @@ export class StuntVisuals {
     this.notes.removeFromParent();this.effects.removeFromParent();this.stamps.dispose();
     this.wings.dispose();this.wingMaterial.dispose();
     this.waveGeometry.dispose();this.stampGeometry.dispose();this.chalkMaterial.dispose();
-    this.exhaust.removeFromParent();this.foam.removeFromParent();this.captured.removeFromParent();
+    this.exhaust.removeFromParent();this.captured.removeFromParent();
     this.cone.dispose();this.pearl.dispose();this.rim.dispose();
     this.hot.dispose();this.flame.dispose();this.film.dispose();this.glint.dispose();
   }

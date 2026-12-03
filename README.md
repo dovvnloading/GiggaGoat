@@ -7,6 +7,10 @@ Billy Isle, and grow GIGGA by causing stylish chaos. See [docs/DESIGN.md](docs/D
 
 Look for animated roadside vignettes around Billy Isle, from the Hoofington breakfast bell to the keeper's signal lantern. Get close and bleat (E / gamepad X) to trigger a little scene and earn Cud Coins on your first discovery. You can revisit for another reaction after a short cooldown; discoveries persist with your normal save. They are optional and stay out of active gigs and party modes.
 
+## Free-roam playgrounds (FR-001 first slice)
+
+Look for the Chain Reaction and Toybox Stunts signs near Crane Yard and the Boardwalk. Bleat to start or retry. Knock a domino row with one headbutt, or use Pogo Pickle / Toe Jam Brew to fly through three rings and land. Each trial keeps a local personal record without repeat coin payouts. See [the feature request report](docs/feature-requests/FR-001.md).
+
 ## Living Downtown
 
 Downtown Bleatsville now has a resident cast with market, shopping, café, delivery and walking routines. Follow the main street into the square, watch the fountain and shop windows as the day changes, or bleat near a resident to get a local response. Rain sends residents toward shelter; ordinary activity resumes when it clears. Headbutt the produce crate at the market to scatter a small, physical display of apples and oranges. Residents and the market respect active gigs, party matches and build mode.

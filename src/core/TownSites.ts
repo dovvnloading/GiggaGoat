@@ -1,3 +1,4 @@
+import { MARKET_CART_COURSE } from '../world/downtown-public-space';
 import { makeLocalStreets } from '../world/roads';
 import { terrainFaceHeight, segmentProjection } from '../world/terrain';
 import { isInsideDowntownInfillFootprint } from '../world/visual-downtown';
@@ -197,6 +198,11 @@ export function placeTownSecrets(
   for (const district of ['hoofington', 'downtown-bleatsville'] as const) {
     const centre = island.pois.find(p => p.id === district)?.center;
     if (!centre) continue;
+    const cartCourse = district === 'downtown-bleatsville' ? {
+      start: { x: centre.x + MARKET_CART_COURSE.homeX * scale, z: centre.z + MARKET_CART_COURSE.z * scale },
+      finish: { x: centre.x + (MARKET_CART_COURSE.rampX - 8) * scale, z: centre.z + MARKET_CART_COURSE.z * scale },
+      halfWidth: MARKET_CART_COURSE.rampHalfWidth * scale,
+    } : undefined;
     const nearTown = (p: Vec2) => Math.abs(p.x - centre.x) < 100 * scale && Math.abs(p.z - centre.z) < 100 * scale;
     const boxes = [
       ...island.props.filter(p => p.collidable || p.size.y > 1.3 * scale),
@@ -265,6 +271,7 @@ export function placeTownSecrets(
           if (
             samples.some(
               p =>
+                (cartCourse && segmentProjection(p, cartCourse.start, cartCourse.finish).distance < cartCourse.halfWidth + 1.25 * scale) ||
                 nearby.some(b => {
                   const x = p.x - b.p.x,
                     z = p.z - b.p.z;

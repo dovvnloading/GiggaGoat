@@ -46,6 +46,7 @@ def play(page, url, out):
     profile = {"summer": sample()}
     shot("01-summer-village")
     page.keyboard.press("Escape")
+    page.get_by_role("tab", name="Modes").click()
     action("season")
     page.wait_for_function("g.season==='winter' && !v.paused && v.winter.root.visible")
     profile["winterVillage"] = sample()
