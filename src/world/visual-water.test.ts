@@ -188,7 +188,8 @@ describe('island sea, shoreline and horizon', () => {
       expect(shader).toContain('abs(eye.y) / eyeDistance');
       expect(shader).toContain('marineHaze * uGolden');
       expect(shader).toContain('mix(17.0, 11.0, flood) * scale');
-      expect(shader).toContain('ripples * flood * atlasInterior');
+      expect(shader).toContain('ripples * flood;');
+      expect(shader).not.toContain('ripples * flood * atlasInterior');
       const transmission = (depth: number, cosine: number): number => {
         const distance = Math.max(0, depth - Number(path![1])) / Math.max(Number(path![2]), cosine);
         return Number(decay![1]) * Math.exp(-Number(decay![2]) * distance);
@@ -950,8 +951,16 @@ describe('terrain-draped river ribbons (IS-11 / DM-1 / WP-8)', () => {
       const bed = view.group.getObjectByName('whispering-pines-rock-step') as THREE.Mesh;
       const stone = bed.geometry.getAttribute('position');
       expect(bed).toBeInstanceOf(THREE.Mesh);
+      const wetColumns = 5, rockColumns = wetColumns + 2;
+      for (const [index, vertex] of builtVertices.entries()) {
+        const rock = Math.floor(index / wetColumns) * rockColumns + index % wetColumns + 1;
+        expect(stone.getX(rock)).toBeCloseTo(position.getX(vertex), 5);
+        expect(stone.getZ(rock)).toBeCloseTo(position.getZ(vertex), 5);
+        expect(position.getY(vertex) - stone.getY(rock)).toBeGreaterThan(0.089);
+      }
       for (let i = 0; i < stone.count; i++) {
-        if (i % 5 !== 0 && i % 5 !== 4) continue;
+        const column = i % rockColumns;
+        if (column !== 0 && column !== rockColumns - 1) continue;
         expect(stone.getY(i)).toBeLessThan(
           gridSample(island, stone.getX(i), stone.getZ(i)) - 0.24);
       }

@@ -7,7 +7,7 @@ import { meshSurfaceHeight } from './visual-tide-routes';
 import { roadRibbonData } from './road-ribbons';
 import { terrainFaceHeight } from './terrain';
 export { terrainFaceHeight as ambientTerrainHeight } from './terrain';
-import kitCollision from './district-kit-collision.json';
+import { collision as kitCollision } from './district-kit';
 import type { IslandData, Vec2, Vec3 } from './types';
 
 /** Pedestrians never turn a decorative object into a new physics obstacle. */

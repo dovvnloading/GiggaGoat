@@ -1,10 +1,11 @@
 import models from './district-kit-models.json';
-import collision from './district-kit-collision.json';
+import { Euler, Vector3 } from 'three';
+import { collision, isReserveModel, reserveSurface, type DistrictModel } from './district-kit';
 import { DAM_UPSTREAM_RIVER_END, DAM_FOREST_RIVER_START, isDamHeadwater, getDamOutflow } from './dam-landscape';
 import { CRANE_YARD_PLAN } from './crane-yard';
 import { downtownPublicSpaceAt, downtownPublicSpaces } from './downtown-public-space';
 import { HOOFINGTON_FIELD_ENTRANCES, HOOFINGTON_YARD_ENTRANCES } from './hoofington-entrances';
-import { LIGHTHOUSE_FOOTPATH } from './lighthouse-access';
+import { LIGHTHOUSE_FISH_LANDING, LIGHTHOUSE_FOOTPATH } from './lighthouse-access';
 import { makeLocalStreets } from './roads';
 import { gridSample, riverAt, segmentProjection, terrainFaceHeight, zoneAt } from './terrain';
 import { axleFooting } from './vehicle-footing';
@@ -13,9 +14,10 @@ import { pavementAt } from './road-ribbons';
 import { isInsideDowntownInfillFootprint } from './visual-downtown';
 import type { IslandData, PoiId, PropColliderDescriptor, Vec2, Vec3 } from './types';
 
-export type DistrictModel = keyof typeof models;
+export type { DistrictModel } from './district-kit';
 export { models as districtModels };
-export interface SetPiece { model: DistrictModel; bottom: Vec3; yaw: number; length: number; pitch?: number; roll?: number }
+export interface SetPiece { model: DistrictModel; bottom: Vec3; yaw: number; length: number; pitch?: number; roll?: number;
+  mount?: { model: DistrictModel; height: number } }
 // Contact widths and axle/keel stations in the normalized district meshes.
 const parkedSupports: Partial<Record<DistrictModel, readonly [number, number, number]>> = {
   tractor: [.22, -.26, .29], loader: [.22, -.22, .16], truck: [.18, -.25, .28],
@@ -102,7 +104,7 @@ const layouts: Layout[] = [
       ['skiff', 0, 0, 4.4, 12], ['barrel', 2.9, .2, 1.4], ['bottles', 3.2, 1.8, 1.05], ['bucket', -2.6, 1.1, .9]]
   },
   {
-    district: 'old-lighthouse', name: 'Fish landing', x: 7.42, z: 11.093, degrees: -38, items: [
+    district: 'old-lighthouse', name: 'Fish landing', ...LIGHTHOUSE_FISH_LANDING, degrees: -38, items: [
       ['fishStand', 0, 0, 2.8], ['fishBasket', 2.25, .7, 1.35], ['bucket', 1.7, -.8, .7], ['bottles', -1.8, -.2, .9]]
   },
   {
@@ -367,6 +369,9 @@ export function districtSets(island: IslandData): DistrictSet[] {
         // Reserve the south mowing lawn, western hay-towing lane, stack pad
         // and demolition tower, including room to turn with a crate attached.
         const localX = (px - centre.x) / scale, localZ = (pz - centre.z) / scale, margin = radius / scale;
+        // Leave the gnome start, flag variants and the goat's towing turn clear.
+        if (site.district === 'whispering-pines' && localX + margin > -10 && localX - margin < 42 &&
+          localZ + margin > -2 && localZ - margin < 30) return;
         if ((site.name === 'Orchard picking row' || site.name === 'Orchard packing yard') && (localZ + margin > 31 ||
           (localX + margin > -34 && localX - margin < 5))) return;
         const addedCraneDressing = site.name === 'Cable laydown bay' || site.name === 'Depot inspection lane';
@@ -436,7 +441,8 @@ export function districtSets(island: IslandData): DistrictSet[] {
       const count = Math.max(1, ring * 7);
       for (let j = 0; j < count; j++) {
         const a = (j / count) * Math.PI * 2 + ring * .63;
-        const pieces = trySite(ax + Math.cos(a) * ring * 2.5 * scale, az + Math.sin(a) * ring * 2.5 * scale);
+        const reach = ring * 2.5 * scale;
+        const pieces = trySite(ax + Math.cos(a) * reach, az + Math.sin(a) * reach);
         if (!pieces) continue;
         const approach = approachTo(pieces);
         if (!approach) continue;
@@ -464,13 +470,50 @@ const surfaces = {
   fishBasket: 'wood', farmWagon: 'wood', sandShelter: 'soft', oar: 'wood', siteFence: 'metal',
   trafficStand: 'metal', parkBench: 'wood', openTent: 'soft',
   fieldRepair: 'wood', headGate: 'metal',
-} as const satisfies Record<DistrictModel, NonNullable<PropColliderDescriptor['surface']>>;
+} as const satisfies Record<keyof typeof models, NonNullable<PropColliderDescriptor['surface']>>;
+
+export function districtPieceId(set: DistrictSet, index: number): string {
+  return 'kit-' + set.district + '-' + set.name + '-' + index;
+}
+
+/** Fit rigid bases to the final terrain triangles and the district's rendered floor. */
+export function seatReservePieces(island: IslandData): void {
+  const scale = island.size / 600;
+  const shapes = new Map(island.colliders.flatMap(c => c.shape === 'heightfield' ? [] : [[c.id, c] as const]));
+  const yard = island.pois.find(p => p.id === 'crane-yard')!.center;
+  for (const set of [...(island.districtSets ?? []), ...(island.streets ?? []).flatMap(street => street.courts)]) {
+    const tiled = ['downtown-bleatsville', 'baa-ardwalk', 'the-dam'].includes(set.district);
+    for (const [i, p] of set.pieces.entries()) {
+      if (!isReserveModel(p.model)) continue;
+      const shape = shapes.get(districtPieceId(set, i))!;
+      if (p.mount) {
+        const host = set.pieces.find(piece => piece.model === p.mount!.model)!;
+        const offset = new Vector3(p.bottom.x - host.bottom.x, p.mount.height * scale, p.bottom.z - host.bottom.z);
+        offset.applyEuler(new Euler(0, -host.yaw, 0));
+        offset.applyEuler(new Euler(host.pitch ?? 0, host.yaw, host.roll ?? 0, 'YXZ')).add(host.bottom);
+        Object.assign(p.bottom, offset);
+        shape.transform.rotationX = p.pitch = host.pitch ?? 0;
+        shape.transform.rotationZ = p.roll = host.roll ?? 0;
+        continue;
+      }
+      const { x, z } = p.bottom, span = collision[p.model].span;
+      const apron = set.district === 'crane-yard' && Math.abs(x - yard.x) < 40 * scale && Math.abs(z - yard.z) < 36 * scale;
+      const finish = (apron ? .075 : tiled ? .037 : 0) * scale;
+      const depth = span[2]! * p.length * .4;
+      const footing = axleFooting((u, v) => terrainFaceHeight(island, u, v) + finish, x, z,
+        p.yaw, span[0]! * p.length * .4, -depth, depth);
+      p.bottom.y = footing.y;
+      shape.transform.rotationX = p.pitch = footing.pitch;
+      shape.transform.rotationZ = p.roll = footing.roll;
+    }
+  }
+}
 
 export function districtSetColliders(sets: DistrictSet[]): PropColliderDescriptor[] {
   return sets.flatMap(set => set.pieces.map((p, i) => {
     const model = collision[p.model], length = p.length;
     return {
-      id: 'kit-' + set.district + '-' + set.name + '-' + i, shape: 'trimesh' as const, surface: surfaces[p.model],
+      id: districtPieceId(set, i), shape: 'trimesh' as const, surface: isReserveModel(p.model) ? reserveSurface(p.model) : surfaces[p.model],
       transform: { position: p.bottom, rotationY: p.yaw, rotationX: p.pitch, rotationZ: p.roll }, body: { type: 'static' as const },
       size: { x: model.span[0]! * length, y: model.span[1]! * length, z: model.span[2]! * length },
       vertices: Float32Array.from(model.vertices, n => n * length / 4096), indices: Uint32Array.from(model.indices)

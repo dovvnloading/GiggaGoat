@@ -10,6 +10,7 @@ import { roadRibbonData } from './road-ribbons';
 import { STREET_PLANS } from './neighborhood-plans';
 import { visibleGeometryParts } from './visible-geometry';
 import type { TerrainFrustum } from './terrain-frustum';
+import { streetSection } from './tree-paving';
 
 interface Finish { lane: number; edge: number; walk: number; joint: number }
 const village = { lane: 0x87918d, edge: 0xd2c7ac, walk: 0xddcdb1, joint: 0xb7aa90 };
@@ -33,11 +34,7 @@ type Floor = { positions: number[]; supportIndices: number[] };
 const cached = new WeakMap<IslandData, { sections: Paving[]; ramps: Floor }>();
 
 function streetEdges(points: readonly Vec2[]) {
-  return points.map((p, i) => {
-      const a = points[Math.max(0, i - 1)]!, b = points[Math.min(i + 1, points.length - 1)]!;
-      const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
-      return (offset: number): Vec2 => ({ x: p.x + dz / length * offset, z: p.z - dx / length * offset });
-  });
+  return points.map((_, i) => (offset: number) => streetSection(points, i, offset));
 }
 
 /** Use the same fitted approach surfaces for the artwork and the goat's footing. */
@@ -47,8 +44,7 @@ export function neighborhoodPaving(island: IslandData) {
   const scale = island.size / 600;
   const streets = island.streets ?? [];
   const sections: Paving[] = [], ramps: Floor = { positions: [], supportIndices: [] };
-  const regional = routeBoundary(['road', 'trail'].map(type =>
-    roadRibbonData(island, type as 'road' | 'trail')), scale);
+  const regional = routeBoundary([roadRibbonData(island, 'road')], scale);
   // A carriageway owns its junction with a sidewalk. Where two lanes meet,
   // the through street comes first in the street plan.
   function outline(street: NeighborhoodStreet, half: number): Floor {
@@ -221,8 +217,22 @@ export function neighborhoodPaving(island: IslandData) {
       function at(i: number, side: number): Vec2 {
         return { x: walk.from.x + dx * i / steps + side * nx, z: walk.from.z + dz * i / steps + side * nz };
       }
-      for (let i = 0; i < steps; i++)
-        face(at(i,-1), at(i+1,-1), at(i,1), at(i+1,1), paint.walk, .067, i % 2 ? .98 : 1);
+      for (let i = 0; i < steps; i++) {
+        const shopApron = street.district === 'downtown-bleatsville' && walk.width > 5.2 * scale;
+        if (!shopApron) {
+          face(at(i,-1), at(i+1,-1), at(i,1), at(i+1,1), paint.walk, .067, i % 2 ? .98 : 1);
+          continue;
+        }
+        const center = Math.min(.38, 1.45 * scale / across), lip = Math.min(.13, .15 * scale / across);
+        if (i >= steps - 1) face(at(i,-1), at(i+1,-1), at(i,1), at(i+1,1), 0xb5a388, .064, i % 2 ? .96 : 1);
+        else face(at(i,-center - lip), at(i+1,-center - lip), at(i,center + lip), at(i+1,center + lip),
+          0xb5a388, .064);
+        paintOnly = true;
+        face(at(i,-center), at(i+1,-center), at(i,center), at(i+1,center), 0xe0cbb2, .073, i % 2 ? .94 : 1);
+        for (const side of [-1, 1]) face(at(i, side * center), at(i+1, side * center),
+          at(i, side * (center + lip)), at(i+1, side * (center + lip)), 0xab8067, .074);
+        paintOnly = false;
+      }
     }
 
     // Stone skirting closes the downhill edge of painted facades on sloping lots.

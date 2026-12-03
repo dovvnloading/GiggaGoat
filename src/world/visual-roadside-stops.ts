@@ -17,6 +17,7 @@ export function paintRoadsideGravel(shader: THREE.WebGLProgramParametersWithUnif
       (bx+shift).toFixed(2)+','+bz.toFixed(2)+'))';
   }).reduce((a,b) => 'min('+a+','+b+')');
   const meadow = stops.findIndex(s => s.plan.id === 'meadow-picnic');
+  const yard = stops.findIndex(s => s.plan.id === 'yard-layby');
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
 uniform vec4 uRoadsideFrames[${stops.length}];
 uniform float uRoadsideSides[${stops.length}];
@@ -33,7 +34,8 @@ vec3 roadsideGravel(vec3 ground, vec2 world, float scale) {
     if (dot(delta, delta) > 660.0) continue;
     float along = dot(delta, frame.zw);
     float across = dot(delta, vec2(-frame.w, frame.z)) * uRoadsideSides[i];
-    float lane = min(${laneHalfWidth.toFixed(2)} - abs(along), min(across - ${laneStart.toFixed(2)}, ${laneEnd.toFixed(2)} - across));
+    float flare = i == ${yard} ? 1.5 * (1.0 - smoothstep(3.2, 8.5, across)) : 0.0;
+    float lane = min(${laneHalfWidth.toFixed(2)} + flare - abs(along), min(across - ${laneStart.toFixed(2)}, ${laneEnd.toFixed(2)} - across));
     float pad = 1.0 - length(vec2(along / ${padAlongRadius.toFixed(2)}, (across - ${padAcrossCentre.toFixed(2)}) / ${padAcrossRadius.toFixed(2)}));
     float edge = max(lane, pad * ${padAcrossRadius.toFixed(2)});
     float mask = smoothstep(-0.35, 0.52, edge);
@@ -77,6 +79,8 @@ export function buildRoadsideSigns(island: IslandData): THREE.Mesh | null {
     const sign = island.props.find(p => p.id === 'street-' + street.id + '-sign');
     if (sign) signs.push({ sign, title: street.name.toUpperCase(), colour: '#32564e', side: 0 });
   }
+  const plaza = island.props.find(prop => prop.id === 'downtown-fountain-square-wayfinder');
+  if (plaza) signs.push({ sign: plaza, title: 'FOUNTAIN SQUARE', colour: '#315860', side: 1 });
   if (!signs.length) return null;
   const canvas = document.createElement('canvas');
   const width = 512, height = 128;

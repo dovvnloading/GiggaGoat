@@ -94,13 +94,24 @@ describe('Billy Isle deterministic world generation', () => {
     for (const road of island.roads) {
       const start = island.pois.find(p => p.id === road.from)!.center;
       const end = island.pois.find(p => p.id === road.to)!.center;
+      const first = road.points[0]!, last = road.points.at(-1)!;
       // The short Crane Yard spur connects a ring junction to the front gate,
       // rather than crossing the fence to either POI centre.
-      if (road.id !== 'crane-yard-gate-spur') {
-        expect(Math.hypot(road.points[0]!.x - start.x, road.points[0]!.z - start.z))
-          .toBeLessThan(0.01);
-        expect(Math.hypot(road.points[road.points.length - 1]!.x - end.x,
-          road.points[road.points.length - 1]!.z - end.z)).toBeLessThan(0.01);
+      if (road.id === 'lighthouse-mainland-entry') {
+        const cape = island.roads.find(route => route.to === 'old-lighthouse' && route !== road)!;
+        const firstBridge = cape.points.findIndex(point => point.bridge);
+        const landing = cape.points[firstBridge - 1]!;
+        expect(Math.hypot(first.x - landing.x, first.z - landing.z)).toBeLessThan(.01);
+        expect(island.roads.some(route => route.type === 'road' && route.points.some(point =>
+          Math.hypot(last.x - point.x, last.z - point.z) < .01))).toBe(true);
+      } else if (road.id !== 'crane-yard-gate-spur') {
+        expect(Math.hypot(first.x - start.x, first.z - start.z)).toBeLessThan(.01);
+        if (road.to === 'old-lighthouse') {
+          expect(Math.hypot(last.x - end.x, last.z - end.z)).toBeGreaterThan(5);
+          expect(Math.hypot(last.x - end.x, last.z - end.z)).toBeLessThan(10);
+        } else {
+          expect(Math.hypot(last.x - end.x, last.z - end.z)).toBeLessThan(.01);
+        }
       }
       for (let i = 1; i < road.points.length; i++) {
         const a = road.points[i - 1]!, b = road.points[i]!;

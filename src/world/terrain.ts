@@ -49,6 +49,23 @@ export function terrainFaceHeight(island: IslandData, x: number, z: number): num
 
 export { terrainFaceHeight as terrainSurfaceHeight };
 
+/** Continue the terrain along the same banks as the rendered offshore skirt. */
+export function seabedHeight(island: IslandData, x: number, z: number): number {
+  const half = island.size / 2, scale = island.size / 600;
+  const reach = Math.max(Math.abs(x), Math.abs(z));
+  if (reach <= half) return terrainFaceHeight(island, x, z);
+  const edge = half / reach;
+  const shallows = island.seaLevel - 10 * scale;
+  const outer = half * 1.35;
+  if (reach <= outer) {
+    const height = gridSample(island, x * edge, z * edge) - .05 * scale;
+    return lerp(height, shallows, (reach - half) / (outer - half));
+  }
+  const rayScale = Math.hypot(x, z) / reach;
+  return lerp(shallows, island.seaLevel - 40 * scale,
+    clamp((reach - outer) * rayScale / (island.size * 4 - outer * rayScale), 0, 1));
+}
+
 export interface BeachGrade { index: number; surveyed: number; finished: number }
 
 export function makeTerrain(seed: string | number, size: number, resolution: number, deferredBeach?: BeachGrade[]): Float32Array {
@@ -193,6 +210,16 @@ export function sculptLighthouseSeaCave(
   });
 }
 
+export function sculptWreckReef(island: IslandData, wreck: Vec2): void {
+  const scale = island.size / 600;
+  visitDisc(island, wreck.x + 2 * scale, wreck.z, 15 * scale, (height, x, z) => {
+    const distance = Math.hypot((x - wreck.x - 2 * scale) / (11.8 * scale), (z - wreck.z) / (5.2 * scale));
+    const mix = 1 - smoothstep(.55, 1.38, distance);
+    const crust = .45 + .44 * Math.sin(x / scale * .66 + z / scale * .53);
+    return lerp(height, Math.max(height, (crust - .35 * distance) * scale), mix);
+  });
+}
+
 export const MOUNTAIN_CAVE_ANCHOR = { x: 57, z: 2 } as const;
 
 /** A continuous landing below the Mt. Gigga rock arch and through its mouth. */
@@ -290,6 +317,28 @@ export function carveWater(
     return lerp(h, Math.min(h, level - 3.2 + 5 * Math.max(0, d - 0.85)),
       1 - smoothstep(0.93, 1.38, d));
   });
+}
+
+/** Keep the tidal channel wet across the finished beach, including at low tide. */
+export function finishRiverMouth(island: IslandData): void {
+  const a = island.river.at(-3)!, b = island.river.at(-2)!, c = island.river.at(-1)!;
+  const scale = island.size / 600, cell = island.size / (island.resolution - 1);
+  const coast = { x: lerp(a.x, b.x, .49), z: lerp(a.z, b.z, .49) };
+  const feather = Math.max(2 * scale, cell);
+  const carve = (from: Vec2, to: Vec2, start: boolean) => {
+    visitDisc(island, (from.x + to.x) / 2, (from.z + to.z) / 2,
+      Math.hypot(from.x - to.x, from.z - to.z) / 2 + 8 * scale + 2 * feather,
+      (height, x, z) => {
+        const { distance, t } = segmentProjection({ x, z }, from, to);
+        const bank = 5.5 * scale + feather;
+        const reach = start ? smoothstep(0, .72, t) : 1;
+        const strength = reach * (1 - smoothstep(bank, bank + feather, distance));
+        const floor = island.seaLevel - lerp(.65, 1.8, t) * scale;
+        return lerp(height, Math.min(height, floor), strength);
+      });
+  };
+  carve(coast, b, true);
+  carve(b, c, false);
 }
 
 /** Stamp each sampled road segment, preserving the channel beneath a bridge. */

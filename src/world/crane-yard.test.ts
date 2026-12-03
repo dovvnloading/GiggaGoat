@@ -7,6 +7,7 @@ import { buildRapierColliders, createWorldScene, generateIsland, heightAt } from
 import { CRANE_RAMP_GUARD_PREFIX, CRANE_SWITCHBACK_PREFIX, CRANE_YARD_PLAN } from './crane-yard';
 import { buildPropVisuals } from './visual-props';
 import { PROP_LIBRARY_MODELS } from './library-props';
+import { footprintOverlaps } from './footprints';
 import type { IslandData, PropDescriptor } from './types';
 
 function yardProps(island: IslandData): PropDescriptor[] {
@@ -44,7 +45,25 @@ describe('Crane Yard concept-art construction site', () => {
     expect(compatTower).toHaveLength(1);
     expect(compatTower[0]!.collidable).toBe(false);
     expect(compatTower[0]!.size.x).toBeLessThan(island.size / 600 * 0.1);
-    expect(props.filter(p => p.kind === 'yard-scaffold')).toHaveLength(2);
+    const frames = props.filter(p => p.kind === 'yard-scaffold');
+    const landings = props.filter(p => p.kind === 'concrete-slab' && p.size.x === 9.5);
+    const rails = props.filter(p => p.kind === 'safety-rail');
+    const cones = props.filter(p => p.kind === 'cone');
+    const footprint = (p: PropDescriptor) => ({
+      ...p.transform.position, sx: p.size.x, sz: p.size.z, yaw: p.transform.rotationY,
+    });
+    expect(frames).toHaveLength(2);
+    expect(landings).toHaveLength(3);
+    expect(rails.filter(p => p.id.startsWith('crane-yard-scaffold-landing-guard-'))).toHaveLength(9);
+    for (const cage of frames) {
+      expect([...slabs, ...landings, ...rails, ...cones]
+        .filter(p => footprintOverlaps(footprint(cage), footprint(p)))).toEqual([]);
+    }
+    for (const [index, p] of landings.entries()) {
+      const floor = slabs[index]!;
+      expect(p.transform.position.z - p.size.z / 2).toBeCloseTo(floor.transform.position.z + floor.size.z / 2);
+      expect(p.transform.position.y + p.size.y / 2).toBeCloseTo(floor.transform.position.y + floor.size.y / 2);
+    }
     const towerCentre = rel(island, slabs[0]!);
     expect(towerCentre.x).toBeCloseTo(CRANE_YARD_PLAN.tower.x);
     expect(towerCentre.z).toBeCloseTo(CRANE_YARD_PLAN.tower.z);
@@ -167,7 +186,7 @@ describe('Crane Yard concept-art construction site', () => {
     ] as const;
     const conePositions = [
       [-25, 18], [-19, 18], [-13, 18], [-7, 18], [0, 18], [7, 18],
-      [10, 27], [29, 28], [35, 28], [-31, 11], [-29, 3],
+      [10, 27], [29, 28], [35, 28], [-31, 13.6], [-29, 3],
       [13, -20], [28, -20], [12, 3], [30, -4],
     ] as const;
     for (const size of [600, 900]) {

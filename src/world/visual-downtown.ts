@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { IslandData, PropDescriptor, PropKind, Vec3 } from './types';
 import { gridSample } from './terrain';
 import { roundOakArtCenterY } from './visual-tree-grounding';
+import { decorativeTreeSeat } from './tree-paving';
 import { publicAssetUrl } from './public-assets';
 import { bakeLibraryGeometry, createLanternLampInstances, instanceStreetFacades,
   type LanternLampBatch, type HoofPlacement } from './visual-hoofington';
@@ -114,7 +115,7 @@ export const DOWNTOWN_ROOF_MOUNTS: Record<Exclude<DowntownBuildingModel, 'highri
   boutique: { ac: { x: -1.75, y: 5.950, z: 0 }, tank: { x: .25, y: 5.950, z: -1.75 } },
   arcade: { ac: { x: 0, y: 3.689, z: -1.81 } },
   townhouse: { ac: { x: 0, y: 6.825, z: -1.81 } },
-  brickHouse: { ac: { x: 0, y: 9.957, z: -.73 } },
+  brickHouse: { ac: { x: 0, y: 6.5, z: -4.41 } },
   kayHouse: { ac: { x: 0, y: 5.950, z: 1.5 }, tank: { x: 0, y: 5.950, z: -1.5 } },
 };
 
@@ -242,6 +243,7 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
   const scale = island.size / 600;
   const recordLot = noniStorefront(island);
   const plan: DowntownPlacement[] = [];
+  const seatTree = decorativeTreeSeat(island);
   let flowerIndex = 0, bushIndex = 0, oakIndex = 0;
   for (const source of island.props) {
     if ((source.poiId ?? source.streetDistrict) !== 'downtown-bleatsville' || source.body.type === 'dynamic') continue;
@@ -273,7 +275,11 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
   function scatter(model: DowntownModel, dx: number, dz: number,
     sx: number, sy: number, sz: number, yaw = 0,
     y?: number, wall?: number): void {
-    const x = centre.x + dx * scale, z = centre.z + dz * scale;
+    const origin = { x: centre.x + dx * scale, z: centre.z + dz * scale };
+    const oak = OAK_VARIANTS.some(variant => variant === model);
+    const seat = oak ? seatTree(origin, sx * scale, sz * scale, yaw) : origin;
+    if (!seat) return;
+    const { x, z } = seat;
     if (SCENERY_MODELS.has(model) &&
         isInsideDowntownInfillFootprint(island, x, z)) return;
     const h = sy * scale;
@@ -281,7 +287,7 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
     const size = { x: sx * scale, y: h, z: sz * scale };
     plan.push({
       model, position, size,
-      treeCenterY: OAK_VARIANTS.some(variant => model === variant) ? roundOakArtCenterY(island, position, size) : undefined,
+      treeCenterY: oak ? roundOakArtCenterY(island, position, size) : undefined,
       yaw, ...(wall === undefined ? {} : { wall }),
     });
   }
@@ -314,7 +320,7 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
   }
   scatter('bread', -12.85, 32.8, 2.7, 2.05, 1.2, Math.PI / 2);
   scatter('produce', 20.3, 51.2, 2.2, 1.85, 1.2, -Math.PI / 2);
-  scatter('clothes', 12.65, 37.7, 2.2, 2.4, 1.5, -Math.PI / 2);
+  scatter('clothes', 12.65, 40.5, 2.2, 2.4, 1.5, -Math.PI / 2);
   for (const dz of [5, 22]) {
     scatter('cone', -2.1, dz, 0.45, 0.7, 0.45);
     scatter('cone', 2.2, dz + 1.4, 0.45, 0.7, 0.45);
@@ -413,6 +419,25 @@ export function buildDowntownVisuals(
   const fullyHidden = new Set<PropKind>();
   const city = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
   const scale = island.size / 600;
+  const entry = island.props.filter(prop => prop.id.startsWith('downtown-fountain-square-entry-'));
+  if (entry.length === 2) {
+    const [left, right] = entry as [PropDescriptor, PropDescriptor];
+    const p = left.transform.position, q = right.transform.position;
+    const crest = Math.min(p.y + left.size.y / 2, q.y + right.size.y / 2);
+    const span = Math.abs(q.x - p.x);
+    const outline = new THREE.Shape();
+    outline.moveTo(-span / 2, 0);
+    outline.quadraticCurveTo(0, 4.7 * scale, span / 2, 0);
+    outline.lineTo(span / 2, -.31 * scale);
+    outline.quadraticCurveTo(0, 4.0 * scale, -span / 2, -.31 * scale);
+    outline.closePath();
+    const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(outline, {
+      depth: .26 * scale, bevelEnabled: false, curveSegments: 10,
+    }), new THREE.MeshToonMaterial({ color: 0x5d7771, side: THREE.DoubleSide }));
+    arch.name = 'downtown-fountain-square-arch';
+    arch.position.set((p.x + q.x) / 2, crest - .23 * scale, (p.z + q.z) / 2 - .13 * scale);
+    group.add(arch);
+  }
   let disposed = false, shadowChanged = false;
   let districtLod: DistrictLod | undefined;
   let streetFacades: ReturnType<typeof instanceStreetFacades<DowntownModel>> | undefined;

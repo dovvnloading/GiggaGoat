@@ -1,6 +1,7 @@
-import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshToonMaterial } from 'three';
+import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial, MeshToonMaterial, SphereGeometry } from 'three';
 import type { IslandData, PropDescriptor } from './types';
-import { boardwalkShoreEntry } from './boardwalk';
+import { boardwalkBerths, boardwalkPierDecks, boardwalkShoreEntry, SPLASH_DIVE_BOARD_ID } from './boardwalk';
+import { accessPathVisual } from './visual-access-path';
 import { TOON_RAMP } from './visual-props';
 
 // The timber profile and paint from public/assets/library/custom/baaardwalk/pier-rail.glb.
@@ -168,7 +169,7 @@ export function buildBoardwalkRailVisuals(island: IslandData) {
     { rails: sideRails.filter(prop => prop.transform.position.x > middle.x), side: true },
   ];
 
-  const parts: RailPart[] = [];
+  const parts: RailPart[] = [], deckTrim: RailPart[] = [];
   const replacedIds = new Set<string>();
   for (const run of runs) {
     // The corners have intentional openings. Only join the straight runs where
@@ -183,6 +184,29 @@ export function buildBoardwalkRailVisuals(island: IslandData) {
     replacedIds.add(rail.id);
   }
   appendShoreEntry(parts, island);
+  const scale = island.size / 600;
+  const main = boardwalkPierDecks(island).find(prop => prop.kind === 'pier');
+  const trim = (x: number, y: number, z: number, w: number, d: number, color: number) => {
+    const matrix = new Matrix4().makeScale(w, .025 * scale, d);
+    matrix.setPosition(x, y, z);
+    deckTrim.push({ matrix, colour: new Color(color) });
+  };
+  if (main) {
+    const { x, y, z } = main.transform.position;
+    const join = z + main.size.z / 2 - .5 * scale, surface = y + main.size.y / 2;
+    for (let board = 0; board < 4; board++) {
+      trim(x, surface + .027 * scale, join + (board - 1.5) * .45 * scale,
+        main.size.x, .45 * scale, [0xb37b50, 0xba865b, 0xb0784e, 0xb88455][board]!);
+    }
+    const dive = island.props.find(prop => prop.id === SPLASH_DIVE_BOARD_ID);
+    if (dive) for (const edge of [-1, 1]) {
+      const p = dive.transform.position;
+      trim(p.x - 1.8 * scale, surface + .033 * scale, p.z + edge * 1.15 * scale,
+        6.8 * scale, .22 * scale, 0xd9e4d7);
+      trim(p.x + 1.7 * scale, surface + .035 * scale, p.z + edge * .52 * scale,
+        .24 * scale, .95 * scale, 0xe1ac52);
+    }
+  }
 
   if (!parts.length) return null;
   const mesh = new InstancedMesh(new BoxGeometry(), new MeshToonMaterial({ gradientMap: TOON_RAMP }),
@@ -193,5 +217,44 @@ export function buildBoardwalkRailVisuals(island: IslandData) {
   }
   mesh.name = 'baaardwalk-painted-rails';
   mesh.computeBoundingSphere();
-  return { mesh, replacedIds };
+  const trimMesh = new InstancedMesh(mesh.geometry, mesh.material, deckTrim.length + 1);
+  trimMesh.name = 'baa-ardwalk-pier-seam-and-arrival-trim';
+  deckTrim.forEach(({ matrix, colour }, i) => {
+    trimMesh.setMatrixAt(i, matrix);
+    trimMesh.setColorAt(i, colour);
+  });
+  const posts = island.props.filter(prop => prop.id.startsWith('baa-ardwalk-entry-gate-'));
+  if (posts.length === 2) {
+    const [{ transform: { position: a } }, { transform: { position: b } }] = posts as [PropDescriptor, PropDescriptor];
+    const matrix = new Matrix4().makeScale(Math.abs(b.x - a.x) + .5 * scale, .34 * scale, .42 * scale);
+    matrix.setPosition((a.x + b.x) / 2, a.y + 2.45 * scale, (a.z + b.z) / 2);
+    trimMesh.setMatrixAt(deckTrim.length, matrix);
+    trimMesh.setColorAt(deckTrim.length, new Color(0xb45d4c));
+  } else trimMesh.count--;
+  trimMesh.computeBoundingSphere();
+  const boarding = boardwalkBerths(island);
+  const berths = boarding.length ? [accessPathVisual('baa-ardwalk-boarding-docks',
+    boarding.map(berth => berth.sections), boarding.flatMap(berth => berth.guards), .32 * scale, scale, 0x9a6d4a, 0xcfd9cf,
+    boarding.flatMap(berth => berth.piles.map(({ size, transform: { position } }) => ({
+      geometry: new BoxGeometry(size.x, size.y, size.z).translate(position.x, position.y, position.z), color: 0x79533a,
+    }))))] : [];
+  const wheel = island.props.find(prop => isBoardwalk(prop) && prop.kind === 'ferris-wheel');
+  let wheelLights: InstancedMesh | undefined;
+  if (wheel) {
+    const p = wheel.transform.position;
+    const points = 48;
+    const bulbs = new SphereGeometry(.12 * scale, 5, 4);
+    wheelLights = new InstancedMesh(bulbs, new MeshBasicMaterial({ color: 0xfad79b }), points * 2);
+    wheelLights.name = 'baaardwalk-ferris-rim-lights';
+    const hubY = p.y + .736 * scale;
+    for (const side of [-1, 1]) for (let i = 0; i < points; i++) {
+      const a = i / points * 2 * Math.PI, radius = 12.25 * scale;
+      const matrix = new Matrix4().makeTranslation(p.x + radius * Math.cos(a),
+        hubY + radius * Math.sin(a), p.z + side * 1.15 * scale);
+      wheelLights.setMatrixAt((side > 0 ? points : 0) + i, matrix);
+      wheelLights.setColorAt((side > 0 ? points : 0) + i, new Color(i % 4 === 0 ? 0xff9b6a : 0xffe1a7));
+    }
+    wheelLights.computeBoundingSphere();
+  }
+  return { mesh, berths, trimMesh, wheelLights, replacedIds };
 }

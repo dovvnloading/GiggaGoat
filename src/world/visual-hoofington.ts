@@ -5,6 +5,7 @@ import type { IslandData, PropDescriptor, PropKind, Vec3 } from './types';
 import { gridSample } from './terrain';
 import { hoofingtonFieldStacks } from './hoofington-entrances';
 import { roundOakArtCenterY, treeArtCenterY } from './visual-tree-grounding';
+import { decorativeTreeSeat } from './tree-paving';
 import { smoothstep } from './random';
 import { publicAssetUrl } from './public-assets';
 import { fitLibraryModel, isAuthoredLibraryAsset, libraryPlacementBounds } from './library-fit';
@@ -99,6 +100,7 @@ export function makeHoofingtonPlacements(island: IslandData): HoofPlacement[] {
   const farm = island.pois.find(p => p.id === 'hoofington')!.center;
   const scale = island.size / 600;
   const plan: HoofPlacement[] = [];
+  const seatTree = decorativeTreeSeat(island);
   let flowerIndex = 0, bushIndex = 0, oakIndex = 0;
   const treeCenterY = (model: HoofModel, position: Vec3, size: Vec3): number | undefined => {
     // The native pine uses a uniform fit with its full floor at -0.50.
@@ -152,7 +154,11 @@ export function makeHoofingtonPlacements(island: IslandData): HoofPlacement[] {
   function scatter(model: HoofModel, dx: number, dz: number,
     width: number, height: number, depth: number,
     yaw = 0): void {
-    const x = farm.x + dx * scale, z = farm.z + dz * scale;
+    const origin = { x: farm.x + dx * scale, z: farm.z + dz * scale };
+    const seat = OAK_VARIANTS.some(variant => variant === model)
+      ? seatTree(origin, width * scale, depth * scale, yaw) : origin;
+    if (!seat) return;
+    const { x, z } = seat;
     const h = height * scale;
     const position = { x, y: gridSample(island, x, z) + h / 2, z };
     const size = { x: width * scale, y: h, z: depth * scale };
@@ -291,7 +297,8 @@ export function bakeLibraryGeometry<Model extends string>(
     const roofColor = !allowPaint || placement.roof === undefined
       ? null : roof.setHex(placement.roof).clone();
     const upperPaint = placement.upperPaint?.map(colour => new THREE.Color(colour));
-    quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), placement.yaw + fit.yaw);
+    const roll = placement.model === 'fence' ? placement.source?.transform.rotationZ ?? 0 : 0;
+    quat.setFromEuler(new THREE.Euler(0, placement.yaw + fit.yaw, roll, 'YXZ'));
     root.traverse(object => {
       if (!(object instanceof THREE.Mesh) || !matchesStorefront(object, placement.storefront)) return;
       const mesh = object;

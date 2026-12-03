@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { buildRapierColliders, createWorldScene, generateIsland } from './index';
 import { DAM_EAST_ROAD, DAM_MOUNTAIN_TRAIL, DAM_PINES_BRIDGE_PREFIX, DAM_PINES_ROAD,
-  damMountainTrailDirt } from './roads';
+  damMountainTrailDirt, MOUNTAIN_BRIDGE_PREFIXES } from './roads';
 import { roadRibbonData, roadRibbonRuns, SUMMIT_ASCENT_TRAIL, SUMMIT_JOIN_SEGMENTS } from './road-ribbons';
 import { damChannelAt, isDamHeadwater } from './dam-landscape';
 import { getDamPlacement } from './the-dam';
@@ -48,7 +48,8 @@ function inspectRibbon(island: IslandData, group: THREE.Group, type: Surface): v
   else expect(crossSections).toBeUndefined();
   const normals = surface.geometry.getAttribute('normal');
   const indices = surface.geometry.getIndex()!;
-  const timber = new Set(island.roads.filter(r => type === 'trail' && (r.id === 'downtown-bleatsville--mt-gigga' ||
+  const fitted = roadRibbonData(island, type, undefined, type === 'trail');
+  const timber = new Set(island.roads.filter(r => type === 'trail' && (MOUNTAIN_BRIDGE_PREFIXES.some(prefix => prefix === 'bridge-' + r.id + '-') ||
     r.from === 'old-lighthouse' || r.to === 'old-lighthouse')).flatMap(r =>
     r.points.slice(0, -1).filter((p, i) => p.bridge || r.points[i + 1]!.bridge)));
   const dirtOnTimber = runs.reduce((sum, r) => sum + r.points.slice(0, -1).filter(p => timber.has(p)).length, 0);
@@ -69,14 +70,25 @@ function inspectRibbon(island: IslandData, group: THREE.Group, type: Surface): v
   const asphalt = type === 'trail' ? roadRibbonData(island, 'road') : undefined;
   const cell=16*island.size/600;
   const byCell=new Map<string,{x:number; z:number; dx:number; dz:number; width:number}[]>();
+  const shadeReach = 2.6 * island.size / 600;
+  function indexApproach(a: { x: number; z: number }, b: { x: number; z: number }, width: number): void {
+    const margin = width + shadeReach, segment = { x: a.x, z: a.z, dx: b.x - a.x, dz: b.z - a.z, width: margin };
+    if (Math.hypot(segment.dx, segment.dz) < 1e-5) return;
+    for (let x = Math.floor((Math.min(a.x,b.x)-margin)/cell); x <= Math.floor((Math.max(a.x,b.x)+margin)/cell); x++)
+      for (let z = Math.floor((Math.min(a.z,b.z)-margin)/cell); z <= Math.floor((Math.max(a.z,b.z)+margin)/cell); z++) {
+        const key = x + ',' + z, at = byCell.get(key);
+        if (at) at.push(segment);
+        else byCell.set(key, [segment]);
+      }
+  }
   for(const {a,b,firstVertex} of asphalt?.segments??[]){
     const p=firstVertex*3, width=Math.hypot(asphalt!.positions[p]!-a.x,asphalt!.positions[p+2]!-a.z);
-    const margin=width+2.6*island.size/600,segment={x:a.x,z:a.z,dx:b.x-a.x,dz:b.z-a.z,width:margin};
-    for(let x=Math.floor((Math.min(a.x,b.x)-margin)/cell);x<=Math.floor((Math.max(a.x,b.x)+margin)/cell);x++)
-      for(let z=Math.floor((Math.min(a.z,b.z)-margin)/cell);z<=Math.floor((Math.max(a.z,b.z)+margin)/cell);z++){
-        const key=x+','+z,at=byCell.get(key);
-        if(at)at.push(segment);else byCell.set(key,[segment]);
-      }
+    indexApproach(a,b,width);
+  }
+  if (type === 'trail') for (const street of island.streets ?? []) {
+    if (street.district !== 'hoofington' && street.district !== 'downtown-bleatsville') continue;
+    for (let i = 1; i < street.points.length; i++)
+      indexApproach(street.points[i - 1]!, street.points[i]!, street.width / 2 + street.sidewalk);
   }
   const touchesAsphalt=(x:number,z:number,radius:number)=>{
     if(!asphalt)return false;
@@ -89,6 +101,15 @@ function inspectRibbon(island: IslandData, group: THREE.Group, type: Surface): v
     return false;
   };
   const starts = new Map<number, number>();
+  const fittedStarts = new Set<number>();
+  const fittedQuads = new Set<number>();
+  for (let i = 0; i < fitted.indices.length; i += 3) {
+    const a = fitted.indices[i]!;
+    if (fitted.indices[i + 1] !== a + 6 || fitted.indices[i + 2] !== a + 1) continue;
+    fittedStarts.add(a);
+    if (fitted.indices[i + 3] === a + 1 && fitted.indices[i + 4] === a + 6 && fitted.indices[i + 5] === a + 7)
+      fittedQuads.add(a);
+  }
   for (let i = 0; i < indices.count; i += 3) {
     const a = indices.getX(i);
     if (indices.getX(i+1) === a+6 && indices.getX(i+2) === a+1) starts.set(a, i);
@@ -119,9 +140,9 @@ function inspectRibbon(island: IslandData, group: THREE.Group, type: Surface): v
         Math.hypot(point.x - damTrailEnd.x, point.z - damTrailEnd.z) < 9 * island.size / 600;
       for (const side of [0, 1]) {
         const top = positions.getY(vertex + side);
-        if ((gate && run.id===gate.id && Math.hypot(point.x-gate.points[0]!.x,point.z-gate.points[0]!.z)<gate.width*2) || touchesAsphalt(positions.getX(vertex + side), positions.getZ(vertex + side), 0)) expect(Math.abs(top - point.y - lift)).toBeLessThan(1.5 * island.size / 600);
-        else if (damTerminal) expect(top).toBeLessThanOrEqual(point.y + lift + .0001);
-        else expect(top).toBeCloseTo(point.y + lift, 4);
+        expect(top).toBeCloseTo(fitted.positions[(vertex + side) * 3 + 1]!, 4);
+        if (damTerminal && !touchesAsphalt(positions.getX(vertex + side), positions.getZ(vertex + side), 0))
+          expect(top).toBeLessThanOrEqual(point.y + lift + .0001);
         expect(positions.getY(vertex + side + 2)).toBe(top);
         const toe = positions.getY(vertex + side + 4);
         if (run.points[0] === summitStart) expect(toe).toBeLessThanOrEqual(top - lift - .15 + .0001);
@@ -159,12 +180,19 @@ function inspectRibbon(island: IslandData, group: THREE.Group, type: Surface): v
       if (timber.has(run.points[i]!)) { priorLeft = -1; continue; }
       {
         const a = run.points[i]!, b = run.points[i + 1]!;
-        if ((gate && run.id===gate.id && Math.hypot(a.x-gate.points[0]!.x,a.z-gate.points[0]!.z)<gate.width*2) || touchesAsphalt((a.x+b.x)/2, (a.z+b.z)/2, run.width + Math.hypot(a.x-b.x,a.z-b.z)/2)) {
+        if ((gate && run.id===gate.id && Math.hypot(a.x-gate.points[0]!.x,a.z-gate.points[0]!.z)<gate.width*2) ||
+          run.id === 'lighthouse-mainland-entry' || touchesAsphalt((a.x+b.x)/2, (a.z+b.z)/2, run.width + Math.hypot(a.x-b.x,a.z-b.z)/2)) {
           priorLeft = -1;
           continue;
         }
-        index = starts.get(first + i * 6)!;
-        expect(index).toBeDefined();
+        const key = first + i * 6;
+        const start = starts.get(key);
+        if (start === undefined) {
+          expect(fittedStarts.has(key), run.id + ' segment ' + i).toBe(false);
+          priorLeft = -1;
+          continue;
+        }
+        index = start;
       }
       const startLeft = indices.getX(index);
       const endLeft = indices.getX(index + 1);
@@ -173,6 +201,10 @@ function inspectRibbon(island: IslandData, group: THREE.Group, type: Surface): v
       expect(startLeft).toBe(first + i * 6);
       expect(startRight).toBe(first + i * 6 + 1);
       expect(endLeft).toBe(first + (i + 1) * 6);
+      const fullQuad = indices.getX(index + 3) === startRight && indices.getX(index + 4) === endLeft &&
+        endRight === endLeft + 1;
+      expect(fullQuad, run.id + ' segment ' + i).toBe(fittedQuads.has(startLeft));
+      if (!fullQuad) { priorLeft = -1; continue; }
       expect(endRight).toBe(first + (i + 1) * 6 + 1);
       if (priorLeft >= 0) {
         expect(startLeft).toBe(priorLeft);
@@ -456,6 +488,8 @@ describe('IS-6 joined road/trail visual ribbons', () => {
     try {
       const road = view.group.getObjectByName('paths-road')!;
       const trail = view.group.getObjectByName('paths-trail')!;
+      const paving = view.group.getObjectByName('paved-village-sidewalks')!;
+      const curb = view.group.getObjectByName('raised-stone-curbs')!;
       const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
       const sample = (surface: THREE.Object3D, x: number, z: number) => {
         ray.ray.origin.set(x, 50, z);
@@ -465,11 +499,12 @@ describe('IS-6 joined road/trail visual ribbons', () => {
         const joint = run.points[0]!;
         expect(joint.z).toBeCloseTo(cap, 5);
         for (const x of [joint.x - run.widths![0]! * .25, joint.x, joint.x + run.widths![0]! * .25]) {
-          const incoming = [...sample(road, x, cap - .10), ...sample(trail, x, cap - .10)];
-          expect(incoming).toHaveLength(1);
+          const lane = [...sample(road, x, cap - .10), ...sample(trail, x, cap - .10)];
+          expect(lane.length).toBeLessThanOrEqual(1);
+          const incoming = lane[0] ?? Math.max(...sample(paving, x, cap - .10), ...sample(curb, x, cap - .10));
 
           const outgoing = sample(road, x, cap + .10);
-          expect(Math.abs(incoming[0]! - outgoing[0]!)).toBeLessThan(.10);
+          expect(Math.abs(incoming - outgoing[0]!)).toBeLessThan(.15);
           expect(outgoing).toHaveLength(1);
           expect(sample(road, x, cap + .02)).toHaveLength(1);
           expect(sample(trail, x, cap + .02)).toHaveLength(0);

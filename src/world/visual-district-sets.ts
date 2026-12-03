@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { skylineGeometry } from './district-lod';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { kitShape } from './kit-preview';
+import reserveShapes from './reserve-shapes.json';
+import { decodeKitShape, kitShape } from './kit-preview';
 import { capeSurface } from './lighthouse-access';
 import { groundGrain } from './ground-kit-grain';
 import type { IslandData } from './types';
-import hulls from './district-kit-collision.json';
+import { collision as hulls, isReserveModel } from './district-kit';
 import type { DistrictModel, DistrictSet, SetPiece } from './district-sets';
 import type { TerrainFrustum } from './terrain-frustum';
+import { visitTerrainFaces } from './route-terrain';
 
 function fitPiece(geometry: THREE.BufferGeometry, piece: SetPiece, anchor: THREE.Vector3, scale: number) {
   geometry.scale(scale, scale, scale);
@@ -44,6 +46,25 @@ function siteFloor(set: DistrictSet, island: IslandData, anchor: THREE.Vector3):
   const top = source.boundingBox!.max.y;
   const tint = new THREE.Color(set.district === 'the-dam' ? 0x9b9c91 : 0xc1b297);
   const parts: THREE.BufferGeometry[] = [];
+  if (timber) {
+    const positions: number[] = [], colors: number[] = [];
+    const tint = new THREE.Color(0x8e6e51);
+    const corners = [bounds.min, new THREE.Vector2(bounds.max.x, bounds.min.y), bounds.max,
+      new THREE.Vector2(bounds.min.x, bounds.max.y)].map(p => ({
+      x: anchor.x + c * p.x + s * p.y, z: anchor.z - s * p.x + c * p.y,
+    }));
+    visitTerrainFaces(island, corners, polygon => {
+      for (let i = 2; i < polygon.length; i++) for (const { x, z } of [polygon[0]!, polygon[i]!, polygon[i - 1]!]) {
+        positions.push(x - anchor.x, capeSurface(island, x, z) - anchor.y + .025 * scale, z - anchor.z);
+        colors.push(tint.r, tint.g, tint.b);
+      }
+    });
+    const backing = new THREE.BufferGeometry();
+    backing.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    backing.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    backing.computeVertexNormals();
+    parts.push(backing);
+  }
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
     const tile = source.clone();
     const pos = tile.getAttribute('position'), colors = tile.getAttribute('color');
@@ -71,17 +92,19 @@ function siteFloor(set: DistrictSet, island: IslandData, anchor: THREE.Vector3):
 }
 
 /** One draw per workshop, market or landing, including on the software renderer. */
-export function districtSetVisuals(sets: DistrictSet[], gameplaySelectsCasters = false, island?: IslandData, streetYards = false) {
+export function districtSetVisuals(sets: DistrictSet[], gameplaySelectsCasters = false, island?: IslandData, streetYards = false,
+  strikerLift?: (piece: SetPiece) => number) {
   const group = new THREE.Group();
   group.name = streetYards ? 'neighborhood-yards' : 'island-kit-districts';
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const sources = new Map<DistrictModel, THREE.BufferGeometry>();
+  const weights: { mesh: THREE.Mesh; piece: SetPiece; rail: THREE.Vector3 }[] = [];
   const entries = sets.map(set => {
     const anchor = new THREE.Vector3().copy(set.pieces[0]!.bottom);
     const parts = set.pieces.map(piece => {
       let geometry = sources.get(piece.model);
       if (!geometry) {
-        geometry = kitShape(`district-${piece.model}`);
+        geometry = isReserveModel(piece.model) ? decodeKitShape(reserveShapes[piece.model]) : kitShape(`district-${piece.model}`);
         sources.set(piece.model, geometry);
       }
       return fitPiece(geometry.clone(), piece, anchor, piece.length);
@@ -93,6 +116,16 @@ export function districtSetVisuals(sets: DistrictSet[], gameplaySelectsCasters =
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'kit-set-' + set.district + '-' + set.name;
     mesh.position.copy(anchor);
+    for (const piece of set.pieces) {
+      if (piece.model !== 'fair-strength-tester') continue;
+      const shape = fitPiece(decodeKitShape(reserveShapes.strikerWeight), piece, anchor, piece.length);
+      const weight = new THREE.Mesh(shape, material);
+      weight.name = 'high-striker-sliding-weight';
+      mesh.add(weight);
+      const rail = new THREE.Vector3(0, 1, 0).applyEuler(
+        new THREE.Euler(piece.pitch ?? 0, piece.yaw, piece.roll ?? 0, 'YXZ'));
+      weights.push({ mesh: weight, piece, rail });
+    }
     // A yard with a tractor or a tent merits a silhouette. Low display tables and
     // roadside produce receive the sun shadow without costing a depth pass.
     const casts = set.pieces.some(piece => piece.length * hulls[piece.model].span[1]! >= 1.8);
@@ -124,6 +157,7 @@ export function districtSetVisuals(sets: DistrictSet[], gameplaySelectsCasters =
     group,
     update(camera: THREE.Vector3, frustum?: TerrainFrustum) {
       if (disposed) return false;
+      for (const { mesh, piece, rail } of weights) mesh.position.copy(rail).multiplyScalar(strikerLift?.(piece) ?? 0);
       let shadowChanged = false;
       for (const entry of entries) {
         const distance = entry.mesh.position.distanceToSquared(camera);
@@ -151,6 +185,7 @@ export function districtSetVisuals(sets: DistrictSet[], gameplaySelectsCasters =
         geometry.dispose();
         if (distant !== geometry) distant.dispose();
       }
+      for (const weight of weights) weight.mesh.geometry.dispose();
       group.removeFromParent();
       material.dispose();
     },

@@ -138,9 +138,15 @@ it('enters the lighthouse sea cave and keeps walking out of the exposed solid ma
     const entrance = walk(game, cave, 0, 2.1, 0, 100);
     expect(Math.min(...entrance.map(point => point.z))).toBeLessThan(.85);
     const exterior = walk(game, cave, -3.25, 3.6, 0, 75);
-    const nearest = Math.min(...exterior.map(point => point.z));
-    expect(nearest).toBeGreaterThan(2.675);
-    expect(nearest).toBeLessThan(3.5);
+    const nearest = exterior.reduce((a, b) => a.z < b.z ? a : b);
+    const shell = game.colliders.props.get(cave.id + '-rock-rim')!;
+    const rayOrigin = cavePoint(cave, nearest.x / cave.size.x, nearest.y / cave.size.y, .8);
+    const direction = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), cave.transform.rotationY);
+    const hit = game.physics.raycast(rayOrigin, direction, 12, { predicate: collider => collider.handle === shell.handle });
+    expect(hit).not.toBeNull();
+    const face = cave.size.z * .8 - hit!.distance;
+    expect(nearest.z - face).toBeGreaterThan(-.06);
+    expect(nearest.z - face).toBeLessThan(1.5);
 
     const interior = walk(game, cave, 0, -1.45, Math.PI / 2, 125);
     const furthest = Math.max(...interior.map(point => point.x));

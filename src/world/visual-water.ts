@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { IslandData, PropDescriptor, RiverPoint, Vec2, Vec3 } from './types';
 import { gridIndex, gridSample, segmentProjection } from './terrain';
 import { skyColorGLSL, skyUniforms } from './visual-sky';
-import { DAM_FOREST_RIVER_START, DAM_UPSTREAM_RIVER_END, damHeadwaterSurface, getDamHeadwater } from './dam-landscape';
+import { DAM_FOREST_RIVER_START, DAM_UPSTREAM_RIVER_END, damHeadwaterSurface, damTailrace, getDamHeadwater } from './dam-landscape';
 import { findBookmark } from './viewer/bookmarks';
 
 import { circularSeaGeometry } from './sea-geometry';
@@ -164,7 +164,7 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
       '  float crossWave = filteredRipple(dot(seaXZ, vec2(-0.172, 0.067)) - uTime * 0.95 + 1.5 * swell);',
       '  float ripples = 0.56 * swell + 0.44 * crossWave;',
       '  color += vec3(0.011, 0.025, 0.030) * (0.4 + 0.55 * ripples) * (1.0 - deepMix);',
-      '  color += vec3(0.022, 0.040, 0.048) * ripples * flood * atlasInterior;',
+      '  color += vec3(0.022, 0.040, 0.048) * ripples * flood;',
       '  float squall = .5 + .5 * filteredRipple(dot(seaXZ,vec2(.032,.018)) - uTime*.31);',
       '  float whitecap = smoothstep(.45,.84,ripples) * smoothstep(.40,.67,squall);',
       '  color = mix(color, vec3(.71,.83,.85), whitecap * uRain * .73);',
@@ -232,17 +232,21 @@ function seaMaterial(island: IslandData, uLight: LightUniform,
 function inlandMaterial(uLight: LightUniform): { material: THREE.ShaderMaterial; time: { value: number } } {
   const time = { value: 0 };
   const material = new THREE.ShaderMaterial({
-    uniforms: { uTime: time, uLight },
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: time, uLight },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
     vertexShader: [
+      '#include <fog_pars_vertex>',
       'varying vec2 vUv; varying vec3 vWorld;',
       'void main() {',
       '  vUv = uv;',
       '  vWorld = (modelMatrix * vec4(position, 1.0)).xyz;',
-      '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+      '  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
+      '  gl_Position = projectionMatrix * mvPosition;',
+      '  #include <fog_vertex>',
       '}',
     ].join('\n'),
     fragmentShader: [
+      '#include <fog_pars_fragment>',
       'uniform float uTime; uniform vec3 uLight; varying vec2 vUv; varying vec3 vWorld;',
       'void main() {',
       '  float stream = sin(vUv.y * 45.0 - uTime * 5.0 +',
@@ -253,7 +257,9 @@ function inlandMaterial(uLight: LightUniform): { material: THREE.ShaderMaterial;
       '    0.48 + 0.2 * stream);',
       '  vec3 col = mix(blue, vec3(0.92, 0.98, 0.92),',
       '    edge * (0.46 + streak * 0.42) + streak * 0.12);',
-      '  gl_FragColor = vec4(col * uLight, 0.91);',
+      '  gl_FragColor = sRGBTransferEOTF(vec4(col * uLight, 0.91));',
+      '  #include <colorspace_fragment>',
+      '  #include <fog_fragment>',
       '}',
     ].join('\n'),
   });
@@ -290,7 +296,9 @@ function riverMaterial(stream: THREE.ShaderMaterial, tide: { value: number }): T
   const material = stream.clone();
   // The reservoir retains its own shader. All river reaches share this flow
   // program and the existing lighting/time uniforms in one merged draw.
-  material.uniforms = { ...stream.uniforms, uStreamTide: tide };
+  material.uniforms.uTime = stream.uniforms.uTime!;
+  material.uniforms.uLight = stream.uniforms.uLight!;
+  material.uniforms.uStreamTide = tide;
   material.vertexShader = stream.vertexShader
     .replace('varying vec2 vUv;', 'attribute vec3 streamStyle; varying vec3 vStreamStyle; varying vec2 vUv;')
     .replace('vUv = uv;', 'vUv = uv; vStreamStyle = streamStyle;');
@@ -328,7 +336,7 @@ void main() {
       // Fade the rounded head and toe into the rock and receiving water.
       cover *= smoothstep(0.0, 0.16, vUv.y) * (1.0 - smoothstep(0.78, 1.0, vUv.y));
     }
-    if (vStreamStyle.x > 2.5) {
+    if (vStreamStyle.x > 2.5 && vStreamStyle.x < 3.5) {
       // The terrace fall spills into this water. Keep the impact in the
       // connected surface, where it can soften into ripples at the shore.
       float lace = smoothstep(-0.15, 0.74, 0.65 * current + 0.35 * crossFlow);
@@ -338,7 +346,13 @@ void main() {
       cover *= (1.0 - smoothstep(0.94, 1.0, vUv.y)) *
         (1.0 - smoothstep(-0.04, 0.23, uStreamTide - vWorld.y));
     }
-    gl_FragColor = vec4(col * uLight, 0.94 * cover);
+    if (vStreamStyle.x > 3.5) {
+      cover *= (1.0 - smoothstep(-0.04, 0.23, uStreamTide - vWorld.y)) *
+        (1.0 - smoothstep(.81, 1.0, vUv.y));
+    }
+    gl_FragColor = sRGBTransferEOTF(vec4(col * uLight, 0.94 * cover));
+    #include <colorspace_fragment>
+    #include <fog_fragment>
     return;
   }`);
   return material;
@@ -407,11 +421,16 @@ export function makeForestOutflowClearance(island: IslandData): (x: number, z: n
     const leftB = vertex(b.left), rightB = vertex(b.right);
     triangles.push(new THREE.Triangle(leftA, rightA, leftB), new THREE.Triangle(rightA, rightB, leftB));
   }
+  const tailrace = damTailrace(island);
   const probe = new THREE.Vector3(), closest = new THREE.Vector3();
   return (x, z, radius) => {
     probe.set(x, 0, z);
     return triangles.every(triangle =>
-      triangle.closestPointToPoint(probe, closest).distanceToSquared(probe) >= radius ** 2);
+      triangle.closestPointToPoint(probe, closest).distanceToSquared(probe) >= radius ** 2) &&
+      tailrace.slice(1).every((b, i) => {
+        const a = tailrace[i]!, contact = segmentProjection({ x, z }, a, b);
+        return contact.distance >= radius + THREE.MathUtils.lerp(a.width, b.width, contact.t) * .37;
+      });
   };
 }
 
@@ -483,11 +502,14 @@ function forestRiverMesh(material: THREE.Material, island: IslandData, damCenter
     // Keep the pool above its bed at the old shoulder height, and let the
     // shallow outer water rise gently to meet the actual bank geometry.
     const shoulder = (shoulderHeight(-1) + shoulderHeight(1)) / 2;
-    const surface = Math.max(bed, shoulder, terrainTriangleHeight(island, centre.x, centre.y)) + 0.19 * scale;
+    const shoreBlend = shoreline ? THREE.MathUtils.smoothstep(reach, endReach - 18, endReach - 5) : 0;
+    const freshWater = Math.max(bed, shoulder, terrainTriangleHeight(island, centre.x, centre.y)) + .19 * scale;
+    const surface = THREE.MathUtils.lerp(freshWater,
+      island.seaLevel + .09 * scale, shoreBlend);
     const draw = row > 0 && drawRiverQuad(
       { x: before.x, z: before.y }, { x: centre.x, z: centre.y },
       lastSurface - surface, run, damCenter);
-    const fade = shoreline ? THREE.MathUtils.smoothstep(reach, endReach - 8, endReach) : 0;
+    const fade = shoreline ? THREE.MathUtils.smoothstep(reach, endReach - 4, endReach) : 0;
     for (let column = 0; column <= columns; column++) {
       const u = column / columns;
       const across = u * 2 - 1;
@@ -496,8 +518,8 @@ function forestRiverMesh(material: THREE.Material, island: IslandData, damCenter
       const z = centre.y + tangent.x * offset;
       // Following the actual terrain triangles avoids cutting jagged teeth
       // into the water where the heightfield slopes up toward dry ground.
-      const ground = terrainTriangleHeight(island, x, z) + 0.19 * scale;
-      const shallows = THREE.MathUtils.smoothstep(Math.abs(across), 0.70, 1);
+      const ground = terrainTriangleHeight(island, x, z) + .19 * scale;
+      const shallows = THREE.MathUtils.smoothstep(Math.abs(across), .70, 1);
       const y = THREE.MathUtils.lerp(Math.max(surface, ground), ground, shallows);
       vertices.push(x, y, z);
       uv.push(u, reach * scale / 10);
@@ -511,6 +533,36 @@ function forestRiverMesh(material: THREE.Material, island: IslandData, damCenter
     lastSurface = surface;
   }
   return new THREE.Mesh(riverGeometry(vertices, uv, style, indices), material);
+}
+
+function tailraceGeometry(island: IslandData): THREE.BufferGeometry {
+  const scale = island.size / 600;
+  const points = damTailrace(island);
+  const forest = island.river[DAM_FOREST_RIVER_START + 1]!;
+  const last = points.at(-1)!;
+  const feed = [...points, {
+    x: THREE.MathUtils.lerp(last.x, forest.x, .08), z: THREE.MathUtils.lerp(last.z, forest.z, .08),
+    level: last.level - .08 * scale, width: last.width,
+  }];
+  const sections = riverRibbonSections(feed, scale);
+  const vertices: number[] = [], uv: number[] = [], style: number[] = [], indices: number[] = [];
+  const columns = 8;
+  for (let row = 0; row < sections.length; row++) {
+    const { center, left, right } = sections[row]!;
+    for (let column = 0; column <= columns; column++) {
+      const u = column / columns;
+      const x = THREE.MathUtils.lerp(left.x, right.x, .15 + u * .7);
+      const z = THREE.MathUtils.lerp(left.z, right.z, .15 + u * .7);
+      vertices.push(x, center.level, z);
+      uv.push(u, row / (sections.length - 1));
+      style.push(4, .48, 0);
+      if (row && column) {
+        const d = row * (columns + 1) + column, a = d - columns - 2;
+        indices.push(a, a + 1, d - 1, a + 1, d, d - 1);
+      }
+    }
+  }
+  return riverGeometry(vertices, uv, style, indices);
 }
 
 /** Fit a single low, wet rock step inside the existing forest falls site. */
@@ -539,7 +591,8 @@ function forestCascade(island: IslandData, prop: PropDescriptor, outflow: THREE.
   };
   const wet: number[] = [], wetUv: number[] = [], wetStyle: number[] = [], wetIndex: number[] = [];
   const dry: number[] = [], dryIndex: number[] = [];
-  const rows = 14, waterColumns = 4, rockColumns = 4;
+  const rows = 14, waterColumns = 4;
+  const waterStride = waterColumns + 1, rockStride = waterStride + 2;
   function stitch(indices: number[], row: number, stride: number): void {
     if (!row) return;
     for (let column = 0; column < stride - 1; column++) {
@@ -547,35 +600,37 @@ function forestCascade(island: IslandData, prop: PropDescriptor, outflow: THREE.
       indices.push(a, c, b, b, c, d);
     }
   }
+  function addBank(t: number, side: number): void {
+    const width = prop.size.x * (0.41 + 0.045 * Math.sin(17 * t + side));
+    const point = at(t, side * width);
+    const ground = gridSample(island, point.x, point.z);
+    dry.push(point.x, Math.min(point.y - 0.35 * scale, ground - 0.25 * scale), point.z);
+  }
   for (let row = 0; row <= rows; row++) {
     const t = row / rows;
     const wetHalf = prop.size.x * (0.17 + 0.13 * Math.sin(t * Math.PI * 0.67));
     const rush = THREE.MathUtils.smoothstep(t, 0.08, 0.29) *
       (1 - THREE.MathUtils.smoothstep(t, 0.64, 1));
+    addBank(t, -1);
     for (let column = 0; column <= waterColumns; column++) {
       const u = column / waterColumns;
       const point = at(t, (u * 2 - 1) * wetHalf);
-      wet.push(point.x, point.y + Math.sin(u * Math.PI) * 0.035 * scale, point.z);
+      const waterY = point.y + Math.sin(u * Math.PI) * 0.035 * scale;
+      wet.push(point.x, waterY, point.z);
       wetUv.push(u, t);
       wetStyle.push(2, 0.62 * rush, rush);
+      // Matching triangles keep the sculpted rock below the entire moving sheet.
+      const depth = 0.14 + 0.05 * Math.sin(t * 15 + 2 * u);
+      dry.push(point.x, waterY - depth * scale, point.z);
     }
-    for (let column = 0; column <= rockColumns; column++) {
-      const u = (column / rockColumns) * 2 - 1;
-      const lower = Math.abs(u) === 1;
-      const width = prop.size.x * (0.41 + 0.045 * Math.sin(17 * t + u));
-      const point = at(t, u * width);
-      const ground = gridSample(island, point.x, point.z);
-      const height = lower ? Math.min(point.y - 0.35 * scale, ground - 0.25 * scale) :
-        point.y - (u === 0 ? 0.17 : 0.05 + 0.15 * Math.sin(t * 15 + u)) * scale;
-      dry.push(point.x, height, point.z);
-    }
-    stitch(wetIndex, row, waterColumns + 1);
-    stitch(dryIndex, row, rockColumns + 1);
+    addBank(t, 1);
+    stitch(wetIndex, row, waterStride);
+    stitch(dryIndex, row, rockStride);
   }
   // Ground the back face as well as both sides, so the uphill view reads
   // a single stone lip instead of an open floating sheet.
   const rear = dry.length / 3;
-  for (let i = 0; i <= rockColumns; i++) {
+  for (let i = 0; i < rockStride; i++) {
     const x = dry[i * 3]!, y = dry[i * 3 + 1]!, z = dry[i * 3 + 2]!;
     dry.push(x, Math.min(y, gridSample(island, x, z) - 0.25 * scale), z);
     if (i > 0) dryIndex.push(i - 1, rear + i - 1, i, i, rear + i - 1, rear + i);
@@ -649,6 +704,7 @@ function terraceCascade(island: IslandData, prop: PropDescriptor): THREE.BufferG
       height <= basinY - 0.025 * scale && height >= basinY - 0.36 * scale;
 
     const vertices: number[] = [], uv: number[] = [], style: number[] = [], indices: number[] = [];
+    let spring: Vec2 | undefined;
     const shaftRows = 24;
     const rows = wide ? shaftRows + 8 : shaftRows, columns = wide ? 8 : 4;
     for (let row = 0; row <= rows; row++) {
@@ -705,12 +761,36 @@ function terraceCascade(island: IslandData, prop: PropDescriptor): THREE.BufferG
         }
       }
     }
+    if (prop.id === 'waterfall-cascade-front-terrace-waterfall-2') {
+      const source = [2.8, 2.2, 1.6, 1.0, .48].map(distance => {
+        const centre = -.23 * Math.sin(distance * .8);
+        const half = .16 + .41 * Math.sin(distance / 2.8 * Math.PI * .89);
+        return Array.from({ length: columns + 1 }, (_, i) =>
+          place(lipRun - distance, centre + (i / columns * 2 - 1) * half));
+      });
+      while (source.length && source[0]!.some(point => clearance(point) < .18)) source.shift();
+      if (source.length && source.every(row => row.every(point => clearance(point) > .18))) {
+        spring = source[0]![Math.floor(columns / 2)];
+        const first = vertices.length / 3;
+        for (const [r, row] of source.entries()) for (const [column, p] of row.entries()) {
+          vertices.push(p.x, ground(p.x, p.z) + (.055 + .035 * Math.sin(column / columns * Math.PI)) * scale, p.z);
+          uv.push(column / columns, (r - source.length) * .07);
+          style.push(3, .18 + r * .08, .23);
+        }
+        for (let row = 0; row < source.length; row++) for (let j = 0; j < columns; j++) {
+          const a = first + row * (columns + 1) + j;
+          const b = row + 1 === source.length ? j : a + columns + 1;
+          indices.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      }
+    }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geometry.setAttribute('streamStyle', new THREE.Float32BufferAttribute(style, 3));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
+    if (prop.id === 'waterfall-cascade-front-terrace-waterfall-2') geometry.userData.spring = spring ?? lip;
     return geometry;
   }
 
@@ -792,6 +872,46 @@ export function cascadeWaterLine(prop: CascadePlacement, scale: number): Vec3[] 
       z: transform.position.z + cos * localZ,
     };
   });
+}
+
+/** Move shrubs off the terrace falls after the channel and its prop positions have settled. */
+export function clearTerraceWaterPlants(island: IslandData): void {
+  const scale = island.size / 600;
+  const pools = island.props.filter(prop => prop.id.startsWith('waterfall-cascade-') && prop.poiId === 'mt-gigga')
+    .map(prop => ({ at: cascadePoolCentre(prop, scale), sin: Math.sin(prop.transform.rotationY),
+      cos: Math.cos(prop.transform.rotationY) }));
+  const headstream = island.river.slice(0, DAM_UPSTREAM_RIVER_END - 1);
+  const trails = island.roads.flatMap(road => road.points.slice(1).map((b, i) => ({ a: road.points[i]!, b, width: road.width })));
+  for (const prop of island.props) {
+    if (prop.poiId !== 'mt-gigga' || prop.kind !== 'bush') continue;
+    const point = prop.transform.position;
+    const radius = .43 * prop.size.x;
+    const wet = ({ x, z }: Vec2) => headstream.slice(1).some((b, i) => {
+      const a = headstream[i]!, hit = segmentProjection({ x, z }, a, b);
+      return hit.distance < THREE.MathUtils.lerp(a.width, b.width, hit.t) * .49 + radius;
+    }) || pools.some(({ at, sin, cos }) => {
+      const dx = x - at.x, dz = z - at.z;
+      const along = dx * sin + dz * cos, across = dx * cos - dz * sin;
+      return along > -11 * scale - radius && along < 4.35 * scale + radius &&
+        Math.abs(across - .65 * scale) < 1.65 * scale + radius;
+    });
+    if (!wet(point)) continue;
+    const ground = terrainTriangleHeight(island, point.x, point.z);
+    for (const distance of [3.6, 4.8, 6.2, 7.6, 9.2]) {
+      const shoulder = Array.from({ length: 12 }, (_, i) => {
+        const angle = i * Math.PI / 6;
+        const x = point.x + Math.cos(angle) * distance * scale;
+        const z = point.z + Math.sin(angle) * distance * scale;
+        return { x, z, y: terrainTriangleHeight(island, x, z) };
+      }).find(at => Math.abs(at.y - ground) < 2.0 * scale && !wet(at) &&
+        trails.every(({ a, b, width }) => segmentProjection(at, a, b).distance > width / 2 + radius + .24 * scale) &&
+        island.props.every(other => other === prop || !other.collidable || Math.hypot(
+          at.x - other.transform.position.x, at.z - other.transform.position.z) > radius + Math.min(other.size.x, other.size.z) / 2));
+      if (!shoulder) continue;
+      Object.assign(point, shoulder, { y: shoulder.y + prop.size.y / 2 });
+      break;
+    }
+  }
 }
 
 /** The GLB supplies the water silhouette; foam follows the placed pool. */
@@ -988,19 +1108,23 @@ function buildDamReservoir(island: IslandData, light: LightUniform, time: { valu
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('depth', new THREE.Float32BufferAttribute(depths, 1));
   const material = new THREE.ShaderMaterial({
-    uniforms: { uTime: time, uLight: light, uScale: { value: scale } },
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: time, uLight: light, uScale: { value: scale } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
     vertexShader: [
+      '#include <fog_pars_vertex>',
       'attribute float depth;',
       'varying float vDepth;',
       'varying vec2 vGround;',
       'void main() {',
       '  vDepth = depth;',
       '  vGround = position.xz;',
-      '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+      '  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);',
+      '  gl_Position = projectionMatrix * mvPosition;',
+      '  #include <fog_vertex>',
       '}',
     ].join('\n'),
     fragmentShader: [
+      '#include <fog_pars_fragment>',
       'uniform float uTime, uScale;',
       'uniform vec3 uLight;',
       'varying float vDepth;',
@@ -1011,16 +1135,19 @@ function buildDamReservoir(island: IslandData, light: LightUniform, time: { valu
       'void main() {',
       '  float depth = vDepth / uScale;',
       '  vec2 xz = vGround / uScale;',
-      '  float ripple = 0.58 * wave(dot(xz, vec2(0.48, 0.32)) - uTime * 1.12)',
-      '    + 0.42 * wave(dot(xz, vec2(-0.34, 0.52)) + uTime * 0.84);',
+      '  float swell = wave(dot(xz, vec2(0.24, -0.12)) - uTime * 0.42);',
+      '  float ripple = 0.82 * wave(dot(xz, vec2(0.70, 1.36)) + .83 * swell - uTime * 1.12)',
+      '    + 0.18 * wave(dot(xz, vec2(-0.33, 1.92)) + uTime * 0.84);',
       '  float deep = smoothstep(0.0, 2.9, depth);',
       '  vec3 color = mix(vec3(0.30, 0.73, 0.69), vec3(0.13, 0.46, 0.63), deep);',
-      '  color += vec3(0.023, 0.055, 0.063) * ripple;',
+      '  float glint = smoothstep(0.3, 0.84, ripple);',
+      '  color += vec3(0.033, 0.057, 0.068) * glint + vec3(0.010, 0.027, 0.036) * ripple;',
       '  float wash = smoothstep(0.04, 0.17, depth) * (1.0 - smoothstep(0.17, 0.46, depth));',
-      '  color = mix(color, vec3(0.69, 0.88, 0.76), wash * (0.12 + 0.09 * ripple));',
-      '  float cover = smoothstep(0.0, 0.19, depth);',
+      '  color = mix(color, vec3(0.51, 0.74, 0.68), wash * (0.075 + 0.04 * ripple));',
+      '  float cover = smoothstep(0.0, 0.34, depth);',
       '  gl_FragColor = sRGBTransferEOTF(vec4(color * uLight, 0.92 * cover));',
       '  #include <colorspace_fragment>',
+      '  #include <fog_fragment>',
       '}',
     ].join('\n'),
   });
@@ -1079,6 +1206,11 @@ export function buildWaterVisuals(island: IslandData,
   const glade = island.props.find(prop => prop.id === PINES_GLADE_CASCADE);
   const cascade = glade && forestCascade(island, glade, forestOutflow);
   const riverParts = [upstream.geometry, forestOutflow.geometry];
+  if (getDamHeadwater(island).level > island.seaLevel) {
+    const tailrace = new THREE.Mesh(tailraceGeometry(island), riverPaint);
+    tailrace.name = 'dam-tailrace-to-pines';
+    inland.add(tailrace);
+  }
   if (cascade) {
     riverParts.push(cascade.water);
     inland.add(cascade.bed);
@@ -1088,7 +1220,27 @@ export function buildWaterVisuals(island: IslandData,
   for (const prop of island.props) {
     if (!prop.id.startsWith('waterfall-cascade-front-terrace-waterfall-')) continue;
     const connected = terraceCascade(island, prop);
-    if (connected) terraceParts.set(prop.id, connected);
+    if (!connected) continue;
+    terraceParts.set(prop.id, connected);
+    const spring = connected.userData.spring as Vec2 | undefined;
+    if (spring) {
+      const scale = island.size / 600, yaw = prop.transform.rotationY;
+      const scene = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1),
+        new THREE.MeshLambertMaterial({ color: 0x85847a }), 3);
+      scene.name = 'mountain-terrace-spring-at-the-lip';
+      const stone = new THREE.Object3D();
+      for (const [index, side] of [-1, 1, 0].entries()) {
+        const x = spring.x + Math.cos(yaw) * side * .56 * scale;
+        const z = spring.z - Math.sin(yaw) * side * .56 * scale;
+        stone.position.set(x, terrainTriangleHeight(island, x, z) + (side ? .03 : .46) * scale, z);
+        stone.scale.set((side ? .44 : .85) * scale, (side ? .53 : .22) * scale, .47 * scale);
+        stone.rotation.set(.16, yaw + .28 * side, side * .24);
+        stone.updateMatrix();
+        scene.setMatrixAt(index, stone.matrix);
+      }
+      scene.computeBoundingSphere();
+      mountain.add(scene);
+    }
   }
   const terraces = terraceParts.size ? mergeGeometries([...terraceParts.values()]) : null;
   if (terraces) {

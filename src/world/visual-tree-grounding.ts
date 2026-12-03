@@ -1,6 +1,7 @@
 import { clamp } from './random';
 import { gridIndex, gridSample } from './terrain';
-import type { IslandData, Vec3 } from './types';
+import type { IslandData, PropDescriptor, Vec3 } from './types';
+import type { BufferGeometry } from 'three';
 
 type Terrain = Pick<IslandData, 'heights' | 'resolution' | 'size'>;
 
@@ -43,4 +44,36 @@ export function roundOakArtCenterY(terrain: Terrain, position: Vec3, size: Vec3)
   // Include the downhill side so the flared trunk and root tips meet the soil.
   // All three fitted round-oak bases fit within this fraction of the crown box.
   return treeArtCenterY(terrain, position, size.y, -.49, .20 * Math.max(size.x, size.z));
+}
+
+/** Keep just the foot geometry for each fitted tree model, shared by its instances. */
+export function treeSole(geometry: BufferGeometry): Vec3[] {
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const lowest = geometry.boundingBox!.min.y;
+  const vertices = geometry.getAttribute('position');
+  const samples = new Map<string, Vec3>();
+  for (let index = 0; index < vertices.count; index++) {
+    const y = vertices.getY(index);
+    if (y > lowest + .008) continue;
+    const x = vertices.getX(index), z = vertices.getZ(index);
+    const key = x.toFixed(4) + ',' + z.toFixed(4);
+    if (!samples.has(key) || y < samples.get(key)!.y) samples.set(key, { x, y, z });
+  }
+  return [...samples.values()];
+}
+
+export function treeArtCenterOnSole(terrain: Terrain, prop: PropDescriptor, sole: readonly Vec3[]): number {
+  const { position, rotationY } = prop.transform;
+  const { size } = prop;
+  if (!sole.length || !isTerrainTreeAnchor(terrain, position, size.y)) return position.y;
+  const cosine = Math.cos(rotationY), sine = Math.sin(rotationY);
+  let center = treeArtCenterY(terrain, position, size.y, sole[0]!.y);
+  const embed = .10 * terrain.size / 600;
+  for (const foot of sole) {
+    const x = foot.x * size.x, z = foot.z * size.z;
+    const surface = renderedSurfaceAt(terrain, position.x + x * cosine + z * sine,
+      position.z - x * sine + z * cosine);
+    center = Math.min(center, surface - foot.y * size.y - embed);
+  }
+  return center;
 }

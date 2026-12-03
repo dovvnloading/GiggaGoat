@@ -64,7 +64,9 @@ export function rooftopCatwalk(island: IslandData) {
         for (const t of [-0.38, 0.38]) {
           // Posts disappear into the actual roof behind its parapet, including roofs with inset terraces.
           const z = at.z + t * l;
-          beam(x, top - 1.52 * scale, z, 0.19 * scale, 2.75 * scale, 0.19 * scale, steel);
+          const seat = x + (at.x <= anchor.x ? -1 : 1) * .42 * scale;
+          beam(seat, top - 1.17 * scale, z, .19 * scale, 2.05 * scale, .19 * scale, steel);
+          beam((x + seat) / 2, top - .37 * scale, z, .63 * scale, .20 * scale, .28 * scale, dark);
           beam(x, top - 0.28 * scale, z, 0.31 * scale, 0.37 * scale, 0.47 * scale, cap);
           beam(
             x,

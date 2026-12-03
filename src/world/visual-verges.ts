@@ -4,6 +4,7 @@ import { getDamOutflow, isDamHeadwater } from './dam-landscape';
 import { kitShape } from './kit-preview';
 import { capeSurface, LIGHTHOUSE_FOOTPATH } from './lighthouse-access';
 import { paintNatureKit } from './plant-palette';
+import { plantingPaving } from './planting-paving';
 import { frontagePlantClearance } from './frontage-layout';
 import { SeededRandom } from './random';
 import { makeLocalStreets } from './roads';
@@ -212,7 +213,14 @@ export function planVerges(island: IslandData, pavedAt: (x: number, z: number) =
     }
   }
   const overlapsFrontage=frontagePlantClearance(island);
-  return result.filter(p=>!overlapsFrontage(p.position.x,p.position.z,p.length*.71));
+  const onPaving = plantingPaving(island);
+  // Filter after planning to preserve the rest of the seeded verge scatter.
+  return result.filter(p => {
+    const radius = p.length * .71;
+    if (overlapsFrontage(p.position.x, p.position.z, radius)) return false;
+    return p.model === 'vergeSlate' || p.model === 'vergeShingle' ||
+      p.model === 'vergeDriftwood' || !onPaving(p.position, radius);
+  });
 }
 
 /** One static draw per nearby cell, using the same geometry in both renderers. */

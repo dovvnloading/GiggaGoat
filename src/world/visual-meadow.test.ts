@@ -3,7 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CRANE_YARD_PLAN } from './crane-yard';
 import { generateIsland } from './index';
+import { pavementAt } from './road-ribbons';
 import { makeLocalStreets } from './roads';
+import { buildGroundDetails } from './visual-ground';
 import { buildMeadowScatter } from './visual-meadow';
 import { gridSample } from './terrain';
 
@@ -133,6 +135,7 @@ describe('island meadow painted clumps and paved-area exclusions (IS-19)', () =>
     vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(
       async () => paintedClump());
     const group = buildMeadowScatter(island);
+    const ground = buildGroundDetails(island);
     try {
       const tuft = grass(group);
       const before = new THREE.Matrix4(), initial = new THREE.Vector3();
@@ -145,7 +148,20 @@ describe('island meadow painted clumps and paved-area exclusions (IS-19)', () =>
       expect(tuft.count).toBeGreaterThan(1000);
       expect(tuft.count).toBeLessThanOrEqual(
         Math.min(3500, Math.round(1900 * scale)));
+      const walks = (ground.getObjectByName('ground-detail-village-walks') as THREE.Mesh).geometry;
+      walks.computeBoundingBox();
+      const bounds = walks.boundingBox!;
+      const vertices = Array.from(walks.getAttribute('position').array);
+      const faces = Array.from(walks.index!.array);
       const matrix = new THREE.Matrix4(), p = new THREE.Vector3();
+      for (const mesh of group.children as THREE.InstancedMesh[]) {
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, matrix);
+          p.setFromMatrixPosition(matrix);
+          if (p.x < bounds.min.x || p.x > bounds.max.x || p.z < bounds.min.z || p.z > bounds.max.z) continue;
+          expect(pavementAt(vertices, faces, p.x, p.z), mesh.name + ' on a front walk').toBe(-Infinity);
+        }
+      }
       const rotation = new THREE.Quaternion(), dimensions = new THREE.Vector3();
       const distinctScales = new Set<string>();
       for (let i = 0; i < tuft.count; i++) {
@@ -178,6 +194,7 @@ describe('island meadow painted clumps and paved-area exclusions (IS-19)', () =>
       expect(group.children).toHaveLength(2);
     } finally {
       dispose(group);
+      dispose(ground);
     }
   });
 

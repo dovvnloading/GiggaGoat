@@ -108,6 +108,14 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
   for (const [x, z, length, yaw] of pickets) {
     site(farm, 'fence', x, z, length, 1.85, .35, { yaw, breakable: true });
   }
+  for (const [x, z] of [[-8.65, 1.3], [8.8, 21.5], [-11, 30.2]] as const) {
+    site(farm, 'bench', x, z, 2, .95, .75, {
+      id: 'hoofington-verge-seating-' + z, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, color: 0xa27a58,
+    });
+    for (const end of [-1, 1]) site(farm, 'planter', x + Math.sign(x) * .3, z + end * 1.56, 1.2, .94, 1.2, {
+      id: 'hoofington-verge-planter-' + z + '-' + end, color: 0xd7ad78,
+    });
+  }
   for (let i = 0; i < 19; i++) {
     site(farm, 'hay-bale', rng.range(-42, -31), rng.range(-26, 27), 2.2, 1.5, 2.2,
       { dynamicMass: 12, yaw: rng.range(0, 6.28), shape: 'cylinder', climbable: false });
@@ -236,9 +244,15 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
   }
 
   // MT. GIGGA: giant cliffs remain terrain, with intermittent stone shelf landings.
+  site(city, 'sign', -6.9, -42.7, 4.65, 4.7, .58, {
+    id: 'downtown-fountain-square-wayfinder', color: 0x537578,
+  });
+  for (const side of [-1, 1]) site(city, 'scaffold', side * 7.7, -45.6, .56, 7.3, .56, {
+    id: 'downtown-fountain-square-entry-' + side, color: 0x617b75,
+  });
   const peak: PoiId = 'mt-gigga';
   const summit = byId.get(peak)!.center;
-  add(peak, 'satellite-dish', summit.x + 9 * scale, summit.z - 3 * scale,
+  add(peak, 'satellite-dish', summit.x + 6 * scale, summit.z - 6.1 * scale,
     { x: 7 * scale, y: 10 * scale, z: 7 * scale }, { shape: 'cylinder', lift: 1 });
   // The new pennant's pole sits 1.25 m left of the model centre.
   site(peak, 'flag', -5.75, 4, 2.8, 9, 0.4);
@@ -447,8 +461,8 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
       { x: size.x * 0.55, y: size.y * 0.55, z: size.z * 0.55 },
       { yaw: a, shape: 'convex', lickable: false });
   }
-  // Preserve the cape pole's x=26 anchor with the new wider pennant model.
-  site(cape, 'flag', 27.25, 11, 2.8, 9, 0.4);
+  // The pennant marks the cliff path above the timber jetty.
+  site(cape, 'flag', 14.5, 7.5, 2.8, 9, 0.4);
 
   // Roads have lamp posts / obstacles along the shoulders, not in driving lanes.
   // Exclude both the Dam plot and the wider 60 × 7.4 m solid walkway.

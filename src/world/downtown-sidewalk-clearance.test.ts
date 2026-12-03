@@ -36,14 +36,15 @@ describe('Downtown sidewalk art', () => {
     { seed: 'billy-isle', size: 600, resolution: 193 },
     { seed: 'sidewalk-small', size: 400, resolution: 97 },
     { seed: 'sidewalk-large', size: 900, resolution: 97 },
-  ])('keeps bushes and bins clear of furniture at size $size', options => {
+  ])('keeps bushes, bins and the clothes rack clear of furniture at size $size', options => {
     const island = generateIsland(options);
     const plan = makeDowntownPlacements(island);
     const decor: DowntownPlacement[] = plan.filter(p => !p.source &&
-      (p.model === 'bushA' || p.model === 'bushB' || p.model === 'trash'));
+      (p.model === 'bushA' || p.model === 'bushB' || p.model === 'trash' || p.model === 'clothes'));
     const furniture = island.props.filter(p => p.poiId === 'downtown-bleatsville' &&
       ['bench', 'planter', 'lamp'].includes(p.kind));
     expect(decor.length).toBeGreaterThanOrEqual(10);
+    expect(decor.filter(p => p.model === 'clothes')).toHaveLength(1);
     const collisions: string[] = [];
     for (const art of decor) for (const item of furniture) {
       if (overlapsWithClearance(art, footprint(item), .2 * options.size / 600)) {

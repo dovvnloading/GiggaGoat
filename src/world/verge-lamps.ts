@@ -1,4 +1,5 @@
 import { makeLocalStreets } from './roads';
+import { roadsideGravelAt, roadsideStops } from './roadside-stops';
 import { riverAt, segmentProjection, terrainSurfaceHeight } from './terrain';
 import type { IslandData, PoiId, PropColliderDescriptor, Vec3 } from './types';
 
@@ -10,6 +11,7 @@ export interface VergeLamp {
   yaw: number;
   style: LampStyle;
   ornament: boolean;
+  groundAim?: Vec3;
 }
 
 // The optical centre, post height and footing are shared by art, lighting and physics.
@@ -70,8 +72,10 @@ export function planVergeLamps(island: IslandData): VergeLamp[] {
   const water = island.reservoir;
   const existing = island.props.filter((p) => p.kind === 'lamp').map((p) => p.transform.position);
   const lights: VergeLamp[] = [];
+  const stops = roadsideStops(island);
 
   function open(p: Vec3, clearance: number): boolean {
+    if (roadsideGravelAt(stops, p.x, p.z)) return false;
     if (
       existing.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < clearance) ||
       lights.some((q) => Math.hypot(p.x - q.foot.x, p.z - q.foot.z) < clearance)
@@ -169,6 +173,9 @@ export function planVergeLamps(island: IslandData): VergeLamp[] {
           style: trail ? 'trail' : districtStyle(district),
           yaw: Math.atan2(-side * dx, -side * dz),
           ornament: count % 3 !== 1,
+          groundAim: trail || route.id === 'crane-yard-gate-spur' ? {
+            x: b.x, z: b.z, y: 'y' in b ? Number(b.y) : terrainSurfaceHeight(island, b.x, b.z),
+          } : undefined,
         });
         next = station + pitch;
         count++;

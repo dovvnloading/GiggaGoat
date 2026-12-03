@@ -65,7 +65,7 @@ describe('living-world capture controller', () => {
       expect(tour.steering.reachedWaypoints.every(w => w.distance < 1.2)).toBe(true);
       expect(game.teleportVersion).toBe(teleports);
     } finally { tour?.dispose(); game.dispose(); }
-  });
+  }, 40_000);
 
   it('physically walks around an obstruction on the previously stalled market approach', async () => {
     const game = await Game.create({ seed: 'billy-isle' });

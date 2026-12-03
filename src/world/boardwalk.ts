@@ -1,11 +1,14 @@
 import type { IslandData, PropColliderDescriptor, PropDescriptor, PropKind, Vec3 } from './types';
 import { accessGuard, type AccessSection } from './access-path';
-import { gridSample } from './terrain';
+import { gridSample, seabedHeight } from './terrain';
 
 export const SPLASH_DIVE_BOARD_ID = 'baa-ardwalk-splash-dive-board';
 export const BOARDWALK_SHORE_ID = 'baa-ardwalk-shore-entry-';
 export const BOARDWALK_SHORE_GUARD_ID = BOARDWALK_SHORE_ID + 'guard-';
+export const BOARDWALK_BERTH_ID = 'baa-ardwalk-boarding-';
 const FERRIS_END_RAIL_INSET = .4;
+const MAIN_PIER_END = 45;
+const BERTH_ROWS = [-1, 1].map(side => ({ side, along: side < 0 ? 15 : 7 }));
 
 export function boardwalkPierDecks(island: IslandData): PropDescriptor[] {
   return island.props.filter(prop =>
@@ -124,6 +127,41 @@ export function boardwalkShoreEntry(island: IslandData) {
   return { sections, guards, thickness, piles, scale };
 }
 
+export function boardwalkBerths(island: IslandData) {
+  const pier = boardwalkPierDecks(island).find(prop => prop.kind === 'pier');
+  if (!pier) return [];
+  const scale = island.size / 600;
+  const { x, y, z } = pier.transform.position;
+  const top = y + pier.size.y / 2;
+  const middle = z + pier.size.z / 2 - MAIN_PIER_END * scale;
+  return BERTH_ROWS.map(({ side, along }) => {
+    const lane = middle + along * scale;
+    const edge = x + side * pier.size.x / 2;
+    const sections: AccessSection[] = [[-.28, top - .025 * scale], [2.1, top - .7 * scale],
+      [7.4, island.seaLevel + 1.15 * scale], [10.15, island.seaLevel + 1.15 * scale]].map(([out, y]) => {
+      const x = edge + side * out! * scale;
+      return { outer: { x, y: y!, z: lane + 2.15 * scale }, inner: { x, y: y!, z: lane - 2.15 * scale } };
+    });
+    const piles: PropColliderDescriptor[] = sections.slice(1).flatMap((section, row) => [section.outer, section.inner].map(
+      (point, end) => {
+        const x = point.x - side * .23 * scale, z = point.z + (end ? 1 : -1) * .36 * scale;
+        const top = point.y - .15 * scale;
+        const foot = Math.min(top - .55 * scale, seabedHeight(island, x, z) - .48 * scale);
+        return { id: BOARDWALK_BERTH_ID + side + '-pile-' + row + '-' + end,
+          shape: 'cuboid' as const, body: { type: 'static' as const },
+          transform: { position: { x, y: (foot + top) / 2, z }, rotationY: 0 },
+          size: { x: .46 * scale, y: top - foot, z: .46 * scale } };
+      }));
+    return { side, sections,
+      piles,
+      guards: [accessGuard(sections.slice(0, 3), 'outer', scale), accessGuard(sections.slice(0, 3), 'inner', scale)],
+      stop: { x: edge - side * 1.65 * scale, y: top, z: lane },
+      sign: { x: edge - side * 2.25 * scale, y: top, z: lane + (side < 0 ? 3.15 : -3.15) * scale },
+      home: { x: edge + side * 12.4 * scale, y: island.seaLevel, z: lane },
+    };
+  });
+}
+
 interface Detail {
   id?: string;
   /** The ground or deck surface supporting the bottom of this object. */
@@ -193,9 +231,9 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
   // Anchor the deck top to the sand height at the new shore.
   const beachY = gridSample(island, centre.x, centre.z + shore * scale);
   const deckY = Math.max(beachY + 0.42 * scale, 4.8 * scale);
-  const headY = deckY + 0.04 * scale;
+  const headY = deckY;
   const thickness = 0.92;
-  const mainEnd = 45, headStart = 44, headEnd = 71;
+  const mainEnd = MAIN_PIER_END, headStart = 44, headEnd = 71;
   place('pier', 0, (originalShore + mainEnd) / 2, 27, thickness, mainEnd - originalShore,
     { floor: deckY - thickness * scale, color: 0xbd8353 });
   place('pier', 0, (headStart + headEnd) / 2, 39, thickness, headEnd - headStart,
@@ -207,7 +245,8 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
       const isHead = z > 44;
       const x = side * (isHead ? 17 : 11.8);
       const top = (isHead ? headY : deckY) - thickness * scale;
-      const bottom = -3.4 * scale;
+      const worldX = centre.x + x * scale, worldZ = centre.z + (z + shoreShift) * scale;
+      const bottom = Math.min(top - scale, seabedHeight(island, worldX, worldZ) - .6 * scale);
       const pileHeight = top - bottom;
       place('scaffold', x, z, 0.92, pileHeight / scale, 0.92, {
         centreY: (top + bottom) / 2, color: 0x946641,
@@ -219,6 +258,12 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
   // Leave the landward entrance open; return around the widened wheel deck.
   for (let z = -33; z <= 39; z += 8) {
     for (const side of [-1, 1]) {
+      if (BERTH_ROWS.some(berth => side === berth.side && z === berth.along)) {
+        for (const end of [-1, 1]) place('pier-rail', side * 13.2, z + end * 3.27, 1.48, 2.65, .5,
+          { ...(end > 0 && { id: BOARDWALK_BERTH_ID + side + '-entrance-rail' }),
+            floor: deckY, yaw: Math.PI / 2, color: 0xffffff, climbable: false });
+        continue;
+      }
       if (side === 1 && z === 23) {
         // Leave a wide doorway to the diving board between the promenade rails.
         place('pier-rail', 13.2, z - 3.1, 1.8, 2.65, 0.5,
@@ -330,6 +375,14 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
   }
   for (const z of [-11, 2, 23, 34]) {
     place('barrel', -9.6, z, 0.8, 1.0, 0.8, { floor: deckY, mass: 7, shape: 'cylinder' });
+  }
+  // A light overhead promenade gateway gives the first stops a common arrival point.
+  for (const side of [-1, 1]) {
+    place('scaffold', side * 5.8, -29, .44, 5.2, .44, {
+      id: 'baa-ardwalk-entry-gate-' + side, floor: deckY, color: 0xa65748,
+    });
+    place('planter', side * 6.25, -28, 1.36, .95, 1.36,
+      { id: 'baa-ardwalk-entry-planter-' + side, floor: deckY });
   }
   // Game registers the spring surface at this art's bounds.
   place('trampoline', 7.8, 33, 3.6, 0.8, 3.6, {

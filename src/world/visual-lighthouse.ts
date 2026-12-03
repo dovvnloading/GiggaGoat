@@ -6,12 +6,13 @@ import { kitShape, kitPreview } from './kit-preview';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { IslandData, PropDescriptor, PropKind } from './types';
 import { gridSample } from './terrain';
+import { seaCaveRim } from './sea-cave-rim';
 import { fitLibraryModel, isAuthoredLibraryAsset } from './library-fit';
 import { TOON_RAMP, BUILDING_RAMP } from './visual-props';
 import type { AccessSection } from './access-path';
 import { groundUV, type ApplyGroundMap } from './district-ground';
 import { LIGHTHOUSE_FOOTPATH, capeSurface, keeperCottagePiers, lighthouseAccess,
-  lighthouseGuards, lighthouseShaftRadius } from './lighthouse-access';
+  lighthouseBridgePiers, lighthouseDockGuard, lighthouseDockLanding, lighthouseGuards, lighthouseShaftRadius, onLighthouseDockRoute } from './lighthouse-access';
 import { accessArrows, accessPathVisual } from './visual-access-path';
 
 export interface LighthouseVisuals {
@@ -139,11 +140,31 @@ void main() {
   halo.position.copy(glass.position);
   halo.scale.set(13.5 * scale, 8.4 * scale, 1);
   halo.visible = false;
+  const ray = new THREE.CylinderGeometry(9 * scale, 1.25 * scale, 115 * scale, 20, 1, true);
+  ray.translate(0, 57.5 * scale, 0);
+  ray.rotateZ(Math.PI / 2);
+  const beam = new THREE.Mesh(ray, new THREE.ShaderMaterial({
+    uniforms: { uGlow: glow }, transparent: true, depthWrite: false,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec2 vRay;
+      void main() { vRay = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uGlow; varying vec2 vRay;
+      void main() {
+        float distanceFade = (1.0 - smoothstep(0.02, 1.0, vRay.y)) * smoothstep(0.0, 0.04, vRay.y);
+        gl_FragColor = vec4(1.0, 0.76, 0.42, 0.10 * distanceFade * uGlow);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  beam.position.copy(glass.position);
+  beam.name = 'lighthouse-offshore-beacon-beam';
+  beam.rotation.y = .29;
+  beam.visible = false;
   return {
-    glass, halo,
+    glass, halo, beam,
     setLighting(daylight: number, golden: number): void {
       glow.value = Math.max(golden * 0.96, 1 - THREE.MathUtils.smoothstep(daylight, 0.05, 0.7));
       halo.visible = glow.value > 0.02;
+      beam.visible = halo.visible;
       halo.material.opacity = 0.53 * glow.value;
     },
     dispose(): void { falloff.dispose(); halo.material.dispose(); },
@@ -396,44 +417,28 @@ function makeSeaCave(island: IslandData, cave: PropDescriptor): THREE.Group {
   group.position.set(p.x, floor, p.z);
   group.rotation.y = cave.transform.rotationY;
   const stone = makePainter();
-  const wall = STONE, roof = 0x92949c, interior = 0x39485b;
-  // Local +Z is the open sea-facing entrance, local -Z the Rapier back wall.
-  // The two deeply extending jambs and a roof make an actual recess rather
-  // than a painted black slab closing the mouth.
-  stone.box(wall, -s.x * 0.41, s.y * 0.36, 0,
-    s.x * 0.20, s.y * 0.72, s.z * 1.07);
-  stone.box(wall, s.x * 0.41, s.y * 0.36, 0,
-    s.x * 0.20, s.y * 0.72, s.z * 1.07);
-  stone.box(roof, 0, s.y * 0.84, 0, s.x * 1.08, s.y * 0.32, s.z * 1.12);
-  stone.box(interior, 0, s.y * 0.34, -s.z * 0.46,
+  stone.box(0x4f535a, 0, s.y * 0.34, -s.z * 0.46,
     s.x * 0.65, s.y * 0.68, s.z * 0.11);
+  stone.box(0x6b655d, 0, -s.y * .07, 0, s.x * 1.02, s.y * .14, s.z * 1.08);
+  for (let row = 0; row < 3; row++) {
+    for (let column = -2; column <= 2; column++) {
+      stone.add(new THREE.DodecahedronGeometry(1, 0), [0x64636b, 0x55575f, 0x696872][(row + column + 5) % 3]!, {
+        x: column * s.x * .13 + (row % 2) * s.x * .04, y: (row + .53) * s.y * .21, z: -s.z * .42,
+        width: s.x * .115, height: s.y * .15, depth: s.z * .19, roll: Math.sin(column + row) * .35,
+      });
+    }
+  }
   // Side walls recede into the cliff; only the rear is dark.
   stone.box(0x737780, -s.x * 0.30, s.y * 0.34, -s.z * 0.18,
     s.x * 0.07, s.y * 0.62, s.z * 0.50);
   stone.box(0x737780, s.x * 0.30, s.y * 0.34, -s.z * 0.18,
     s.x * 0.07, s.y * 0.62, s.z * 0.50);
-  group.add(stone.finish('sea-cave-stone-arch'));
-
-  const rocks = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1, 0),
-    rockToonMaterial(0xa8a8b0), 13);
-  rocks.name = 'lighthouse-cave-sunlit-arch-boulders';
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < 13; i++) {
-    const a = (i / 12) * Math.PI;
-    dummy.position.set(
-      Math.cos(a) * s.x * 0.47,
-      s.y * (0.47 + Math.sin(a) * 0.47),
-      s.z * 0.47 + Math.sin(i * 2.3) * 0.25,
-    );
-    dummy.rotation.set(0.12 * i, i * 0.63, 0.1 * Math.sin(i));
-    dummy.scale.set(s.x * 0.145, s.y * 0.15, s.z * 0.24);
-    dummy.updateMatrix();
-    rocks.setMatrixAt(i, dummy.matrix);
-  }
-  rocks.instanceMatrix.needsUpdate = true;
-  rocks.computeBoundingSphere();
-  group.add(rocks);
+  const rimMaterial = rockToonMaterial(0xffffff);
+  rimMaterial.vertexColors = true;
+  const rim = new THREE.Mesh(seaCaveRim(s), rimMaterial);
+  rim.name = 'sea-cave-stone-arch';
+  rim.receiveShadow = true;
+  group.add(stone.finish('sea-cave-interior'), rim);
 
   const secret = island.relics.find(relic =>
     relic.poiId === 'old-lighthouse' && relic.hint.includes('Inside the sea cave'));
@@ -549,7 +554,7 @@ export function makeLighthouseFooting(island: IslandData, tower: PropDescriptor)
 }
 
 function makeCliffRocks(island: IslandData, placements: readonly Placement[],
-  lighting: ReturnType<typeof makeCapeLighting>): THREE.InstancedMesh {
+  lighting: ReturnType<typeof makeCapeLighting>, shoulder = false): THREE.InstancedMesh {
   const geometry = kitShape('rock');
   geometry.center();
   const geometrySize = geometry.boundingBox!.getSize(new THREE.Vector3());
@@ -574,7 +579,12 @@ function makeCliffRocks(island: IslandData, placements: readonly Placement[],
 vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     lighting.paint(shader);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
-      '#include <common>\nvarying vec3 vWorld;');
+      '#include <common>\nvarying vec3 vWorld;').replace('#include <color_fragment>', `
+#include <color_fragment>
+vec3 cliff = vWorld * ${ (600 / island.size).toFixed(6) };
+float bedding = sin(4.12 * cliff.y + .55 * cliff.x + .66 * sin(cliff.z * 1.83));
+float saw = sin(2.10 * cliff.x - 2.67 * cliff.z + 1.15 * cliff.y);
+diffuseColor.rgb *= 0.93 + 0.07 * bedding + 0.04 * saw;`);
   };
   const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
   mesh.name = 'lighthouse-cliff-boulders';
@@ -588,13 +598,13 @@ vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
     dummy.rotation.set(p.pitch ?? 0, p.yaw ?? 0, p.roll ?? 0, 'YXZ');
     dummy.scale.set(p.width, p.height, p.depth);
     dummy.updateMatrix();
-    // Seat the inward half of the base where it actually overlaps the slope.
-    // Centre-only height sampling leaves the downhill vertices in midair.
+    // Leave the reef crowns exposed. On the cliff, bury most of each base
+    // and keep only irregular faces above the continuous terrain.
     const clearance = feet.map(foot => {
       sample.copy(foot).applyMatrix4(dummy.matrix);
       return sample.y - capeSurface(island, sample.x, sample.z);
     }).sort((a, b) => a - b);
-    const contact = clearance[Math.floor((clearance.length - 1) / 2)]!;
+    const contact = clearance[Math.floor((clearance.length - 1) * (shoulder && p.y > 2 * sink ? .91 : .50))]!;
     dummy.position.y -= Math.max(0, contact + sink);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
@@ -886,7 +896,20 @@ export function buildLighthouseVisuals(island: IslandData,
     for (const geometry of keeperCottageFoundationGeometry(island, cottage)) {
       footings.add(new THREE.Mesh(geometry, rockToonMaterial(0xa39d96)));
     }
-    group.add(footings);
+    const sill = makePainter();
+    for (let i = 0; i < 7; i++) sill.box(i % 2 ? 0x787572 : 0x88837c,
+      cottage.size.x * .42, -cottage.size.y / 2 - .135 * scale,
+      (i / 6 - .5) * cottage.size.z * .84, .46 * scale, .32 * scale, cottage.size.z * .14);
+    const courses = sill.finish('lighthouse-keeper-cottage-sill-course');
+    courses.position.copy(cottage.transform.position);
+    courses.rotation.y = cottage.transform.rotationY;
+    group.add(footings, courses);
+  }
+  const northHouse = get('house');
+  if (northHouse) for (const geometry of keeperCottageFoundationGeometry(island, northHouse)) {
+    const plinth = new THREE.Mesh(geometry, rockToonMaterial(0x797a7c));
+    plinth.name = 'lighthouse-north-house-stone-plinth';
+    group.add(plinth);
   }
   group.add(makeLighthouseFlowers(island, center));
 
@@ -934,6 +957,9 @@ export function buildLighthouseVisuals(island: IslandData,
   const first = dock[0], last = dock.at(-1);
   if (first && last) {
     group.add(makeKeeperDock(island, dock));
+    const landing = lighthouseDockLanding(island);
+    group.add(accessPathVisual('lighthouse-jetty-stone-landing', [landing],
+      [lighthouseDockGuard(landing, scale)], .27 * scale, scale, 0x9e8f7b, 0x554539));
     for (const deck of [first, last]) {
       const { x, y, z } = deck.transform.position;
       addLantern(x - deck.size.x / 2 + .42 * scale,
@@ -952,14 +978,14 @@ export function buildLighthouseVisuals(island: IslandData,
   const mastPlacement: Placement[] = [];
   if (wreck) {
     const p = wreck.transform.position;
-    const base = Math.max(-1.5 * scale, p.y - wreck.size.y / 2);
+    const base = Math.max(-.95 * scale, p.y - wreck.size.y / 2);
     wreckPlacement.push({
       x: p.x, y: base, z: p.z,
       width: wreck.size.x, height: wreck.size.y * 1.45,
       depth: wreck.size.z, yaw: wreck.transform.rotationY,
       roll: -0.22,
     });
-    const mast = local(-35, 7);
+    const mast = { x: p.x + 3.8 * scale, z: p.z + .6 * scale };
     mastPlacement.push({
       x: mast.x + 2.8 * scale, y: base + 2 * scale, z: mast.z,
       width: 2.7 * scale, height: 15 * scale, depth: 2.7 * scale,
@@ -969,6 +995,21 @@ export function buildLighthouseVisuals(island: IslandData,
 
   // The ordinary rock batch already draws the collidable cape rocks.
   const rocks: Placement[] = [];
+  if (wreck) {
+    const p = wreck.transform.position;
+    const reef: Placement[] = [];
+    for (let i = 0; i < 7; i++) {
+      const x = p.x + (i - 3) * 2.75 * scale;
+      const z = p.z + (i % 2 ? 2.83 : -1.42) * scale;
+      const bed = capeSurface(island, x, z);
+      reef.push({ x, z, y: bed + .21 * scale, width: (5.4 - .4 * Math.abs(i - 3)) * scale,
+        height: Math.max(2.2 * scale, 1.5 * scale - bed),
+        depth: 3.7 * scale, yaw: i * .72, roll: .09 * Math.sin(i) });
+    }
+    const shelf = makeCliffRocks(island, reef, lighting);
+    shelf.name = 'lighthouse-shipwreck-reef';
+    group.add(shelf);
+  }
   // Shore boulders below the grass line, excluding the accessible cave floor.
   for (let i = 0; i < 16; i += 2) {
     const angle = i * 2.399963 + 0.65;
@@ -998,13 +1039,14 @@ export function buildLighthouseVisuals(island: IslandData,
           z - (center.z + 23 * scale)) < 8.5 * scale) continue;
     const extent = (3.1 + (i % 4) * 0.8) * scale;
     rocks.push({
-      x, y: surface - extent * 0.37, z,
-      width: extent * 1.35, height: extent * 0.96,
-      depth: extent * 1.05, yaw: angle + (i % 3) * 0.2,
-      roll: Math.sin(i * 1.9) * 0.29,
+      x, y: surface - extent * .52, z,
+      width: extent * 1.4, height: extent,
+      depth: extent * 1.16, yaw: angle + (i % 3) * .2,
+      roll: Math.sin(i * 1.9) * .31,
     });
   }
-  const cliffRocks = makeCliffRocks(island, rocks, lighting);
+  const cliffRocks = makeCliffRocks(island, rocks.filter(({ x, z, width, depth }) =>
+    !onLighthouseDockRoute(island, { x, z }, Math.min(width, depth) * .43)), lighting, true);
   group.add(cliffRocks);
 
   // Bake the full kit ships, dock furniture and rigging into the static cape draw.
@@ -1028,7 +1070,7 @@ export function buildLighthouseVisuals(island: IslandData,
     if (disposed && low !== fullHarbour) low.dispose();
     else farHarbour = low;
   });
-  if (beacon) group.add(beacon.glass, beacon.halo);
+  if (beacon) group.add(beacon.glass, beacon.halo, beacon.beam);
   // Add after the hero batch so this stays one named Mesh and one draw call.
   const timber = timberDeckGeometry(island, LIGHTHOUSE_BRIDGE_PREFIX);
   if (timber) {
@@ -1039,6 +1081,25 @@ export function buildLighthouseVisuals(island: IslandData,
   }
   const bridgeRopes = makeRopeBridgeRopes(island);
   if (bridgeRopes) group.add(bridgeRopes);
+  const piles = lighthouseBridgePiers(island);
+  if (piles.length) {
+    const timber = makePainter();
+    for (const pile of piles) {
+      const { position, rotationY } = pile.transform;
+      timber.add(new THREE.BoxGeometry(1, 1, 1), DARK_WOOD, { ...position, width: pile.size.x,
+        height: pile.size.y, depth: pile.size.z, yaw: rotationY });
+    }
+    for (let i = 0; i < piles.length; i += 2) {
+      const [a, b] = piles.slice(i, i + 2);
+      const p = a!.transform.position, q = b!.transform.position;
+      timber.add(new THREE.BoxGeometry(1, 1, 1), WOOD, {
+        x: (p.x + q.x) / 2, y: p.y + a!.size.y / 2 - .14 * scale, z: (p.z + q.z) / 2,
+        width: Math.hypot(q.x - p.x, q.z - p.z) + .55 * scale, height: .47 * scale,
+        depth: .58 * scale, yaw: Math.atan2(p.z - q.z, q.x - p.x),
+      });
+    }
+    group.add(timber.finish('lighthouse-bridge-bearing-frames'));
+  }
 
   // The cave retains separate logical arch and hidden-relic anchors after
   // its surfaces have been merged into the one static GPU draw.

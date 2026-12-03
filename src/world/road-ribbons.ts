@@ -1,14 +1,41 @@
 import * as THREE from 'three';
 import type { IslandData, PropColliderDescriptor, RoadDescriptor, RoadPoint } from './types';
 import { DAM_EAST_ROAD, DAM_MOUNTAIN_TRAIL, DAM_PINES_BRIDGE_PREFIX, DAM_PINES_ROAD,
-  damMountainTrailDirt, makeLocalStreets, MOUNTAIN_SPIRAL_TRAIL } from './roads';
+  damMountainTrailDirt, makeGradedBridgeColliders, makeLocalStreets, MOUNTAIN_BRIDGE_PREFIXES, MOUNTAIN_SPIRAL_TRAIL } from './roads';
 import { addSummitJunction } from './summit-junction';
 import { fitTrailJunctions, type TrailCuts } from './trail-junctions';
 import { exposeRoadBed, gridSample, terrainFaceHeight } from './terrain';
+import { streetSection } from './tree-paving';
+import { accessGuard, type AccessSection } from './access-path';
+import { downtownVergeData } from './downtown-verge';
+import { hoofingtonVergeData } from './hoofington-verge';
 
 const SURFACE_LIFT = { road: .2, trail: .19 } as const;
 const PAVED_DECK_THICKNESS = .7;
 const PAVED_DECK_CLEARANCE = .07;
+
+export const PINES_ROAD_BRIDGE_GUARD = 'pines-road-bridge-guard-';
+
+/** The bridge's side protection follows the same skewed edges as its roadway. */
+export function pinesRoadBridge(island: IslandData) {
+  const scale = island.size / 600;
+  const decks = island.colliders.filter((item): item is PropColliderDescriptor =>
+    item.shape !== 'heightfield' && item.id.startsWith(DAM_PINES_BRIDGE_PREFIX) && !!item.vertices)
+    .sort((a, b) => Number(a.id.slice(DAM_PINES_BRIDGE_PREFIX.length)) - Number(b.id.slice(DAM_PINES_BRIDGE_PREFIX.length)));
+  const bays: AccessSection[][] = [];
+  for (const deck of decks) {
+    const top = (index: number) => ({ x: deck.transform.position.x + deck.vertices![index]!,
+      y: deck.transform.position.y + deck.vertices![index + 1]! + PAVED_DECK_CLEARANCE * scale,
+      z: deck.transform.position.z + deck.vertices![index + 2]! });
+    const from = { outer: top(0), inner: top(12) };
+    const to = { outer: top(6), inner: top(18) };
+    const previous = bays.at(-1)?.at(-1);
+    if (previous && Math.hypot(previous.outer.x - from.outer.x, previous.outer.z - from.outer.z) < .04 * scale) {
+      bays.at(-1)!.push(to);
+    } else bays.push([from, to]);
+  }
+  return { bays, guards: bays.flatMap(bay => [accessGuard(bay, 'outer', scale), accessGuard(bay, 'inner', scale)]) };
+}
 
 /** Cut only dry sections where a terrain triangle breaks through the finished pavement. */
 export function uncoverPavedLanes(island: IslandData): void {
@@ -265,7 +292,7 @@ export function roadRibbonRuns(island: IslandData, type: RoadDescriptor['type'])
     if (road.type === 'road' && approach && downtown) {
       const x = downtown.points[0]!.x, z = approach.point.z;
       approach.point.x = x;
-      approach.width = Math.min(road.width, downtown.width);
+      approach.width = downtown.width;
       points = points.map(p => {
         if (p === approach.point || z-p.z >= 14*scale || p.bridge) return p;
         const t = Math.min(1, Math.max(0,(z-p.z)/(14*scale)));
@@ -285,8 +312,11 @@ export function roadRibbonRuns(island: IslandData, type: RoadDescriptor['type'])
       if (approach && kept[0] === approach.point) {
         runs.push({ id: road.id, points: kept, width: road.width, squareNorthStart: true,
           widths: kept.map((_, i) => i === 0 ? approach.width : road.width) });
-      } else runs.push({ id: road.id, points: kept, width: road.width,
-        squareSouthEnd: !!southCap && kept.at(-1) === southCap });
+      } else {
+        const squareSouthEnd = !!southCap && kept.at(-1) === southCap;
+        runs.push({ id: road.id, points: kept, width: road.width, squareSouthEnd,
+          widths: squareSouthEnd ? kept.map((_, i) => i === kept.length - 1 ? downtown!.width : road.width) : undefined });
+      }
     };
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1]!, b = points[i]!;
@@ -464,7 +494,9 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
   const timberStarts = new Set<RoadPoint>();
   if (omitTimber && type === 'trail') {
     for (const road of island.roads) {
-      if (road.id !== MOUNTAIN_SPIRAL_TRAIL && road.to !== 'old-lighthouse' && road.from !== 'old-lighthouse') continue;
+      const timber = MOUNTAIN_BRIDGE_PREFIXES.some(prefix => prefix === 'bridge-' + road.id + '-') ||
+        road.to === 'old-lighthouse' || road.from === 'old-lighthouse';
+      if (!timber) continue;
       for (let i = 0; i + 1 < road.points.length; i++) {
         if (road.points[i]!.bridge || road.points[i + 1]!.bridge) timberStarts.add(road.points[i]!);
       }
@@ -490,6 +522,7 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
   const junctionFaces: number[] = [];
   const junctionCuts: [number, number][] = [];
   const junctionAnchors: { x: number; z: number }[] = [];
+  let mainlandEntry: { start: number; end: number } | undefined;
 
   // Give adjoining regional runs the same corner at a district boundary.
   // Their graph endpoints can coincide while independent square caps leave a V.
@@ -511,6 +544,9 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
     const { points, width, widths, squareNorthStart, squareSouthEnd } = run;
     const side = summitSide.get(run);
     const firstVertex = positions.length / 3;
+    if (run.id === 'lighthouse-mainland-entry') {
+      mainlandEntry = { start: firstVertex, end: firstVertex + run.points.length * 6 };
+    }
     const visualStart=indices.length, floorStart=supportIndices.length;
     let station = 0;
     const directions = points.slice(1).map((b, i) => {
@@ -534,8 +570,9 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
       tangent.normalize();
       const seam = seamTangents.get(point);
       if (seam) tangent.copy(seam);
-      const squareCap = (!!squareNorthStart && i === 0) || (!!squareSouthEnd && i === points.length - 1);
-      if (squareCap) tangent.set(0, -1);
+      const cityCap = run.id === 'downtown-bleatsville-main-street' && (i === 0 || i === points.length - 1);
+      const squareCap = cityCap || (!!squareNorthStart && i === 0) || (!!squareSouthEnd && i === points.length - 1);
+      if (squareCap) tangent.set(0, cityCap ? 1 : -1);
 
       const perp = new THREE.Vector2(-tangent.y, tangent.x);
       const perpIn = new THREE.Vector2(-incoming.y, incoming.x);
@@ -680,7 +717,45 @@ export function roadRibbonData(island: IslandData, type: RoadDescriptor['type'],
   }
   const result={positions,indices,supportIndices,segments,crossSections,pavedBridgeDecks,skirtVertices,earthWalls};
   if(type==='trail'){
-    const cuts=fitTrailJunctions(result,pavement??roadRibbonData(island,'road'),skirtVertices,scale);
+    const asphalt = pavement ?? roadRibbonData(island, 'road');
+    const adjoining = (island.streets ?? []).filter(street =>
+      street.district === 'hoofington' || street.district === 'downtown-bleatsville').map(street => {
+      const positions: number[] = [], supportIndices: number[] = [];
+      const half = street.width / 2 + street.sidewalk;
+      for (const [i] of street.points.entries()) {
+        for (const offset of [-half, half]) {
+          const { x, z } = streetSection(street.points, i, offset);
+          positions.push(x, terrainFaceHeight(island, x, z) + .072 * scale, z);
+        }
+        if (i) supportIndices.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1);
+      }
+      return { positions, supportIndices };
+    });
+    for (const street of makeLocalStreets(island)) {
+      if (street.from === 'hoofington') {
+        adjoining.push(hoofingtonVergeData(island, street, asphalt));
+      } else {
+        const { walk, kerb } = downtownVergeData(island, street, asphalt);
+        adjoining.push(walk, kerb);
+      }
+    }
+    for (const deck of makeGradedBridgeColliders(island).values()) {
+      const { x, y, z } = deck.transform.position;
+      const positions = [0, 2, 4, 6].flatMap(index => {
+        const offset = index * 3;
+        return [x + deck.vertices![offset]!, y + deck.vertices![offset + 1]!, z + deck.vertices![offset + 2]!];
+      });
+      adjoining.push({ positions, supportIndices: [0, 2, 1, 1, 2, 3] });
+    }
+    const spur = mainlandEntry;
+    const primary = spur && {
+      positions,
+      supportIndices: supportIndices.filter((part, i) => {
+        const a = supportIndices[i - i % 3]!;
+        return a < spur.start || a >= spur.end;
+      }),
+    };
+    const cuts=fitTrailJunctions(result,asphalt,skirtVertices,scale,adjoining,spur && primary ? { ...spur, primary } : undefined);
     return {...result,trailCuts:cuts};
   }
   return result;

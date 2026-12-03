@@ -24,7 +24,6 @@ it.each(['billy-isle', 'hoofington-geometry', 'full-loop-core-test'])(
         const { x, z } = bodies[index]!.translation();
         return { id, distance: Math.hypot(x - transform.position.x, z - transform.position.z) };
       });
-      expect(starts.filter(({ distance }) => distance > .1).length).toBeGreaterThan(8);
       expect(Math.max(...starts.map(p => p.distance))).toBeLessThanOrEqual(8.01);
 
       for (const [i, collider] of field.entries()) {

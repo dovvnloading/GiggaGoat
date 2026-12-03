@@ -5,27 +5,31 @@ import type {
 export { biomeAt, zoneAt } from './terrain';
 import { hashString, SeededRandom } from './random';
 import {
-  assignBiomes, carveWater, clearTerrainUnderBridge, finishBeaches, gridCoordinate, gridIndex, gridSample, makeTerrain, type BeachGrade,
-  preserveLighthouseChannel, sculptLighthouseSeaCave, sculptMountainCaveLanding, stampPlot,
+  assignBiomes, carveWater, clearTerrainUnderBridge, finishBeaches, finishRiverMouth, gridCoordinate, gridIndex, gridSample, makeTerrain, type BeachGrade,
+  preserveLighthouseChannel, sculptLighthouseSeaCave, sculptMountainCaveLanding, sculptWreckReef, stampPlot, stampRoad,
 } from './terrain';
-import { districtSets, districtSetColliders } from './district-sets';
-import { clearDamTrafficApproach, fitPinesBridgeApproach, makeRoads, makeBridgeDecks, MOUNTAIN_SPIRAL_TRAIL, separateLighthouseFork } from './roads';
+import { districtSets, districtSetColliders, seatReservePieces } from './district-sets';
+import { clearDamTrafficApproach, fitPinesBridgeApproach, makeRoads, makeBridgeDecks, MOUNTAIN_BRIDGE_PREFIXES, separateLighthouseFork } from './roads';
 import { makeRoadsideProps } from './roadside-stops';
 import { planVergeLamps, vergeLampColliders } from './verge-lamps';
 import { expandNeighborhoods, placeTownSites } from './neighborhoods';
 import { townColliders } from './town-details';
 import { spaceLooseScenery } from './scenery-spacing';
+import { fitSceneryFootings } from './scenery-footing';
+import { clearLighthouseDockRocks, gradeLighthouseDockLanding, LIGHTHOUSE_FISH_LANDING, lighthouseBridgePiers } from './lighthouse-access';
 import { clearPavedRoadScenery } from './road-scenery';
-import { uncoverPavedLanes } from './road-ribbons';
+import { PINES_ROAD_BRIDGE_GUARD, pinesRoadBridge, uncoverPavedLanes } from './road-ribbons';
 import { fitDowntownServiceRamps, populateProps, seatDowntownStock } from './layouts';
 import { dressIsland, makeMountainCascades } from './dressing';
+import { clearTerraceWaterPlants } from './visual-water';
 import { makeRelics, makeSpawns } from './collectibles';
 import { clearMountainLedges } from './mountain-ledges';
 import { finishPavedBeds } from './route-terrain';
 import { mountainShelfRoots } from './mountain-bedrock';
 import { clearMountainRocks, groundMountainRocks } from './mountain-rocks';
 import { fieldStackColliders, makeHeightfieldCollider, makePropColliderDescriptors, sceneryCollider } from './colliders';
-import { sculptDamHeadwater, sculptDamOutflow } from './dam-landscape';
+import { cutDamTailrace, damBankBridge, DAM_TAILRACE_BRIDGE_ID, isDamHeadwater, sculptDamHeadwater, sculptDamOutflow } from './dam-landscape';
+import { accessSlabs } from './access-path';
 
 interface SiteDefinition {
   id: PoiId; name: string; x: number; z: number; radius: number;
@@ -188,21 +192,15 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   separateLighthouseFork(island);
   fitPinesBridgeApproach(island);
   island.props.push(...makeBridgeDecks(island));
-  const spiral = island.roads.find(road => road.id === MOUNTAIN_SPIRAL_TRAIL);
-  if (spiral) {
-    const northwest = spiral.points.findIndex(point => point.bridge && point.x < 0 &&
-      point.z > -82 * scale && point.z < -60 * scale);
-    if (northwest >= 0) {
-      let last = northwest;
-      while (spiral.points[last + 1]?.bridge) last++;
-      // Only the uphill handoff intersects the cliff. Start the fit at its
-      // approach panel so the lower span keeps the adjacent planted terrace.
-      clearTerrainUnderBridge(island, { ...spiral, points: spiral.points.slice(Math.max(last - 1, 0), last + 3) },
-        spiral.width + 1);
-    }
+  for (const trail of island.roads) {
+    if (!MOUNTAIN_BRIDGE_PREFIXES.some(prefix => prefix === 'bridge-' + trail.id + '-')) continue;
+    const reach = trail.points.filter(point => point.x < 0 && point.z >= -94 * scale && point.z <= -58 * scale);
+    clearTerrainUnderBridge(island, { ...trail, points: reach }, trail.width + 1);
   }
   // Restore the full water gap after footings have feathered toward the bridge.
   preserveLighthouseChannel(island, lighthouse.center);
+  const wreck = island.props.find(prop => prop.kind === 'shipwreck' && prop.poiId === 'old-lighthouse');
+  if (wreck) sculptWreckReef(island, wreck.transform.position);
   const lighthouseRoad = island.roads.find(road => road.to === 'old-lighthouse' || road.from === 'old-lighthouse');
   const capeRockGround = new Map<PropDescriptor, number>();
   if (lighthouseRoad) {
@@ -213,6 +211,15 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
     }
     clearTerrainUnderBridge(island, lighthouseRoad, lighthouseRoad.width + 1);
   }
+  gradeLighthouseDockLanding(island);
+  const fishLanding = { x: lighthouse.center.x + LIGHTHOUSE_FISH_LANDING.x * scale,
+    z: lighthouse.center.z + LIGHTHOUSE_FISH_LANDING.z * scale };
+  const fishApproach = { x: lighthouse.center.x - 3 * scale, z: lighthouse.center.z + 10 * scale };
+  const fishGrade = gridSample(island, fishLanding.x, fishLanding.z);
+  stampRoad(island, { ...fishApproach, y: gridSample(island, fishApproach.x, fishApproach.z) },
+    { ...fishLanding, y: fishGrade }, 3.2 * scale, []);
+  stampPlot(island, { poiId: 'old-lighthouse', center: fishLanding,
+    elevation: fishGrade, radius: 6.9 * scale, flat: true }, 4.6 * scale);
   // The channel is carved after scenery placement. Drop any newly unsupported
   // ground dressing (rather than moving it) without consuming further RNG draws.
   const groundKinds = new Set<PropDescriptor['kind']>([
@@ -224,7 +231,10 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
     const position = prop.transform.position;
     const ground = gridSample(island, position.x, position.z);
     const capeGround = capeRockGround.get(prop);
-    if (capeGround === undefined) return position.y - prop.size.y / 2 - ground <= 0.5;
+    if (capeGround === undefined) {
+      const tier = /^detail-mt-gigga-(tree-pine|bush)-/.test(prop.id);
+      return tier || position.y - prop.size.y / 2 - ground <= 0.5;
+    }
     // Retain the channel's original culling, then keep surviving rocks seated
     // at their authored offset on the newly graded terrain.
     if (position.y - prop.size.y / 2 - capeGround > 0.5) return false;
@@ -234,6 +244,7 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   sculptDamHeadwater(island);
   clearDamTrafficApproach(island);
   uncoverPavedLanes(island);
+  clearLighthouseDockRocks(island);
   island.legacySummitLedgePositions = clearMountainLedges(island);
   clearMountainRocks(island);
   assignBiomes(island);
@@ -251,7 +262,13 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   island.colliders.push(...island.props.slice(firstStreetProp).filter(p => p.collidable).map(sceneryCollider));
   island.colliders.push(...districtSetColliders(island.streets!.flatMap(street => street.courts)));
   finishBeaches(island, beach);
+  finishRiverMouth(island);
   finishPavedBeds(island);
+  cutDamTailrace(island);
+  const damFootbridge = damBankBridge(island);
+  island.colliders.push(...accessSlabs(DAM_TAILRACE_BRIDGE_ID, damFootbridge.sections, damFootbridge.thickness),
+    ...damFootbridge.guards.flatMap((side, index) => accessSlabs(DAM_TAILRACE_BRIDGE_ID + 'guard-' + index + '-', side, 1.22 * scale)));
+  seatReservePieces(island);
   // The summit junction cuts into the original pedestal's plot. Seat the
   // dish and its shared collider on the finished pad with its authored lift.
   const dish = island.props.find(prop => prop.kind === 'satellite-dish' && prop.poiId === 'mt-gigga');
@@ -271,6 +288,25 @@ export function generateIsland(options: IslandOptions = {}): IslandData {
   island.colliders.push(...townColliders(island));
   island.colliders.push(...vergeLampColliders(island), ...copperClawColliders(island));
   spaceLooseScenery(island);
+  const wetScenery = new Set(island.props.filter(prop => groundKinds.has(prop.kind) && prop.kind !== 'rock' &&
+    isDamHeadwater(island, prop.transform.position.x, prop.transform.position.z)).map(prop => prop.id));
+  island.props = island.props.filter(prop => !wetScenery.has(prop.id));
+  island.colliders = island.colliders.filter(collider => !('id' in collider && wetScenery.has(collider.id)));
+  clearTerraceWaterPlants(island);
+  for (const prop of island.props) {
+    const { position } = prop.transform;
+    const ground = gridSample(island, position.x, position.z);
+    const loosePines = /^whispering-pines-(rock|log)-\d+$/.test(prop.id) ||
+      prop.id.startsWith('whispering-pines-glade-lip-');
+    if (loosePines || (groundKinds.has(prop.kind) && position.y - prop.size.y / 2 > ground + .5)) {
+      position.y = ground + prop.size.y / 2;
+    }
+  }
+  fitSceneryFootings(island);
+  island.colliders.push(...lighthouseBridgePiers(island));
+  for (const [index, side] of pinesRoadBridge(island).guards.entries()) {
+    island.colliders.push(...accessSlabs(PINES_ROAD_BRIDGE_GUARD + index + '-', side, 1.22 * scale));
+  }
   island.colliders.push(...fieldStackColliders(island));
   island.colliders.unshift(makeHeightfieldCollider(island));
   // The last round leaves only the mountain's highest scramble.

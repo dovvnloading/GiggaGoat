@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { createWorldScene, generateIsland, heightAt } from './index';
 import { AUTHORED_HERO_DRESSING_KINDS } from './visual-props';
 import type { IslandData, PropDescriptor, WorldScene } from './index';
-import { LIGHTHOUSE_BRIDGE_PREFIX, DAM_PINES_BRIDGE_PREFIX, makeLocalStreets, MOUNTAIN_SPIRAL_BRIDGE_PREFIX } from './roads';
+import { LIGHTHOUSE_BRIDGE_PREFIX, DAM_PINES_BRIDGE_PREFIX, makeLocalStreets, MOUNTAIN_BRIDGE_PREFIXES } from './roads';
 import { segmentProjection } from './terrain';
 import { findBookmark } from './viewer/bookmarks';
 import { PINES_GLADE_CASCADE } from './visual-water';
 import { PINES_LOG_ENTRY_LENGTH, pinesLogEntries } from './pines-log-access';
 import { CRANE_RAMP_GUARD_PREFIX, CRANE_SWITCHBACK_PREFIX } from './crane-yard';
 import { planVerges } from './visual-verges';
+import { plantingPaving } from './planting-paving';
 import { harborPassages } from './visual-harbor-life';
 import { ROOFTOP_DECK_PREFIX, ROOFTOP_SPAN_PREFIX } from './rooftop-course';
 import { LANTERN_HEIGHT } from './lantern';
@@ -28,6 +29,9 @@ describe('World visuals pass 2: geometry, streets and draw budget', () => {
     const verges = planVerges(island, () => false);
     expect(verges.length).toBeGreaterThan(1000);
     expect(new Set(verges.map(plant => plant.model)).size).toBe(9);
+    const onPaving = plantingPaving(island);
+    const looseDebris = new Set(['vergeSlate', 'vergeShingle', 'vergeDriftwood']);
+    expect(verges.filter(p => !looseDebris.has(p.model) && onPaving(p.position, .71 * p.length))).toEqual([]);
     const clearances = [...island.roads, ...makeLocalStreets(island)].flatMap(road =>
       road.points.slice(1).map((end, i) => ({
         start: road.points[i]!, end, width: road.width / 2 + (road.type === 'road' ? 2.55 : .9),
@@ -104,7 +108,7 @@ describe('World visuals pass 2: geometry, streets and draw budget', () => {
           Math.hypot(prop.transform.position.x - lookout.transform.position.x,
             prop.transform.position.z - lookout.transform.position.z) < .001 * island.size / 600;
         if ((prop.poiId === 'old-lighthouse' && replacedLighthouseKinds.has(kind)) ||
-            prop.id.startsWith(MOUNTAIN_SPIRAL_BRIDGE_PREFIX) || prop.id.startsWith(DAM_PINES_BRIDGE_PREFIX) ||
+            MOUNTAIN_BRIDGE_PREFIXES.some(prefix => prop.id.startsWith(prefix)) || prop.id.startsWith(DAM_PINES_BRIDGE_PREFIX) ||
             prop.id.startsWith(LIGHTHOUSE_BRIDGE_PREFIX) || prop.id.startsWith(ROOFTOP_DECK_PREFIX) || prop.id.startsWith(ROOFTOP_SPAN_PREFIX) ||
             replacedLookoutDeck || (replacedFalls && width === 0)) {
           // A zero-scale matrix is intentional; decompose() cannot recover its

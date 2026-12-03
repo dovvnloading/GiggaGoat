@@ -6,7 +6,11 @@ import type { PropKind, Vec3 } from './types';
 
 /** Original proportions, vertex paint and a bottom-centred, unit-length envelope. */
 export function kitShape(kind: keyof typeof library, nativeMetres = false): THREE.BufferGeometry {
-  const raw = Uint8Array.from(atob(library[kind]), c => c.charCodeAt(0));
+  return decodeKitShape(library[kind], nativeMetres);
+}
+
+export function decodeKitShape(packed: string, nativeMetres = false): THREE.BufferGeometry {
+  const raw = Uint8Array.from(atob(packed), c => c.charCodeAt(0));
   const bytes = new DataView(raw.buffer);
   const vertices = bytes.getUint16(0, true), triangles = bytes.getUint16(2, true);
   const pos = new Float32Array(triangles * 9), rgb = new Float32Array(pos.length);

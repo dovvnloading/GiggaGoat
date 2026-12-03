@@ -1,5 +1,5 @@
 import type { IslandData, PropColliderDescriptor, PropDescriptor, Vec3 } from './types';
-import { terrainSurfaceHeight as capeSurface, gridSample } from './terrain';
+import { terrainSurfaceHeight as capeSurface, exposeRoadBed, gridSample, seabedHeight, segmentProjection, stampRoad } from './terrain';
 import { clamp } from './random';
 import { accessGuard, sectionCenter, type AccessSection } from './access-path';
 
@@ -7,6 +7,7 @@ import { accessGuard, sectionCenter, type AccessSection } from './access-path';
 export const LIGHTHOUSE_FOOTPATH = [
   [-17, 4], [-15, 8], [-12, 10], [-8, 12], [-3, 10], [-3, 6], [-2, 2],
 ] as const;
+export const LIGHTHOUSE_FISH_LANDING = { x: 6.5, z: 9.2 } as const;
 
 
 export const LIGHTHOUSE_ACCESS_ID = 'lighthouse-access-';
@@ -143,14 +144,20 @@ export function keeperCottagePiers(island: IslandData, cottage: PropDescriptor):
   const c = Math.cos(rotationY), s = Math.sin(rotationY);
   const sill = position.y - cottage.size.y / 2;
   const cap = sill + .04 * scale;
-  return [-1, 1].flatMap(side => {
+  const sites: { id: string; corners: number[][] }[] = cottage.kind === 'house' ? [{
+    id: 'lighthouse-north-house-stone-plinth',
+    corners: [[-.49, -.49], [.49, -.49], [.49, .49], [-.49, .49]],
+  }] : [-1, 1].map(side => {
     // The rendered sill ends at local x = .46 and z = plus or minus .425 of the descriptor.
     // Set the feet on final terrain, after the channel has been carved.
     const near = side < 0 ? -.425 : .27;
     const far = side < 0 ? -.27 : .425;
+    return { id: 'lighthouse-keeper-cottage-pier-' + (side < 0 ? 'north' : 'south'),
+      corners: [[.325, near], [.46, near], [.46, far], [.325, far]] };
+  });
+  return sites.flatMap(site => {
     let exposed = false;
-    const corners = [[.325, near], [.46, near], [.46, far], [.325, far]]
-      .map(([localX, localZ]) => {
+    const corners = site.corners.map(([localX, localZ]) => {
         const dx = localX! * cottage.size.x, dz = localZ! * cottage.size.z;
         const x = position.x + c * dx + s * dz;
         const z = position.z - s * dx + c * dz;
@@ -161,8 +168,96 @@ export function keeperCottagePiers(island: IslandData, cottage: PropDescriptor):
           foot: { x, y: Math.min(cap - .18 * scale, surface - .28 * scale), z },
         };
       });
-    return exposed ? [{ id: 'lighthouse-keeper-cottage-pier-' + (side < 0 ? 'north' : 'south'),
-      corners }] : [];
+    return exposed ? [{ id: site.id, corners }] : [];
+  });
+}
+
+export const LIGHTHOUSE_DOCK_LANDING = 'lighthouse-dock-stone-landing-';
+
+/** A short lateral landing joins the lowest cliff terrace to the first dock bay. */
+export function lighthouseDockLanding(island: IslandData): AccessSection[] {
+  const dock = island.props.find(prop => prop.poiId === 'old-lighthouse' && prop.kind === 'dock');
+  if (!dock) return [];
+  const scale = island.size / 600;
+  const base = dock.transform.position;
+  const deck = base.y + dock.size.y / 2;
+  return [[-1.1, 1.35, -.015], [-3.6, 1.55, .16], [-6.7, 2.1, .44],
+    [-9.6, 2.85, .38], [-12.5, 4.3, .15], [-14.6, 4.85, -.25]].map(([x, z, y]) => {
+    const point = { x: base.x + x! * scale, y: deck + y! * scale, z: base.z + z! * scale };
+    return { outer: { ...point, z: point.z + 1.38 * scale }, inner: { ...point, z: point.z - 1.38 * scale } };
+  });
+}
+
+/** The end of the landing opens onto the cliff floor at the cave entrance. */
+export function lighthouseDockGuard(landing: readonly AccessSection[], scale: number): AccessSection[] {
+  return accessGuard(landing.slice(1, -2), 'outer', scale);
+}
+
+export function gradeLighthouseDockLanding(island: IslandData): void {
+  const scale = island.size / 600;
+  const points = lighthouseDockLanding(island).slice(1).map(section => {
+    const point = sectionCenter(section);
+    return { ...point, y: point.y - .24 * scale };
+  });
+  for (let i = 1; i < points.length; i++) stampRoad(island, points[i - 1]!, points[i]!, 2.9 * scale, []);
+  exposeRoadBed(island, points.slice(0, 2), 2.75 * scale);
+}
+
+export function onLighthouseDockRoute(island: IslandData, at: { x: number; z: number }, radius: number): boolean {
+  const decks = island.props.filter(prop => prop.poiId === 'old-lighthouse' && prop.kind === 'dock');
+  for (const deck of decks) {
+    const point = deck.transform.position;
+    if (Math.abs(at.x - point.x) < deck.size.x / 2 + radius && Math.abs(at.z - point.z) < deck.size.z / 2 + radius) return true;
+  }
+  const landing = lighthouseDockLanding(island).map(sectionCenter);
+  return landing.slice(1).some((point, i) =>
+    segmentProjection(at, landing[i]!, point).distance < 1.38 * island.size / 600 + radius);
+}
+
+export function clearLighthouseDockRocks(island: IslandData): void {
+  const scale = island.size / 600;
+  const { center } = island.pois.find(poi => poi.id === 'old-lighthouse')!;
+  const fishLanding = { x: center.x + LIGHTHOUSE_FISH_LANDING.x * scale,
+    z: center.z + LIGHTHOUSE_FISH_LANDING.z * scale };
+  const blocksLanding = (point: Vec3, radius: number) => onLighthouseDockRoute(island, point, radius) ||
+    Math.hypot(point.x - fishLanding.x, point.z - fishLanding.z) < radius + 4.3 * scale;
+  const cape = island.props.filter(prop => prop.poiId === 'old-lighthouse');
+  for (const rock of cape) {
+    if (rock.kind !== 'rock') continue;
+    const at = rock.transform.position, radius = Math.hypot(rock.size.x, rock.size.z) / 2;
+    if (!blocksLanding(at, radius)) continue;
+    const shoulders = [2, 4, 6, 8].flatMap(reach => Array.from({ length: 8 }, (_, i) => {
+      const angle = i * Math.PI / 4;
+      const x = at.x + Math.cos(angle) * reach * scale, z = at.z + Math.sin(angle) * reach * scale;
+      return { x, z, y: capeSurface(island, x, z) };
+    }));
+    const shoulder = shoulders.find(point => point.y > island.seaLevel - .7 * scale &&
+      !blocksLanding(point, radius + .2 * scale) && cape.every(other => other === rock ||
+        Math.hypot(other.transform.position.x - point.x, other.transform.position.z - point.z) >
+          (other.size.x + rock.size.x) / 2 + .35 * scale));
+    if (shoulder) Object.assign(at, shoulder, { y: shoulder.y + rock.size.y * .26 });
+  }
+}
+
+/** Each frame spans two timber piles keyed into the seabed. */
+export function lighthouseBridgePiers(island: IslandData): PropColliderDescriptor[] {
+  const road = island.roads.find(route => route.id === 'whispering-pines--old-lighthouse');
+  const points = road?.points.filter(point => point.bridge) ?? [];
+  if (!road || points.length < 5) return [];
+  const scale = island.size / 600;
+  return [.24, .51, .76].flatMap((fraction, row) => {
+    const index = Math.round(fraction * (points.length - 1));
+    const point = points[index]!, a = points[index - 1]!, b = points[index + 1]!;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const offset = (road.width / 2 - .3 * scale) / Math.hypot(dx, dz);
+    return [-1, 1].map((side, column) => {
+      const x = point.x - side * dz * offset, z = point.z + side * dx * offset;
+      const top = point.y - .28 * scale;
+      const floor = Math.min(top - .6 * scale, seabedHeight(island, x, z) - .55 * scale);
+      return { id: 'lighthouse-bridge-pile-' + row + '-' + column, shape: 'cuboid' as const,
+        body: { type: 'static' as const }, size: { x: .53 * scale, y: top - floor, z: .53 * scale },
+        transform: { position: { x, z, y: (top + floor) / 2 }, rotationY: Math.atan2(dx, dz) } };
+    });
   });
 }
 

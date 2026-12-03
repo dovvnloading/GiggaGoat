@@ -1,7 +1,7 @@
-import type { IslandData, Vec3 } from '../world/types';
+import type { IslandData, PropColliderDescriptor, Vec2, Vec3 } from '../world/types';
 import { TUNING } from '../gameplay/config';
-import { gridSample } from '../world/terrain';
-import { boardwalkPierDecks } from '../world/boardwalk';
+import { gridSample, segmentProjection, terrainFaceHeight } from '../world/terrain';
+import { boardwalkBerths } from '../world/boardwalk';
 import { LANTERN_HEIGHT } from '../world/lantern';
 import { MIDWAY, midwayIds, isMidway, MidwayDrive, midwayFooting, rideRotation, type MidwayId } from './MidwayRides';
 import { add, rotate, V } from '../physics/math';
@@ -148,29 +148,12 @@ export class IslandTravel {
         }
       return Number.isFinite(score) ? best : fallback;
     };
-    const k = island.size / 600,
-      farm = poi('hoofington'),
-      mountain = poi('mt-gigga'),
-      pier = boardwalkPierDecks(island).filter((p) => p.kind === 'pier');
-    const berth = (side: number) => {
-      const deck =
-        pier
-          .filter(
-            (p) =>
-              gridSample(island, p.transform.position.x + side * (p.size.x / 2 + 6), p.transform.position.z) <
-              island.seaLevel - 1,
-          )
-          .sort((a, b) => a.transform.position.z - b.transform.position.z)[0] ?? pier.at(-1)!;
-      const p = deck.transform.position;
-      return {
-        home: { x: p.x + side * (deck.size.x / 2 + 7), y: island.seaLevel, z: p.z },
-        stop: { x: p.x + side * (deck.size.x / 2 - 1.8), y: p.y + deck.size.y / 2, z: p.z },
-      };
-    };
-    const west = berth(-1),
-      east = berth(1);
+    const k = island.size / 600, farm = poi('hoofington'), mountain = poi('mt-gigga');
+    const berths = boardwalkBerths(island);
+    const west = berths[0]!, east = berths[1]!;
     const meadow = openGround(farm.x - 15 * k, farm.z + 40 * k, 4);
-    const lower = openGround(mountain.x - 45 * k, mountain.z + 65 * k, 3);
+    const lower = openGround(mountain.x - 45 * k, mountain.z + 65 * k, 3,
+      (x, z) => this.mountainTrailClearance({ x, z }, 2.45 * k) && this.trailAccess({ x, z }, k));
     this.summit = openGround(mountain.x + 6 * k, mountain.z + 4 * k, 2.2);
     for (const station of [meadow, lower, this.summit]) station.y = this.terrain(station.x, station.z);
     const craft = (kind: Ride, home: Vec3, stop: Vec3, heading: number): Craft => ({
@@ -272,6 +255,62 @@ export class IslandTravel {
       y: a.y + (b.y - a.y) * t + cableProfile(t) * this.cableLift,
       z: a.z + (b.z - a.z) * t,
     };
+  }
+
+  private mountainTrailClearance(at: Vec2, margin: number): boolean {
+    return this.island.roads.every(route => {
+      if (route.from !== 'mt-gigga' && route.to !== 'mt-gigga') return true;
+      return route.points.every((point, index) => index === 0 ||
+        segmentProjection(at, route.points[index - 1]!, point).distance > route.width / 2 + margin);
+    });
+  }
+
+  private trailAccess(at: Vec2, scale: number): boolean {
+    const height = this.terrain(at.x, at.z);
+    return this.island.roads.some(route => {
+      if (route.from !== 'mt-gigga' && route.to !== 'mt-gigga') return false;
+      return route.points.some((b, i) => {
+        if (!i || b.bridge) return false;
+        const a = route.points[i - 1]!;
+        const { t, distance } = segmentProjection(at, a, b);
+        if (distance > 15 * scale || a.bridge) return false;
+        const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+        return Math.abs(this.terrain(x, z) - height) < Math.max(1.3 * scale, .27 * distance);
+      });
+    });
+  }
+
+  /** Set towers on the mountain shoulders, with the crossbeam spanning the cable. */
+  cableSupports(t: number): PropColliderDescriptor[] {
+    const scale = this.island.size / 600;
+    const point = this.cablePoint(t), yaw = this.craft.tram.homeHeading;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const top = point.y + 4.07;
+    return [-1, 1].flatMap(side => {
+      for (const reach of [2.15, 3.4, 4.65, 5.9, 7.15, 8.4, 9.65]) {
+        const x = point.x + c * side * reach * scale, z = point.z + s * side * reach * scale;
+        if (!this.mountainTrailClearance({ x, z }, .58 * scale)) continue;
+        const ground = this.terrain(x, z);
+        if (ground > top - .6 * scale || this.top(x, z, .42 * scale, ground + 2 * scale) > ground + .35 * scale) continue;
+        const floor = ground - .45 * scale;
+        return [{ id: 'summit-line-support-' + t + '-' + side, shape: 'cylinder' as const,
+          body: { type: 'static' as const }, transform: { position: { x, y: (floor + top) / 2, z }, rotationY: 0 },
+          size: { x: .35 * scale, y: top - floor, z: .35 * scale } }];
+      }
+      return [];
+    });
+  }
+
+  stationSignPoint(point: Vec3): Vec3 {
+    const scale = this.island.size / 600;
+    for (const [dx, dz] of [[2.5, 1.15], [-2.5, 1.15], [1.15, 2.8], [-1.15, -2.8], [0, 3.9]] as const) {
+      const x = point.x + dx * scale, z = point.z + dz * scale;
+      const y = terrainFaceHeight(this.island, x, z);
+      if (Math.abs(y - point.y) < 1.5 * scale && this.mountainTrailClearance({ x, z }, .45 * scale) &&
+        this.top(x, z, .45 * scale, y + scale) <= y + .3 * scale) return { x, y, z };
+    }
+    const z = point.z + 2.8 * scale;
+    return { x: point.x, y: terrainFaceHeight(this.island, point.x, z), z };
   }
 
   station(p: Vec3): Ride | null {

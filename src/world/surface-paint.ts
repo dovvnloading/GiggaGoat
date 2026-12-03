@@ -95,10 +95,15 @@ varying float vTrailAcross;
 varying vec2 vTrailPosition;`).replace('#include <color_fragment>', `#include <color_fragment>
 vec2 metres = vTrailPosition * uTrailScale;
 float edge = smoothstep(.42, .98, abs(vTrailAcross) + .055 * sin(metres.x * .85 + metres.y * .6));
+edge *= smoothstep(11.0, 17.0, length(metres));
 float highland = 1.0 - smoothstep(92.0, 125.0, length(metres));
 vec3 tread = mix(vec3(.46,.334,.194), vec3(.48,.382,.267), highland);
 diffuseColor.rgb = mix(diffuseColor.rgb, tread, .59 * (1.0 - edge));
-diffuseColor.rgb *= mix(vec3(1.0), vec3(.89,.91,.80), edge);`);
+diffuseColor.rgb *= mix(vec3(1.0), vec3(.89,.91,.80), edge);
+float caveWall = (1.0 - smoothstep(7.0, 15.0, length(metres - vec2(57.0, 2.0)))) *
+  (1.0 - smoothstep(.25, .64, abs(dot(normalize(vNormal), viewMatrix[1].xyz))));
+vec3 stone = vec3(.37, .353, .323) * (.80 + .18 * sin(metres.x * 2.8 + metres.y * 3.3));
+diffuseColor.rgb = mix(diffuseColor.rgb, stone, .84 * caveWall);`);
   };
 }
 
@@ -186,8 +191,8 @@ if (facadeStyle > 0.5 && facadeStyle < 3.5) {
   vec3 metres = vHoofingtonFacade.xyz * uFacadeScale;
   float wall = 1.0 - smoothstep(0.12, 0.35, abs(dot(normalize(vNormal), viewMatrix[1].xyz)));
   float along = metres.x + metres.z * 0.82;
-  float weathering = 0.5 + 0.5 * sin(along * 0.69 + metres.y * 0.16) *
-    cos(along * 0.29 - metres.y * 0.75);
+  float weathering = 0.5 + 0.5 * sin(along * 0.81 + metres.y * .58) *
+    cos(along * 1.04 - metres.y * .47);
   float footing = 1.0 - smoothstep(0.14, 0.82, metres.y);
   float siding = 0.0;
   if (facadeStyle < 1.5) {
@@ -211,7 +216,7 @@ if (facadeStyle > 0.5 && facadeStyle < 3.5) {
       (0.32 + 0.68 * (1.0 - smoothstep(1.5, 4.0, metres.y)));
   }
   vec3 footingTint = mix(vec3(1.0), vec3(0.78, 0.74, 0.67), footing * (0.45 + 0.55 * weathering));
-  diffuseColor.rgb *= mix(vec3(1.0), footingTint * (0.96 + 0.08 * weathering - 0.14 * siding), wall);
+  diffuseColor.rgb *= mix(vec3(1.0), footingTint * (0.98 + 0.04 * weathering - 0.09 * siding), wall);
 }
 ${DOWNTOWN_FINISH_GLSL}`);
   };

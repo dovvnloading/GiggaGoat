@@ -24,6 +24,7 @@ interface YardOptions {
   fixedToPad?: boolean;
   yaw?: number;
   pitch?: number;
+  roll?: number;
   color?: number;
   dynamicMass?: number;
   collidable?: boolean;
@@ -60,6 +61,7 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
         position: { x, y: ground + ((options.bottom ?? 0) + height / 2) * scale, z },
         rotationY: options.yaw ?? 0,
         ...(options.pitch === undefined ? {} : { rotationX: options.pitch }),
+        ...(options.roll === undefined ? {} : { rotationZ: options.roll }),
       },
       size, shape: options.shape ?? 'cuboid',
       body: options.dynamicMass === undefined
@@ -85,7 +87,13 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
   // let goats land on each level rather than a fake solid tower-sized box.
   const { tower, crane } = CRANE_YARD_PLAN;
   const floorBottoms = [4.5, 10.7, 16.9, 23.1];
-  const roofDeck = floorBottoms[3]! + 1.15;
+  const floorThickness = 1.15;
+  const roofDeck = floorBottoms[3]! + floorThickness;
+  const landings = floorBottoms.slice(0, 3).map(bottom => bottom + floorThickness);
+  const frontage = tower.z + tower.depth / 2;
+  const landing = { x: -28.2, width: 9.5, depth: 3, thickness: .55 };
+  const landingEast = landing.x + landing.width / 2;
+  const landingLip = frontage + landing.depth;
   for (const x of [-32, -19, -6]) for (const z of [-18, -7, 4]) {
     // Cap the column beside the rooftop gate at deck height to clear the route.
     const height = x === -6 && z === 4 ? roofDeck : 27.5;
@@ -93,12 +101,13 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
       { fixedToPad: true, color: 0xd3d6d7 });
   }
   for (const [index, bottom] of floorBottoms.entries()) {
-    put('concrete-slab', tower.x, tower.z, tower.width, 1.15, tower.depth,
+    put('concrete-slab', tower.x, tower.z, tower.width, floorThickness, tower.depth,
       { bottom, fixedToPad: true, color: 0xcdd0d1 });
-    const railBottom = bottom + 1.15;
-    // Two front runs leave a break beside the yellow access scaffold.
-    for (const x of [-26, -12]) {
-      put('safety-rail', x, 6.4, 13.1, 1.25, 0.18,
+    const railBottom = bottom + floorThickness;
+    // The first three floors open onto guarded landings beside the front cage.
+    const start = index < landings.length ? landingEast : -32.55;
+    for (const [left, right] of [[start, -19.45], [-18.55, -5.45]] as const) {
+      put('safety-rail', (left + right) / 2, 6.4, right - left, 1.25, 0.18,
         { bottom: railBottom, fixedToPad: true });
     }
     put('safety-rail', -19, -20.4, 28, 1.25, 0.18,
@@ -110,15 +119,16 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
     put('safety-rail', -4.1, gateAtNorth ? -2.5 : -8.25, gateAtNorth ? 15.8 : 22.3,
       1.25, 0.18, { bottom: railBottom, fixedToPad: true, yaw: Math.PI / 2 });
   }
-  // Distinct yellow tube scaffolding at the camera-facing left/front face,
-  // with cross braces, ladder rungs and real intermediate platform decks.
-  put('yard-scaffold', -35.7, 3.4, 4.6, 22.7, 9.3,
+  // Keep the west lattice clear of the tower guard and the front lattice beyond
+  // the landing lip, where its diagonal bars can run uninterrupted.
+  put('yard-scaffold', -36.45, 3.4, 4.6, 22.7, 9.3,
     { fixedToPad: true, color: 0xffcb35 });
-  put('yard-scaffold', -28.2, 8.6, 10.5, 17.6, 3.2,
+  const cageDepth = 3.2;
+  put('yard-scaffold', landing.x, landingLip + cageDepth / 2 + .08, 10.5, 17.6, cageDepth,
     { fixedToPad: true, color: 0xf6c22e });
-  for (const level of [5.8, 11.9, 18.0]) {
-    put('concrete-slab', -28.2, 8.8, 9.5, 0.55, 3,
-      { bottom: level, fixedToPad: true, color: 0xa0a4a6 });
+  for (const level of landings) {
+    put('concrete-slab', landing.x, frontage + landing.depth / 2, landing.width, landing.thickness, landing.depth,
+      { bottom: level - landing.thickness, fixedToPad: true, color: 0xa0a4a6 });
   }
   put('bunting', -18.7, 6.9, 20, 1.4, 0.12,
     { bottom: 16, fixedToPad: true, collidable: false });
@@ -135,14 +145,17 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
     { bottom: 34.9, fixedToPad: true, color: 0xffffff });
   put('beam', -19, crane.z, 6.3, 3.5, 3.4,
     { bottom: 37.8, fixedToPad: true, color: 0x555964 });
-  put('crane-cable', 43, crane.z, 0.17, 11.65, 0.17,
-    { bottom: 26.65, fixedToPad: true, color: 0xffffff, collidable: false });
+  const beamTop = 26.65, hook = 30.25;
+  put('crane-cable', 43, crane.z, 0.17, 38.3 - hook, 0.17,
+    { bottom: hook, fixedToPad: true, color: 0xffffff, collidable: false });
   put('red-girder', 43, crane.z, 21.5, 1.5, 1.65,
     { bottom: 25.15, fixedToPad: true, color: 0xffffff });
-  // Short V-shaped lifting slings, one on each end of the suspended girder.
+  // Both slings meet the main cable above the beam.
   for (const x of [35.3, 50.7]) {
-    put('crane-cable', x, crane.z, 0.12, 2.4, 0.12,
-      { bottom: 26.65, fixedToPad: true, color: 0xffffff, collidable: false });
+    const length = Math.hypot(43 - x, hook - beamTop);
+    put('crane-cable', (43 + x) / 2, crane.z, 0.12, length, 0.12,
+      { bottom: (beamTop + hook - length) / 2, roll: -Math.atan2(43 - x, hook - beamTop),
+        fixedToPad: true, color: 0xffffff, collidable: false });
   }
   put('concrete-slab', crane.x, crane.z, 5.8, 1.1, 5.8,
     { fixedToPad: true, color: 0x999da2 });
@@ -225,15 +238,15 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
   }
   for (const [x, z] of [
     [-25, 18], [-19, 18], [-13, 18], [-7, 18], [0, 18], [7, 18],
-    [10, 27], [29, 28], [35, 28], [-31, 11], [-29, 3],
+    [10, 27], [29, 28], [35, 28], [-31, 13.6], [-29, 3],
     [13, -20], [28, -20], [12, 3], [30, -4],
   ] as const) {
     put('cone', x, z, 0.5, 0.75, 0.5,
       { color: 0xff8e21, dynamicMass: 2, climbable: false, shape: 'cylinder' });
   }
-  // Foreground floodlights (local +Z faces the unfinished frame).
+  // The inner floodlight faces the frame; the gate floodlight faces the access lane.
   for (const [x, z, yaw] of [
-    [-37, 14, 0.9], [6, 29.5, -2.6],
+    [-37, 14, 0.9], [6, 29.5, 1.08],
   ] as const) {
     put('floodlight', x, z, 1.6, 7, 1.6, { yaw, fixedToPad: true });
   }
@@ -349,6 +362,17 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
         ...rampRail, idKind: 'ramp-landing-guard', bottom: floor - .02, climbable: false,
       });
     }
+  }
+  // Append returns so existing tower, crane, and switchback IDs stay stable.
+  for (const level of landings) {
+    const guard = { idKind: 'scaffold-landing-guard', bottom: level, fixedToPad: true, climbable: false };
+    const railDepth = .18;
+    for (const side of [-1, 1]) {
+      const x = landing.x + side * (landing.width - railDepth) / 2;
+      put('safety-rail', x, frontage + (landing.depth - railDepth) / 2, landing.depth - railDepth,
+        1.25, railDepth, { ...guard, yaw: Math.PI / 2 });
+    }
+    put('safety-rail', landing.x, landingLip - railDepth / 2, landing.width, 1.25, railDepth, guard);
   }
   return props;
 }

@@ -555,15 +555,16 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   // Old Lighthouse: a beached hull in the left foreground, a cut-back
   // sea-cave entrance, and a walkable timber jetty reaching out on the right.
   const light: PoiId = 'old-lighthouse';
-  at(light, 'shipwreck', -36, 7, 22, 8, 8.5,
-    { yaw: 0.28, color: 0x936943 });
+  at(light, 'shipwreck', -30, 7, 22, 8, 8.5,
+    { y: 2.7 * scale, yaw: 0.28, color: 0x936943 });
   at(light, 'cave-mouth', 2, 23, 9, 5.5, 5,
     { yaw: -0.9, color: 0x8e9299 });
   // Run straight out from the low rock shoulder beside the cave. Each bay
   // shares its entire end with the next, so the goat can use the full width.
   const dockX = 16, dockStartZ = 17, bayLength = 8, deckTop = 2.9;
   for (let bay = 0; bay < 3; bay++) {
-    at(light, 'dock', dockX, dockStartZ + (bay + .5) * bayLength, 6, 1.6, bayLength,
+    const setback = bay === 0 ? 1.6 : 0;
+    at(light, 'dock', dockX, dockStartZ + (bay + .5) * bayLength + setback / 2, 6, 1.6, bayLength - setback,
       { y: (deckTop - .8) * scale, color: 0xa17654 });
   }
   at(light, 'crate', dockX + 1.85, dockStartZ + 3 * bayLength - 2, 1.8, 1.8, 1.8,
