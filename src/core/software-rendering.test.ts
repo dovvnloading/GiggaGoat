@@ -17,6 +17,19 @@ function imageData(width: number, height: number): ImageData {
 }
 
 describe('software 3D rendering', () => {
+  it('retains interpolated wearable pigment and lighting across a textured wardrobe triangle', () => {
+    const frame = new SoftwareFrame(imageData(32, 32));
+    const texel = { width: 1, height: 1, pixels: new Uint8ClampedArray([128, 255, 192, 255]),
+      repeatU: false, repeatV: false, flipY: false, vertexTint: true };
+    const vertex = (x: number, y: number, tint: number) => ({ x, y, w: 1, u: .5, v: .5, tint });
+    frame.triangle(vertex(-1, -1, pixel(255, 0, 0)), vertex(1, -1, pixel(0, 0, 255)),
+      vertex(-1, 1, pixel(255, 0, 0)), .01, 0xffffffff, texel, THREE.FrontSide, 1);
+    const left = frame.pixels[28 * 32 + 4]!, right = frame.pixels[28 * 32 + 23]!;
+    expect(left & 255).toBeGreaterThan(right & 255);
+    expect(left & 255).toBeLessThanOrEqual(128);
+    expect(right >>> 16 & 255).toBeGreaterThan(left >>> 16 & 255);
+    expect(right >>> 8 & 255).toBe(0);
+  });
   it('moves an unskinned mesh on screen when its work pose changes', () => {
     let frame!: ImageData;
     const renderer = new SoftwareGameRenderer({} as HTMLCanvasElement, {

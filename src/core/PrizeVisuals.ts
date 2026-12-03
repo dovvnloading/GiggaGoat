@@ -4,7 +4,7 @@ import {PrizeArcade} from './PrizeArcade';
 import type {Game} from './Game';
 import {local,PRIZES,type PrizeSite} from './PrizeSites';
 import {makeKeepsakeGeometry} from './KeepsakeModels';
-import {ToyPaint,cargoArt,trialArt,ink,cream,gold,mint,blue,coral} from './PrizeArt';
+import {ToyPaint,cargoArt,trialArt,ink,cream,gold} from './PrizeArt';
 import type {Cargo} from './PrizeCargo';
 import type {Vec3} from '../world/types';
 
@@ -29,17 +29,15 @@ export class PrizeVisuals{
   private beam?:T.Mesh;
   private textures:T.Texture[]=[];
   private a=new T.Vector3();private b=new T.Vector3();private up=new T.Vector3(0,1,0);
-  constructor(private g:Game,private prizes:PrizeArcade){
+  constructor(private g:Game,private prizes:PrizeArcade,private wardrobeMaterial:T.Material){
     this.root.name='island-prize-activities';
-    this.ship=new T.Mesh(makeKeepsakeGeometry('ufo-claw','coat'),this.painted);this.ship.castShadow=true;
+    this.ship=new T.Mesh(makeKeepsakeGeometry('ufo-claw','coat'),wardrobeMaterial);this.ship.castShadow=true;
     this.wire=new T.Mesh(new T.CylinderGeometry(.027,.027,1,8),this.cableMat);
     this.elastic=new T.Mesh(new T.CylinderGeometry(.075,.12,1,10),new T.MeshStandardMaterial({color:0xa9e65b,roughness:.23}));
-    const hub=new ToyPaint();hub.ball(gold,[0,0,0],[.19,.135,.19]);hub.tube(blue,[0,.123,0],.083,.10);
-    this.head.add(hub.mesh(this.painted));
+    this.head.add(new T.Mesh(makeKeepsakeGeometry('ufo-claw','hub'),wardrobeMaterial));
+    const jaw=makeKeepsakeGeometry('ufo-claw','jaw');
     for(let i=0;i<3;i++){
-      const pivot=new T.Group(),blade=new ToyPaint();
-      blade.rod(cream,[0,0,.09],[0,-.17,.28],.036);blade.rod(blue,[0,-.17,.28],[0,-.4,.31],.052);
-      blade.rod(ink,[0,-.4,.31],[0,-.53,.138],.039);pivot.add(blade.mesh(this.painted));
+      const pivot=new T.Group();pivot.add(new T.Mesh(jaw,wardrobeMaterial));
       const socket=new T.Group();socket.rotation.y=i*Math.PI*2/3;socket.add(pivot);this.head.add(socket);this.jaws.push(pivot);
     }
     this.crosshair=new T.Mesh(new T.TorusGeometry(1,.039,7,36),this.glow);this.crosshair.rotation.x=Math.PI/2;
@@ -51,7 +49,7 @@ export class PrizeVisuals{
     this.root.add(this.ship,this.head,this.wire,this.crosshair,this.beacon,this.sweep,this.elastic);
     for(const s of prizes.sites){
       const stand=new T.Group();put(stand,s.id==='slime-sling'?prizes.ground(s,.45,2.55):prizes.ground(s,-1.6,0));stand.scale.setScalar(s.scale);stand.rotation.y=s.yaw;
-      stand.add(this.model('stand'));const display=new T.Mesh(makeKeepsakeGeometry(s.id),this.painted);
+      stand.add(this.model('stand'));const display=new T.Mesh(makeKeepsakeGeometry(s.id),wardrobeMaterial);
       display.position.y=s.id==='ufo-claw'?1.55:1.11;
       display.scale.setScalar(s.id==='ufo-claw' ? .54 : 1.0);stand.add(display);
       const canvas=document.createElement('canvas');canvas.width=640;canvas.height=160;
@@ -171,6 +169,7 @@ export class PrizeVisuals{
     const geom=new Set<T.BufferGeometry>(),mat=new Set<T.Material>([this.painted,this.cableMat,this.glow]);
     const collect=(o:T.Object3D)=>{if(o instanceof T.Mesh){geom.add(o.geometry);mat.add(o.material);}};
     this.root.traverse(collect);this.art.forEach(collect);this.root.removeFromParent();
+    mat.delete(this.wardrobeMaterial);
     geom.forEach(g=>g.dispose());mat.forEach(m=>m.dispose());this.textures.forEach(t=>t.dispose());
   }
 }

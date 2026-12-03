@@ -1,0 +1,61 @@
+{
+  "id": "works-hose-cart",
+  "name": "Maintenance hose cart",
+  "family": "works",
+  "description": "Blue side-cheek hose reel on a yellow push cart, with a deliberately loose nozzle tail.",
+  "tags": [
+    "dam",
+    "crane-yard",
+    "cart"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-hose-cart.glb",
+  "thumbnail": "previews/works/works-hose-cart.jpg",
+  "triangles": 4960,
+  "vertices": 2516,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 95256,
+  "dimensions_m": [
+    1.3961,
+    1.2489,
+    1.1899
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Rubber tyre",
+    "Painted wheel hub",
+    "Axle cap",
+    "Frame leg",
+    "Handle upright",
+    "Rubber tyre.001",
+    "Painted wheel hub.001",
+    "Axle cap.001",
+    "Frame leg.001",
+    "Handle upright.001",
+    "Push handle",
+    "Hose core",
+    "Blue reel cheek",
+    "Blue reel cheek.001",
+    "Yellow hose wrap",
+    "Yellow hose wrap.001",
+    "Yellow hose wrap.002",
+    "Yellow hose wrap.003",
+    "Yellow hose wrap.004",
+    "Loose hose tail",
+    "Brass hose nozzle",
+    "Reel crank",
+    "Crank arm"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

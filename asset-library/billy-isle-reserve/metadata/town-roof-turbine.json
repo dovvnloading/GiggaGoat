@@ -1,0 +1,54 @@
+{
+  "id": "town-roof-turbine",
+  "name": "Rooftop vent turbine",
+  "family": "downtown",
+  "description": "Silver roof ventilator with bowed, swept louvres and a domed crown over square flashing.",
+  "tags": [
+    "roof",
+    "utility"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-roof-turbine.glb",
+  "thumbnail": "previews/downtown/town-roof-turbine.jpg",
+  "triangles": 4304,
+  "vertices": 8186,
+  "materials": 2,
+  "primitives": 2,
+  "bytes": 224296,
+  "dimensions_m": [
+    0.76,
+    0.88,
+    0.76
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "flashing",
+    "neck",
+    "bottom_ring",
+    "swept_vent_louvre",
+    "swept_vent_louvre.001",
+    "swept_vent_louvre.002",
+    "swept_vent_louvre.003",
+    "swept_vent_louvre.004",
+    "swept_vent_louvre.005",
+    "swept_vent_louvre.006",
+    "swept_vent_louvre.007",
+    "swept_vent_louvre.008",
+    "swept_vent_louvre.009",
+    "swept_vent_louvre.010",
+    "swept_vent_louvre.011",
+    "domed_crown",
+    "centre_spindle"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

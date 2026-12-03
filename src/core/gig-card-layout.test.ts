@@ -6,14 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dumpChromeDom } from '../test-utils/chrome';
 import { GameHud } from './GameHud';
 import { GameMenu } from './GameMenu';
-import { fitGigCardText } from './GigCardLayout';
 import { DEFAULT_SETTINGS } from './Persistence';
 
 /** Constructor-only DOM stub; Chromium does all real CSS layout measurements. */
 class ElementStub {
   className = '';
   textContent = '';
-  style = { display: '' };
+  style = { display: '', setProperty() {} };
+  readonly dataset: Record<string, string> = {};
   readonly children: ElementStub[] = [];
   private html = '';
   private nodes: ElementStub[] = [];
@@ -103,7 +103,6 @@ function measureHud(width: number, height: number, active: boolean, longCopy: bo
     card.querySelector('[data-gig-task]').textContent = fixture.task;
     card.querySelector('[data-gig-detail]').textContent = fixture.detail;
     checkbox.hidden = !fixture.active;
-    (${fitGigCardText.toString()})(card);
     const names = {
       map: '.gg-map-panel',
       card: '.gg-gig-card', header: '.gg-gig-header', paper: '.gg-gig-paper',
@@ -179,7 +178,7 @@ type PartyGeometry = {
   panelScroll: boolean; standingsScroll: boolean; finalRowReachable: boolean;
 };
 
-function measurePartyResults(width: number, height: number): PartyGeometry {
+function menuFixture(inParty: boolean) {
   const head = new ElementStub();
   const host = new ElementStub();
   vi.stubGlobal('document', { head, createElement: () => new ElementStub(),
@@ -192,9 +191,11 @@ function measurePartyResults(width: number, height: number): PartyGeometry {
   const game = {
     exploration: { revision: 0, collected: new Set<string>() }, island: { relics: [] },
     rules: { unlocks: { isUnlocked: () => false }, wallet: { coins: 0 } }, gigs: { director: { ownedCosmetics: [] } },
-    party: { title: 'Rising Tide', match: { tideLevel: 12, toJSON: () => ({
+    physics: { time: 0 }, travelAvailable: true, ambientLifeEnabled: true,
+    keepsakes: { earned: new Set(), found: new Set() }, toys: { available: true, index: 0 },
+    party: { title: 'Rising Tide', match: inParty ? { tideLevel: 12, toJSON: () => ({
       mode: 'rising-tide', players, placements, tick: 3500, playTicks: 3330,
-    }) } },
+    }) } : null },
   };
   const view = {
     renderer: { domElement: new ElementStub() }, input: { setActive() {} },
@@ -203,9 +204,13 @@ function measurePartyResults(width: number, height: number): PartyGeometry {
   const menu = new GameMenu(host as unknown as HTMLElement,
     game as unknown as ConstructorParameters<typeof GameMenu>[1],
     view as unknown as ConstructorParameters<typeof GameMenu>[2], { ...DEFAULT_SETTINGS });
+  return { menu, css: head.children[0]!.textContent, root: host.children[0]! };
+}
+
+function measurePartyResults(width: number, height: number): PartyGeometry {
+  const { menu, css, root } = menuFixture(true);
   (menu as unknown as { setScreen(next: string): void }).setScreen('party-results');
-  const css = head.children[0]!.textContent;
-  const markup = host.children[0]!.innerHTML;
+  const markup = root.innerHTML;
   menu.dispose();
   vi.unstubAllGlobals();
 
@@ -227,7 +232,11 @@ function measurePartyResults(width: number, height: number): PartyGeometry {
   `;
   const html = sizedFrame('<!doctype html><meta charset="utf-8"><style>html,body{margin:0}' + css +
     '</style><div class="gg-shell">' + markup + '</div><script>' + js + '</script>', width, height);
-  const directory = mkdtempSync(join(tmpdir(), 'party-results-dom-'));
+  return readMenuGeometry<PartyGeometry>(html, width, height);
+}
+
+function readMenuGeometry<T>(html: string, width: number, height: number): T {
+  const directory = mkdtempSync(join(tmpdir(), 'gigga-menu-layout-'));
   try {
     const file = join(directory, 'fixture.html');
     writeFileSync(file, html);
@@ -235,8 +244,8 @@ function measurePartyResults(width: number, height: number): PartyGeometry {
       width, height, expectedOutput: '<output id="geometry-result">{', timeoutMs: 35000,
     });
     const raw = result.match(/<output id="geometry-result">([^<]+)<\/output>/)?.[1];
-    if (!raw) throw new Error('Chrome did not return party results geometry');
-    return JSON.parse(raw) as PartyGeometry;
+    if (!raw) throw new Error('Chrome did not return menu geometry');
+    return JSON.parse(raw) as T;
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -267,6 +276,48 @@ function expectWithinCream({ card, title, task, detail, footer, wallet, mode, co
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('desktop menu sizing', () => {
+  it.each([[1280, 720], [1920, 1080]])('holds controls in place when tab content changes at %ix%i', (width, height) => {
+    const { menu, css, root } = menuFixture(false);
+    const controls = menu as unknown as { setScreen(screen: string): void; selectTab(tab: string): void };
+    const states: { screen: string; html: string; selectors: string }[] = [];
+    for (const [screen, tabs, selectors] of [
+      ['settings', ['controls', 'video', 'audio'], '.gg-shell-panel,.gg-settings-back,.gg-tab,.gg-settings-note'],
+      ['pause', ['Island', 'Gear', 'Modes'], '.gg-shell-panel,.gg-resume,.gg-section-tabs,.gg-choice:first-child,.gg-choice:first-child .gg-choice-sticker,.gg-utility'],
+      ['travel', ['Transport', 'Midway rides'], '.gg-shell-panel,.gg-section-tabs,.gg-departure:first-child,.gg-ride-portrait,.gg-travel-links'],
+    ] as const) {
+      controls.setScreen(screen);
+      for (const tab of tabs) {
+        controls.selectTab(tab);
+        states.push({ screen, html: root.innerHTML, selectors });
+      }
+    }
+    menu.dispose();
+    vi.unstubAllGlobals();
+
+    const page = '<style>html,body{margin:0}' + css + '</style><main class="gg-shell"></main><script>' +
+      'const states=' + JSON.stringify(states) + ';' + `
+      const shell = document.querySelector('main');
+      const boxes = {};
+      for (const state of states) {
+        shell.dataset.screen = state.screen;
+        shell.innerHTML = state.html;
+        const rects = Array.from(shell.querySelectorAll(state.selectors), element => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return [x, y, width, height];
+        });
+        (boxes[state.screen] ??= []).push(rects);
+      }
+      parent.document.querySelector('output').textContent = JSON.stringify(boxes);
+      </script>`;
+    const result = readMenuGeometry<Record<string, number[][][]>>(sizedFrame(page, width, height), width, height);
+    for (const [screen, [first, ...others]] of Object.entries(result)) {
+      expect(first!.length, screen).toBeGreaterThan(3);
+      for (const boxes of others) expect(boxes, screen).toEqual(first);
+    }
+  });
+});
 
 describe('party results layout', () => {
   it.each([[540, 360], [1024, 576], [390, 844]])(

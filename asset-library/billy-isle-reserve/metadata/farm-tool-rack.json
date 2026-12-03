@@ -1,0 +1,61 @@
+{
+  "id": "farm-tool-rack",
+  "name": "Garden tool station",
+  "family": "hoofington",
+  "description": "Freestanding timber rack carrying a spade, a broad rake and a three-tine fork.",
+  "tags": [
+    "garden",
+    "tools"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-tool-rack.glb",
+  "thumbnail": "previews/hoofington/farm-tool-rack.jpg",
+  "triangles": 1508,
+  "vertices": 2292,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 68356,
+  "dimensions_m": [
+    1.27,
+    1.66,
+    0.65
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "post",
+    "foot",
+    "post.001",
+    "foot.001",
+    "rack_rail",
+    "rack_rail.001",
+    "tool_shaft",
+    "hanging_loop",
+    "tool_shaft.001",
+    "hanging_loop.001",
+    "tool_shaft.002",
+    "hanging_loop.002",
+    "spade_blade",
+    "rake_bar",
+    "rake_tooth",
+    "rake_tooth.001",
+    "rake_tooth.002",
+    "rake_tooth.003",
+    "rake_tooth.004",
+    "rake_tooth.005",
+    "fork_shoulder",
+    "fork_tine",
+    "fork_tine.001",
+    "fork_tine.002"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

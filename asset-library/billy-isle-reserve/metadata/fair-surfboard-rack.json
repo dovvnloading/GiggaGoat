@@ -1,0 +1,55 @@
+{
+  "id": "fair-surfboard-rack",
+  "name": "Three-board surf rental rack",
+  "family": "boardwalk",
+  "description": "Three differently shaped surfboards with strong stripes in a freestanding timber rack.",
+  "tags": [
+    "beach",
+    "rental"
+  ],
+  "tier": "hero",
+  "path": "models/boardwalk/fair-surfboard-rack.glb",
+  "thumbnail": "previews/boardwalk/fair-surfboard-rack.jpg",
+  "triangles": 2772,
+  "vertices": 3510,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 104636,
+  "dimensions_m": [
+    1.6,
+    2.5622,
+    0.95
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Rack foot",
+    "Rack post",
+    "Rack foot.001",
+    "Rack post.001",
+    "Rack rail",
+    "Rack rail.001",
+    "Shaped surfboard",
+    "Long deck stripe",
+    "Split hoof left",
+    "Split hoof right",
+    "Shaped surfboard.001",
+    "Long deck stripe.001",
+    "Split hoof left.001",
+    "Split hoof right.001",
+    "Shaped surfboard.002",
+    "Long deck stripe.002",
+    "Split hoof left.002",
+    "Split hoof right.002"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

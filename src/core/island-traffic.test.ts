@@ -87,17 +87,18 @@ describe('island road traffic', () => {
       traffic.step(0.1, clear);
       for (const car of traffic.vehicles)
         for (const other of traffic.vehicles) {
-          if (car === other || car.lane !== other.lane) continue;
+          if (car === other || !car.active || !other.active || car.lane !== other.lane) continue;
           closest = Math.min(
             closest,
             car.lane.ahead(car.distance, other.distance) - (car.length + other.length) * 0.5
           );
         }
     }
-    expect(traffic.vehicles).toHaveLength(16);
-    expect(new Set(traffic.vehicles.map((c) => c.service.model)).size).toBe(11);
+    const ordinary = traffic.vehicles.filter(car => !car.service.specialty);
+    expect(ordinary).toHaveLength(16);
+    expect(new Set(ordinary.map((c) => c.service.model)).size).toBe(11);
     expect(closest).toBeGreaterThan(2.6);
-    for (const car of traffic.vehicles) {
+    for (const car of ordinary) {
       expect(car.odometer, car.service.name).toBeGreaterThan(2 * car.lane.length);
       expect(car.serviceCount, car.service.name).toBeGreaterThanOrEqual(2 * car.stops.length);
     }

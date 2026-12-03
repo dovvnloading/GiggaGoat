@@ -1,0 +1,54 @@
+{
+  "id": "works-survey-tripod",
+  "name": "Billy Isle survey tripod",
+  "family": "works",
+  "description": "Bright three-legged survey instrument with paired sighting tubes and a heavy carry handle.",
+  "tags": [
+    "crane-yard",
+    "survey",
+    "tripod"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-survey-tripod.glb",
+  "thumbnail": "previews/works/works-survey-tripod.jpg",
+  "triangles": 2312,
+  "vertices": 1188,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 46676,
+  "dimensions_m": [
+    1.2685,
+    2.0962,
+    1.15
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Tripod leg",
+    "Rubber foot",
+    "Tripod spreader",
+    "Tripod leg.001",
+    "Rubber foot.001",
+    "Tripod spreader.001",
+    "Tripod leg.002",
+    "Rubber foot.002",
+    "Tripod spreader.002",
+    "Levelling base",
+    "Survey instrument",
+    "Optical barrel",
+    "Optical lens",
+    "Instrument screen",
+    "Survey carry handle",
+    "Focus wheel"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

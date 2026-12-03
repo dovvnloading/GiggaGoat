@@ -25,6 +25,7 @@ export default defineConfig({
       {
         test: {
           name: 'chrome',
+          css: { include: [/(?:island-menus|field-guide)\.css(?:\?|$)/] },
           include: chromeTests,
           pool: 'forks',
           fileParallelism: false,

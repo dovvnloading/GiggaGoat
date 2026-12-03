@@ -1,0 +1,50 @@
+{
+  "id": "fair-coin-telescope",
+  "name": "Pier coin telescope",
+  "family": "boardwalk",
+  "description": "A tapered binocular head on a cast pedestal with an eye-catching brass coin box.",
+  "tags": [
+    "viewpoint",
+    "machine"
+  ],
+  "tier": "prop",
+  "path": "models/boardwalk/fair-coin-telescope.glb",
+  "thumbnail": "previews/boardwalk/fair-coin-telescope.jpg",
+  "triangles": 2556,
+  "vertices": 4920,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 138516,
+  "dimensions_m": [
+    0.996,
+    1.9816,
+    0.86
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Pedestal base",
+    "Pedestal column",
+    "Swivel fork",
+    "Binocular barrel",
+    "Dark objective lens",
+    "Eyepiece",
+    "Binocular barrel.001",
+    "Dark objective lens.001",
+    "Eyepiece.001",
+    "Coin housing",
+    "Coin slot",
+    "Handle left",
+    "Handle right"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

@@ -1,0 +1,123 @@
+{
+  "http_routes_checked": 23,
+  "all_passed": true,
+  "javascript_syntax": "node --check passed",
+  "browser_ui_walkthrough": "not completed: available browser sessions could not reach the local workspace server",
+  "responses": [
+    {
+      "path": "/",
+      "status": 200,
+      "content_type": "text/html"
+    },
+    {
+      "path": "/manifest.json",
+      "status": 200,
+      "content_type": "application/json"
+    },
+    {
+      "path": "/catalogue/catalogue.js",
+      "status": 200,
+      "content_type": "text/javascript"
+    },
+    {
+      "path": "/vendor/three/build/three.module.js",
+      "status": 200,
+      "content_type": "text/javascript"
+    },
+    {
+      "path": "/vendor/three/examples/jsm/loaders/GLTFLoader.js",
+      "status": 200,
+      "content_type": "text/javascript"
+    },
+    {
+      "path": "/models/boardwalk/fair-beach-shower.glb",
+      "status": 200,
+      "content_type": "model/gltf-binary"
+    },
+    {
+      "path": "/previews/boardwalk/fair-beach-shower.jpg",
+      "status": 200,
+      "content_type": "image/jpeg"
+    },
+    {
+      "path": "/editable/boardwalk.blend",
+      "status": 200,
+      "content_type": "application/octet-stream"
+    },
+    {
+      "path": "/models/downtown/town-arcade-cabinet.glb",
+      "status": 200,
+      "content_type": "model/gltf-binary"
+    },
+    {
+      "path": "/previews/downtown/town-arcade-cabinet.jpg",
+      "status": 200,
+      "content_type": "image/jpeg"
+    },
+    {
+      "path": "/editable/downtown.blend",
+      "status": 200,
+      "content_type": "application/octet-stream"
+    },
+    {
+      "path": "/models/harbor/harbor-bait-table.glb",
+      "status": 200,
+      "content_type": "model/gltf-binary"
+    },
+    {
+      "path": "/previews/harbor/harbor-bait-table.jpg",
+      "status": 200,
+      "content_type": "image/jpeg"
+    },
+    {
+      "path": "/editable/harbor.blend",
+      "status": 200,
+      "content_type": "application/octet-stream"
+    },
+    {
+      "path": "/models/hoofington/farm-apple-press.glb",
+      "status": 200,
+      "content_type": "model/gltf-binary"
+    },
+    {
+      "path": "/previews/hoofington/farm-apple-press.jpg",
+      "status": 200,
+      "content_type": "image/jpeg"
+    },
+    {
+      "path": "/editable/hoofington.blend",
+      "status": 200,
+      "content_type": "application/octet-stream"
+    },
+    {
+      "path": "/models/wilds/wilds-belay-bollard.glb",
+      "status": 200,
+      "content_type": "model/gltf-binary"
+    },
+    {
+      "path": "/previews/wilds/wilds-belay-bollard.jpg",
+      "status": 200,
+      "content_type": "image/jpeg"
+    },
+    {
+      "path": "/editable/wilds.blend",
+      "status": 200,
+      "content_type": "application/octet-stream"
+    },
+    {
+      "path": "/models/works/works-air-compressor.glb",
+      "status": 200,
+      "content_type": "model/gltf-binary"
+    },
+    {
+      "path": "/previews/works/works-air-compressor.jpg",
+      "status": 200,
+      "content_type": "image/jpeg"
+    },
+    {
+      "path": "/editable/works.blend",
+      "status": 200,
+      "content_type": "application/octet-stream"
+    }
+  ]
+}

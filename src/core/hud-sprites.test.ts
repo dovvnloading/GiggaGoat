@@ -88,10 +88,9 @@ describe('free-roam HUD sprite atlas', () => {
         expect(html).toContain('data-sprite="' + name + '"');
       }
       for (const stock of ['hay', 'wood', 'scrap']) expect(html).toContain('data-supply-' + stock);
-      // Stretchable controls are real nine-slice images, never CSS-painted frames.
-      expect(css).toContain('border-image:var(--gg-hotbarSlot)');
-      expect(css).toContain('border-image:var(--gg-promptPill)');
-      expect(css).toContain('border-image:var(--gg-keyBadge)');
+      for (const sprite of ['hotbarSlot', 'promptPill', 'keyBadge']) {
+        expect(css).toContain('background:var(--gg-' + sprite + ') center/100% 100% no-repeat border-box');
+      }
       expect(css).toContain('background:var(--gg-scoreStarburst)');
     } finally {
       hud.dispose();

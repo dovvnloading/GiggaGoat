@@ -1,0 +1,59 @@
+{
+  "id": "harbor-bait-table",
+  "name": "Fishermans bait preparation table",
+  "family": "harbor",
+  "description": "A trough-backed cutting bench with a hanging bucket, knife, bright bait tin and a solid fish.",
+  "tags": [
+    "fishing",
+    "table"
+  ],
+  "tier": "prop",
+  "path": "models/harbor/harbor-bait-table.glb",
+  "thumbnail": "previews/harbor/harbor-bait-table.jpg",
+  "triangles": 2952,
+  "vertices": 4806,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 137016,
+  "dimensions_m": [
+    2.0178,
+    1.32,
+    0.855
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Top plank",
+    "Top plank.001",
+    "Top plank.002",
+    "Top plank.003",
+    "Top plank.004",
+    "Top plank.005",
+    "Table leg",
+    "Table leg.001",
+    "Table leg.002",
+    "Table leg.003",
+    "Low stretcher",
+    "Back splash",
+    "Cutting board",
+    "Fresh catch body",
+    "Fresh catch tail",
+    "Fresh catch eye",
+    "Knife blade",
+    "Knife handle",
+    "Bait tin",
+    "Bait tin lid",
+    "Hanging bucket",
+    "Bucket handle"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

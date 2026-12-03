@@ -1,0 +1,53 @@
+{
+  "id": "farm-chicken-feeder",
+  "name": "Poultry hopper feeder",
+  "family": "hoofington",
+  "description": "Red hopper above an open cream feed tray, with three raised feet and a carrying bail.",
+  "tags": [
+    "feeding",
+    "poultry"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-chicken-feeder.glb",
+  "thumbnail": "previews/hoofington/farm-chicken-feeder.jpg",
+  "triangles": 1200,
+  "vertices": 2216,
+  "materials": 4,
+  "primitives": 4,
+  "bytes": 63888,
+  "dimensions_m": [
+    0.74,
+    0.9947,
+    0.74
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "foot",
+    "foot.001",
+    "foot.002",
+    "feed_tray",
+    "feed_recess",
+    "hopper",
+    "lid",
+    "carrying_bail",
+    "feeding_guard",
+    "feeding_guard.001",
+    "feeding_guard.002",
+    "feeding_guard.003",
+    "feeding_guard.004",
+    "feeding_guard.005",
+    "feeding_guard.006",
+    "feeding_guard.007"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

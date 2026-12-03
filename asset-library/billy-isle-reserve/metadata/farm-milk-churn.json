@@ -1,0 +1,47 @@
+{
+  "id": "farm-milk-churn",
+  "name": "Creamery milk churn",
+  "family": "hoofington",
+  "description": "Broad-shouldered cream churn, rolled base, fitted lid and substantial lifting grips.",
+  "tags": [
+    "creamery",
+    "container"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-milk-churn.glb",
+  "thumbnail": "previews/hoofington/farm-milk-churn.jpg",
+  "triangles": 1320,
+  "vertices": 2360,
+  "materials": 4,
+  "primitives": 4,
+  "bytes": 68100,
+  "dimensions_m": [
+    0.7219,
+    1.0147,
+    0.516
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "base",
+    "body",
+    "shoulder",
+    "neck",
+    "lid",
+    "lid_handle",
+    "lifting_grip",
+    "lifting_grip.001",
+    "creamery_badge",
+    "badge_sun"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

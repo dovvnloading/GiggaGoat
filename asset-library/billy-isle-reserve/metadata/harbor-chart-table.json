@@ -1,0 +1,60 @@
+{
+  "id": "harbor-chart-table",
+  "name": "Coastal chart desk",
+  "family": "harbor",
+  "description": "A sloped navigation table with an inset island chart, brass dividers and weighted map corners.",
+  "tags": [
+    "keeper",
+    "furniture"
+  ],
+  "tier": "hero",
+  "path": "models/harbor/harbor-chart-table.glb",
+  "thumbnail": "previews/harbor/harbor-chart-table.jpg",
+  "triangles": 3596,
+  "vertices": 5140,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 151564,
+  "dimensions_m": [
+    1.75,
+    1.3068,
+    1.1226
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Top plank",
+    "Top plank.001",
+    "Top plank.002",
+    "Top plank.003",
+    "Top plank.004",
+    "Top plank.005",
+    "Table leg",
+    "Table leg.001",
+    "Table leg.002",
+    "Table leg.003",
+    "Low stretcher",
+    "Sloped desktop",
+    "Sea chart",
+    "Central island",
+    "Outer island",
+    "Chart border",
+    "Map corner weight",
+    "Map corner weight.001",
+    "Map corner weight.002",
+    "Map corner weight.003",
+    "Dividers arm one",
+    "Dividers arm two",
+    "Rolled chart"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

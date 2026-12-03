@@ -1,0 +1,55 @@
+{
+  "id": "farm-hose-reel",
+  "name": "Garden hose trolley",
+  "family": "hoofington",
+  "description": "Green hose wound on a cream reel, with side crank, push handle and rubber wheels.",
+  "tags": [
+    "garden",
+    "wheeled"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-hose-reel.glb",
+  "thumbnail": "previews/hoofington/farm-hose-reel.jpg",
+  "triangles": 2948,
+  "vertices": 4052,
+  "materials": 6,
+  "primitives": 6,
+  "bytes": 120028,
+  "dimensions_m": [
+    0.903,
+    1.04,
+    0.7766
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "frame",
+    "wheel_tire",
+    "wheel_hub",
+    "frame.001",
+    "wheel_tire.001",
+    "wheel_hub.001",
+    "push_bar",
+    "reel_flange",
+    "reel_flange.001",
+    "hose_drum",
+    "wound_hose",
+    "wound_hose.001",
+    "wound_hose.002",
+    "wound_hose.003",
+    "wound_hose.004",
+    "crank",
+    "loose_nozzle",
+    "nozzle"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

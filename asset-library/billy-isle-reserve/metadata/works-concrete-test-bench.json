@@ -1,0 +1,57 @@
+{
+  "id": "works-concrete-test-bench",
+  "name": "Concrete sample bench",
+  "family": "works",
+  "description": "Site quality-control bench holding sample cubes, a slump cone and a chunky measuring staff.",
+  "tags": [
+    "crane-yard",
+    "workbench",
+    "science"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-concrete-test-bench.glb",
+  "thumbnail": "previews/works/works-concrete-test-bench.jpg",
+  "triangles": 1476,
+  "vertices": 776,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 32508,
+  "dimensions_m": [
+    1.7,
+    2.115,
+    0.94
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Bench leg",
+    "Bench leg.001",
+    "Bench leg.002",
+    "Bench leg.003",
+    "Worktop",
+    "Lower shelf",
+    "Concrete sample",
+    "Concrete sample.001",
+    "Slump-cone foot",
+    "Slump cone",
+    "Slump top opening",
+    "Measuring staff",
+    "Staff tick",
+    "Staff tick.001",
+    "Staff tick.002",
+    "Staff tick.003",
+    "Staff tick.004",
+    "Staff tick.005",
+    "Sample tray"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

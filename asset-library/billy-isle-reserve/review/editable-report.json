@@ -1,0 +1,40 @@
+{
+  "families_passed": 6,
+  "asset_collections": 120,
+  "checks": [
+    "Native files reopened in Blender",
+    "Every manifest ID has its own nonempty collection"
+  ],
+  "families": [
+    {
+      "family": "boardwalk",
+      "asset_collections": 20,
+      "editable_mesh_parts": 459
+    },
+    {
+      "family": "downtown",
+      "asset_collections": 20,
+      "editable_mesh_parts": 383
+    },
+    {
+      "family": "harbor",
+      "asset_collections": 20,
+      "editable_mesh_parts": 421
+    },
+    {
+      "family": "hoofington",
+      "asset_collections": 20,
+      "editable_mesh_parts": 386
+    },
+    {
+      "family": "wilds",
+      "asset_collections": 20,
+      "editable_mesh_parts": 356
+    },
+    {
+      "family": "works",
+      "asset_collections": 20,
+      "editable_mesh_parts": 406
+    }
+  ]
+}

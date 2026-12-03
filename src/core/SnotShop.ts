@@ -10,7 +10,7 @@ export const SHOP_STOCK = [
   { id:'whoopee-pack', name:'Whoopee Cushion Pack', slot:'back', price:65, clue, note:'Wear it and vent the Fart-o-Meter to punt loose props across a 50% wider radius.' },
   { id:'pickle-crown', name:'Pickle Crown', slot:'head', price:80, clue, note:'Wear it and use the Pogo Pickle for five spring hops instead of three.' },
   { id:'laundry-monster', name:'Laundry Monster', slot:'back', price:95, clue, note:'This sock-eating hamper keeps the Lost Sock Magnet pulling for seven seconds.' },
-  { id:'sneeze-tank', name:'Sneeze Reserve', slot:'back', price:105, clue, note:'Twin tanks of emergency boogers. Wear them to shoot Boog-or-Blaster globs twice as far.' },
+  { id:'sneeze-tank', name:'Sneeze Reserve', slot:'back', price:105, clue, note:'Twin tanks of emergency boogers. Bleat to vent both nozzles, or fire the Boog-or-Blaster to send a sticky glob twice as far.' },
   { id:'burp-helmet', name:'Double Burp Helmet', slot:'head', price:120, clue, note:'Two cans and a curly straw. Wear it to stretch Toe Jam Brew flights from seven seconds to ten.' },
 ] as const;
 export type StockId = typeof SHOP_STOCK[number]['id'];

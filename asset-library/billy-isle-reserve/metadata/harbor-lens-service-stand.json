@@ -1,0 +1,56 @@
+{
+  "id": "harbor-lens-service-stand",
+  "name": "Fresnel lens service stand",
+  "family": "harbor",
+  "description": "Stepped glass-coloured lens rings sit in a hinged brass cradle on a sturdy service stand.",
+  "tags": [
+    "keeper",
+    "hero",
+    "machine"
+  ],
+  "tier": "hero",
+  "path": "models/harbor/harbor-lens-service-stand.glb",
+  "thumbnail": "previews/harbor/harbor-lens-service-stand.jpg",
+  "triangles": 4220,
+  "vertices": 6296,
+  "materials": 5,
+  "primitives": 5,
+  "bytes": 180736,
+  "dimensions_m": [
+    1.15,
+    1.98,
+    0.93
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Service base",
+    "Stand shaft",
+    "Brass cradle upright",
+    "Brass cradle upright.001",
+    "Fresnel lens step",
+    "Lens bevel ring",
+    "Fresnel lens step.001",
+    "Lens bevel ring.001",
+    "Fresnel lens step.002",
+    "Lens bevel ring.002",
+    "Fresnel lens step.003",
+    "Lens bevel ring.003",
+    "Fresnel lens step.004",
+    "Lens bevel ring.004",
+    "Lens support ring",
+    "Lens support ring.001",
+    "Cradle pivot",
+    "Cradle pivot.001"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

@@ -1,0 +1,48 @@
+{
+  "id": "wilds-gnawed-stump",
+  "name": "Beaver breakfast stump",
+  "family": "wilds",
+  "description": "Beaver-felled waterside stump with an asymmetric pointed gnaw, angular bark skirt and scattered wood chips.",
+  "tags": [
+    "whispering-pines",
+    "wildlife",
+    "river"
+  ],
+  "tier": "prop",
+  "path": "models/wilds/wilds-gnawed-stump.glb",
+  "thumbnail": "previews/wilds/wilds-gnawed-stump.jpg",
+  "triangles": 1058,
+  "vertices": 666,
+  "materials": 2,
+  "primitives": 2,
+  "bytes": 24320,
+  "dimensions_m": [
+    1.6383,
+    1.0674,
+    1.4741
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Asymmetric beaver gnaw",
+    "Flared tree root",
+    "Flared tree root.001",
+    "Flared tree root.002",
+    "Flared tree root.003",
+    "Flared tree root.004",
+    "Chewed wood chip",
+    "Chewed wood chip.001",
+    "Chewed wood chip.002",
+    "Chewed wood chip.003"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

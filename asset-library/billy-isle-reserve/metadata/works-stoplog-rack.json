@@ -1,0 +1,60 @@
+{
+  "id": "works-stoplog-rack",
+  "name": "Stoplog storage rack",
+  "family": "works",
+  "description": "Removable blue spillway boards carried on a yellow storage cradle, with exposed lift eyes.",
+  "tags": [
+    "dam",
+    "storage",
+    "infrastructure"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-stoplog-rack.glb",
+  "thumbnail": "previews/works/works-stoplog-rack.jpg",
+  "triangles": 2592,
+  "vertices": 1328,
+  "materials": 4,
+  "primitives": 4,
+  "bytes": 48892,
+  "dimensions_m": [
+    1.85,
+    1.135,
+    0.92
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Rack ground skid",
+    "Rack upright",
+    "Rack ground skid.001",
+    "Rack upright.001",
+    "Stoplog plank",
+    "Stoplog seal",
+    "Stoplog lift eye",
+    "Stoplog lift eye.001",
+    "Stoplog end shoe",
+    "Stoplog end shoe.001",
+    "Stoplog plank.001",
+    "Stoplog seal.001",
+    "Stoplog lift eye.002",
+    "Stoplog lift eye.003",
+    "Stoplog end shoe.002",
+    "Stoplog end shoe.003",
+    "Stoplog plank.002",
+    "Stoplog seal.002",
+    "Stoplog lift eye.004",
+    "Stoplog lift eye.005",
+    "Stoplog end shoe.004",
+    "Stoplog end shoe.005"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

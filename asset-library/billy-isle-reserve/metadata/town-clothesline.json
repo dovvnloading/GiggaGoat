@@ -1,0 +1,58 @@
+{
+  "id": "town-clothesline",
+  "name": "Rooftop laundry frame",
+  "family": "downtown",
+  "description": "Self-supporting clothesline with two cream towels and a distinct blue shirt silhouette.",
+  "tags": [
+    "roof",
+    "laundry"
+  ],
+  "tier": "prop",
+  "path": "models/downtown/town-clothesline.glb",
+  "thumbnail": "previews/downtown/town-clothesline.jpg",
+  "triangles": 1820,
+  "vertices": 3576,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 101140,
+  "dimensions_m": [
+    2.75,
+    1.97,
+    0.64
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "base",
+    "post",
+    "crossbar",
+    "base.001",
+    "post.001",
+    "crossbar.001",
+    "line",
+    "line.001",
+    "towel",
+    "towel_stripe",
+    "peg",
+    "peg.001",
+    "towel.001",
+    "towel_stripe.001",
+    "peg.002",
+    "peg.003",
+    "shirt_body",
+    "shirt_sleeve",
+    "shirt_sleeve.001",
+    "peg.004",
+    "peg.005"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

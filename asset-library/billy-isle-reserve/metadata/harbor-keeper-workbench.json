@@ -1,0 +1,63 @@
+{
+  "id": "harbor-keeper-workbench",
+  "name": "Lighthouse keepers workbench",
+  "family": "harbor",
+  "description": "A maintenance bench with a bench vise, spare lamp, oversized wrench and drawers.",
+  "tags": [
+    "keeper",
+    "workbench"
+  ],
+  "tier": "hero",
+  "path": "models/harbor/harbor-keeper-workbench.glb",
+  "thumbnail": "previews/harbor/harbor-keeper-workbench.jpg",
+  "triangles": 3976,
+  "vertices": 7174,
+  "materials": 8,
+  "primitives": 8,
+  "bytes": 201936,
+  "dimensions_m": [
+    1.9738,
+    1.838,
+    0.84
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/coast_fair.py",
+  "source_parts": [
+    "Top plank",
+    "Top plank.001",
+    "Top plank.002",
+    "Top plank.003",
+    "Top plank.004",
+    "Top plank.005",
+    "Table leg",
+    "Table leg.001",
+    "Table leg.002",
+    "Table leg.003",
+    "Low stretcher",
+    "Tool backboard",
+    "Drawer bank",
+    "Drawer face",
+    "Drawer pull",
+    "Drawer face.001",
+    "Drawer pull.001",
+    "Vise base",
+    "Vise jaw",
+    "Vise jaw.001",
+    "Vise spindle",
+    "Vise crank",
+    "Hanging wrench",
+    "Wrench ring",
+    "Spare lamp base",
+    "Spare lamp globe"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

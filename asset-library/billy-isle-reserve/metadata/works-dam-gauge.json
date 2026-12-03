@@ -1,0 +1,59 @@
+{
+  "id": "works-dam-gauge",
+  "name": "Reservoir level pedestal",
+  "family": "works",
+  "description": "Large cream pressure dial over a blue pedestal with red operating lever and clear tall sight strip.",
+  "tags": [
+    "dam",
+    "measurement",
+    "control"
+  ],
+  "tier": "prop",
+  "path": "models/works/works-dam-gauge.glb",
+  "thumbnail": "previews/works/works-dam-gauge.jpg",
+  "triangles": 1472,
+  "vertices": 778,
+  "materials": 7,
+  "primitives": 7,
+  "bytes": 32552,
+  "dimensions_m": [
+    0.975,
+    1.99,
+    0.65
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/works_wilds.py",
+  "source_parts": [
+    "Gauge footing",
+    "Gauge column",
+    "Gauge bezel",
+    "Gauge porcelain dial",
+    "Gauge pointer",
+    "Gauge tick",
+    "Gauge tick.001",
+    "Gauge tick.002",
+    "Gauge tick.003",
+    "Gauge tick.004",
+    "Level sight surround",
+    "Sight glass",
+    "Water line",
+    "Sight gauge tick",
+    "Sight gauge tick.001",
+    "Sight gauge tick.002",
+    "Sight gauge tick.003",
+    "Sight gauge tick.004",
+    "Sight gauge tick.005",
+    "Operating lever",
+    "Lever grip"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

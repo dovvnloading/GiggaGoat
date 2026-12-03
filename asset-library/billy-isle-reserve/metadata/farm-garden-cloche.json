@@ -1,0 +1,58 @@
+{
+  "id": "farm-garden-cloche",
+  "name": "Plant cloche basket",
+  "family": "hoofington",
+  "description": "Cream bell-shaped protective cage over a planted pot, with structural ribs and lifting loop.",
+  "tags": [
+    "garden",
+    "seedling"
+  ],
+  "tier": "prop",
+  "path": "models/hoofington/farm-garden-cloche.glb",
+  "thumbnail": "previews/hoofington/farm-garden-cloche.jpg",
+  "triangles": 1960,
+  "vertices": 1694,
+  "materials": 9,
+  "primitives": 9,
+  "bytes": 59820,
+  "dimensions_m": [
+    0.64,
+    0.903,
+    0.64
+  ],
+  "pivot": "base-center",
+  "up_axis": "+Y",
+  "front_axis": "+Z",
+  "source": "source/farm_town.py",
+  "source_parts": [
+    "base_tray",
+    "pot",
+    "pot_soil",
+    "protected_plant_stem",
+    "protected_plant_leaf",
+    "protected_plant_leaf.001",
+    "protected_plant_leaf.002",
+    "protected_plant_flower",
+    "protected_plant_flower_centre",
+    "cloche_rib",
+    "cloche_rib.001",
+    "cloche_rib.002",
+    "cloche_rib.003",
+    "cloche_rib.004",
+    "cloche_rib.005",
+    "cloche_rib.006",
+    "cloche_rib.007",
+    "cloche_hoop",
+    "cloche_hoop.001",
+    "cloche_hoop.002",
+    "lifting_loop"
+  ],
+  "status": "staged-only",
+  "collision": {
+    "type": "not-authored",
+    "suggestion": "Author simple compound colliders before integration"
+  },
+  "rigged": false,
+  "textured": false,
+  "license": "CC0-1.0"
+}

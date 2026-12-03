@@ -5,6 +5,9 @@ import { islandTrafficLanes, type DrivingPose, type TrafficLane } from '../world
 import type { HappeningSite } from './IslandHappenings';
 import type { TrafficEmitter } from '../audio/TrafficAudio';
 import type { RecordPlayback } from './NoniSession';
+import { SeededRandom } from '../world/random';
+import { MAX_ACTIVE_SPECIALTIES, SPECIALTY_HIDDEN_DISTANCE, SPECIALTY_VEHICLES,
+  type SpecialtyVehicleId } from './specialty-vehicles';
 
 export type FleetModel =
   | 'delivery'
@@ -29,6 +32,7 @@ interface Service {
   cruise: number;
   stops: Stop[];
   livery?: Livery;
+  specialty?: SpecialtyVehicleId;
 }
 const SERVICES: readonly Service[] = [
   {
@@ -184,12 +188,15 @@ export interface TrafficVehicle {
   readonly scale: number;
   readonly width: number;
   readonly height: number;
+  readonly bodyHeight: number;
   readonly length: number;
   readonly stops: readonly number[];
   readonly pose: DrivingPose;
   readonly previous: DrivingPose;
   /** Audio and physics join the simulation once the vehicle can be seen. */
   available: boolean;
+  /** Rarity is independent of asset readiness: a loaded custom can still be off duty. */
+  active: boolean;
   distance: number;
   odometer: number;
   lastStep: number;
@@ -218,6 +225,20 @@ interface Tick {
 }
 const blankPose = (): DrivingPose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, curvature: 0 });
 
+interface SpecialtyAppearance {
+  car: TrafficVehicle;
+  home: number;
+  retireAt: number;
+}
+
+export interface SpecialtyTrafficState {
+  readonly time: number;
+  readonly nextAppearanceIn: number;
+  readonly appearances: number;
+  readonly preview: SpecialtyVehicleId | undefined;
+  readonly active: readonly SpecialtyVehicleId[];
+}
+
 export class IslandTraffic {
   readonly lanes: TrafficLane[];
   readonly vehicles: TrafficVehicle[] = [];
@@ -227,6 +248,15 @@ export class IslandTraffic {
   private bakeryStop?: number;
   private readonly ahead = blankPose();
   private time = 0;
+  private readonly specialtyRandom: SeededRandom;
+  private readonly specialties: SpecialtyAppearance[] = [];
+  private readonly specialtyOrder: SpecialtyVehicleId[];
+  private specialtyTime = 0;
+  private nextSpecialtyAt: number;
+  private specialtyIndex = 0;
+  private specialtyAppearances = 0;
+  private specialtyPreview?: SpecialtyVehicleId;
+  private lastTick?: Tick;
 
   constructor(
     island: IslandData,
@@ -234,6 +264,13 @@ export class IslandTraffic {
     private readonly physics?: PhysicsWorld
   ) {
     this.scale = island.size / 600;
+    this.specialtyRandom = new SeededRandom(String(island.seed) + ':specialty-traffic');
+    this.specialtyOrder = SPECIALTY_VEHICLES.map(definition => definition.id);
+    for (let i = this.specialtyOrder.length - 1; i > 0; i--) {
+      const swap = this.specialtyRandom.int(0, i + 1);
+      [this.specialtyOrder[i], this.specialtyOrder[swap]] = [this.specialtyOrder[swap]!, this.specialtyOrder[i]!];
+    }
+    this.nextSpecialtyAt = this.specialtyRandom.range(45, 75);
     this.lanes = islandTrafficLanes(island);
     if (this.lanes.length !== 2) return;
     const poi = (id: string) => island.pois.find((p) => p.id === id)!.center;
@@ -248,7 +285,12 @@ export class IslandTraffic {
       bakery: sites.find((s) => s.definition.id === 'honey-rolls')?.position ?? village,
       records: sites.find((s) => s.definition.id === 'needle-drop')?.position ?? town,
     };
-    for (const service of SERVICES) {
+    const services: Service[] = [...SERVICES, ...SPECIALTY_VEHICLES.map(definition => ({
+      name: definition.name, model: definition.model, origin: definition.origin,
+      offset: definition.offset, lane: definition.lane, cruise: definition.cruise,
+      stops: [], specialty: definition.id,
+    }))];
+    for (const service of services) {
       const lane = this.lanes[service.lane]!,
         scale = 1.22 * this.scale;
       let distance = lane.ahead(0, lane.nearest(stops[service.origin]) + service.offset * this.scale);
@@ -256,7 +298,7 @@ export class IslandTraffic {
       while (
         this.vehicles.some(
           (car) =>
-            car.lane === lane &&
+            car.active && car.lane === lane &&
             Math.min(lane.ahead(car.distance, distance), lane.ahead(distance, car.distance)) < 12 * this.scale
         )
       )
@@ -266,7 +308,8 @@ export class IslandTraffic {
         (a, b) => a - b
       );
       if (service.livery === 'bakery') this.bakeryStop = lane.nearest(stops.bakery);
-      const [width, height, length] = DIMENSIONS[service.model];
+      const specialty = SPECIALTY_VEHICLES.find(definition => definition.id === service.specialty);
+      const [width, height, length] = specialty?.dimensions ?? DIMENSIONS[service.model];
       const stopIndex = Math.max(
         0,
         schedule.findIndex((s) => s > distance)
@@ -277,11 +320,13 @@ export class IslandTraffic {
         scale,
         width: width * scale,
         height: height * scale,
+        bodyHeight: (specialty?.bodyHeight ?? height) * scale,
         length: length * scale,
         stops: schedule,
         pose,
         previous: { ...pose },
         available: true,
+        active: !specialty,
         distance,
         odometer: 0,
         lastStep: 0,
@@ -295,7 +340,125 @@ export class IslandTraffic {
         serviceCount: 0,
       };
       this.vehicles.push(car);
+      if (specialty) this.specialties.push({ car, home: distance, retireAt: Infinity });
     }
+  }
+
+  get specialtyState(): SpecialtyTrafficState {
+    return {
+      time: this.specialtyTime,
+      nextAppearanceIn: Math.max(0, this.nextSpecialtyAt - this.specialtyTime),
+      appearances: this.specialtyAppearances,
+      preview: this.specialtyPreview,
+      active: this.specialties.filter(({ car }) => car.active).map(({ car }) => car.service.specialty!),
+    };
+  }
+
+  /** Explicit authoring control used by the visible vehicle review. Natural play never calls this. */
+  previewSpecialty(id: SpecialtyVehicleId | undefined): TrafficVehicle | undefined {
+    const appearance = this.specialties.find(({ car }) => car.service.specialty === id);
+    if (id && (!appearance || !appearance.car.available)) return;
+    for (const specialty of this.specialties) this.retireSpecialty(specialty);
+    this.specialtyPreview = id;
+    if (!appearance) return;
+    const distance = this.specialtySpawn(appearance, this.lastTick, false);
+    if (distance === undefined) {
+      this.specialtyPreview = undefined;
+      return;
+    }
+    this.activateSpecialty(appearance, distance, Infinity);
+    return appearance.car;
+  }
+
+  private retireSpecialty(appearance: SpecialtyAppearance): void {
+    const car = appearance.car;
+    car.active = false;
+    car.speed = 0;
+    car.lastStep = 0;
+    car.hailed = 0;
+    car.dwell = 0;
+    if (car.body?.isEnabled()) car.body.setEnabled(false);
+  }
+
+  private activateSpecialty(appearance: SpecialtyAppearance, distance: number, duration: number): void {
+    const car = appearance.car;
+    car.distance = distance;
+    car.lane.sample(distance, car.pose);
+    Object.assign(car.previous, car.pose);
+    car.odometer = 0;
+    car.lastStep = 0;
+    car.speed = 0;
+    car.braking = false;
+    car.hailed = 0;
+    car.answeredAt = -Infinity;
+    car.dwell = 0;
+    car.active = true;
+    appearance.retireAt = this.specialtyTime + duration;
+  }
+
+  private specialtySpawn(appearance: SpecialtyAppearance, tick: Tick | undefined,
+    hidden: boolean): number | undefined {
+    const { car, home } = appearance;
+    const unit = this.scale;
+    const pose = blankPose();
+    // Search only the home district's road neighbourhood, not arbitrary roads or pedestrian paths.
+    for (let candidate = 0; candidate < 25; candidate++) {
+      const offset = Math.ceil(candidate / 2) * 16 * unit * (candidate % 2 ? 1 : -1);
+      const distance = car.lane.ahead(0, home + offset);
+      car.lane.sample(distance, pose);
+      if (tick) {
+        if (hidden && Math.hypot(pose.x - tick.player.position.x, pose.z - tick.player.position.z) <
+          SPECIALTY_HIDDEN_DISTANCE * unit) continue;
+        if (pose.y < tick.seaLevel + .2 * unit ||
+          car.lane.sample(distance + car.length, this.ahead).y < tick.seaLevel + .2 * unit) continue;
+        const occupied = (position: Vec3, radius: number, height: number) => {
+          const dx = position.x - pose.x, dz = position.z - pose.z;
+          return Math.abs(dx * Math.cos(pose.yaw) - dz * Math.sin(pose.yaw)) < car.width / 2 + radius + unit &&
+            Math.abs(dx * Math.sin(pose.yaw) + dz * Math.cos(pose.yaw)) < car.length / 2 + radius + 2 * unit &&
+            position.y - height / 2 < pose.y + car.height && position.y + height > pose.y;
+        };
+        if (occupied(tick.player.position, tick.player.radius, tick.player.height) ||
+          tick.obstacles.some(obstacle => occupied(obstacle.position, obstacle.radius, obstacle.height)) ||
+          tick.residents.some(resident => occupied(resident.position, resident.radius, resident.height))) continue;
+      }
+      if (this.vehicles.some(other => other !== car && other.active && other.available && other.lane === car.lane &&
+        Math.min(car.lane.ahead(distance, other.distance), car.lane.ahead(other.distance, distance)) <
+          (car.length + other.length) / 2 + 24 * unit)) continue;
+      return distance;
+    }
+    return;
+  }
+
+  private updateSpecialties(dt: number, tick: Tick): void {
+    if (!tick.enabled || this.specialtyPreview || !this.specialties.length) return;
+    this.specialtyTime += dt;
+    const hidden = SPECIALTY_HIDDEN_DISTANCE * this.scale;
+    for (const appearance of this.specialties) {
+      const car = appearance.car;
+      if (car.active && this.specialtyTime >= appearance.retireAt &&
+        Math.hypot(car.pose.x - tick.player.position.x, car.pose.z - tick.player.position.z) >= hidden)
+        this.retireSpecialty(appearance);
+    }
+    if (this.specialtyTime < this.nextSpecialtyAt) return;
+    if (this.specialties.filter(({ car }) => car.active).length >= MAX_ACTIVE_SPECIALTIES) {
+      this.nextSpecialtyAt = this.specialtyTime + 8;
+      return;
+    }
+    for (let attempt = 0; attempt < this.specialtyOrder.length; attempt++) {
+      const index = (this.specialtyIndex + attempt) % this.specialtyOrder.length;
+      const id = this.specialtyOrder[index];
+      const appearance = this.specialties.find(({ car }) => car.service.specialty === id)!;
+      if (appearance.car.active || !appearance.car.available) continue;
+      const distance = this.specialtySpawn(appearance, tick, true);
+      if (distance === undefined) continue;
+      this.activateSpecialty(appearance, distance, this.specialtyRandom.range(150, 205));
+      this.specialtyAppearances++;
+      this.specialtyIndex = (index + 1) % this.specialtyOrder.length;
+      this.nextSpecialtyAt = this.specialtyTime + this.specialtyRandom.range(180, 255);
+      return;
+    }
+    // Busy or observed home streets are retried; no car appears beneath the goat or in a queue.
+    this.nextSpecialtyAt = this.specialtyTime + 8;
   }
 
   /** A close bleat gets one driver's acknowledgement. Dispatches and cabs pause for the caller. */
@@ -303,7 +466,7 @@ export class IslandTraffic {
     if (!this.enabled) return;
     let nearest: TrafficVehicle | undefined;
     for (const car of this.vehicles) {
-      if (!car.available) continue;
+      if (!car.available || !car.active) continue;
       const d = Math.hypot(car.pose.x - p.x, car.pose.z - p.z, car.pose.y + car.height * 0.5 - p.y);
       if (d < range) {
         nearest = car;
@@ -316,18 +479,19 @@ export class IslandTraffic {
     const nearest = this.driverNear(p);
     if (!nearest || this.time - nearest.answeredAt <= 9) return false;
     nearest.answeredAt = this.time;
-    nearest.hailed = nearest.service.livery || nearest.service.model === 'taxi' ? 4 : 1.1;
+    nearest.hailed = nearest.service.livery || nearest.service.model === 'taxi' || nearest.service.specialty === 'bass' ? 4 : 1.1;
     return true;
   }
 
   roofAt(x:number,z:number,r:number,ceiling:number):number {
+    if (!this.enabled) return -Infinity;
     let top=-Infinity;
     for(const car of this.vehicles){
       const p=car.pose,dx=x-p.x,dz=z-p.z;
-      if(!car.available||p.y>=ceiling||Math.abs(dx)+Math.abs(dz)>car.length+car.width+2*r)continue;
+      if(!car.available||!car.active||p.y>=ceiling||Math.abs(dx)+Math.abs(dz)>car.length+car.width+2*r)continue;
       const cos=Math.cos(p.yaw),sin=Math.sin(p.yaw);
       if(Math.abs(dx*cos-dz*sin)<car.width/2+r && Math.abs(dx*sin+dz*cos)<car.length/2+r)
-        top=Math.max(top,p.y+car.height);
+        top=Math.max(top,p.y+car.bodyHeight);
     }
     return top;
   }
@@ -336,7 +500,7 @@ export class IslandTraffic {
     let radio: RecordPlayback | undefined;
     if (this.enabled)
       for (const car of this.vehicles) {
-        if (!car.available) continue;
+        if (!car.available || !car.active) continue;
         const p = car.pose,
           dx = listener.x - p.x,
           dz = listener.z - p.z,
@@ -358,7 +522,7 @@ export class IslandTraffic {
           rate: (heavy ? 0.77 : 0.89) + speed * 0.041 + 0.067 * approach,
           acknowledgement: age < 0.7 ? car.answeredAt : undefined,
         });
-        if (car.service.livery === 'records' && age < 9 && d < 17)
+        if ((car.service.livery === 'records' || car.service.specialty === 'bass') && age < 9 && d < 17)
           radio = { side: 1, age, gain: 0.56 * (1 - d / 17) ** 2 };
       }
     emitters.sort((a, b) => b.gain - a.gain);
@@ -369,12 +533,14 @@ export class IslandTraffic {
   step(dt: number, tick: Tick): void {
     this.time += dt;
     this.enabled = tick.enabled;
+    this.lastTick = tick;
+    this.updateSpecialties(dt, tick);
     const unit = this.scale;
     for (const car of this.vehicles) {
       const p = car.pose;
       Object.assign(car.previous, p);
       car.lastStep = 0;
-      if (!tick.enabled || !car.available) {
+      if (!tick.enabled || !car.available || !car.active) {
         if (car.body?.isEnabled()) car.body.setEnabled(false);
         continue;
       }
@@ -386,7 +552,7 @@ export class IslandTraffic {
       let gap = lane.length,
         leaderLength = 0;
       for (const other of this.vehicles) {
-        if (other === car || !other.available || other.lane !== lane) continue;
+        if (other === car || !other.available || !other.active || other.lane !== lane) continue;
         const lead = lane.ahead(car.distance, other.distance);
         if (lead < gap) {
           gap = lead;
@@ -403,7 +569,7 @@ export class IslandTraffic {
       let clearance = gap - (car.length + leaderLength) * 0.5 - 2.8 * unit;
       // Look down the vehicle's own swept lane. Tall flyovers and the goat on a roof stay clear.
       const check = (pos: Vec3, radius: number, bottom: number, top: number) => {
-        if (bottom > p.y + car.height - 0.18 * unit || top < p.y + 0.19 * unit) return;
+        if (bottom > p.y + car.bodyHeight - 0.18 * unit || top < p.y + 0.19 * unit) return;
         const dx = pos.x - p.x,
           dz = pos.z - p.z;
         const along = dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw);
@@ -466,7 +632,7 @@ export class IslandTraffic {
       return;
     }
     const p = car.pose;
-    const h = car.height,
+    const h = car.bodyHeight,
       base = { x: p.x, y: p.y, z: p.z };
     const sy = Math.sin(p.yaw * 0.5),
       cy = Math.cos(p.yaw * 0.5),
@@ -505,5 +671,8 @@ export class IslandTraffic {
   dispose(): void {
     for (const car of this.vehicles) if (car.body?.isValid()) this.physics?.removeBody(car.body);
     this.vehicles.length = 0;
+    this.specialties.length = 0;
+    this.lastTick = undefined;
+    this.specialtyPreview = undefined;
   }
 }
