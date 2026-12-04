@@ -86,8 +86,8 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   at(farm, 'cottage', 29, -2, 9, 8, 8,
     { yaw: -Math.PI / 2, color: 0xc0d8ef });
   // Leave an aisle between the east pasture rails and the outdoor play pad.
-  // Backyard scale: a 3.5 m mat sits with the houses instead of dwarfing them.
-  at(farm, 'trampoline', 41, 30, 3.5, 0.9, 3.5, { color: 0x7960d9 });
+  // Backyard scale: a 4.6 m mat sits with the houses instead of dwarfing them.
+  at(farm, 'trampoline', 41, 30, 4.6, 0.9, 4.6, { color: 0x7960d9 });
   // Lamps mark junctions and the two verge stops, with a clear walking lane.
   for (const [x, z] of [[-9.8, -30], [9.1, -23], [-8.1, -2.5],
     [7.2, 5.2], [-9.8, 28], [8.25, 34.25]] as const) {
