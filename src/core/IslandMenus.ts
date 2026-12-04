@@ -4,7 +4,7 @@ import { TUNING } from '../gameplay/config';
 import { islandWeather, weatherCaption } from '../world/island-weather';
 import { guideArt } from './FieldGuide';
 import { HUD_SPRITES, hudSpriteImage, type HudSpriteName } from './HudSprites';
-import { MENU_SPRITES, menuButtonSkin, menuSkin } from './MenuSprites';
+import { MENU_SPRITES, menuSkin } from './MenuSprites';
 import { RIDES, rideIds, type Ride } from './IslandTravel';
 import { isMidway, midwayIds } from './MidwayRides';
 import { TRAVEL_TRIALS } from './TravelTrials';
@@ -96,14 +96,17 @@ export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gam
       (ride ? choice('return-station', 'Return to station', RIDES[ride].port, HUD_SPRITES.mapPin) : '') +
       (gig ? choice('abandon-gig', 'Abandon gig', gig.setup.info.title, HUD_SPRITES.gigCard) : '');
   }
+  // Resume keeps the saturated gold at rest; the pale default art read as a disabled button.
+  const resumeSkin = `${menuSkin(MENU_SPRITES.yellowHover)} data-sprite-normal="${MENU_SPRITES.yellowHover}"` +
+    ` data-sprite-hover="${MENU_SPRITES.yellowHover}" data-sprite-pressed="${MENU_SPRITES.yellowPressed}"`;
   return `<div class="gg-pause-scene" style="--district-art:url('${guideArt(district?.id ?? 'hoofington')}')">
     <div class="gg-pause-context"><span class="gg-pause-mode">${esc(session)}</span><h2 id="gg-panel-title">Paused</h2></div>
     <img class="gg-pause-billy" alt="" src="${pauseBilly}" draggable="false">
     <div class="gg-pause-location"><strong>${esc(place)}</strong><small>${weatherCaption(islandWeather(game.physics.time, settings.season))}</small></div>
-    <button type="button" class="gg-resume" data-action="resume" ${menuButtonSkin(true)}><span>Resume</span><kbd aria-hidden="true">${gamepad ? 'Start' : 'Esc'}</kbd></button></div>
+    <button type="button" class="gg-resume" data-action="resume" ${resumeSkin}><span>Resume</span><kbd aria-hidden="true">${gamepad ? 'Start' : 'Esc'}</kbd></button></div>
     <div class="gg-pause-desk" style="--pause-icons:url('${pauseIcons}')"><div class="gg-pause-balance">${hudSpriteImage(HUD_SPRITES.cudCoin, '')}${game.rules.wallet.coins.toLocaleString()} Cud Coins</div>
       ${tabs.length ? sectionTabs('Pause sections', tabs, tab) : ''}
-      <div class="gg-pause-choices" data-nav-grid${tabs.length ? ` id="gg-section-content" role="tabpanel" aria-labelledby="gg-section-${tabs.indexOf(tab)}"` : ''}>${cards}</div>
+      <div class="gg-pause-choices${round ? ' gg-pause-round' : ''}" data-nav-grid${tabs.length ? ` id="gg-section-content" role="tabpanel" aria-labelledby="gg-section-${tabs.indexOf(tab)}"` : ''}>${cards}</div>
       <div class="gg-utility"><button type="button" data-action="settings">Controls &amp; settings</button>
         <button type="button" data-action="title">Quit to title</button></div></div>`;
 }
