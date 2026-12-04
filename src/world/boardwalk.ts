@@ -8,7 +8,9 @@ export const BOARDWALK_SHORE_GUARD_ID = BOARDWALK_SHORE_ID + 'guard-';
 export const BOARDWALK_BERTH_ID = 'baa-ardwalk-boarding-';
 const FERRIS_END_RAIL_INSET = .4;
 const MAIN_PIER_END = 45;
-const BERTH_ROWS = [-1, 1].map(side => ({ side, along: side < 0 ? 15 : 7 }));
+// The floatplane (east) moors further out than the runabout: its tail and 10.4 m upper wing must
+// clear the end of the access dock (10.15 m out) and its rails.
+const BERTH_ROWS = [-1, 1].map(side => ({ side, along: side < 0 ? 15 : 7, out: side < 0 ? 12.4 : 15.6 }));
 
 export function boardwalkPierDecks(island: IslandData): PropDescriptor[] {
   return island.props.filter(prop =>
@@ -134,7 +136,7 @@ export function boardwalkBerths(island: IslandData) {
   const { x, y, z } = pier.transform.position;
   const top = y + pier.size.y / 2;
   const middle = z + pier.size.z / 2 - MAIN_PIER_END * scale;
-  return BERTH_ROWS.map(({ side, along }) => {
+  return BERTH_ROWS.map(({ side, along, out: mooring }) => {
     const lane = middle + along * scale;
     const edge = x + side * pier.size.x / 2;
     const sections: AccessSection[] = [[-.28, top - .025 * scale], [2.1, top - .7 * scale],
@@ -157,7 +159,7 @@ export function boardwalkBerths(island: IslandData) {
       guards: [accessGuard(sections.slice(0, 3), 'outer', scale), accessGuard(sections.slice(0, 3), 'inner', scale)],
       stop: { x: edge - side * 1.65 * scale, y: top, z: lane },
       sign: { x: edge - side * 2.25 * scale, y: top, z: lane + (side < 0 ? 3.15 : -3.15) * scale },
-      home: { x: edge + side * 12.4 * scale, y: island.seaLevel, z: lane },
+      home: { x: edge + side * mooring * scale, y: island.seaLevel, z: lane },
     };
   });
 }

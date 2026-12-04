@@ -658,10 +658,23 @@ export class IslandTravel {
       c.speed = c.bank = c.pitch = 0;
       if (c.kind === 'tram') this.cableT = 0;
     }
+    // Cabin and basket riders step out beside the car, not inside it (the camera followed them in).
+    const step = c.kind === 'tram' || (c.kind === 'balloon' && exit === c.stop) ? this.beside(c, exit) : exit;
     c.speed = c.vertical = c.bank = c.pitch = 0;
     c.sway = c.bob = 0;
     this.parkWheels(c);
     this.settle(c);
-    return { ...exit };
+    return { ...step };
+  }
+
+  /** Clear, dry ground a few metres to either side of a parked car; the car's own spot otherwise. */
+  private beside(c: Craft, at: Vec3): Vec3 {
+    for (const reach of [3.2, 4.4, 5.8]) for (const side of [1, -1]) {
+      // Right of the heading is (cos h, sin h) in this ride frame.
+      const x = at.x + Math.cos(c.heading) * reach * side, z = at.z + Math.sin(c.heading) * reach * side;
+      const y = gridSample(this.island, x, z);
+      if (y > this.island.seaLevel + .22 && Math.abs(y - at.y) < 2.2 && this.top(x, z, .7) < y + .25) return { x, y, z };
+    }
+    return { ...at };
   }
 }

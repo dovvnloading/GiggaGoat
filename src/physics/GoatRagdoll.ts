@@ -49,6 +49,8 @@ export class GoatRagdoll {
   readonly motors: MotorTuning = { stiffness: 135, damping: 17, maxTorque: 250 };
   size: GoatSize;
   pose: GoatPose = 'stand';
+  /** Set by the game while the goat rides seated (cockpit, boat bench, midway rides, cart). */
+  seated = false;
   phase = 0;
   private parts = new Map<GoatPart, RigidBody>();
   private hinges: Motor[] = [];

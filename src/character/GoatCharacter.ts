@@ -10,6 +10,7 @@ import {
 import { LegacyGoatCharacter } from './LegacyGoatCharacter';
 import { SkinnedRagdollPose } from './skinned-ragdoll-pose';
 import { SkinnedLegPose } from './skinned-leg-pose';
+import { SEATED_DROP, SkinnedSeatPose } from './skinned-seat-pose';
 import {
   GOAT_CLIPS, GOAT_GLB_FILES, clipForAction, goatPublicAssetUrl,
   locomotionBlend, selectGoatVariant, type GoatCharacterOptions,
@@ -63,6 +64,7 @@ type Rig = {
   shot: Shot | null;
   ragdoll: SkinnedRagdollPose | null;
   legs: SkinnedLegPose | null;
+  seat: SkinnedSeatPose | null;
   previewing: boolean;
 };
 
@@ -132,6 +134,8 @@ export class GoatCharacter {
   private previewClip: GoatClip = 'Idle';
   private override: { action: CharacterAction; remaining: number } | null = null;
   private flightBlend = 0;
+  /** 0 standing, 1 seated on a ride (the physics bodies are parked while carried). */
+  private seatBlend = 0;
   private arcVelocity = 1;
   private clock = 0;
   private generation = 0;
@@ -420,6 +424,7 @@ export class GoatCharacter {
 
     rig.legs?.restore();
     rig.ragdoll?.restore();
+    rig.seat?.restore();
     if (goat?.locomotion.climbSurface && !goat.isRagdoll) rig.ragdoll?.reset();
     else rig.ragdoll?.blend(goat, frameDt);
     rig.mixer.update(frameDt);
@@ -439,6 +444,14 @@ export class GoatCharacter {
       this.torsoCentre.set(0, size, 0);
       rig.legs?.applyClimb(rig.model, this.torsoCentre, { point: { x: 0, y: 0, z: 0 },
         normal: { x: 0, y: 0, z: 1 } }, this.clock * 2.4, size, frameDt);
+    }
+    // Riders sit on their haunches. Ease in and out so boarding and stepping off do not pop.
+    const seated = !!goat?.seated && !goat.torso.isEnabled();
+    this.seatBlend = frameDt ? THREE.MathUtils.damp(this.seatBlend, seated ? 1 : 0, 9, frameDt) : Number(seated);
+    if (goat && this.seatBlend > .001 && rig.seat) {
+      const weight = THREE.MathUtils.smoothstep(this.seatBlend, 0, 1);
+      rig.model.position.addScaledVector(this.offset.set(0, -SEATED_DROP * goat.size, 0).applyQuaternion(rig.model.quaternion), weight);
+      rig.seat.apply(rig.model, weight);
     }
     return sampleMotion(selected, this.clock);
   }
@@ -538,6 +551,7 @@ export class GoatCharacter {
         model, skeleton, fleece, mixer, actions, shot: null, previewing: !this.bound,
         ragdoll: SkinnedRagdollPose.create(model, this.variantValue),
         legs: SkinnedLegPose.create(model, this.variantValue, IDLE_SOLES[this.variantValue]),
+        seat: SkinnedSeatPose.create(model, this.variantValue),
         weights: { Idle: 1, Walk: 0, Run: 0 },
       };
       this.configureActions(this.rig);

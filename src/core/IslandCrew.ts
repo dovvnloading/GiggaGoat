@@ -123,6 +123,11 @@ function routes(
       );
     });
   }
+  // Keep crew off every parked vehicle and the cable car platforms, which the cabins share.
+  const parked = [...Object.values(travel.craft).flatMap((c) => [c.home, c.stop]), travel.summit];
+  function nearRide(p: Vec3): boolean {
+    return parked.some((at) => Math.hypot(p.x - at.x, p.z - at.z) < 3.6 * k);
+  }
   function along(id: CrewId, at: Vec3, yaw: number): void {
     for (const offset of [1.8, -1.8, 2.9, -2.9, 4.0, -4.0, 5.4, -5.4, 7, -7, 8.5, -8.5])
       for (const depth of [0.55, 1.5, 2.5, 3.7]) {
@@ -138,6 +143,7 @@ function routes(
             Math.abs(p.y - at.y) > 1.4 * k ||
             (i && Math.abs(p.y - points[i - 1]!.y) > 0.15 * k) ||
             nearProp(p) ||
+            nearRide(p) ||
             Object.values(result).some((route) =>
               route.points.some((other) => Math.hypot(other.x - p.x, other.z - p.z) < 4.8 * k),
             ) ||
@@ -185,7 +191,7 @@ function routes(
   const footing = (x: number, z: number): Vec3 | undefined => {
     const y = trailHeight(x, z),
       span = 0.55 * k;
-    if (Math.abs(y - tram.stop.y) > 4.5 * k || Math.hypot(x - tram.stop.x, z - tram.stop.z) < 2.8 * k) return;
+    if (Math.abs(y - tram.stop.y) > 4.5 * k || nearRide({ x, y, z })) return;
     const grade =
       Math.hypot(
         trailHeight(x + span, z) - trailHeight(x - span, z),

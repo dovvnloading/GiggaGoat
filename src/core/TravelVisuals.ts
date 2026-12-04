@@ -5,7 +5,7 @@ import type { IslandData, Vec3 } from '../world/types';
 import { midwayModel, type RideModel } from './MidwayModels';
 import { isMidway, type MidwayId } from './MidwayRides';
 import { RollerPaint } from './RollerPaint';
-import { IslandTravel, rideIds, type Ride } from './IslandTravel';
+import { IslandTravel, rideIds, type CraftPose, type Ride } from './IslandTravel';
 
 const cream = 0xffe6b4,
   blue = 0x1b6875,
@@ -15,6 +15,10 @@ const cream = 0xffe6b4,
   red = 0xc64640;
 const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+interface WakeSample { x: number; y: number; z: number; heading: number; speed: number; age: number }
+const WAKE_SAMPLES = 40, WAKE_STEP = 0.08, WAKE_LIFE = 3.1;
+// Three ribbons of WAKE_SAMPLES segments (the live hull point plus the stored path), two triangles each.
+const WAKE_VERTS = 3 * WAKE_SAMPLES * 6;
 
 /** Bake each rigid assembly into one vertex-coloured draw. Wheels, burner and propeller move separately. */
 class Assembly {
@@ -139,43 +143,45 @@ function plane(a: Assembly) {
   a.oval(cream, 0, 1.54, -2.91, 0.22, 0.23, 0.28);
 }
 
-function balloon(a: Assembly) {
-  // Tailored gores taper to a narrow throat above the four suspension lines.
-  const profile = [
-    [3.1, 0.68],
-    [3.64, 1.14],
-    [4.52, 2.12],
-    [5.65, 2.86],
-    [6.83, 3.18],
-    [7.91, 3.06],
-    [8.84, 2.62],
-    [9.57, 1.87],
-    [10.02, 0.93],
-    [10.13, 0.03],
-  ];
-  for (let gore = 0; gore < 16; gore++) {
-    const points: number[] = [];
-    const vertex = (i: number, j: number) => {
-      const [y, r] = profile[i]!,
-        angle = ((gore + j / 3) * Math.PI) / 8,
-        round = r! * (j % 3 === 0 ? 0.966 : 1);
-      return [round * Math.sin(angle), y!, round * Math.cos(angle)];
-    };
-    for (let i = 0; i < profile.length - 1; i++)
-      for (let j = 0; j < 3; j++)
-        points.push(
-          ...vertex(i, j),
-          ...vertex(i, j + 1),
-          ...vertex(i + 1, j + 1),
-          ...vertex(i, j),
-          ...vertex(i + 1, j + 1),
-          ...vertex(i + 1, j),
-        );
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
-    g.computeVertexNormals();
-    a.add(g, [red, brass, cream, brass][gore % 4]!);
+/** Envelope outline as [height, radius] from the throat to the crown. */
+const BALLOON_PROFILE = [
+  [3.1, 0.68], [3.64, 1.14], [4.52, 2.12], [5.65, 2.86], [6.83, 3.18],
+  [7.91, 3.06], [8.84, 2.62], [9.57, 1.87], [10.02, 0.93], [10.13, 0.03],
+] as const;
+
+/**
+ * Seamless honeycomb tile for the envelope: gold cells with a warm highlight, amber walls and a
+ * dark seam, as on the ride portrait. Built from data so it also exists without a DOM.
+ */
+function honeycombTexture(): T.DataTexture {
+  const width = 128, side = width / Math.sqrt(3), height = Math.round(3 * side);
+  const data = new Uint8Array(width * height * 4);
+  const inner = side * Math.sqrt(3) / 2;
+  const centres = [[0, 0], [width, 0], [0, 3 * side], [width, 3 * side], [width / 2, 1.5 * side]];
+  const mix = (a: number[], b: number[], t: number) => a.map((c, i) => c + (b[i]! - c) * t);
+  const gold = [246, 182, 38], light = [255, 224, 110], amber = [190, 106, 18], seam = [122, 62, 14];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    let e = Infinity;
+    for (const [cx, cy] of centres) {
+      const dx = Math.abs(x + .5 - cx!), dy = Math.abs(y + .5 - cy!);
+      e = Math.min(e, Math.max(dx, dx / 2 + dy * Math.sqrt(3) / 2) / inner);
+    }
+    const colour = e > .95 ? seam : e > .82 ? mix(amber, seam, (e - .82) / .13) :
+      mix(light, gold, Math.min(1, e / .7));
+    data.set([...colour.map(Math.round), 255], (y * width + x) * 4);
   }
+  const texture = new T.DataTexture(data, width, height);
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.repeat.set(9, 2.6);
+  texture.magFilter = T.LinearFilter;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function balloon(a: Assembly) {
   a.box(wood, 0, 0.14, 0, 2, 0.28, 1.64);
   for (const s of [-1, 1]) {
     for (let y = 0.28; y < 0.85; y += 0.14) {
@@ -184,10 +190,49 @@ function balloon(a: Assembly) {
     }
     for (const t of [-1, 1]) {
       a.rod(wood, v(s * 0.96, 0.16, t * 0.78), v(s * 0.96, 1, t * 0.78), 0.08);
-      a.rod(dark, v(s * 0.96, 0.99, t * 0.78), v(s * 0.54, 3.4, t * 0.45), 0.04);
+      // Hemp suspension lines from the basket corners to the envelope's load ring.
+      a.rod(wood, v(s * 0.96, 0.99, t * 0.78), v(s * 0.5, 3.2, t * 0.42), 0.055);
     }
   }
-  a.box(dark, 0, 2.28, 0, 0.63, 0.21, 0.51);
+  // Burner: a brass frame across the load ring carrying twin coils and a fuel tank in the basket.
+  a.box(brass, 0, 2.28, 0, 0.82, 0.08, 0.08);
+  a.box(brass, 0, 2.28, 0, 0.08, 0.08, 0.66);
+  for (const x of [-0.18, 0.18]) a.add(new T.TorusGeometry(0.13, 0.04, 6, 14), dark, x, 2.38, 0, [1, 1, 1], new T.Quaternion().setFromAxisAngle(v(1, 0, 0), Math.PI / 2));
+  for (const s of [-1, 1]) for (const t of [-1, 1]) a.rod(brass, v(s * 0.5, 3.2, t * 0.42), v(s * 0.36, 2.3, t * 0.3), 0.025);
+  a.add(new T.CylinderGeometry(0.17, 0.17, 0.5, 12), brass, 0.55, 0.53, 0.45);
+}
+
+/**
+ * Cable car platform in the cabin's frame (forward -Z). `end` is +1 where the line ends behind the
+ * parked cabin (valley) and -1 where it ends ahead of it (summit). The exit side (+X) stays open.
+ */
+function cableStation(end: 1 | -1, paint: T.Material): T.Mesh {
+  const a = new Assembly();
+  a.box(wood, 0, -0.14, 0, 4.6, 0.28, 4.6);
+  a.box(cream, 0, -0.06, end * 2.31, 4.7, 0.12, 0.1);
+  for (const x of [-2.1, 2.1]) for (const z of [-2.1, 2.1]) a.rod(wood, v(x, -0.26, z), v(x, -2.8, z), 0.13);
+  for (const x of [-2.25, 2.25]) for (const z of [-2.2, 2.2]) a.rod(red, v(x, 0, z), v(x, 4.95, z), 0.11);
+  a.box(red, 0, 5.04, 0, 5.2, 0.2, 5);
+  a.box(cream, 0, 4.86, 0, 5.32, 0.18, 5.12);
+  a.box(cream, 0, 5.28, 0, 3.6, 0.32, 3.4);
+  // Rail on the closed side; the exit side (+X) stays open.
+  for (const z of [-2, -0.7, 0.7, 2]) a.rod(brass, v(-2.25, 0, z), v(-2.25, 1.05, z), 0.04);
+  a.rod(brass, v(-2.25, 1.05, -2.1), v(-2.25, 1.05, 2.1), 0.045);
+  a.rod(brass, v(-2.25, 0.55, -2.1), v(-2.25, 0.55, 2.1), 0.035);
+  // Bull wheel and its hanger where the haul rope turns back.
+  const wheelZ = end * 2.05;
+  a.add(new T.TorusGeometry(0.95, 0.1, 8, 28), dark, 0, 4.07, wheelZ, [1, 1, 1], new T.Quaternion().setFromAxisAngle(v(1, 0, 0), Math.PI / 2));
+  for (let i = 0; i < 3; i++) {
+    const t = (i * Math.PI) / 3;
+    a.rod(brass, v(Math.cos(t) * 0.92, 4.07, wheelZ + Math.sin(t) * 0.92), v(-Math.cos(t) * 0.92, 4.07, wheelZ - Math.sin(t) * 0.92), 0.04);
+  }
+  a.rod(dark, v(0, 4.07, wheelZ), v(0, 4.86, wheelZ), 0.12);
+  // Buffers stop the cabin at the platform end.
+  for (const x of [-0.85, 0.85]) {
+    a.box(dark, x, 0.22, end * 1.95, 0.32, 0.44, 0.22);
+    a.box(brass, x, 0.22, end * 1.82, 0.36, 0.36, 0.06);
+  }
+  return a.finish(paint);
 }
 
 function tram(a: Assembly) {
@@ -216,6 +261,7 @@ export class TravelVisuals {
     side: T.DoubleSide,
   });
   private readonly glow = new T.MeshBasicMaterial({ color: 0xffb244 });
+  private readonly honeycomb = new T.MeshStandardMaterial({ map: honeycombTexture(), roughness: 0.42, metalness: 0.08, side: T.DoubleSide });
   private readonly foam = new T.MeshBasicMaterial({
     color: 0xe1ffff,
     transparent: true,
@@ -225,6 +271,10 @@ export class TravelVisuals {
   });
   readonly pinball:T.Mesh;
   private readonly pinballMaterial=new T.MeshStandardMaterial({vertexColors:true,metalness:.32,roughness:.21});
+  private readonly wakeTrail: WakeSample[] = [];
+  private wakeEmit = 0;
+  private readonly wakePositions = new Float32Array(WAKE_VERTS * 3);
+  private readonly wakeColors = new Float32Array(WAKE_VERTS * 4);
   private readonly propeller: T.Mesh;
   private readonly propDiscMaterial = new T.MeshBasicMaterial({
     color: 0xf6e7c8,
@@ -279,40 +329,23 @@ export class TravelVisuals {
     this.propDisc.renderOrder = 4;
     this.propDisc.visible = false;
     this.rigs.plane.add(this.propDisc);
+    const envelope = new T.Mesh(
+      new T.LatheGeometry(BALLOON_PROFILE.map(([y, r]) => new T.Vector2(r, y)), 64), this.honeycomb);
+    envelope.name = 'honeycomb envelope';
+    envelope.castShadow = envelope.receiveShadow = true;
+    this.rigs.balloon.add(envelope);
     this.flame = new T.Mesh(new T.ConeGeometry(0.23, 0.95, 10), this.glow);
     this.flame.position.y = 2.8;
     this.rigs.balloon.add(this.flame);
-    const wg = new T.BufferGeometry(),
-      foamVerts: number[] = [],
-      colors: number[] = [];
-    // Small broken crests peel off both chines and dissolve down the wake.
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 11; i++) {
-        const t = i / 11,
-          end = (i + 0.78) / 11;
-        const point = (u: number, edge: number) => [
-          side * (0.65 + 2.6 * u + edge * (0.24 * (1 - u) + 0.06)),
-          0,
-          1.4 + u * 7.4 + edge * 0.28,
-        ];
-        for (const [u, edge] of [
-          [t, 0],
-          [t, 1],
-          [end, 1],
-          [t, 0],
-          [end, 1],
-          [end, 0],
-        ] as const) {
-          foamVerts.push(...point(u, edge));
-          colors.push(1, 1, 1, (1 - u) * (0.48 + 0.42 * edge));
-        }
-      }
-    }
-    wg.setAttribute('position', new T.Float32BufferAttribute(foamVerts, 3));
-    wg.setAttribute('color', new T.Float32BufferAttribute(colors, 4));
+    // The wake is rebuilt each frame from the hull's recent path, so it bends through turns.
+    const wg = new T.BufferGeometry();
+    wg.setAttribute('position', new T.BufferAttribute(this.wakePositions, 3).setUsage(T.DynamicDrawUsage));
+    wg.setAttribute('color', new T.BufferAttribute(this.wakeColors, 4).setUsage(T.DynamicDrawUsage));
+    wg.setDrawRange(0, 0);
     this.foam.vertexColors = true;
     this.wake = new T.Mesh(wg, this.foam);
     this.wake.renderOrder = 4;
+    this.wake.frustumCulled = false;
     this.root.add(this.wake);
     const cable = new Assembly();
     for (let i = 0; i <= 32; i++) {
@@ -335,6 +368,15 @@ export class TravelVisuals {
       }
     }
     this.root.add(cable.finish(this.paint));
+    // A boarding platform under a canopy at each end; the cable turns round a bull wheel there.
+    const cabin = travel.craft.tram;
+    for (const [end, at] of [[1, cabin.stop], [-1, travel.summit]] as const) {
+      const station = cableStation(end, this.paint);
+      station.position.set(at.x, at.y, at.z);
+      station.rotation.y = -cabin.homeHeading;
+      station.name = end > 0 ? 'summit line valley station' : 'summit line top station';
+      this.root.add(station);
+    }
     const berths = boardwalkBerths(island);
     for (const id of rideIds) if(!isMidway(id))
       this.sign(
@@ -403,11 +445,58 @@ export class TravelVisuals {
     const duck=this.travel.active==='duck'&&this.travel.midway.submerged;
     const boat = duck ? this.travel.craft.duck : this.travel.craft.boat;
     const wakePose = this.travel.pose(duck ? 'duck' : 'boat', alpha);
-    this.wake.visible = (this.travel.active==='boat'||duck) && boat.speed>2;
-    this.wake.scale.x=duck?.63:1;
-    this.wake.position.set(wakePose.position.x, wakePose.position.y + 0.16, wakePose.position.z);
-    this.wake.rotation.y = -wakePose.heading;
-    this.wake.scale.z = (duck?.65:1)*(0.55 + boat.speed * 0.035 + 0.04 * Math.sin(time * 7));
+    this.updateWake(this.travel.active === 'boat' || duck, wakePose, boat.speed, duck ? .64 : 1, time, dt);
+  }
+
+  /**
+   * Foam trail behind the boat: a bow wave on each side opens into a Kelvin V along the path the
+   * hull actually took, with churned water off the stern. Old foam keeps spreading and fades out.
+   */
+  private updateWake(running: boolean, pose: CraftPose, speed: number, size: number, time: number, dt: number) {
+    const trail = this.wakeTrail;
+    for (const sample of trail) sample.age += dt;
+    while (trail.length && trail[trail.length - 1]!.age > WAKE_LIFE) trail.pop();
+    if (!running) trail.length = 0;
+    const moving = running && Math.abs(speed) > 1.5;
+    this.wakeEmit += dt;
+    if (moving && this.wakeEmit >= WAKE_STEP) {
+      this.wakeEmit = 0;
+      trail.unshift({ x: pose.position.x, y: pose.position.y - pose.bob, z: pose.position.z, heading: pose.heading, speed: Math.abs(speed), age: 0 });
+      if (trail.length > WAKE_SAMPLES) trail.length = WAKE_SAMPLES;
+    }
+    const points: WakeSample[] = moving ?
+      [{ x: pose.position.x, y: pose.position.y - pose.bob, z: pose.position.z, heading: pose.heading, speed: Math.abs(speed), age: 0 }, ...trail] : trail;
+    let vertex = 0;
+    const positions = this.wakePositions, colors = this.wakeColors;
+    const put = (x: number, y: number, z: number, a: number) => {
+      positions[vertex * 3] = x; positions[vertex * 3 + 1] = y; positions[vertex * 3 + 2] = z;
+      colors[vertex * 4] = 1; colors[vertex * 4 + 1] = 1; colors[vertex * 4 + 2] = 1; colors[vertex * 4 + 3] = a;
+      vertex++;
+    };
+    // [side, along-hull anchor (bow +, stern -), spread rate, base width, width growth, strength]
+    const strips = [[-1, 1.45, .34, .12, .3, .9], [1, 1.45, .34, .12, .3, .9], [0, -1.35, 0, .4, .55, .5]] as const;
+    for (const [side, anchor, spreadRate, width, growth, strength] of strips) {
+      for (let k = 0; k + 1 < points.length; k++) {
+        const edge = (p: WakeSample) => {
+          const fx = Math.sin(p.heading), fz = -Math.cos(p.heading), rx = Math.cos(p.heading), rz = Math.sin(p.heading);
+          const bx = p.x + fx * anchor * size, bz = p.z + fz * anchor * size;
+          const half = (width + p.age * growth) * size;
+          const centre = side * (.62 * size + p.age * Math.min(p.speed, 24) * spreadRate);
+          const fade = (1 - p.age / WAKE_LIFE) ** 1.6 * clamp01((p.speed - 1.5) / 5) * strength;
+          const shimmer = .86 + .14 * Math.sin(time * 6 + p.age * 9 + side);
+          return { ix: bx + rx * (centre - half), iz: bz + rz * (centre - half),
+            ox: bx + rx * (centre + half), oz: bz + rz * (centre + half), y: p.y + .16, a: fade * shimmer };
+        };
+        const a = edge(points[k]!), b = edge(points[k + 1]!);
+        put(a.ix, a.y, a.iz, a.a); put(a.ox, a.y, a.oz, a.a * .55); put(b.ox, b.y, b.oz, b.a * .55);
+        put(a.ix, a.y, a.iz, a.a); put(b.ox, b.y, b.oz, b.a * .55); put(b.ix, b.y, b.iz, b.a);
+      }
+    }
+    const geometry = this.wake.geometry;
+    geometry.setDrawRange(0, vertex);
+    geometry.getAttribute('position').needsUpdate = true;
+    geometry.getAttribute('color').needsUpdate = true;
+    this.wake.visible = vertex > 0;
   }
 
   /**
@@ -440,6 +529,8 @@ export class TravelVisuals {
     this.pinballMaterial.dispose();
     this.paint.dispose();
     this.glow.dispose();
+    this.honeycomb.map?.dispose();
+    this.honeycomb.dispose();
     this.foam.dispose();
     this.propDiscMaterial.dispose();
     this.root.removeFromParent();

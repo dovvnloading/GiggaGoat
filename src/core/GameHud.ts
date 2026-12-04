@@ -143,10 +143,10 @@ const CSS = `
 /* The sprite ribbon reaches below the CURRENT GIG text box (~43% of the art).
    Start the live copy below that painted edge while keeping room above the footer. */
 .gg-gig-paper{position:absolute;left:20.5%;right:10%;top:47%;bottom:20%;display:flex;flex-direction:column;align-items:stretch;gap:1px;min-width:0;min-height:0;color:#4e312b;text-shadow:none}
-.gg-gig-title{flex:0 0 auto;font-size:clamp(9px,.77vw,13px);font-weight:1000;line-height:1.12;text-transform:uppercase;letter-spacing:.2px;color:#a55c30;margin:0;min-width:0;overflow-wrap:anywhere}
-.gg-gig-task{flex:0 1 auto;min-height:0;min-width:0;font-size:clamp(11px,.98vw,16px);line-height:1.13;font-weight:1000;margin:0;overflow-wrap:anywhere}
-.gg-gig-detail{flex:0 0 auto;min-width:0;font-size:clamp(8px,.66vw,11px);line-height:1.12;color:#93543e;overflow-wrap:anywhere;white-space:normal}
-.gg-gig-footer{position:absolute;left:20%;right:12%;bottom:9%;height:10%;display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;color:#4e312b;font-family:inherit;font-weight:900;font-size:clamp(8px,.7vw,11px);white-space:nowrap;opacity:1;filter:none;transform:none;text-shadow:none}
+.gg-gig-title{flex:0 0 auto;font-size:clamp(11px,.84vw,15px);font-weight:1000;line-height:1.12;text-transform:uppercase;letter-spacing:.2px;color:#a55c30;margin:0;min-width:0;overflow-wrap:anywhere}
+.gg-gig-task{flex:0 1 auto;min-height:0;min-width:0;font-size:clamp(13px,1.04vw,18px);line-height:1.13;font-weight:1000;margin:0;overflow-wrap:anywhere}
+.gg-gig-detail{flex:0 0 auto;min-width:0;font-size:clamp(11px,.76vw,14px);line-height:1.12;color:#93543e;overflow-wrap:anywhere;white-space:normal}
+.gg-gig-footer{position:absolute;left:20%;right:12%;bottom:9%;height:10%;display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;color:#4e312b;font-family:inherit;font-weight:900;font-size:clamp(11px,.76vw,13px);white-space:nowrap;opacity:1;filter:none;transform:none;text-shadow:none}
 .gg-gig-wallet{display:flex;align-items:center;gap:3px;flex-shrink:0;min-width:0}
 .gg-gig-footer [data-mode]{flex-shrink:0;text-align:right}
 .gg-coin{width:18px;height:18px;flex-shrink:0;object-fit:contain;image-rendering:auto;opacity:1;filter:none;transform:none}
@@ -171,12 +171,12 @@ const CSS = `
   width:clamp(372px,29.5vw,468px);height:var(--gg-desktop-gig-height)
  }
  .gg-map-location{font-size:clamp(12px,1.04vw,16px)}
- .gg-gig-task{font-size:clamp(11px,.85vw,14px)}
+ .gg-gig-task{font-size:clamp(13px,.95vw,17px)}
  .gg-gig-paper{bottom:24.5%}
  .gg-gig-footer{
   --gg-coin-size:clamp(12px,.86vw,16px);
   left:14%;right:11%;bottom:15.5%;height:max(7%,var(--gg-coin-size));gap:6px;
-  font-size:clamp(9px,.72vw,12px);line-height:1.15;font-variant-numeric:tabular-nums
+  font-size:clamp(11px,.76vw,13px);line-height:1.15;font-variant-numeric:tabular-nums
  }
  .gg-gig-footer .gg-coin{width:var(--gg-coin-size);height:var(--gg-coin-size)}
 }
@@ -550,13 +550,13 @@ import toyIcons from './assets/toybox.webp?url';
 const CART_HUD_CSS = `
 .gg-cart-dash{display:none}
 .gg-driving-cart .gg-meter,.gg-driving-cart .gg-combo,.gg-driving-cart .gg-gig-card,.gg-driving-cart .gg-stamina,.gg-driving-cart .gg-hotbar{display:none}
-.gg-driving-cart .gg-map-panel{width:clamp(92px,12vw,151px)}
-.gg-driving-cart .gg-cart-dash{position:absolute;left:max(13px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;max-width:calc(100% - 26px);box-sizing:border-box;padding:10px 15px;color:#fff0cd;background:rgba(14,43,43,.94);border:1px solid #aaad88;border-left:5px solid #f4ab52;border-radius:6px 13px 6px 6px;text-shadow:none;box-shadow:0 3px 8px #14202245;font:600 13px/1.25 system-ui,sans-serif}
-.gg-cart-speed{display:flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums}
-.gg-cart-speed b{font-size:clamp(24px,3vw,37px);font-weight:800;line-height:1;color:#ffe7a5}
-.gg-cart-speed small{font-size:11px;font-weight:650}
-.gg-cart-load{font-size:clamp(12px,1.25vw,18px);line-height:1.16}
-.gg-cart-keys{grid-column:1/-1;color:#c1dcd1;font-size:clamp(10px,1vw,13px);letter-spacing:.015em;font-weight:500}
+.gg-driving-cart .gg-map-panel{width:clamp(132px,12vw,190px);height:auto;aspect-ratio:311/337}
+.gg-driving-cart .gg-cart-dash{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 16px;align-items:center;min-width:clamp(300px,24vw,420px);max-width:min(560px,calc(100% - 32px));box-sizing:border-box;padding:6px 22px 8px;border:22px solid transparent;border-image:var(--gg-promptPill) 46 fill/22px stretch;color:#5a352c;text-shadow:none;filter:drop-shadow(0 5px 2px #281b4890);font-family:inherit;font-weight:900}
+.gg-cart-speed{display:flex;align-items:baseline;gap:5px;font-variant-numeric:tabular-nums}
+.gg-cart-speed b{font-size:clamp(30px,2.6vw,44px);font-weight:900;line-height:1;color:#6d3a8f;text-shadow:0 2px 0 #f7d06a}
+.gg-cart-speed small{font-size:clamp(12px,.9vw,15px);font-weight:900;color:#7b4b35}
+.gg-cart-load{font-size:clamp(15px,1.15vw,20px);line-height:1.15;color:#4e2f45;text-transform:uppercase;letter-spacing:.02em}
+.gg-cart-keys{grid-column:1/-1;margin-top:3px;padding-top:4px;border-top:2px solid #d9a35b80;color:#6b4532;font-size:clamp(12px,.85vw,15px);letter-spacing:.02em;font-weight:800}
 `;
 
 export class GameHud {

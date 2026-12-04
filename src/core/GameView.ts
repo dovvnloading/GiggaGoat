@@ -1032,10 +1032,10 @@ export class GameView {
       }
       this.lastCraftHeading = heading;
       const yaw = this.input.yaw;
-      const radius = midway ? 6.3*Math.max(1,this.game.goat.size/1.15) : { boat: 8, plane: 12.5, balloon: 16, tram: 9, cart: 4.8+this.game.goat.size*1.06 }[ride];
+      const radius = midway ? 6.3*Math.max(1,this.game.goat.size/1.15) : { boat: 8, plane: 12.5, balloon: 11.5, tram: 9, cart: 4.8+this.game.goat.size*1.06 }[ride];
       const pitch = Math.max(-.17, Math.min(1.36, this.input.pitch + .2));
       const reach = radius * Math.cos(pitch);
-      const aim = ride === 'balloon' ? 4.1 : midway ? (.82+.64*this.game.goat.size) : ride === 'cart' ? .65+this.game.goat.size*.61 : 1.15;
+      const aim = ride === 'balloon' ? 2.3 : midway ? (.82+.64*this.game.goat.size) : ride === 'cart' ? .65+this.game.goat.size*.61 : 1.15;
       this.cameraOffset.set(p.x - Math.sin(yaw) * reach, p.y + aim + radius * Math.sin(pitch),
         p.z + Math.cos(yaw) * reach);
       this.cameraOffset.y = Math.max(this.cameraOffset.y, this.game.water.seaLevel + .55,
