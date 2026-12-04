@@ -161,12 +161,16 @@ describe('storybook sky clouds (Hoofington E2)', () => {
       expect(p.z).toBeCloseTo(Math.sin(a) * r, 3);
       expect(Math.hypot(p.x, p.z)).toBeGreaterThanOrEqual(330 - 0.001);
       expect(Math.hypot(p.x, p.z)).toBeLessThanOrEqual(710 + 0.001);
-      expect(scale.x).toBeCloseTo(expectedScale, 5);
-      expect(scale.y).toBeCloseTo(scale.x, 5);
-      expect(scale.z).toBeCloseTo(scale.x, 5);
-      expect(scale.x).toBeGreaterThanOrEqual(0.8);
-      expect(scale.x).toBeLessThanOrEqual(1.4);
-      expect(p.y).toBeCloseTo(300 + heightFraction * (80 - 22 * expectedScale), 3);
+      // Each bank turns and stretches by a fixed hash of its slot (no RNG draws).
+      const slot = (bank % 3) * 8 + Math.floor(bank / 3);
+      const stretch = 1 + .65 * (.5 + .5 * Math.sin(slot * 12.9898));
+      const squash = .72 + .3 * (.5 + .5 * Math.sin(slot * 78.233 + 1.1));
+      expect(scale.x).toBeCloseTo(expectedScale * stretch, 5);
+      expect(scale.y).toBeCloseTo(expectedScale * squash, 5);
+      expect(scale.z).toBeCloseTo(expectedScale, 5);
+      expect(scale.z).toBeGreaterThanOrEqual(0.8);
+      expect(scale.z).toBeLessThanOrEqual(1.4);
+      expect(p.y).toBeCloseTo(300 + heightFraction * (80 - 22 * expectedScale * squash), 3);
       const bounds = cloud.geometry.boundingBox!.clone().applyMatrix4(matrix);
       expect(bounds.min.y).toBeGreaterThanOrEqual(300 - 0.001);
       expect(bounds.max.y).toBeLessThanOrEqual(380 + 0.001);
