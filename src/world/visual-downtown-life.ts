@@ -36,6 +36,105 @@ export function downtownLifeAnchors(island: IslandData): DowntownLifeAnchors {
   return { fountain, tables };
 }
 
+// The kit fountain is a low basin (radius 1, rim .28) with a plain cup (radius .385, top .48).
+// A carved two-bowl column, overflow sheets and moving water make it read as a working square
+// fountain. Authored in the GLB's native units and scaled with the fitted art.
+const COLUMN_PROFILE: readonly (readonly [number, number])[] = [
+  [0, .37], [.135, .37], [.14, .41], [.105, .45], [.08, .5], [.07, .56], [.085, .6], [.065, .63],
+  [.085, .645], [.17, .672], [.245, .7], [.262, .72], [.25, .732], [.226, .724], [.17, .702], [.09, .692],
+  [.055, .7], [.05, .77], [.06, .8], [.045, .825],
+  [.06, .835], [.13, .858], [.152, .874], [.142, .883], [.1, .866], [.05, .862],
+  [.03, .88], [.045, .905], [.04, .93], [.018, .95], [0, .958],
+];
+const FINIAL_TOP = .958, TOP_POOL = .877;
+const JET_COUNT = 112, PLUME_COUNT = 48;
+
+type Uniform = { value: number };
+const WATER_VERTEX = `varying vec2 vXZ;
+void main() {
+  vXZ = position.xz;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const WATER_FRAGMENT = `uniform float time; uniform float brightness; uniform float edge;
+varying vec2 vXZ;
+void main() {
+  float r = length(vXZ);
+  float rings = .5 + .5 * sin(r * 90.0 - time * 3.2);
+  float weave = (.5 + .5 * sin(vXZ.x * 61.0 + time * 1.3)) * (.5 + .5 * sin(vXZ.y * 57.0 - time * 1.1));
+  vec3 colour = mix(vec3(.16, .47, .56), vec3(.42, .78, .82), .35 * rings + .3 * smoothstep(edge * .7, edge, r));
+  colour += vec3(.85, .97, 1.0) * pow(weave, 5.0) * .6;
+  gl_FragColor = vec4(colour * brightness, .84);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const SHEET_VERTEX = `varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const SHEET_FRAGMENT = `uniform float time; uniform float brightness;
+varying vec2 vUv;
+void main() {
+  float a = vUv.x * 6.2831853;
+  float streak = .5 + .5 * sin(a * 36.0 + sin(a * 5.0) * 2.0);
+  float flow = .5 + .5 * sin(vUv.y * 28.0 + time * 9.0 + sin(a * 9.0) * 1.5);
+  float foam = smoothstep(.22, .0, vUv.y), lip = smoothstep(.88, 1.0, vUv.y);
+  float alpha = .2 + .32 * streak * flow + .36 * foam + .18 * lip;
+  vec3 colour = mix(vec3(.5, .82, .88), vec3(.94, .99, 1.0), .3 * streak + .6 * foam);
+  gl_FragColor = vec4(colour * brightness, clamp(alpha, 0.0, .86));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+function fountainCentrepiece(fountain: NonNullable<DowntownLifeAnchors['fountain']>, time: Uniform,
+  brightness: Uniform, geometries: Set<THREE.BufferGeometry>, materials: Set<THREE.Material>): THREE.Group {
+  const root = new THREE.Group();
+  root.name = 'downtown-fountain-centrepiece';
+  root.position.set(fountain.position.x, fountain.position.y, fountain.position.z);
+  root.scale.setScalar(fountain.scale);
+  const stone = new THREE.MeshStandardMaterial({ color: 0xd8cebd, roughness: .86, metalness: 0 });
+  materials.add(stone);
+  const solid = (geometry: THREE.BufferGeometry, name: string) => {
+    geometries.add(geometry);
+    const mesh = new THREE.Mesh(geometry, stone);
+    mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = true;
+    root.add(mesh);
+  };
+  solid(new THREE.LatheGeometry(COLUMN_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 48),
+    'fountain-carved-column');
+  // Rounded lips soften the kit's square-cut basin rim and cup edge.
+  solid(new THREE.TorusGeometry(.9625, .042, 10, 96).rotateX(Math.PI / 2).translate(0, .28, 0), 'fountain-basin-lip');
+  solid(new THREE.TorusGeometry(.335, .052, 10, 48).rotateX(Math.PI / 2).translate(0, .48, 0), 'fountain-cup-lip');
+  const pool = (inner: number, outer: number, y: number, name: string) => {
+    const geometry = new THREE.RingGeometry(inner, outer, 64, 1).rotateX(-Math.PI / 2).translate(0, y, 0);
+    const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+      uniforms: { time, brightness, edge: { value: outer } },
+      vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT });
+    geometries.add(geometry); materials.add(material);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name; mesh.renderOrder = 1;
+    root.add(mesh);
+  };
+  pool(.385, .93, .146, 'fountain-basin-water');
+  pool(.13, .284, .383, 'fountain-cup-water');
+  pool(.055, .232, .722, 'fountain-bowl-water');
+  pool(.03, .132, TOP_POOL, 'fountain-crown-water');
+  // Each bowl overflows as a thin moving sheet into the water below it.
+  const sheet = (top: number, bottom: number, from: number, to: number, name: string) => {
+    const geometry = new THREE.CylinderGeometry(top, bottom, from - to, 48, 1, true).translate(0, (from + to) / 2, 0);
+    const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { time, brightness }, vertexShader: SHEET_VERTEX, fragmentShader: SHEET_FRAGMENT });
+    geometries.add(geometry); materials.add(material);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name; mesh.renderOrder = 2;
+    root.add(mesh);
+  };
+  sheet(.153, .17, .874, .722, 'fountain-crown-overflow');
+  sheet(.264, .278, .72, .383, 'fountain-bowl-overflow');
+  sheet(.39, .45, .48, .146, 'fountain-cup-overflow');
+  return root;
+}
+
 function disposeSource(asset: GLTF): void {
   const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
@@ -62,7 +161,7 @@ export function buildDowntownLifeVisuals(island: IslandData) {
   let disposed = false, cupsReady = false;
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
-  const fountainCount = anchors.fountain ? 96 : 0;
+  const fountainCount = anchors.fountain ? JET_COUNT + PLUME_COUNT : 0;
   const servings = anchors.tables.flatMap(table => [-1, 1].map(side =>
     ({ ...table.position, z: table.position.z + side * .37 * scale })));
   const steamCount = servings.length * 6;
@@ -105,8 +204,8 @@ void main() {
   group.add(particles);
   for (let i = 0; i < count; i++) {
     const steam = i >= fountainCount;
-    colours.set(steam ? [.88, .91, .87] : [.48, .84, .92], i * 3);
-    sizes[i] = (steam ? .15 : .065) * scale;
+    colours.set(steam ? [.88, .91, .87] : [.62, .9, .96], i * 3);
+    sizes[i] = (steam ? .15 : i < JET_COUNT ? .1 : .085) * scale;
   }
   const rippleGeometry = new THREE.RingGeometry(.93, 1, 24).rotateX(-Math.PI / 2);
   const rippleMaterial = new THREE.MeshBasicMaterial({ color: 0xb9eff2, transparent: true,
@@ -120,6 +219,8 @@ void main() {
   group.add(ripples);
   const ripple = new THREE.Object3D(), rippleColour = new THREE.Color();
   const wind = sampleEnvironmentWind(0, island.seed);
+  const waterTime = { value: 0 }, waterBrightness = { value: 1 };
+  if (anchors.fountain) group.add(fountainCentrepiece(anchors.fountain, waterTime, waterBrightness, geometries, materials));
 
   if (typeof document !== 'undefined') {
     const loader = new GLTFLoader();
@@ -155,17 +256,31 @@ void main() {
       group.visible = distance < (group.visible ? 235 : 215) * scale;
       if (!group.visible) return;
       particlesMaterial.uniforms['brightness']!.value = .34 + .66 * daylight;
+      waterTime.value = time % 600;
+      waterBrightness.value = .34 + .66 * daylight;
       sampleEnvironmentWind(time, island.seed, rain, centre.x, centre.z, wind);
       if (anchors.fountain) {
         const f = anchors.fountain;
-        for (let i = 0; i < fountainCount; i++) {
+        // Four spouts at the column foot arc over the cup lip into the basin.
+        for (let i = 0; i < JET_COUNT; i++) {
           const nozzle = i % 4, angle = nozzle * Math.PI / 2 + Math.PI / 4;
-          const phase = (time * .76 + Math.floor(i / 4) / 24 + nozzle * .071) % 1;
-          const radius = (.04 + .53 * phase) * f.scale;
+          const phase = (time * .76 + Math.floor(i / 4) / (JET_COUNT / 4) + nozzle * .071) % 1;
+          const radius = (.12 + .45 * phase) * f.scale;
           positions[i * 3] = f.position.x + Math.cos(angle) * radius + wind.x * .007 * phase;
           positions[i * 3 + 1] = f.nozzleY + Math.sin(Math.PI * phase) * .24 * f.scale + (f.basinY - f.nozzleY) * phase;
           positions[i * 3 + 2] = f.position.z + Math.sin(angle) * radius + wind.z * .007 * phase;
-          opacity[i] = .78;
+          opacity[i] = .82;
+        }
+        // A crown plume bubbles up from the finial and falls back into the top bowl.
+        for (let j = 0; j < PLUME_COUNT; j++) {
+          const i = JET_COUNT + j, angle = j * 2.39996;
+          const phase = (time * .9 + j / PLUME_COUNT) % 1;
+          const radius = (.015 + .1 * phase) * f.scale;
+          positions[i * 3] = f.position.x + Math.cos(angle) * radius;
+          positions[i * 3 + 1] = f.position.y + (FINIAL_TOP + .14 * Math.sin(Math.PI * phase) -
+            (FINIAL_TOP - TOP_POOL) * phase) * f.scale;
+          positions[i * 3 + 2] = f.position.z + Math.sin(angle) * radius;
+          opacity[i] = .7;
         }
         for (let i = 0; i < 8; i++) {
           const angle = (i % 4) * Math.PI / 2 + Math.PI / 4;
