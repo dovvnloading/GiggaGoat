@@ -143,15 +143,26 @@ void main() {
   const ray = new THREE.CylinderGeometry(9 * scale, 1.25 * scale, 115 * scale, 20, 1, true);
   ray.translate(0, 57.5 * scale, 0);
   ray.rotateZ(Math.PI / 2);
+  // The beam only shows from dusk to dawn; the lantern glass may still glow at golden hour.
+  const beamGlow = { value: 0 };
   const beam = new THREE.Mesh(ray, new THREE.ShaderMaterial({
-    uniforms: { uGlow: glow }, transparent: true, depthWrite: false,
+    uniforms: { uGlow: beamGlow }, transparent: true, depthWrite: false,
     side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    vertexShader: `varying vec2 vRay;
-      void main() { vRay = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uGlow; varying vec2 vRay;
+    vertexShader: `varying vec2 vRay; varying vec3 vNormal; varying vec3 vView;
+      void main() {
+        vRay = uv;
+        vec4 view = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalMatrix * normal;
+        vView = -view.xyz;
+        gl_Position = projectionMatrix * view;
+      }`,
+    fragmentShader: `uniform float uGlow; varying vec2 vRay; varying vec3 vNormal; varying vec3 vView;
       void main() {
         float distanceFade = (1.0 - smoothstep(0.02, 1.0, vRay.y)) * smoothstep(0.0, 0.04, vRay.y);
-        gl_FragColor = vec4(1.0, 0.76, 0.42, 0.10 * distanceFade * uGlow);
+        // Thin at the silhouette, dense through the middle: a shaft of light, not a solid wedge.
+        float facing = abs(dot(normalize(vNormal), normalize(vView)));
+        float body = smoothstep(0.05, 0.75, facing);
+        gl_FragColor = vec4(1.0, 0.8, 0.5, 0.085 * distanceFade * body * uGlow);
         #include <colorspace_fragment>
       }`,
   }));
@@ -164,7 +175,8 @@ void main() {
     setLighting(daylight: number, golden: number): void {
       glow.value = Math.max(golden * 0.96, 1 - THREE.MathUtils.smoothstep(daylight, 0.05, 0.7));
       halo.visible = glow.value > 0.02;
-      beam.visible = halo.visible;
+      beamGlow.value = 1 - THREE.MathUtils.smoothstep(daylight, 0.03, 0.4);
+      beam.visible = beamGlow.value > 0.02;
       halo.material.opacity = 0.53 * glow.value;
     },
     dispose(): void { falloff.dispose(); halo.material.dispose(); },

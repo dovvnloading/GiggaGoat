@@ -7,7 +7,7 @@ import type { PlacementFailure, Validation } from '../gameplay';
 import type { Vec3 } from '../world';
 import { HUD_PIECES, deriveHudState, projectHudMap } from './GameHudState';
 import { PAD_BUILD_BINDINGS, type InputDevice } from './GameInput';
-import { buildArtwork, goatArtwork, renderHudMinimap } from './HudArtwork';
+import { buildArtwork, goatArtwork, MAP_SCALE, renderHudMinimap } from './HudArtwork';
 import { createHayMapMarker, gigMapPoint, hayHeistGuidance, separateMapObjective,
   type HayHaulGuidance, type HayMapGuidance } from './GigPresentation';
 import { HUD_SPRITES, hudSpriteImage, hudSpriteVariables } from './HudSprites';
@@ -139,7 +139,8 @@ const CSS = `
 /* The checkbox is painted into gig_card.png. Copy an adjacent, empty part of
    that same cream sprite over it; only draw a live box for a running gig. */
 .gg-gig-checkbox-mask{position:absolute;left:8.3%;top:50.2%;width:10.7%;height:24%;background:var(--gg-gigCard) 27% 67%/935% 417% no-repeat;pointer-events:none}
-.gg-gig-checkbox{position:absolute;left:9.2%;top:52%;width:8.5%;height:18%;border:clamp(2px,.21vw,3px) solid #58331f;border-radius:5px;background:#fff2d34d;box-shadow:0 1px 1px #6a411744;pointer-events:none}
+/* A running gig shows the painted clipboard badge in the card's icon slot. */
+.gg-gig-checkbox{position:absolute;left:7.6%;top:47%;width:11.5%;height:28%;background:var(--gg-gigClipboard) center/contain no-repeat;filter:drop-shadow(0 2px 1px #6a411755);pointer-events:none}
 /* The sprite ribbon reaches below the CURRENT GIG text box (~43% of the art).
    Start the live copy below that painted edge while keeping room above the footer. */
 .gg-gig-paper{position:absolute;left:20.5%;right:10%;top:47%;bottom:20%;display:flex;flex-direction:column;align-items:stretch;gap:1px;min-width:0;min-height:0;color:#4e312b;text-shadow:none}
@@ -588,6 +589,7 @@ export class GameHud {
   private mapWaypoint: SVGElement | null = null;
   private mapOrigin: { x: number; z: number } | null = null;
   private mapZone = '';
+  private mapScale = MAP_SCALE;
   private hayMapMarker: SVGGElement | null = null;
   private readonly stamina: HTMLElement;
   private readonly staminaNumber: HTMLElement;
@@ -771,24 +773,29 @@ export class GameHud {
     tideTarget?: Vec3): void {
     const position = game.goat.torso.translation();
     const site = game.island.pois.find(poi => poi.name.toUpperCase() === location);
-    const zone = site?.id ?? 'open-island';
-    if (!this.mapOrigin || this.mapZone !== zone ||
-      Math.hypot(position.x - this.mapOrigin.x, position.z - this.mapOrigin.z) > 96) {
-      this.mapOrigin = site ? { x: site.center.x, z: site.center.z } :
+    // In the air the street-level map shows only sea: zoom out so the island stays in view.
+    const ride = game.travel?.active;
+    const scale = ride === 'plane' ? MAP_SCALE * .3 : ride === 'balloon' ? MAP_SCALE * .45 : MAP_SCALE;
+    const reach = 96 * MAP_SCALE / scale;
+    const zone = scale === MAP_SCALE ? site?.id ?? 'open-island' : 'air';
+    if (!this.mapOrigin || this.mapZone !== zone || this.mapScale !== scale ||
+      Math.hypot(position.x - this.mapOrigin.x, position.z - this.mapOrigin.z) > reach) {
+      this.mapOrigin = site && zone !== 'air' ? { x: site.center.x, z: site.center.z } :
         { x: position.x, z: position.z };
       // When far from a site's centre, follow the goat rather than clipping the marker.
-      if (Math.hypot(position.x - this.mapOrigin.x, position.z - this.mapOrigin.z) > 96) {
+      if (Math.hypot(position.x - this.mapOrigin.x, position.z - this.mapOrigin.z) > reach) {
         this.mapOrigin = { x: position.x, z: position.z };
       }
       this.mapZone = zone;
-      this.mapCanvas.innerHTML = renderHudMinimap(game.island, this.mapOrigin);
+      this.mapScale = scale;
+      this.mapCanvas.innerHTML = renderHudMinimap(game.island, this.mapOrigin, scale);
       this.hayMapMarker = null;
       this.playerArrow = this.mapCanvas.querySelector('[data-player]');
       this.mapSceneryClearance = this.mapCanvas.querySelector('[data-map-player-clearance]');
       this.mapObjectives = this.mapCanvas.querySelector('[data-map-objectives]');
       this.mapWaypoint = this.mapObjectives?.querySelector('[data-map-waypoint]') ?? null;
     }
-    const point = projectHudMap(position, this.mapOrigin);
+    const point = projectHudMap(position, this.mapOrigin, this.mapScale);
     const degrees = game.goat.locomotion.heading * 180 / Math.PI;
     const translate = 'translate(' + point.x.toFixed(1) + ' ' + point.y.toFixed(1) + ')';
     this.playerArrow?.setAttribute('transform', translate + ' rotate(' + degrees.toFixed(0) + ')');
@@ -800,7 +807,7 @@ export class GameHud {
       const destination = game.exploring && game.exploration.destination;
       this.mapWaypoint.setAttribute('visibility', destination ? 'visible' : 'hidden');
       if (destination) {
-        const { x, y } = gigMapPoint(destination.position, this.mapOrigin);
+        const { x, y } = gigMapPoint(destination.position, this.mapOrigin, this.mapScale);
         this.mapWaypoint.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
       }
     }
@@ -816,7 +823,7 @@ export class GameHud {
     if (flag) {
       flag.setAttribute('visibility', target ? 'visible' : 'hidden');
       if (target) {
-        const { x, y } = gigMapPoint(target, this.mapOrigin);
+        const { x, y } = gigMapPoint(target, this.mapOrigin, this.mapScale);
         flag.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
       }
     }
@@ -835,7 +842,7 @@ export class GameHud {
       this.hayMapMarker = createHayMapMarker(target);
       this.mapObjectives.append(this.hayMapMarker);
     }
-    const anchor = gigMapPoint(target.position, this.mapOrigin);
+    const anchor = gigMapPoint(target.position, this.mapOrigin, this.mapScale);
     const badge = separateMapObjective(anchor, player);
     const leader = this.hayMapMarker.querySelector('line');
     leader?.setAttribute('x2', (anchor.x - badge.x).toFixed(1));
@@ -974,7 +981,8 @@ export class GameHud {
       const label = element.getAttribute('data-stage') ?? element.getAttribute('data-stage-label');
       element.classList.toggle('is-active', label === state.tier);
     }
-    const comboActive = state.comboCount > 0;
+    // A single bump (crate, fence) is not a combo yet: the starburst waits for a chain.
+    const comboActive = state.comboCount > 1;
     this.scorePanel.toggleAttribute('data-combo-active', comboActive);
     this.comboTitle.textContent = state.comboTitle;
     this.comboCount.textContent = comboActive ? '×' + state.comboCount + '\nCOMBO!' : '';

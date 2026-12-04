@@ -56,7 +56,7 @@ export class GameVfx {
   private readonly off: Array<() => void> = [];
   private readonly hoofAnchor = new THREE.Group();
   private readonly surfaces: Map<string, Game['surfaceMarkers'][number]>;
-  private readonly pools: Array<Pick<RunningDustPuffs, 'group' | 'update' | 'dispose'>>;
+  private readonly pools: Array<{ group: RunningDustPuffs['group']; update(dt: number): void; dispose(): void }>;
   private readonly lastSurfaceUse = new Map<string, number>();
   private lastHoofBeat: number;
   private comboStage: number;
@@ -227,6 +227,7 @@ export class GameVfx {
     this.hoofAnchor.position.set(p.x, p.y - .92 * goat.size, p.z);
     for (const effect of this.pools) {
       if (camera && effect === this.effects.combo) this.effects.combo.update(dt, camera);
+      else if (camera && effect === this.effects.dust) this.effects.dust.update(dt, camera.position);
       else effect.update(dt);
     }
   }

@@ -196,9 +196,12 @@ export function neighborhoodPaving(island: IslandData) {
         face(point(left, t0), point(left, t1), point(right, t0), point(right, t1), color, p => surface(p) + .01);
       }
       if (end > zebra - 2 * scale && start < zebra + 2 * scale) {
-        for (let j = -2; j <= 2; j++) {
-          const centre = zebra + j * .77 * scale;
-          marking(centre - .21 * scale, centre + .21 * scale, -half + gutter, half - gutter, 0xe5e2d6);
+        // Bars run with the traffic and step across the street, as on a real zebra.
+        const span = half - gutter, pitch = .9 * scale;
+        const bars = Math.max(1, Math.floor((2 * span) / pitch));
+        for (let j = 0; j < bars; j++) {
+          const lateral = -span + pitch * (j + .5) + (2 * span - bars * pitch) / 2;
+          marking(zebra - 1.5 * scale, zebra + 1.5 * scale, lateral - .22 * scale, lateral + .22 * scale, 0xe5e2d6);
         }
       } else if (!through && !mouth && (paint === city || paint === works)) {
         const period = 10 * scale;
