@@ -59,7 +59,7 @@ function hoof(): THREE.BufferGeometry {
   const parts = [-1,1].map(side => {
     const g = new THREE.SphereGeometry(1,8,5);
     // Sized and toned to read from the follow camera: pressed powder shows as cool blue shadow.
-    g.scale(.082,.014,.19); g.rotateY(-side*.13); g.translate(side*.085,0,0);
+    g.scale(.1,.016,.22); g.rotateY(-side*.13); g.translate(side*.1,0,0);
     return g;
   });
   const merged = mergeGeometries(parts)!; parts.forEach(g=>g.dispose()); return merged;
@@ -68,8 +68,10 @@ function hoof(): THREE.BufferGeometry {
 export class WinterVisuals {
   readonly root = new THREE.Group();
   private readonly material = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.96});
+  // The old 0x7d97ae matched the toon snow's own shade tone, so a trail vanished on shaded
+  // snow and barely showed in sun. A deeper print that also takes the ground's shadows reads on both.
   private readonly prints = new THREE.InstancedMesh(hoof(), new THREE.MeshLambertMaterial({
-    color:0x7d97ae, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 }), PRINT_LIMIT);
+    color:0x4f6884, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 }), PRINT_LIMIT);
   private shapes?: THREE.BufferGeometry[];
   private distantShapes?: THREE.BufferGeometry[];
   private printAgeBucket = -1;
@@ -81,7 +83,7 @@ export class WinterVisuals {
 
   constructor(private readonly island: IslandData, private readonly activity: SnowGoats) {
     this.root.name='winter-workshop'; this.root.visible=false;
-    this.prints.name='split-hoof-trail'; this.prints.count=0; this.prints.frustumCulled=false;
+    this.prints.name='split-hoof-trail'; this.prints.count=0; this.prints.frustumCulled=false; this.prints.receiveShadow=true;
     this.prints.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.root.add(this.prints);
   }
 
