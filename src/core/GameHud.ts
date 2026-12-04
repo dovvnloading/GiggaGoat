@@ -216,12 +216,15 @@ const CSS = `
 .gg-slot-count{position:absolute;right:3%;bottom:0;z-index:3;font-size:clamp(12px,1.04vw,18px);line-height:1;color:#fff7da;text-shadow:2px 2px #33243e}
 .gg-slot-name{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 .gg-supply{
- display:flex;flex-direction:column;justify-content:center;min-width:0;padding:1px clamp(2px,.65vw,8px);
- border:1px solid #e1ba823f;border-radius:9%;background:#3b2726;color:#f9deb0;
- font-size:clamp(7px,min(1.55vw,2.38vh),11px);line-height:1.06;text-shadow:none
+ display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:0;padding:1px clamp(2px,.55vw,7px);
+ border:3px solid transparent;border-radius:12%;
+ background:radial-gradient(ellipse at 50% 22%,#6a4136,#3a2229 72%) padding-box,var(--gg-hotbarSlot) center/100% 100% no-repeat border-box;
+ color:#f9deb0;font-size:clamp(7px,min(1.55vw,2.38vh),11px);line-height:1.06;text-shadow:0 1px #24131a;
+ box-shadow:inset 0 2px 3px #00000040
 }
-.gg-supply-title{text-align:center;font-size:.84em;color:#fde7bf}
+.gg-supply-title{text-align:center;font-size:.84em;letter-spacing:.06em;color:#ffe08a;border-bottom:1px solid #e3b86e80;padding-bottom:1px}
 .gg-supply-amounts{display:grid;grid-template-columns:1fr auto;gap:0 2px;font-variant-numeric:tabular-nums}
+.gg-supply-amounts b{color:#fff3c4}
 .gg-hotbar-charge{position:absolute;left:16%;right:16%;bottom:4.5%;height:3px;border-radius:6px;background:#442742;overflow:hidden}
 .gg-hotbar-charge>div{height:100%;width:0;background:linear-gradient(90deg,#f6a32c,#fff071);transition:width .12s linear}
 /* Sample each painted prompt, key and slot as one continuous image. */
