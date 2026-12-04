@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { boardwalkBerths } from './boardwalk';
 import { kitShape } from './kit-preview';
 import { gridSample } from './terrain';
 import type { IslandData, Vec2 } from './types';
@@ -22,6 +23,11 @@ export function harborPassages(island: IslandData): Passage[] {
   const pier = island.props.find(p => p.kind === 'pier' && p.poiId === 'baa-ardwalk');
   const cape = island.pois.find(p => p.id === 'old-lighthouse');
   const obstacles = island.props.filter(p => ['pier', 'dock', 'platform', 'shipwreck', 'scaffold'].includes(p.kind));
+  // The runabout and the floatplane (10.4 m upper wing) wait at their berths
+  // off the pier; a passage through either mooring sails through the craft.
+  const moored = boardwalkBerths(island).map(berth => ({
+    x: berth.home.x, z: berth.home.z, radius: (berth.side > 0 ? 6.2 : 3.6) * scale,
+  }));
   const passages: Passage[] = [];
   const add = (center: Vec2, model: BoatModel, side: number,
     dx: number, dz: number, rx: number, rz: number, period: number, phase: number) => {
@@ -33,6 +39,7 @@ export function harborPassages(island: IslandData): Passage[] {
         const atX = x + Math.cos(angle) * radiusX, atZ = z + Math.sin(angle) * radiusZ;
         const room = length * .64;
         if (gridSample(island, atX, atZ) > island.seaLevel - 1.15 * scale) return false;
+        if (moored.some(craft => Math.hypot(atX - craft.x, atZ - craft.z) < craft.radius + room)) return false;
         return obstacles.every(p => {
           const { position, rotationY } = p.transform;
           const c = Math.cos(rotationY), s = Math.sin(rotationY);
