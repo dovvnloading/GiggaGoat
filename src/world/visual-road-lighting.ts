@@ -334,6 +334,20 @@ export function buildRoadLighting(island: IslandData, playable: boolean) {
               }
               #include <opaque_fragment>`,
             );
+          if (m instanceof THREE.MeshToonMaterial) {
+            // A toon ramp turns a bulb's angle falloff into a hard-edged disc on the
+            // lawn. Lamp bulbs shade with a continuous wrap; the sun keeps its ramp.
+            shader.fragmentShader = shader.fragmentShader
+              .replace('#include <lights_toon_pars_fragment>', `#include <lights_toon_pars_fragment>
+              void RE_Direct_LampBulb(const in IncidentLight directLight, const in vec3 geometryPosition,
+                const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal,
+                const in ToonMaterial material, inout ReflectedLight reflectedLight) {
+                float facing = mix(.6, 1., saturate(dot(geometryNormal, directLight.direction)));
+                reflectedLight.directDiffuse += facing * directLight.color * BRDF_Lambert(material.diffuseColor);
+              }`)
+              .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin
+                .replace(/(getPointLightInfo\([\s\S]*?)RE_Direct\(/, '$1RE_Direct_LampBulb('));
+          }
         };
       }
     });
