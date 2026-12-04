@@ -92,7 +92,7 @@ function measureHud(width: number, height: number, active: boolean, longCopy: bo
     'Carry the heavy crate through the winding summit checkpoints without letting the tower tumble over the edge' :
     'Find a yellow E · GIGS board to choose a challenge!';
   const detail = active ?
-    '2 / 5 CHECKPOINTS · 47s LEFT · GOLD PACE*' :
+    '2 / 5 CHECKPOINTS · 47s LEFT · GOLD PACE' :
     'EXPLORE THE ISLAND · PRESS E AT A BOARD';
   const data = JSON.stringify({ task, detail, active, title: active ? 'SUMMIT DELIVERY' : 'YOUR NEXT GIG' });
   const js = `

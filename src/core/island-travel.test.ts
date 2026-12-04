@@ -22,7 +22,13 @@ describe('Billy Isle passenger travel', () => {
       expect(game.goat.bodies.every((b) => !b.isEnabled())).toBe(true);
       expect(game.leaveRide(true)).toBe(true);
       expect(game.goat.bodies.every((b) => b.isEnabled())).toBe(true);
-      expect(game.goat.torso.translation().x).toBeCloseTo(c.stop.x, 3);
+      const at = game.goat.torso.translation();
+      if (id === 'tram' || id === 'balloon') {
+        // Cabin and basket riders step out beside the car rather than inside it.
+        const away = Math.hypot(at.x - c.stop.x, at.z - c.stop.z);
+        expect(away, id).toBeGreaterThan(3);
+        expect(away, id).toBeLessThan(6.5);
+      } else expect(at.x).toBeCloseTo(c.stop.x, 3);
     }
   });
   it('accelerates on open sea, steers and stays afloat beyond the on-foot rescue line', () => {

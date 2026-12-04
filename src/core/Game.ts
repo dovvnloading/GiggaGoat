@@ -1715,7 +1715,7 @@ export class Game {
     if(id==='bumper' && (!atStation || Math.hypot(feet.x-this.ballRack.x,feet.z-this.ballRack.z)<8)){
       this.midwayBall.setTranslation(this.ballRack,true);this.midwayBall.setLinvel(V(),true);this.midwayBall.setAngvel(V(),true);
     }
-    this.mountPassenger(this.travel.seat(),this.travel.craft[id].heading);
+    this.mountPassenger(this.travel.seat(),this.travel.craft[id].heading,id!=='balloon'&&id!=='tram');
     return true;
   }
 
@@ -1761,7 +1761,7 @@ export class Game {
     else if (this.cart.canRecall(this.goat.torso.translation())) this.cart.recall();
     else {
       this.cart.mount(this.intent,this.goat.size);
-      this.mountPassenger(this.cart.seat(),this.cart.heading);
+      this.mountPassenger(this.cart.seat(),this.cart.heading,true);
     }
     return true;
   }
@@ -1778,7 +1778,9 @@ export class Game {
     }
   }
 
-  private mountPassenger(seat: Vec3, heading: number): void {
+  private mountPassenger(seat: Vec3, heading: number, seated: boolean): void {
+    // Balloon basket and cable car cabin riders stand at the rail; every other ride seats the goat.
+    this.goat.seated = seated;
     this.rules.abilities.cancelActions(this.syncHeldButtons());
     this.positionGoat(seat, -heading);
     // Ride in the rig's rest layout, square to the vehicle. Freezing the boarding pose kept a
@@ -1819,6 +1821,7 @@ export class Game {
     this.rules.abilities.cancelActions(this.syncHeldButtons());
     for(const {body} of this.aboardPose)body.setEnabled(true);
     this.aboardPose=[];
+    this.goat.seated=false;
     this.positionGoat(exit,-heading);
     this.water.track(this.goat.torso,{buoyancyScale:.7,paddleSpeed:2.6});
   }
