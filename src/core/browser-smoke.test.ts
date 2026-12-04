@@ -713,7 +713,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         for (;;) {
           const items = await page.evaluate<string[]>('Array.from(document.querySelectorAll(".gg-keepsake-list button"), b => b.dataset.action)');
           expect(items.length).toBeGreaterThan(0);
-          expect(items.length).toBeLessThanOrEqual(4);
+          expect(items.length).toBeLessThanOrEqual(6);
           for (const id of items) seenItems.add(id);
           if (!await page.evaluate('!!document.querySelector(\'[data-action="shelf-next"]:not(:disabled)\')')) break;
           await page.click('[data-action="shelf-next"]');

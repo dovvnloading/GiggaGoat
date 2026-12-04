@@ -26,6 +26,7 @@ export const HUD_SPRITES = {
   launchPad: 'icons/launch_pad',
   suppliesCrate: 'icons/supplies_crate',
   cudCoin: 'icons/cud_coin',
+  gigClipboard: 'icons/gig_clipboard',
   compassN: 'icons/compass_n',
   mapPin: 'icons/map_pin',
   markerBarn: 'icons/marker_barn',

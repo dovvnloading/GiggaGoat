@@ -167,7 +167,7 @@ describe('Hoofington E1: road surface and painted crossing', () => {
     }
   });
 
-  it('merges seven white, full-width 0.5 m stripes with 0.5 m gaps above the asphalt', () => {
+  it('lays 0.5 m white bars along the traffic, 1 m apart across the road, in a 3 m band above the asphalt', () => {
     const island = generateIsland({ seed: 'billy-isle', resolution: 97 });
     const road = makeLocalStreets(island).find(r => r.from === 'hoofington')!;
     const centre = island.pois.find(p => p.id === 'hoofington')!.center;
@@ -184,22 +184,24 @@ describe('Hoofington E1: road surface and painted crossing', () => {
       expect(material.polygonOffset).toBe(true);
       const geometry = mesh.geometry;
       const positions = geometry.getAttribute('position');
-      expect(positions.count).toBe(7 * 4);
-      expect(geometry.getIndex()!.count).toBe(7 * 6);
+      const bars = positions.count / 4;
+      expect(bars).toBe(Math.floor((road.width - 0.4 * scale) / scale));
+      expect(geometry.getIndex()!.count).toBe(bars * 6);
 
-      let lastEnd = 0;
-      for (let stripe = 0; stripe < 7; stripe++) {
+      let lastEast = -Infinity;
+      for (let stripe = 0; stripe < bars; stripe++) {
         const offset = stripe * 4;
         const xs = [0, 1, 2, 3].map(i => positions.getX(offset + i));
         const zs = [0, 1, 2, 3].map(i => positions.getZ(offset + i));
-        const left = Math.min(...xs), right = Math.max(...xs);
+        const west = Math.min(...xs), east = Math.max(...xs);
         const near = Math.min(...zs), far = Math.max(...zs);
-        expect(left).toBeCloseTo(centre.x - road.width / 2, 3);
-        expect(right).toBeCloseTo(centre.x + road.width / 2, 3);
-        expect(far - near).toBeCloseTo(0.5 * scale, 3);
-        if (stripe > 0) expect(near - lastEnd).toBeCloseTo(0.5 * scale, 3);
-        lastEnd = far;
-        expect((near + far) / 2).toBeCloseTo(centre.z + (-21 + stripe) * scale, 3);
+        expect(east - west).toBeCloseTo(0.5 * scale, 3);
+        expect(far - near).toBeCloseTo(3 * scale, 3);
+        expect((near + far) / 2).toBeCloseTo(centre.z - 18 * scale, 3);
+        expect(west).toBeGreaterThanOrEqual(centre.x - road.width / 2);
+        expect(east).toBeLessThanOrEqual(centre.x + road.width / 2);
+        if (stripe > 0) expect(west - lastEast).toBeCloseTo(0.5 * scale, 3);
+        lastEast = east;
 
         for (let i = 0; i < 4; i++) {
           const vertex = offset + i;

@@ -7,7 +7,7 @@ import type { PlacementFailure, Validation } from '../gameplay';
 import type { Vec3 } from '../world';
 import { HUD_PIECES, deriveHudState, projectHudMap } from './GameHudState';
 import { PAD_BUILD_BINDINGS, type InputDevice } from './GameInput';
-import { buildArtwork, goatArtwork, renderHudMinimap } from './HudArtwork';
+import { buildArtwork, goatArtwork, MAP_SCALE, renderHudMinimap } from './HudArtwork';
 import { createHayMapMarker, gigMapPoint, hayHeistGuidance, separateMapObjective,
   type HayHaulGuidance, type HayMapGuidance } from './GigPresentation';
 import { HUD_SPRITES, hudSpriteImage, hudSpriteVariables } from './HudSprites';
@@ -23,8 +23,8 @@ const CSS = `
 .gg-meter,.gg-map-panel,.gg-stamina,.gg-hotbar{filter:drop-shadow(0 5px 2px #281b4890)}
 /* Composited panel art stays in its natural proportions. The only painted
    interiors are live state (meter, stamina and charge) over the empty sprites. */
-.gg-meter{position:absolute;left:clamp(12px,1.35vw,25px);top:clamp(10px,1.2vw,21px);width:clamp(365px,31.5vw,535px);height:clamp(150px,11.8vw,205px);background:var(--gg-sizeMeterFrame) center/100% 100% no-repeat}
-.gg-meter-label{position:absolute;inset:2% 15% auto;height:18%;display:grid;place-items:center;background:var(--gg-growthBanner) center/100% 100% no-repeat;white-space:nowrap;color:#ffdf68;font-size:clamp(16px,1.5vw,24px);line-height:1;letter-spacing:.4px;text-shadow:0 1px 2px #572b46}
+.gg-meter{position:absolute;left:clamp(12px,1.35vw,25px);top:clamp(10px,1.2vw,21px);width:clamp(350px,25.5vw,470px);height:clamp(140px,9.6vw,172px);background:var(--gg-sizeMeterFrame) center/100% 100% no-repeat}
+.gg-meter-label{position:absolute;inset:2% 15% auto;height:18%;display:grid;place-items:center;background:var(--gg-growthBanner) center/100% 100% no-repeat;white-space:nowrap;color:#ffdf68;font-size:clamp(13px,1.15vw,20px);line-height:1;letter-spacing:.4px;text-shadow:0 1px 2px #572b46}
 .gg-meter-icons,.gg-meter-stage-labels{position:absolute;left:5%;right:5%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .gg-meter-icons{top:21%;height:44%;grid-template-rows:minmax(0,1fr);align-items:end}
 .gg-meter-stage{min-width:0;min-height:0;height:100%;display:flex;align-items:end;justify-content:center;opacity:.83}
@@ -39,11 +39,11 @@ const CSS = `
 .gg-meter-track::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--gg-growthFill) center/100% 100% no-repeat;filter:grayscale(.94) brightness(.42)}
 .gg-meter-fill{height:100%;clip-path:inset(0 calc(100% - var(--gg-growth,0%)) 0 0);transition:clip-path .12s linear}
 .gg-meter-stage-labels{top:81%;height:15%;align-items:stretch}
-.gg-meter-stage-labels span{display:grid;place-items:center;margin-inline:6%;background:var(--gg-tierPurple) center/100% 100% no-repeat;white-space:nowrap;color:#fff8dd;font-size:clamp(12px,1.1vw,18px);line-height:1;text-shadow:0 1px 2px #4f3041}
+.gg-meter-stage-labels span{display:grid;place-items:center;margin-inline:6%;background:var(--gg-tierPurple) center/100% 100% no-repeat;white-space:nowrap;color:#fff8dd;font-size:clamp(11px,.85vw,15px);line-height:1;text-shadow:0 1px 2px #4f3041}
 .gg-meter-stage-labels span:nth-child(3){background-image:var(--gg-tierBrown)}
 .gg-meter-stage-labels span:nth-child(4){background-image:var(--gg-tierGold)}
 .gg-meter-stage-labels span.is-active{color:#fff2a3}
-.gg-meter-caption{display:grid;place-items:center;color:#fff9db;font-size:clamp(9px,1.05vw,17px);font-variant-numeric:tabular-nums;line-height:1;text-shadow:none;white-space:nowrap}
+.gg-meter-caption{display:grid;place-items:center;color:#fff9db;font-size:clamp(13px,.8vw,15px);font-variant-numeric:tabular-nums;line-height:1;text-shadow:none;white-space:nowrap}
 .gg-meter-caption [data-meter]{display:block;padding:0 6px;border-radius:6px;background:#301f33ed}
 /* Reserve the combo slot so its artwork can appear without moving surrounding controls. */
 .gg-combo{position:absolute;left:50%;top:clamp(4px,.7vw,12px);transform:translateX(-50%);width:clamp(377px,32.3vw,545px);height:clamp(155px,12.7vw,217px);text-align:center}
@@ -139,7 +139,8 @@ const CSS = `
 /* The checkbox is painted into gig_card.png. Copy an adjacent, empty part of
    that same cream sprite over it; only draw a live box for a running gig. */
 .gg-gig-checkbox-mask{position:absolute;left:8.3%;top:50.2%;width:10.7%;height:24%;background:var(--gg-gigCard) 27% 67%/935% 417% no-repeat;pointer-events:none}
-.gg-gig-checkbox{position:absolute;left:9.2%;top:52%;width:8.5%;height:18%;border:clamp(2px,.21vw,3px) solid #58331f;border-radius:5px;background:#fff2d34d;box-shadow:0 1px 1px #6a411744;pointer-events:none}
+/* A running gig shows the painted clipboard badge in the card's icon slot. */
+.gg-gig-checkbox{position:absolute;left:7.6%;top:47%;width:11.5%;height:28%;background:var(--gg-gigClipboard) center/contain no-repeat;filter:drop-shadow(0 2px 1px #6a411755);pointer-events:none}
 /* The sprite ribbon reaches below the CURRENT GIG text box (~43% of the art).
    Start the live copy below that painted edge while keeping room above the footer. */
 .gg-gig-paper{position:absolute;left:20.5%;right:10%;top:47%;bottom:20%;display:flex;flex-direction:column;align-items:stretch;gap:1px;min-width:0;min-height:0;color:#4e312b;text-shadow:none}
@@ -215,12 +216,15 @@ const CSS = `
 .gg-slot-count{position:absolute;right:3%;bottom:0;z-index:3;font-size:clamp(12px,1.04vw,18px);line-height:1;color:#fff7da;text-shadow:2px 2px #33243e}
 .gg-slot-name{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 .gg-supply{
- display:flex;flex-direction:column;justify-content:center;min-width:0;padding:1px clamp(2px,.65vw,8px);
- border:1px solid #e1ba823f;border-radius:9%;background:#3b2726;color:#f9deb0;
- font-size:clamp(7px,min(1.55vw,2.38vh),11px);line-height:1.06;text-shadow:none
+ display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:0;padding:1px clamp(2px,.55vw,7px);
+ border:3px solid transparent;border-radius:12%;
+ background:radial-gradient(ellipse at 50% 22%,#6a4136,#3a2229 72%) padding-box,var(--gg-hotbarSlot) center/100% 100% no-repeat border-box;
+ color:#f9deb0;font-size:clamp(7px,min(1.55vw,2.38vh),11px);line-height:1.06;text-shadow:0 1px #24131a;
+ box-shadow:inset 0 2px 3px #00000040
 }
-.gg-supply-title{text-align:center;font-size:.84em;color:#fde7bf}
+.gg-supply-title{text-align:center;font-size:.84em;letter-spacing:.06em;color:#ffe08a;border-bottom:1px solid #e3b86e80;padding-bottom:1px}
 .gg-supply-amounts{display:grid;grid-template-columns:1fr auto;gap:0 2px;font-variant-numeric:tabular-nums}
+.gg-supply-amounts b{color:#fff3c4}
 .gg-hotbar-charge{position:absolute;left:16%;right:16%;bottom:4.5%;height:3px;border-radius:6px;background:#442742;overflow:hidden}
 .gg-hotbar-charge>div{height:100%;width:0;background:linear-gradient(90deg,#f6a32c,#fff071);transition:width .12s linear}
 /* Sample each painted prompt, key and slot as one continuous image. */
@@ -233,7 +237,9 @@ const CSS = `
  .gg-board-hint,.gg-hint{width:clamp(340px,31vw,460px);height:54px}
  .gg-prompt-copy{min-width:0;flex:0 1 auto;white-space:normal}
 }
-.gg-prompt-mouse{font-family:"Segoe UI Symbol","Apple Color Emoji",system-ui,sans-serif;font-size:13px;line-height:1}
+/* A drawn mouse on the key badge: body outline with a scroll wheel, in the badge's ink colour. */
+.gg-prompt-mouse::before{content:"";display:block;width:8px;height:12px;border:2px solid currentColor;border-radius:5px 5px 6px 6px;
+ background:linear-gradient(currentColor,currentColor) 50% 2px/2px 4px no-repeat}
 .gg-debug{position:absolute;left:20px;top:230px;background:#192542e8;border:2px solid #b7dfbc;border-radius:12px;padding:10px;font:12px/1.5 monospace;white-space:pre;color:#d7ffc9;text-shadow:none}
 @media(max-width:1380px){
  .gg-meter{left:12px;top:13px}
@@ -488,11 +494,11 @@ const CSS = `
 }
 .gg-toy-info{display:inline-flex;align-items:center;gap:6px;text-align:left;border-left:1px solid #ad8255;padding-left:7px}
 .gg-toy-info[hidden],.gg-toy-hint[hidden]{display:none}
-.gg-toy-info i{width:32px;height:32px;flex:none;border:1px solid #ddac64;border-radius:7px;background:url('${toyIcons}') 0 0/300% 200%}
+.gg-toy-info i{width:clamp(32px,2.1vw,40px);height:clamp(32px,2.1vw,40px);flex:none;border:1px solid #ddac64;border-radius:7px;background:url('${toyIcons}') 0 0/300% 200%}
 .gg-toy-info meter{display:block;appearance:none;height:4px;width:100%;margin-top:2px;border:0;background:#1b160e;border-radius:4px}
 .gg-toy-info meter[hidden]{display:none}.gg-toy-info meter::-webkit-meter-bar{height:4px;border:0;background:#1b160e}
 .gg-toy-info meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,#6fc934,#dfed42)}
-.gg-toy-info b,.gg-toy-info small{display:block}.gg-toy-info b{font-size:12px;color:#ffe59f}.gg-toy-info small{font-size:9px;letter-spacing:.06em;color:#fbf0dd}
+.gg-toy-info b,.gg-toy-info small{display:block}.gg-toy-info b{font-size:clamp(13px,.8vw,16px);color:#ffe59f}.gg-toy-info small{font-size:clamp(11px,.66vw,13px);letter-spacing:.06em;color:#fbf0dd}
 .gg-toy-hint{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(55vw,300px);padding:4px 8px;border-radius:6px;background:#312437ee;color:white}
 @media(max-width:570px){.gg-toy-info i{width:23px;height:23px}.gg-toy-info b{font-size:10px}.gg-toy-info small{font-size:8px}.gg-toy-info{gap:3px;padding-left:4px}}
 @media(max-width:420px){.gg-toy-info i{display:none}}
@@ -588,6 +594,7 @@ export class GameHud {
   private mapWaypoint: SVGElement | null = null;
   private mapOrigin: { x: number; z: number } | null = null;
   private mapZone = '';
+  private mapScale = MAP_SCALE;
   private hayMapMarker: SVGGElement | null = null;
   private readonly stamina: HTMLElement;
   private readonly staminaNumber: HTMLElement;
@@ -717,7 +724,7 @@ export class GameHud {
       HUD_SPRITES.keyBadge + '">E</span><span class="gg-prompt-copy" data-board-copy>GOAT GIGS</span></div>' +
       '<div class="gg-hint" data-sprite="' + HUD_SPRITES.promptPill +
       '" data-hint><span class="gg-prompt-key gg-prompt-mouse" data-hint-key data-sprite="' +
-      HUD_SPRITES.keyBadge + '" aria-hidden="true">🖱</span>' +
+      HUD_SPRITES.keyBadge + '" aria-hidden="true"></span>' +
       '<span class="gg-prompt-copy" data-hint-copy>MOUSE / IJKL LOOK · C CAPTURE MOUSE</span></div></div>' +
       '<div class="gg-keepsake-receipt" data-keepsake-receipt role="status" hidden></div>' +
       '<div class="gg-discovery-status" role="status" data-discovery-status></div>' +
@@ -771,24 +778,30 @@ export class GameHud {
     tideTarget?: Vec3): void {
     const position = game.goat.torso.translation();
     const site = game.island.pois.find(poi => poi.name.toUpperCase() === location);
-    const zone = site?.id ?? 'open-island';
-    if (!this.mapOrigin || this.mapZone !== zone ||
-      Math.hypot(position.x - this.mapOrigin.x, position.z - this.mapOrigin.z) > 96) {
-      this.mapOrigin = site ? { x: site.center.x, z: site.center.z } :
+    // In the air the street-level map shows only sea: zoom out so the island stays in view.
+    const ride = game.travel?.active;
+    const scale = ride === 'plane' ? MAP_SCALE * .3 : ride === 'balloon' ? MAP_SCALE * .45 : MAP_SCALE;
+    const reach = 96 * MAP_SCALE / scale;
+    const zone = scale === MAP_SCALE ? site?.id ?? 'open-island' : 'air';
+    if (!this.mapOrigin || this.mapZone !== zone || this.mapScale !== scale ||
+      Math.hypot(position.x - this.mapOrigin.x, position.z - this.mapOrigin.z) > reach) {
+      this.mapOrigin = site && zone !== 'air' ? { x: site.center.x, z: site.center.z } :
         { x: position.x, z: position.z };
       // When far from a site's centre, follow the goat rather than clipping the marker.
-      if (Math.hypot(position.x - this.mapOrigin.x, position.z - this.mapOrigin.z) > 96) {
+      if (Math.hypot(position.x - this.mapOrigin.x, position.z - this.mapOrigin.z) > reach) {
         this.mapOrigin = { x: position.x, z: position.z };
       }
       this.mapZone = zone;
-      this.mapCanvas.innerHTML = renderHudMinimap(game.island, this.mapOrigin);
+      this.mapScale = scale;
+      this.mapCanvas.innerHTML = renderHudMinimap(game.island, this.mapOrigin, scale,
+        game.playgrounds?.sites.map(site => site.position) ?? []);
       this.hayMapMarker = null;
       this.playerArrow = this.mapCanvas.querySelector('[data-player]');
       this.mapSceneryClearance = this.mapCanvas.querySelector('[data-map-player-clearance]');
       this.mapObjectives = this.mapCanvas.querySelector('[data-map-objectives]');
       this.mapWaypoint = this.mapObjectives?.querySelector('[data-map-waypoint]') ?? null;
     }
-    const point = projectHudMap(position, this.mapOrigin);
+    const point = projectHudMap(position, this.mapOrigin, this.mapScale);
     const degrees = game.goat.locomotion.heading * 180 / Math.PI;
     const translate = 'translate(' + point.x.toFixed(1) + ' ' + point.y.toFixed(1) + ')';
     this.playerArrow?.setAttribute('transform', translate + ' rotate(' + degrees.toFixed(0) + ')');
@@ -800,7 +813,7 @@ export class GameHud {
       const destination = game.exploring && game.exploration.destination;
       this.mapWaypoint.setAttribute('visibility', destination ? 'visible' : 'hidden');
       if (destination) {
-        const { x, y } = gigMapPoint(destination.position, this.mapOrigin);
+        const { x, y } = gigMapPoint(destination.position, this.mapOrigin, this.mapScale);
         this.mapWaypoint.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
       }
     }
@@ -816,7 +829,7 @@ export class GameHud {
     if (flag) {
       flag.setAttribute('visibility', target ? 'visible' : 'hidden');
       if (target) {
-        const { x, y } = gigMapPoint(target, this.mapOrigin);
+        const { x, y } = gigMapPoint(target, this.mapOrigin, this.mapScale);
         flag.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
       }
     }
@@ -835,7 +848,7 @@ export class GameHud {
       this.hayMapMarker = createHayMapMarker(target);
       this.mapObjectives.append(this.hayMapMarker);
     }
-    const anchor = gigMapPoint(target.position, this.mapOrigin);
+    const anchor = gigMapPoint(target.position, this.mapOrigin, this.mapScale);
     const badge = separateMapObjective(anchor, player);
     const leader = this.hayMapMarker.querySelector('line');
     leader?.setAttribute('x2', (anchor.x - badge.x).toFixed(1));
@@ -974,7 +987,8 @@ export class GameHud {
       const label = element.getAttribute('data-stage') ?? element.getAttribute('data-stage-label');
       element.classList.toggle('is-active', label === state.tier);
     }
-    const comboActive = state.comboCount > 0;
+    // A single bump (crate, fence) is not a combo yet: the starburst waits for a chain.
+    const comboActive = state.comboCount > 1;
     this.scorePanel.toggleAttribute('data-combo-active', comboActive);
     this.comboTitle.textContent = state.comboTitle;
     this.comboCount.textContent = comboActive ? '×' + state.comboCount + '\nCOMBO!' : '';
@@ -1107,7 +1121,7 @@ export class GameHud {
     if (device !== this.inputDevice) {
       this.inputDevice = device;
       this.hintKey.className = gamepad ? 'gg-prompt-key' : 'gg-prompt-key gg-prompt-mouse';
-      this.hintKey.textContent = gamepad ? 'RS' : '🖱';
+      this.hintKey.textContent = gamepad ? 'RS' : '';
       this.boardKey.textContent = gamepad ? 'X' : 'E';
     }
     const copy = gamepad ? 'RIGHT STICK TO LOOK' : pointerLockUnavailable

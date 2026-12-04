@@ -7,6 +7,50 @@ import { kitShape } from '../world/kit-preview';
 import { TOON_RAMP } from '../world/visual-props';
 import { cutLanternSection } from './lantern-section';
 
+let noticeMaterial: THREE.MeshStandardMaterial | null | undefined;
+/** Shared "Goat Gigs" notice for every job board, or null where there is no canvas (tests, workers). */
+function gigBoardNotice(): THREE.MeshStandardMaterial | null {
+  if (noticeMaterial !== undefined) return noticeMaterial;
+  const canvas = typeof document === 'undefined' ? null : document.createElement('canvas');
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) return noticeMaterial = null;
+  canvas.width = 660; canvas.height = 320;
+  ctx.fillStyle = '#fbefcf';
+  ctx.fillRect(0, 0, 660, 320);
+  ctx.strokeStyle = '#c99a5b';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(14, 14, 632, 292);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#6d3a8f';
+  ctx.font = '900 76px "Trebuchet MS", "Arial Black", sans-serif';
+  ctx.fillText('GOAT GIGS', 330, 72, 560);
+  ctx.fillStyle = '#d98a2b';
+  ctx.fillRect(150, 118, 360, 6);
+  ctx.textAlign = 'left';
+  ctx.font = '800 38px "Trebuchet MS", "Arial", sans-serif';
+  for (const [i, line] of ['Hay hauls', 'Deliveries', 'Odd jobs & stunts'].entries()) {
+    const y = 162 + i * 50;
+    ctx.strokeStyle = '#5a352c';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(70, y - 15, 30, 30);
+    ctx.fillStyle = '#4e2f45';
+    ctx.fillText(line, 118, y + 2, 300);
+  }
+  // Cud coin
+  ctx.fillStyle = '#f2b632';
+  ctx.beginPath(); ctx.arc(540, 212, 58, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#a8651a'; ctx.lineWidth = 8; ctx.stroke();
+  ctx.fillStyle = '#a8651a';
+  ctx.textAlign = 'center';
+  ctx.font = '900 46px "Trebuchet MS", "Arial Black", sans-serif';
+  ctx.fillText('C', 540, 214);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return noticeMaterial = new THREE.MeshStandardMaterial({ map, roughness: .92 });
+}
+
 /**
  * Visuals only: callers still own their Rapier bodies and update these roots'
  * position/quaternion. Sizes match the established gameplay collision envelopes.
@@ -378,11 +422,20 @@ export class PropFactory {
     this.box(root, { x: .82, y: .19, z: .1 }, 'iron', 0, 4.13, .22);
     const clipboardPin = this.cylinder(root, .095, .095, .08, 'silver', 0, 4.12, .285);
     clipboardPin.rotation.x = Math.PI / 2;
-    for (const [i, length] of [2.15, 2.62, 1.9].entries()) {
-      this.box(root, { x: length, y: .095, z: .045 }, 'ink',
-        -.25, 3.74 - i * .37, .216);
+    const notice = gigBoardNotice();
+    if (notice) {
+      // A painted notice on the clipboard paper; the bars were placeholder text.
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 1.6), notice);
+      sheet.name = 'gig-board-notice';
+      sheet.position.set(0, 3.3, .209);
+      root.add(sheet);
+    } else {
+      for (const [i, length] of [2.15, 2.62, 1.9].entries()) {
+        this.box(root, { x: length, y: .095, z: .045 }, 'ink',
+          -.25, 3.74 - i * .37, .216);
+      }
+      this.cylinder(root, .20, .20, .08, 'gold', -1.18, 3.65, .23, 8);
     }
-    this.cylinder(root, .20, .20, .08, 'gold', -1.18, 3.65, .23, 8);
     return root;
   }
 

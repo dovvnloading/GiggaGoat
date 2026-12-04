@@ -82,6 +82,7 @@ export class RunningDustPuffs {
   private readonly random: () => number;
   private nextSlot = 0;
   private disposed = false;
+  private viewer: { x: number; y: number; z: number } | undefined;
 
   constructor(options: RunningDustOptions = {}) {
     const capacity = options.capacity ?? 128;
@@ -134,8 +135,12 @@ export class RunningDustPuffs {
     }
   }
 
-  /** Advance all live particles. Time sampling is independent of frame splits. */
-  update(dt: number): void {
+  /**
+   * Advance all live particles. Time sampling is independent of frame splits. Puffs drift back
+   * toward a chase camera, so with a viewer they fade out before they can fill the lens.
+   */
+  update(dt: number, viewer?: { x: number; y: number; z: number }): void {
+    this.viewer = viewer;
     if (this.disposed) throw new Error('RunningDustPuffs is disposed');
     if (!Number.isFinite(dt) || dt < 0) {
       throw new RangeError('Dust dt must be non-negative and finite');
@@ -158,9 +163,16 @@ export class RunningDustPuffs {
     }
     slot.sprite.position.set(frame.position.x, frame.position.y, frame.position.z);
     slot.sprite.scale.set(frame.diameter, frame.diameter, 1);
-    slot.sprite.material.opacity = frame.opacity;
+    let opacity = frame.opacity;
+    if (this.viewer) {
+      const d = Math.hypot(frame.position.x - this.viewer.x, frame.position.y - this.viewer.y,
+        frame.position.z - this.viewer.z);
+      const t = Math.min(1, Math.max(0, (d - 1.6) / 3.4));
+      opacity *= t * t * (3 - 2 * t);
+    }
+    slot.sprite.material.opacity = opacity;
     slot.sprite.material.rotation = frame.rotation;
-    slot.sprite.visible = frame.opacity > 0.002;
+    slot.sprite.visible = opacity > 0.002;
   }
 
   /** Current number of visibly animated sprites, never above capacity. */

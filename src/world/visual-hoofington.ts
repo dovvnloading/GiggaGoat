@@ -14,6 +14,7 @@ import { WORLD_LOD, simplifiedWorldGeometry } from './lod';
 import { downtownFinish } from './material-detail';
 import { BUILDING_RAMP } from './visual-props';
 import { paintHoofingtonFacades } from './surface-paint';
+import { winterSurface } from './winter-surfaces';
 
 /**
  * CC0 authored models are resolved by publicAssetUrl, including World Lab.
@@ -457,7 +458,7 @@ interface StreetFacades<Model extends string> {
 export function instanceStreetFacades<Model extends string>(
   plan: readonly HoofPlacement<Model>[], models: ReadonlyMap<Model, ModelScene>,
   group: THREE.Group, scale: number, paths?: Readonly<Partial<Record<Model, string>>>,
-  night?: { value: number },
+  night?: { value: number }, winter?: { value: number },
 ): StreetFacades<Model> {
   const families = new Map<string, HoofPlacement<Model>[]>();
   const drawn = new Set<HoofPlacement<Model>>();
@@ -500,6 +501,8 @@ export function instanceStreetFacades<Model extends string>(
             #include <opaque_fragment>`);
       };
     }
+    // Roofs and sills take the same winter powder as the batched district; walls stay clear.
+    if (winter) winterSurface(material, winter, 'scenery');
     const mesh = new THREE.InstancedMesh(geometry, material, family.length);
     mesh.name = 'street-facade-' + first.model;
     mesh.castShadow = mesh.receiveShadow = true;
@@ -820,7 +823,7 @@ export function buildHoofingtonVisuals(
         if (disposed) return;
         // The flat-colour gnome now joins the normal vertex-colour batch.
         // Only material-authored lamps need a separate native-material draw.
-        streetFacades = instanceStreetFacades(plan, models, group, island.size / 600, undefined, night);
+        streetFacades = instanceStreetFacades(plan, models, group, island.size / 600, undefined, night, winter);
         const facades = streetFacades.drawn;
         const staticPlan = plan.filter(p => p.model !== 'lamp' && models.has(p.model) && !facades.has(p));
         const ranges: BakedPlacement<HoofModel>[] = [];

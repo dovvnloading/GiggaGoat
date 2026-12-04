@@ -220,6 +220,9 @@ function layOutLot(island: IslandData, street: NeighborhoodStreet, parcel: Parce
       body: mass ? { type: 'dynamic', mass } : { type: 'static' }, shape: round ? 'cylinder' : 'cuboid',
       lickable: solid, climbable: solid && !mass, breakable: !!mass, collidable: solid,
     };
+    // One mailbox per spot: a lot beside a village-street mailbox shares it instead of stacking a second.
+    if (kind === 'mailbox' && island.props.some(other => other.kind === 'mailbox' &&
+      Math.hypot(other.transform.position.x - p.x, other.transform.position.z - p.z) < 2.4 * scale)) return item;
     island.props.push(item);
     return item;
   }

@@ -58,7 +58,8 @@ function hoof(): THREE.BufferGeometry {
   // Two narrow toes leave the cleft visible even at the normal follow-camera distance.
   const parts = [-1,1].map(side => {
     const g = new THREE.SphereGeometry(1,8,5);
-    g.scale(.050,.012,.124); g.rotateY(-side*.13); g.translate(side*.051,0,0);
+    // Sized and toned to read from the follow camera: pressed powder shows as cool blue shadow.
+    g.scale(.082,.014,.19); g.rotateY(-side*.13); g.translate(side*.085,0,0);
     return g;
   });
   const merged = mergeGeometries(parts)!; parts.forEach(g=>g.dispose()); return merged;
@@ -68,7 +69,7 @@ export class WinterVisuals {
   readonly root = new THREE.Group();
   private readonly material = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.96});
   private readonly prints = new THREE.InstancedMesh(hoof(), new THREE.MeshLambertMaterial({
-    color:0xb4c8d5, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 }), PRINT_LIMIT);
+    color:0x7d97ae, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 }), PRINT_LIMIT);
   private shapes?: THREE.BufferGeometry[];
   private distantShapes?: THREE.BufferGeometry[];
   private printAgeBucket = -1;

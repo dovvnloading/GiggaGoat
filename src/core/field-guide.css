@@ -25,7 +25,8 @@
 }
 .gg-title-lead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
 .gg-title-lead h2 { margin: 0; font: 900 clamp(31px,3.3vw,59px)/1.02 Georgia,serif; letter-spacing: -1.6px; color: var(--paper); text-shadow: 0 2px 9px #23152eaa; }
-.gg-title-lead h2::before { content: ""; display: block; width: 36px; height: 3px; margin-bottom: 9px; background: var(--amber); }
+/* The old amber dash floated above the painted headline with nothing to underline. */
+.gg-title-lead h2::before { content: none; }
 .gg-shell .gg-title-options { display: grid; grid-template-columns: 1.16fr 1fr 1fr; gap: clamp(8px,1vw,16px); }
 .gg-title-options .gg-art-button {
   border: 16px solid transparent; padding: 0 8px;
@@ -44,17 +45,18 @@
 .gg-title-tools { min-height: 43px; display: flex; align-items: center; gap: 18px; margin-top: 7px; }
 .gg-shell .gg-title-progress { margin: 0 auto 0 0; display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--paper); }
 .gg-title-progress img { width: 18px; height: 18px; object-fit: contain; }
-.gg-title-tools>.gg-art-button, .gg-quick-start summary { border: 0; border-image: none; background: transparent; width: auto; min-height: 36px; padding: 4px; color: #f2e4ed; text-shadow: none; font-size: 12px; letter-spacing: .5px; }
+.gg-title-tools>.gg-art-button, .gg-quick-start summary { border: 0; border-image: none; background: transparent; width: auto; min-height: 36px; padding: 4px; color: #f2e4ed; text-shadow: none; font-size: clamp(12px,.75vw,14px); letter-spacing: .5px; }
 .gg-title-tools>.gg-art-button { margin-left: auto; }
 .gg-title-tools :is(button,summary):hover { color: var(--amber); }
 .gg-quick-start { position: relative; font-size: 12px; }
 .gg-quick-start summary { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.gg-quick-start summary::before { content: "+"; font: 18px/1 system-ui; color: var(--amber); }
+.gg-quick-start summary::before { content: none; }
 .gg-quick-start[open] summary::before { content: "−"; }
 .gg-quick-start summary:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-.gg-quick-start dl { position: absolute; z-index: 3; bottom: 100%; left: 0; width: min(360px,78vw); margin: 0 0 5px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; background: #38224f; border: 1px solid #ac80c6; border-radius: 8px; box-shadow: 0 8px 24px #061e2799; }
-.gg-quick-start dt { color: #ffe196; font-size: 12px; }
-.gg-quick-start dd { margin: 2px 0 0; color: #fff2df; font-size: 11px; font-weight: 500; }
+/* The card opens in the open sky band under the logo, clear of the launch buttons, on the painted stat frame. */
+.gg-quick-start dl { position: fixed; z-index: 3; top: 31vh; left: 50%; transform: translateX(-50%); width: clamp(420px,30vw,560px); margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 22px; padding: 8px 14px; border: 16px solid transparent; border-radius: 0; background: var(--gg-stat-art) var(--gg-frame-fit); filter: drop-shadow(0 6px 3px #281b4890); }
+.gg-quick-start dt { color: #ffe196; font-size: clamp(14px,.9vw,17px); }
+.gg-quick-start dd { margin: 3px 0 0; color: #fff2df; font-size: clamp(13px,.8vw,15px); font-weight: 600; }
 .gg-title-panel>footer { display: none; }
 
 .gg-shell[data-screen="guide"] { padding: clamp(6px,2vmin,24px); background: #251831d4; }
@@ -83,10 +85,11 @@
 .gg-chart-scale { position: absolute; right: 12px; bottom: 7px; padding-bottom: 5px; color: #fff2d5;
   font: bold 9px/1 "Trebuchet MS",sans-serif; display: flex; justify-content: center; white-space: nowrap; }
 .gg-chart-scale::after { content: ""; position: absolute; inset: auto 0 0; height: 4px; border: solid #e9edce; border-width: 0 1px 2px; }
-.gg-guide-map .gg-chart-pin { position: absolute; z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; transform: translate(-50%,-50%); border: 0; padding: 0; background: transparent; }
+/* Pins sit above the player marker so standing on a district never hides its pin. */
+.gg-guide-map .gg-chart-pin { position: absolute; z-index: 6; display: grid; place-items: center; width: 34px; height: 34px; transform: translate(-50%,-50%); border: 0; padding: 0; background: transparent; }
 .gg-chart-pin>i { width: 13px; height: 13px; background: #f8eccb; border: 3px solid #22464a; border-radius: 50%; box-shadow: 0 1px 3px #172f31; }
 .gg-chart-pin>span { position: absolute; top: 25px; white-space: nowrap; padding: 2px 4px; border-radius: 3px; font: bold clamp(8px,1.03vw,12px)/1.1 "Trebuchet MS",sans-serif; background: #1d3939ed; color: #fff6d9; }
-.gg-chart-pin:is([aria-pressed="true"],:hover) { z-index: 4; }
+.gg-chart-pin:is([aria-pressed="true"],:hover) { z-index: 7; }
 .gg-chart-pin:is([aria-pressed="true"],:hover)>i { border-color: #fff1bc; background: #473d24; box-shadow: 0 0 0 4px #eeb749,0 1px 6px #3e3f25; }
 .gg-chart-pin[aria-pressed="true"]>span { background: #ffd36c; color: #372b18; }
 .gg-chart-player, .gg-chart-waypoint { pointer-events: none; position: absolute; z-index: 5; transform: translate(-50%,-50%); }
@@ -99,6 +102,11 @@
 .gg-chart-legend span:nth-child(2) i { border-radius: 0; background: #ffce50; transform: rotate(45deg); }
 .gg-chart-legend strong { margin-left: auto; font-weight: 600; }
 .gg-district-card { min-width: 0; }
+/* Desktop: the district column fills the map's height; the postcard takes up the slack. */
+@media (min-width: 651px) and (min-height: 501px) {
+  .gg-district-card { display: flex; flex-direction: column; align-self: stretch; }
+  .gg-district-card .gg-guide-postcard { flex: 1 1 auto; min-height: clamp(80px,18vh,180px); }
+}
 .gg-district-card label.gg-district-select { position: relative; display: grid; gap: 4px; font-size: 10px; letter-spacing: 1.4px; }
 .gg-district-select::after { content: ""; position: absolute; right: 6px; bottom: 16px; width: 7px; height: 7px;
   border: solid var(--paper); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }

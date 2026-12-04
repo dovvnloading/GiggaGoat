@@ -15,7 +15,7 @@ import { drawGuideMap, fieldGuideBody, guideArt } from './FieldGuide';
 import guideStyles from './field-guide.css?inline';
 import menuStyles from './island-menus.css?inline';
 import pauseObjects from './assets/menu/pause-objects.webp?url';
-import { esc, PAGE_SIZE, pager, panelHead, pauseBody, pauseTabs, SHELVES, shelfFor,
+import { esc, KEEPSAKE_PAGE_SIZE, PAGE_SIZE, pager, panelHead, pauseBody, pauseTabs, SHELVES, shelfFor,
   shelfItems, toyBody, TRAVEL_TABS, travelBody, travelRides, type PauseTab, type Shelf, type TravelTab } from './IslandMenus';
 
 import { TOYS } from './Toybox';
@@ -39,6 +39,7 @@ const CSS = `
   --gg-frame-fit:center / 100% 100% no-repeat border-box;
   --gg-stat-art:url('${menuSpriteUrl(MENU_SPRITES.stat)}');
   --gg-back-art:url('${menuSpriteUrl(MENU_SPRITES.back)}');
+  --gg-check-art:url('${menuSpriteUrl(MENU_SPRITES.checkboxChecked)}');
   --gg-purple-art:url('${menuSpriteUrl(MENU_SPRITES.purpleNormal)}');
   --gg-gold-art:url('${menuSpriteUrl(MENU_SPRITES.yellowNormal)}');
   padding:12px;background:linear-gradient(120deg,#121632bf,#242044c4 66%,#16182fc4);
@@ -81,7 +82,7 @@ const CSS = `
 .gg-toy-card:hover,.gg-toy-card:focus-visible{outline:2px solid #ffda66;background:#583269}
 .gg-toy-card[aria-pressed=true]{border-color:#ffd766}
 .gg-toy-card i{width:46px;height:46px;border-radius:7px;background:var(--toy-icons) 0 0/300% 200%}
-.gg-toy-card strong,.gg-toy-card small{display:block}.gg-toy-card strong{color:#ffe494}.gg-toy-card small{font-size:12px;line-height:1.28;font-weight:500;margin-top:3px}
+.gg-toy-card strong,.gg-toy-card small{display:block}.gg-toy-card strong{color:#ffe494}.gg-toy-card small{font-size:clamp(13px,.8vw,15px);line-height:1.28;font-weight:500;margin-top:3px}
 @media(max-width:540px){.gg-toy-card{grid-template-columns:30px 1fr;padding:5px;gap:4px}.gg-toy-card i{width:30px;height:30px}.gg-toy-card small{font-size:10px}}
 @media(max-width:380px){.gg-toy-catalog{grid-template-columns:1fr}}
 .gg-shell button,.gg-shell select,.gg-shell input{font:inherit}
@@ -132,17 +133,17 @@ const CSS = `
 }
 .gg-shell .gg-board-choice:hover{filter:brightness(1.12)}
 .gg-shell .gg-board-choice[aria-pressed="true"]::after{
-  content:"✓";position:absolute;right:5px;top:50%;transform:translateY(-50%);
-  color:#ffe260;font:bold 20px/1 "Segoe UI Symbol",sans-serif;pointer-events:none
+  content:"";position:absolute;right:2px;top:50%;width:24px;height:24px;transform:translateY(-50%);
+  background:var(--gg-check-art) center/contain no-repeat;pointer-events:none
 }
 .gg-shell .gg-board-choice strong{display:block;color:#ffe092;font-size:clamp(14px,2.4vw,18px);line-height:1.08}
 .gg-shell .gg-board-icon{width:34px;height:34px;object-fit:contain;justify-self:center}
-.gg-shell .gg-board-grass{display:grid;place-items:center;font:700 31px/1 "Segoe UI Symbol",system-ui,sans-serif;color:#c0f38b}
-.gg-shell .gg-board-meta{display:flex;flex-wrap:wrap;gap:1px 10px;margin-top:4px;line-height:1.2;font-size:clamp(10px,1.4vw,12px)}
+.gg-shell .gg-board-grass{display:block}
+.gg-shell .gg-board-meta{display:flex;flex-wrap:wrap;gap:1px 10px;margin-top:4px;line-height:1.2;font-size:clamp(12px,.8vw,14px)}
 .gg-shell .gg-board-difficulty{color:#c8e4fb}
 .gg-shell .gg-board-coins{color:#ffedaf}
-.gg-shell .gg-board-note{min-height:3.8em;margin:0 0 8px;padding:4px 8px;border-left:2px solid #ffc962;font-size:12px}
-.gg-shell .gg-board-refresh{margin:7px 0 0;font-size:11px;color:#e6d6ec}
+.gg-shell .gg-board-note{min-height:3.8em;margin:0 0 8px;padding:4px 8px;border-left:2px solid #ffc962;font-size:clamp(13px,.82vw,15px)}
+.gg-shell .gg-board-refresh{margin:7px 0 0;font-size:clamp(12px,.76vw,14px);color:#e6d6ec}
 .gg-shell .gg-board-actions{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 .gg-shell .gg-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:18px 0}
 .gg-shell .gg-stat{display:flex;flex-direction:column;justify-content:center;align-items:center;
@@ -177,9 +178,12 @@ const CSS = `
 .gg-shell .gg-party-outcome span{font-size:clamp(11px,1.4vw,14px);color:#f0ddeb}
 .gg-shell footer{margin-top:14px;color:#e0cfea;font-size:clamp(10px,1.15vw,12px);line-height:1.5}
 .gg-shell .gg-party-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-.gg-shell .gg-party-brief{min-width:0;min-height:85px;padding:8px 10px;border-left:2px solid #ffc962;background:#151b3870;border-radius:0 6px 6px 0}
-.gg-shell .gg-party-brief strong{display:block;color:#ffe092;font-size:13px}
-.gg-shell .gg-party-brief p{margin:4px 0 0;font-size:13px;line-height:1.28}
+.gg-shell .gg-party-brief{display:flex;align-items:center;gap:10px;min-width:0;min-height:96px;padding:2px 6px;
+  border:13px solid transparent;background:var(--gg-sprite) var(--gg-frame-fit)}
+.gg-shell .gg-party-brief-art{flex:none;width:clamp(58px,4.6vw,84px);height:auto;filter:drop-shadow(0 3px 2px #1d103080)}
+.gg-shell .gg-party-brief>span{min-width:0}
+.gg-shell .gg-party-brief strong{display:block;color:#ffe092;font-size:clamp(14px,.95vw,17px)}
+.gg-shell .gg-party-brief p{margin:4px 0 0;color:#fbf0dd;font-size:clamp(13px,.85vw,16px);line-height:1.28}
 .gg-shell .gg-control-jump{display:flex;align-items:center;justify-content:space-between;
   gap:8px;width:100%;min-height:42px;margin:0 0 14px;padding:3px 8px;
   border:9px solid transparent;background:var(--gg-sprite) var(--gg-frame-fit);
@@ -200,10 +204,11 @@ const CSS = `
 .gg-shell .gg-settings-back:active{transform:translateY(1px)}
 .gg-shell .gg-settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
   gap:5px;margin:1px 0 13px}
-.gg-shell .gg-tab{display:grid;place-items:center;min-width:0;min-height:49px;
-  padding:4px 1px;border:11px solid transparent;
-  background:var(--gg-sprite) var(--gg-frame-fit);color:#fff5df;text-shadow:1px 2px #493277;
-  font-size:clamp(11px,1.3vw,14px);letter-spacing:.2px;text-align:center}
+.gg-shell .gg-tab{display:grid;place-items:center;min-width:0;height:58px;
+  padding:27px 4px 2px;border:0;
+  background:var(--gg-sprite) var(--gg-frame-fit);color:#fff5df;text-shadow:0 2px #4d245c;
+  font-size:clamp(13px,1vw,16px);letter-spacing:.2px;text-align:center}
+.gg-shell .gg-tab:hover{filter:brightness(1.12)}
 .gg-shell .gg-tab[aria-selected="true"]{color:#4c2b1a;text-shadow:0 1px #ffe39c}
 .gg-shell .gg-tab>span{pointer-events:none}
 .gg-shell[data-screen="settings"] .gg-shell-panel{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
@@ -222,7 +227,7 @@ const CSS = `
 @media(max-height:460px) and (min-width:511px){
  .gg-shell .gg-party-grid{gap:7px 10px;margin:7px 0 9px}
  .gg-shell .gg-party-brief{padding:5px 7px}
- .gg-shell .gg-party-actions{grid-template-columns:1fr 1fr}
+ .gg-shell .gg-party-actions{grid-template-columns:1fr}
  .gg-shell :is(.gg-party-actions,.gg-board-actions) .gg-art-button{min-height:47px;padding:2px 8px;border-width:13px;border-image-width:13px}
 }
 @media(max-height:460px){
@@ -236,7 +241,7 @@ const CSS = `
  .gg-shell[data-screen="settings"] .gg-settings-head{align-items:center}
  .gg-shell[data-screen="settings"] h2{font-size:24px;margin:2px 0 4px}
  .gg-shell .gg-settings-tabs{margin:2px 0 5px}
- .gg-shell .gg-settings-tabs .gg-tab{min-height:44px;border-width:9px;border-image-width:9px}
+ .gg-shell .gg-settings-tabs .gg-tab{height:50px;padding-top:23px}
  .gg-shell .gg-settings-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;align-items:center;gap:8px 16px}
  .gg-settings-content :is(.gg-control-jump,.gg-control-table,.gg-settings-note){grid-column:1/-1}
  .gg-shell .gg-settings-content :is(.gg-control-jump,.gg-setting,.gg-setting-row){margin:0;min-width:0}
@@ -255,7 +260,7 @@ const CSS = `
  .gg-shell .gg-stat{min-height:79px;border-width:10px;border-image-width:10px}
  .gg-shell .gg-art-button{min-height:59px;font-size:13px}
  .gg-shell .gg-control-table :is(th,td){padding:4px}
- .gg-shell .gg-tab{min-height:44px;border-width:9px;border-image-width:9px}
+ .gg-shell .gg-tab{height:50px;padding-top:23px}
 }
 @media(max-width:510px) and (max-height:700px){
  .gg-shell .gg-party-actions .gg-art-button{
@@ -620,11 +625,11 @@ export class GameMenu {
       }
       if (key === 'shelf-next' || key === 'shelf-prev') {
         const items = this.collectionItems();
-        const page = Math.floor(items.findIndex(item => item.id === this.selectedKeepsake) / PAGE_SIZE);
-        const last = Math.ceil(items.length / PAGE_SIZE) - 1;
+        const page = Math.floor(items.findIndex(item => item.id === this.selectedKeepsake) / KEEPSAKE_PAGE_SIZE);
+        const last = Math.ceil(items.length / KEEPSAKE_PAGE_SIZE) - 1;
         const next = Math.max(0, Math.min(last, page + (key === 'shelf-next' ? 1 : -1)));
         const focus = next === 0 ? 'shelf-next' : next === last ? 'shelf-prev' : key;
-        this.browseKeepsake(items[next * PAGE_SIZE]!.id, `[data-action="${focus}"]`);
+        this.browseKeepsake(items[next * KEEPSAKE_PAGE_SIZE]!.id, `[data-action="${focus}"]`);
         return;
       }
       if (key === 'turn-left' || key === 'turn-right') {
@@ -1034,7 +1039,7 @@ export class GameMenu {
     const button = this.root.querySelector<HTMLButtonElement>('[data-fullscreen]');
     if (!button) return;
     const enabled = !!document.fullscreenElement;
-    const name = enabled ? MENU_SPRITES.checkboxChecked : MENU_SPRITES.checkboxEmpty;
+    const name = enabled ? MENU_SPRITES.toggleOn : MENU_SPRITES.toggleOff;
     button.setAttribute('aria-checked', String(enabled));
     button.dataset.sprite = name;
     button.style.setProperty('--gg-sprite', "url('" + menuSpriteUrl(name) + "')");
@@ -1216,7 +1221,7 @@ export class GameMenu {
             this.game.island.relics.length + ' relics found</small></span>')}
         </div>
         <div class="gg-title-tools">
-        ${menuButton('season',this.settings.season === 'winter' ? 'SUMMER FREE ROAM' : '❄ WINTER FREE ROAM')}
+        ${menuButton('season',this.settings.season === 'winter' ? 'SUMMER FREE ROAM' : 'WINTER FREE ROAM')}
         ${this.game.travelAvailable ? menuButton('travel','ISLAND TRAVEL') : ''}
         <details class="gg-quick-start"><summary>QUICK START</summary>
           <dl>${GAMEPLAY_BINDINGS.filter(binding => binding.quick).map(binding =>
@@ -1224,7 +1229,7 @@ export class GameMenu {
         </details>
         ${progress.length ? `<p class="gg-title-progress">
           ${coins > 0 ? hudSpriteImage(HUD_SPRITES.cudCoin, '') : ''}${progress.join(' · ')}</p>` : ''}
-        ${menuButton('settings','⚙ SETTINGS')}
+        ${menuButton('settings','SETTINGS')}
       </div></div>`;
   }
   private selectPartyMode(value: string): void {
@@ -1239,15 +1244,17 @@ export class GameMenu {
 
   private partyBody(): string {
     const selected = PARTY_ROUNDS[this.mode];
-    return `<div class="gg-shell-eyebrow">Solo vs. bots</div><h2 id="gg-panel-title">Start a party</h2>
+    const back = this.partyReturn === 'pause' ? 'Back to pause' : 'Back to title';
+    return `<div class="gg-shell-eyebrow">Solo vs. bots</div>${panelHead('Start a party', back)}
       <div class="gg-grid gg-party-grid">
       <label class="gg-select-label">ROUND<select id="gg-mode" aria-describedby="gg-party-brief" ${menuSkin(MENU_SPRITES.stat)}>
         ${Object.entries(PARTY_ROUNDS).map(([id, round]) =>
           `<option value="${id}" ${id === this.mode ? 'selected' : ''}>${round.name}</option>`).join('')}
       </select></label>
-      <div class="gg-party-brief" id="gg-party-brief" aria-live="polite" aria-atomic="true">
-        <strong data-party-venue>${selected.venue}</strong>
-        <p data-party-objective>${selected.objective}</p>
+      <div class="gg-party-brief" id="gg-party-brief" aria-live="polite" aria-atomic="true" ${menuSkin(MENU_SPRITES.stat)}>
+        ${hudSpriteImage(HUD_SPRITES.goatGigga, 'gg-party-brief-art')}
+        <span><strong data-party-venue>${selected.venue}</strong>
+        <p data-party-objective>${selected.objective}</p></span>
       </div>
       <label class="gg-select-label">BOT GOATS<select id="gg-bots" ${menuSkin(MENU_SPRITES.stat)}>
         ${[3,4,5,6,7].map(n=>`<option value="${n}" ${n===this.botCount?'selected':''}>${n} bots</option>`).join('')}
@@ -1257,8 +1264,7 @@ export class GameMenu {
         <option value="normal" ${this.difficulty==='normal'?'selected':''}>Normal · lively</option>
         <option value="hard" ${this.difficulty==='hard'?'selected':''}>Hard · ruthless</option>
       </select></label></div>
-      <div class="gg-options gg-party-actions">${menuButton('start-party','⚡ LAUNCH ROUND',true)}
-      ${menuButton('back','← BACK')}</div>`;
+      <div class="gg-options gg-party-actions">${menuButton('start-party','LAUNCH ROUND',true)}</div>`;
   }
   private partyConfirmBody(): string {
     const trial = this.game.travel?.trials.active;
@@ -1300,9 +1306,9 @@ export class GameMenu {
     };
     const tabs = SETTINGS_TABS.map(tab => {
       const selected = tab === this.settingsTab;
-      const normal = selected ? MENU_SPRITES.yellowNormal : MENU_SPRITES.purpleNormal;
-      const hover = selected ? MENU_SPRITES.yellowHover : MENU_SPRITES.purpleHover;
-      const pressed = selected ? MENU_SPRITES.yellowPressed : MENU_SPRITES.purplePressed;
+      // Painted hoof tabs, matching the island menus: gold when selected, purple otherwise.
+      const normal = selected ? MENU_SPRITES.tabGold : MENU_SPRITES.tabPurple;
+      const hover = normal, pressed = normal;
       return `<button type="button" role="tab" id="gg-tab-${tab}" data-tab="${tab}"` +
         ` aria-selected="${selected}" aria-controls="gg-settings-panel" tabindex="${selected ? 0 : -1}" class="gg-tab"` +
         ` ${menuSkin(normal)} data-sprite-normal="${normal}"` +
@@ -1327,9 +1333,9 @@ export class GameMenu {
         `<option value="${q}" ${s.graphics === q ? 'selected' : ''}>${nice(q)}</option>`).join('') +
       `</select></label>` +
       `<div class="gg-setting-row"><span id="gg-fullscreen-label">FULLSCREEN</span>` +
-      `<button type="button" class="gg-check" role="checkbox" data-fullscreen` +
+      `<button type="button" class="gg-switch" role="switch" data-fullscreen` +
       ` aria-labelledby="gg-fullscreen-label" aria-checked="${!!document.fullscreenElement}"` +
-      ` ${menuSkin(document.fullscreenElement ? MENU_SPRITES.checkboxChecked : MENU_SPRITES.checkboxEmpty)}>` +
+      ` ${menuSkin(document.fullscreenElement ? MENU_SPRITES.toggleOn : MENU_SPRITES.toggleOff)}>` +
       `<span class="gg-visually-hidden">Toggle fullscreen</span></button></div>`;
     const volumeSlider = (key: 'volume' | 'musicVolume' | 'effectsVolume', label: string): string => {
       const pct = Math.round(s[key] * 100);
@@ -1546,20 +1552,20 @@ export class GameMenu {
     const action=wearable?(owned?(book.equipped[item.slot]===item.id?'Take off':'Wear on '+item.slot):''):
       owned?'':book.tracked===item.id?'Stop tracking':'Follow this clue';
     const items = this.collectionItems();
-    const page = Math.floor(items.findIndex(i => i.id === item.id) / PAGE_SIZE);
+    const page = Math.floor(items.findIndex(i => i.id === item.id) / KEEPSAKE_PAGE_SIZE);
     const shelf = shelfFor(item.id);
     const filter = shopping ? '' : `<label class="gg-select-label gg-filter">Collection<select id="gg-shelf">${(Object.keys(SHELVES) as Shelf[]).map(key =>
       `<option value="${key}"${key === shelf ? ' selected' : ''}>${SHELVES[key]} (${shelfItems(key).length})</option>`).join('')}</select></label>`;
-    const list = items.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(i=>{
+    const list = items.slice(page * KEEPSAKE_PAGE_SIZE, (page + 1) * KEEPSAKE_PAGE_SIZE).map(i=>{
         const collected='slot' in i?book.earned.has(i.id):book.found.has(i.id);
         const status='slot' in i && book.equipped[i.slot]===i.id?'Worn':collected?'Owned':book.tracked===i.id?'Tracking':'';
         return '<button type="button" data-action="browse-'+i.id+'" aria-pressed="'+(i.id===item.id)+'"><span>'+esc(i.name)+'</span><small>'+(shopping && !collected ? shopItem(i.id)!.price+' CC' : status)+'</small></button>';
       }).join('');
     const tally = shopping ? balance.toLocaleString() + ' Cud Coins' :
       items.filter(i => 'slot' in i ? book.earned.has(i.id) : book.found.has(i.id)).length + ' / ' + items.length + ' owned';
-    return panelHead(shopping ? 'Snot Shop' : 'Wardrobe &amp; keepsakes', shopping ? 'Return to free roam' : 'Back to pause') +
+    return panelHead(shopping ? 'Snot Shop' : 'Wardrobe', shopping ? 'Return to free roam' : 'Back to pause') +
       '<div class="gg-keepsake-layout gg-catalog-body"><div class="gg-keepsake-browser">'+filter+'<p class="gg-shelf-tally">'+tally+'</p>'+
-      '<nav aria-label="Items" class="gg-keepsake-list">'+list+'</nav>'+pager('shelf',page,Math.ceil(items.length/PAGE_SIZE))+'</div>'+
+      '<nav aria-label="Items" class="gg-keepsake-list">'+list+'</nav>'+pager('shelf',page,Math.ceil(items.length/KEEPSAKE_PAGE_SIZE))+'</div>'+
       '<article class="gg-keepsake-exhibit"><div class="gg-keepsake-stage"><canvas data-keepsake width="480" height="290" role="img" aria-label="'+esc(item.name)+'"></canvas><div><button data-action="turn-left" aria-label="Turn item left">↶</button><button data-action="turn-right" aria-label="Turn item right">↷</button></div></div>'+
       '<small>'+(wearable?'WEARABLE · '+item.slot.toUpperCase():'ISLAND ARTIFACT')+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(owned || shopping ? item.note : item.clue)+'</p>'+
       (stock && !owned ? (balance >= stock.price ? menuButton('buy-stock','Buy &amp; wear · '+stock.price+' Cud Coins',true) : '<p>Need '+(stock.price-balance)+' more Cud Coins</p>') : action?menuButton('use-keepsake',action,true):'') + (shopping ? '' : menuButton('town-book', 'Town rumours · ' + (this.game.town?.found.size ?? 0) + '/' + TOWN_SECRETS.length)) + '</article></div>';

@@ -32,7 +32,8 @@ const biomeColors: Record<Biome, string> = {
 };
 const MAP_TILES = 16;
 const MAP_TILE = 280 / MAP_TILES;
-const MAP_SCALE = 1.05;
+/** Street zoom in pixels per metre; flying zooms out (see GameHud). */
+export const MAP_SCALE = 1.05;
 const MAX_SHORE_TILES = 96;
 
 interface MapHeight {
@@ -41,11 +42,11 @@ interface MapHeight {
   height: number;
 }
 
-function shorePaths(island: IslandData, origin: { x: number; z: number }): string {
+function shorePaths(island: IslandData, origin: { x: number; z: number }, scale: number): string {
   const { resolution, size, heights } = island;
   const halfSize = size / 2;
   const cell = size / (resolution - 1);
-  const mapRadius = 140 / MAP_SCALE;
+  const mapRadius = 140 / scale;
   // Use the same grid as the world mesh at normal resolutions. Bound the
   // work for high-resolution worlds or island sizes under the minimap span.
   const stride = Math.max(1, Math.ceil(2 * mapRadius / cell / MAX_SHORE_TILES));
@@ -54,7 +55,7 @@ function shorePaths(island: IslandData, origin: { x: number; z: number }): strin
     const last = Math.ceil((center + mapRadius + halfSize) / (cell * stride));
     return Array.from({ length: last - first + 1 }, (_, i) => {
       const index = (first + i) * stride;
-      const pixel = 140 + (index * cell - halfSize - center) * MAP_SCALE;
+      const pixel = 140 + (index * cell - halfSize - center) * scale;
       return { index, pixel };
     });
   };
@@ -129,13 +130,21 @@ const building = (prop: PropDescriptor, x: number, y: number): string => {
   return mapImage(name, x, y, 20, 19);
 };
 
+// A gold five-point star marks the free-roam playgrounds, which sit off the district paths.
+const PLAYGROUND_STAR = Array.from({ length: 10 }, (_, i) => {
+  const r = i % 2 ? 4.2 : 9.5, a = -Math.PI / 2 + i * Math.PI / 5;
+  return (i ? 'L' : 'M') + (r * Math.cos(a)).toFixed(2) + ' ' + (r * Math.sin(a)).toFixed(2);
+}).join('') + 'Z';
+
 /** Rebuild only when the map's area changes. Every feature is from island data. */
-export function renderHudMinimap(island: IslandData, origin: { x: number; z: number }): string {
+export function renderHudMinimap(island: IslandData, origin: { x: number; z: number }, scale = MAP_SCALE,
+  playgrounds: readonly { x: number; z: number }[] = []): string {
+  const zoom = scale / MAP_SCALE;
   const terrain: string[] = [];
   for (let row = 0; row < MAP_TILES; row++) for (let col = 0; col < MAP_TILES; col++) {
     const mapX = (col + .5) * MAP_TILE, mapY = (row + .5) * MAP_TILE;
-    const worldX = origin.x + (mapX - 140) / MAP_SCALE;
-    const worldZ = origin.z + (mapY - 140) / MAP_SCALE;
+    const worldX = origin.x + (mapX - 140) / scale;
+    const worldZ = origin.z + (mapY - 140) / scale;
     const biome = biomeAt(island, worldX, worldZ);
     // Reserve the shoreline colors for the finer elevation contours.
     const color = biome === 'ocean' || biome === 'beach' ? biomeColors.meadow : biomeColors[biome];
@@ -145,11 +154,11 @@ export function renderHudMinimap(island: IslandData, origin: { x: number; z: num
   const roads: string[] = [];
   for (const road of [...island.roads, ...(island.streets ?? [])]) {
     const points = road.points.map(p => {
-      const m = projectHudMap(p, origin);
+      const m = projectHudMap(p, origin, scale);
       return n(m.x) + ',' + n(m.y);
     }).join(' ');
     const paved = !('type' in road) || road.type === 'road';
-    const width = 'sidewalk' in road ? road.width * MAP_SCALE : paved ? 12 : 5;
+    const width = ('sidewalk' in road ? road.width * scale : paved ? 12 : 5) * Math.max(.4, Math.sqrt(zoom));
     roads.push('<polyline points="' + points +
       '" stroke="#dfd1a3" stroke-width="' + (width + 3) +
       '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
@@ -163,14 +172,14 @@ export function renderHudMinimap(island: IslandData, origin: { x: number; z: num
     const corners = [[-w, -d], [w, -d], [w, d], [-w, d]] as const;
     const points = corners.map(([x, z]) => {
       const m = projectHudMap({ x: position.x + c * x + s * z,
-        z: position.z + c * z - s * x }, origin);
+        z: position.z + c * z - s * x }, origin, scale);
       return n(m.x) + ',' + n(m.y);
     }).join(' ');
     return '<polygon data-pier-deck points="' + points +
       '" fill="#d6a072" stroke="#775537" stroke-width="2" stroke-linejoin="round"/>';
   }).join('');
   const supper = copperClaw(island);
-  const pier = projectHudMap(supper.origin, origin), unit = supper.scale * MAP_SCALE;
+  const pier = projectHudMap(supper.origin, origin, scale), unit = supper.scale * scale;
   const start = supper.walk[0]!.z;
   const restaurant = '<g data-map-copper-claw transform="translate(' + n(pier.x) + ' ' + n(pier.y) +
     ') scale(' + unit + ')"><title>The Copper Claw</title><path d="M-2 ' + n(start) + 'H2V0H12.5V18.4H-8.5V0H-2Z" ' +
@@ -184,16 +193,23 @@ export function renderHudMinimap(island: IslandData, origin: { x: number; z: num
     return true;
   };
   const boards = island.pois.flatMap(poi => {
-    const point = projectHudMap(poi.center, origin);
+    const point = projectHudMap(poi.center, origin, scale);
     if (point.x < 0 || point.x > 280 || point.y < 0 || point.y > 280) return [];
     occupied.push(point);
     return [mapImage(HUD_SPRITES.mapPin, point.x, point.y - 2, 16, 20)];
+  });
+  const toys = playgrounds.flatMap(site => {
+    const point = projectHudMap(site, origin, scale);
+    if (point.x < 0 || point.x > 280 || point.y < 0 || point.y > 280) return [];
+    occupied.push(point);
+    return ['<path data-map-playground transform="translate(' + n(point.x) + ' ' + n(point.y) + ')" d="' +
+      PLAYGROUND_STAR + '" fill="#ffd34d" stroke="#5a2f4f" stroke-width="2.4" stroke-linejoin="round"/>'];
   });
   const trees: string[] = [], structures: string[] = [];
   const treeCandidates: { x: number; y: number; pine: boolean }[] = [];
   let count = 0;
   for (const prop of island.props) {
-    const point = projectHudMap({ x: prop.transform.position.x, z: prop.transform.position.z }, origin);
+    const point = projectHudMap({ x: prop.transform.position.x, z: prop.transform.position.z }, origin, scale);
     if (point.x < -18 || point.x > 298 || point.y < -18 || point.y > 298) continue;
     if (prop.kind === 'tree-oak' || prop.kind === 'tree-pine') {
       // The actual forest contains many trees: limit SVG work without random motion.
@@ -213,9 +229,9 @@ export function renderHudMinimap(island: IslandData, origin: { x: number; z: num
     '<mask id="gg-hud-map-scenery" maskUnits="userSpaceOnUse" x="0" y="0" width="280" height="280">' +
     '<rect width="280" height="280" fill="white"/>' +
     '<circle data-map-player-clearance r="43" fill="url(#gg-hud-map-clearance)"/></mask></defs>' +
-    '<g shape-rendering="crispEdges">' + terrain.join('') + '</g>' + shorePaths(island, origin) +
+    '<g shape-rendering="crispEdges">' + terrain.join('') + '</g>' + shorePaths(island, origin, scale) +
     roads.join('') + decking + restaurant + '<g data-map-scenery mask="url(#gg-hud-map-scenery)">' +
-    trees.join('') + structures.join('') + boards.join('') + '</g>' +
+    trees.join('') + structures.join('') + boards.join('') + toys.join('') + '</g>' +
     '<g data-map-objectives><path data-map-climb-target visibility="hidden" ' +
     'd="M-8 10v-21h18l-4 5 4 5H-8" stroke="#463227" stroke-width="2.5" ' +
     'stroke-linejoin="round" fill="#ffdf74"/>' +

@@ -12,9 +12,10 @@ export function rooftopCatwalk(island: IslandData) {
   const pieces: T.BufferGeometry[] = [];
   const scale = island.size / 600,
     anchor = props[0]!.transform.position;
-  const steel = 0x51696a,
-    dark = 0x3a5055,
-    cap = 0xb1b7a1,
+  // Weathered rooftop timber in the roof palette: from the street the walkway reads as a roof
+  // boardwalk, not a dark steel trestle laid along the facades.
+  const steel = 0x8d6a49,
+    dark = 0x6b4a33,
     wood = 0xae8965;
   function beam(x: number, y: number, z: number, w: number, h: number, d: number, color: number, angle = 0) {
     const g = new T.BoxGeometry(w, h, d);
@@ -59,26 +60,7 @@ export function rooftopCatwalk(island: IslandData) {
     for (const side of [-1, 1]) {
       const x = at.x + side * (w / 2 - 0.15 * scale);
       beam(x, top - 0.23 * scale, at.z, 0.185 * scale, 0.29 * scale, length, dark, angle);
-      beam(x, top - 0.36 * scale, at.z, 0.28 * scale, 0.064 * scale, length, steel, angle);
-      if (!span)
-        for (const t of [-0.38, 0.38]) {
-          // Posts disappear into the actual roof behind its parapet, including roofs with inset terraces.
-          const z = at.z + t * l;
-          const seat = x + (at.x <= anchor.x ? -1 : 1) * .42 * scale;
-          beam(seat, top - 1.17 * scale, z, .19 * scale, 2.05 * scale, .19 * scale, steel);
-          beam((x + seat) / 2, top - .37 * scale, z, .63 * scale, .20 * scale, .28 * scale, dark);
-          beam(x, top - 0.28 * scale, z, 0.31 * scale, 0.37 * scale, 0.47 * scale, cap);
-          beam(
-            x,
-            top - 0.88 * scale,
-            z + Math.sign(t) * 0.45 * scale,
-            0.12 * scale,
-            0.13 * scale,
-            1.46 * scale,
-            steel,
-            -Math.sign(t) * 0.72,
-          );
-        }
+      beam(x, top - 0.33 * scale, at.z, 0.24 * scale, 0.05 * scale, length, steel, angle);
     }
     // Crossmembers sit underneath the playable lane, clear of parcel and horns.
     for (const t of [-0.38, 0, 0.38]) {

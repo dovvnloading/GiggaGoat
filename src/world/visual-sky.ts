@@ -188,15 +188,21 @@ export function buildSkyVisuals(): SkyVisuals {
         const modelHeight = geometry.boundingBox!.getSize(new THREE.Vector3()).y;
         const matrix = new THREE.Matrix4();
         for (const [instance, placement] of entries.entries()) {
+          // Each bank turns and stretches differently (a fixed hash, no RNG draws), so the
+          // three authored shapes never read as rows of the same puff.
+          const seed = index * 8 + instance;
+          const yaw = seed * 2.39996 + index * .7;
+          const stretch = 1 + .65 * (.5 + .5 * Math.sin(seed * 12.9898));
+          const squash = .72 + .3 * (.5 + .5 * Math.sin(seed * 78.233 + 1.1));
           // GLB geometry is anchored at its flat base. Keep the *entire*
           // scaled silhouette within the 300–380 m band.
           const availableHeight = Math.max(0,
-            CLOUD_TOP - CLOUD_BOTTOM - modelHeight * placement.scale);
+            CLOUD_TOP - CLOUD_BOTTOM - modelHeight * placement.scale * squash);
           matrix.compose(
             new THREE.Vector3(placement.x,
               CLOUD_BOTTOM + placement.heightFraction * availableHeight, placement.z),
-            new THREE.Quaternion(),
-            new THREE.Vector3(placement.scale, placement.scale, placement.scale),
+            new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
+            new THREE.Vector3(placement.scale * stretch, placement.scale * squash, placement.scale),
           );
           clouds.setMatrixAt(instance, matrix);
         }
@@ -284,7 +290,13 @@ export function buildSkyVisuals(): SkyVisuals {
     uniforms.uSun.value.copy(direction);
     sun.position.copy(direction).multiplyScalar(900);
     sun.visible = altitude > -0.07;
-    cloudMaterial.opacity = (0.18 + daylight * 0.76) * (1 - .82 * storm);
+    // Fair-weather puffs give way to the storm deck: rain clears them fully rather than leaving
+    // bright cumulus floating over a grey sky.
+    const overcast = Math.max(storm, THREE.MathUtils.smoothstep(weather?.rain ?? 0, 0, .35));
+    cloudMaterial.opacity = (0.18 + daylight * 0.76) * (1 - overcast);
+    group.children.forEach(child => {
+      if (child.name.startsWith('puffy-cloud-banks-')) child.visible = cloudMaterial.opacity > .02;
+    });
     cloudMaterial.color.setHex(golden > 0.32 ? 0xffcdb6 : 0xffffff);
     if (weather) {
       cloudMaterial.color.lerp(stormCloudColor, storm * .74);

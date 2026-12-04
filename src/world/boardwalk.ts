@@ -292,11 +292,13 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
       { floor: headY, color: 0xffffff, climbable: false });
   }
 
-  // Painted life rings face out along their local +Z on both main-pier rails.
-  // The pier/rail remains the supporting collider; the rings are decorative.
-  for (const side of [-1, 1]) for (const z of [-25, 7, 39]) {
-    place('life-ring', side * 13.45, z, 0.9, 0.9, 0.2, {
-      centreY: deckY + 0.9 * scale, yaw: side > 0 ? Math.PI / 2 : -Math.PI / 2,
+  // Painted life rings hang on the walkway face of the white balustrade (x ±12.95), facing the
+  // promenade, clear of the pier's own edge rail. Berth gaps have no balustrade, so a ring there
+  // moves to the neighbouring full panel instead of floating in the opening.
+  for (const side of [-1, 1]) for (const panel of [-25, 7, 39]) {
+    const z = BERTH_ROWS.some(berth => side === berth.side && panel === berth.along) ? panel - 8 : panel;
+    place('life-ring', side * 12.8, z, 0.9, 0.9, 0.2, {
+      centreY: deckY + 0.9 * scale, yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2,
       collidable: false, lickable: false, climbable: false,
     });
   }
@@ -347,9 +349,9 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
   place('bunting', -11.3, -20, 18.37, 1.5, 0.22, {
     ...pennants, centreY: deckY + 3.25 * scale,
   });
-  // The short strands tie into the visible 1.25 m balustrade posts.
+  // The short strands span a whole 8 m balustrade panel, so each end ties into a 1.25 m post.
   for (const z of [-25, -9]) {
-    place('bunting', -13.08, z, 7.6, .7, 0.16, {
+    place('bunting', -13.08, z, 8.0, .7, 0.16, {
       ...pennants, centreY: deckY + .94 * scale,
     });
   }
@@ -383,7 +385,8 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
     place('scaffold', side * 5.8, -29, .44, 5.2, .44, {
       id: 'baa-ardwalk-entry-gate-' + side, floor: deckY, color: 0xa65748,
     });
-    place('planter', side * 6.25, -28, 1.36, .95, 1.36,
+    // Planters flank the gateway just inside its posts, clear of them.
+    place('planter', side * 4.45, -29, 1.36, .95, 1.36,
       { id: 'baa-ardwalk-entry-planter-' + side, floor: deckY });
   }
   // Game registers the spring surface at this art's bounds.

@@ -21,7 +21,7 @@ export const MENU_SPRITES = {
 } as const;
 export type MenuSpriteName = (typeof MENU_SPRITES)[keyof typeof MENU_SPRITES];
 
-const frames = import.meta.glob<string>('./assets/menu/frames/{button_*,panel_tall,stat_card}.webp', {
+const frames = import.meta.glob<string>('./assets/menu/frames/{button_*,panel_tall,stat_card,tab_gold_active,tab_purple}.webp', {
   eager: true, query: '?url', import: 'default',
 });
 

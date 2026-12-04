@@ -201,9 +201,23 @@ function bathtub(b: Build) {
       );
     b.moving(suds, [s * 0.91, 0.6, 1.57], (m, d, _c, t, on) => {
       m.visible = on && d.pulse > 0.02;
-      m.scale.setScalar(0.55 + d.pulse * 0.63);
+      m.scale.setScalar(0.7 + d.pulse * 1.05);
       m.rotation.z = t * 5;
     });
+    // A burst of bubbles streams back from each tap and rises, swelling until it pops.
+    for (let i = 0; i < 7; i++) {
+      const bubble = new ToyPaint();
+      bubble.ball(i % 3 ? 0xd8f3ee : 0xa9e4d7, [0, 0, 0], [1, 1, 1]);
+      bubble.ball(0xffffff, [-0.38, 0.42, -0.5], [0.24, 0.24, 0.24]);
+      const lane = Math.sin(i * 2.4 + s) * 0.3;
+      b.moving(bubble, [s * 0.91, 0.6, 1.57], (m, d, _c, t, on) => {
+        const phase = (t * 1.45 + i / 7) % 1;
+        m.visible = on && d.pulse > 0.05 && phase < 0.93;
+        if (!m.visible) return;
+        m.position.set(s * (0.91 + phase * 0.55) + lane * phase, 0.6 + phase * (1.1 + lane), 1.57 + phase * 2.4);
+        m.scale.setScalar((0.1 + phase * 0.2) * (0.55 + d.pulse * 0.6) * (phase > 0.86 ? 1.25 : 1));
+      });
+    }
   }
   b.wheels(
     [
@@ -294,6 +308,14 @@ function pizza(b: Build) {
     a.box(brass, [s * 0.27, 0.634, 0.05], [0.1, 0.032, 1.22]);
   }
   a.rod(chrome, [0, 0.32, -1.26], [0, 0.49, -0.87], 0.09);
+  // The rider sits on a pepperoni pad against a crust bolster, with a grab bar ahead.
+  a.box(0xab3e33, [0, 0.655, 0.42], [0.82, 0.07, 0.74]);
+  a.ball(0xe39859, [0, 1.02, 0.98], [0.6, 0.27, 0.15]);
+  for (const s of [-1, 1]) {
+    a.rod(brass, [s * 0.44, 0.62, 1.04], [s * 0.44, 1.0, 1.0], 0.04);
+    a.rod(chrome, [s * 0.36, 0.62, -0.84], [s * 0.36, 0.92, -0.9], 0.035);
+  }
+  a.rod(chrome, [-0.38, 0.92, -0.9], [0.38, 0.92, -0.9], 0.04);
   for (const x of [-0.8, -0.38, 0.18, 0.65]) a.ball(0xc78342, [x, 0.834, 1.23], [0.1, 0.03, 0.064]);
   for (const [x, z] of [
     [-0.68, 0.72],

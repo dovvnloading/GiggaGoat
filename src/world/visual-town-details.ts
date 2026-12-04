@@ -130,8 +130,9 @@ function streetScene(island:IslandData,site:TownSite) {
       break;
     }
     case 'cycles': {
-      for(const [i,bx] of [-.88,1.07].entries()){
-        const z=.15+i*.21,base=ground(bx,z),w=.38,f=i?accent:teal;
+      // Two bikes lean on the rack with a clear gap between their wheels (each spans about 2 m).
+      for(const [i,bx] of [-1.06,1.06].entries()){
+        const z=.15+i*.26,base=ground(bx,z),w=.38,f=i?accent:teal;
         // Follow both tyre contacts independently; the frame pitches between axles.
         const rearGround=ground(bx-.61,z),frontGround=ground(bx+.61,z);
         const pt=(x:number,y:number):Point=>[bx+x,y+rearGround+(frontGround-rearGround)*(x+.61)/1.22,z];

@@ -428,9 +428,16 @@ describe('Downtown Bleatsville sourced streetscape', () => {
     const garlands = plan.filter(p => p.model === 'lights')
       .sort((a, b) => a.position.z - b.position.z);
     expect(garlands.map(p =>
-      Math.round((p.position.z - centre.z) / scale))).toEqual([-14, 6]);
+      Math.round((p.position.z - centre.z) / scale))).toEqual([-7, 23]);
+    const lamps = island.props.filter(p => p.poiId === 'downtown-bleatsville' && p.kind === 'lamp');
     for (const garland of garlands) {
-      expect(garland.size.x).toBeCloseTo(27 * scale, 6);
+      expect(garland.size.x).toBeCloseTo(21.4 * scale, 6);
+      // Each end is anchored on a street lamp.
+      for (const side of [-1, 1]) {
+        const end = garland.position.x + side * garland.size.x / 2;
+        expect(lamps.some(lamp => Math.hypot(lamp.transform.position.x - end,
+          lamp.transform.position.z - garland.position.z) < 0.6 * scale)).toBe(true);
+      }
       expect(garland.size.y).toBeCloseTo(1.4 * scale, 6);
       expect(garland.size.z).toBeCloseTo(0.12 * scale, 6);
       expect(garland.position.y + garland.size.y / 2)

@@ -75,6 +75,16 @@ const PAUSED_SCENE_INTERVAL_MS = 1000 / 12;
 /** All graphics, time sampling, DOM and input live outside the headless Game. */
 import { ToyEffects } from './ToyEffects';
 
+/** Soft additive light column marking a gig objective from a distance. */
+function gigBeaconBeam(color: number): THREE.Mesh {
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.34, .6, 18, 14, 1, true).translate(0, 9, 0),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .3, depthWrite: false,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  beam.name = 'gig-beacon-beam';
+  beam.renderOrder = 2;
+  return beam;
+}
+
 export class GameView {
   private readonly winter: WinterVisuals;
   private readonly atmosphere: IslandAtmosphere;
@@ -121,6 +131,8 @@ export class GameView {
   private displayedGig = -1;
   private hayHaul: HayHaulGuidance | null = null;
   private hayHaulPickup: THREE.Sprite | null = null;
+  /** A tall light column over the next bale, visible from across the island. */
+  private hayHaulBeam: THREE.Mesh | null = null;
   private hayHaulDelivery: THREE.Group | null = null;
   private mowDown: MowDownPresentation | null = null;
   private splashDive: ReturnType<typeof createSplashDiveMarkers> | null = null;
@@ -576,6 +588,7 @@ export class GameView {
       this.displayedGig = attempt;
       this.clearGroup(this.gigMarkers);
       this.hayHaulPickup = this.hayHaulDelivery = null;
+      this.hayHaulBeam = null;
       this.mowDown = this.splashDive = null;
       for (const root of this.gigProps.values()) this.releaseLibraryProp(root);
       this.gigProps.clear();
@@ -585,6 +598,8 @@ export class GameView {
           const pickup = this.textSprite('PICK UP BALE', 2.6, .65, 0);
           this.hayHaulPickup = pickup;
           this.gigMarkers.add(pickup);
+          this.hayHaulBeam = gigBeaconBeam(0xffd768);
+          this.gigMarkers.add(this.hayHaulBeam);
           const delivery = new THREE.Group();
           const radius = config.radius * .65;
           const ring = new THREE.Mesh(new THREE.RingGeometry(radius, radius + .24, 40),
@@ -592,7 +607,9 @@ export class GameView {
               transparent: true, opacity: .7, depthWrite: false }));
           ring.rotation.x = -Math.PI / 2;
           ring.position.y = -.85;
-          delivery.add(ring, this.textSprite('BARN DROP', 3.2, .8, 2.25));
+          const dropBeam = gigBeaconBeam(0x88ffcb);
+          dropBeam.position.y = -.85;
+          delivery.add(ring, dropBeam, this.textSprite('BARN DROP', 3.2, .8, 2.25));
           this.hayHaulDelivery = delivery;
           this.gigMarkers.add(delivery);
         } else if (config.kind === 'mow-down') {
@@ -672,6 +689,13 @@ export class GameView {
       if (this.hayHaul?.kind === 'pickup') {
         const { x, y, z } = this.hayHaul.position;
         this.hayHaulPickup.position.set(x, y + 1.25, z);
+      }
+    }
+    if (this.hayHaulBeam) {
+      this.hayHaulBeam.visible = this.hayHaul?.kind === 'pickup';
+      if (this.hayHaul?.kind === 'pickup') {
+        const { x, y, z } = this.hayHaul.position;
+        this.hayHaulBeam.position.set(x, y + .4, z);
       }
     }
     if (this.hayHaulDelivery) {

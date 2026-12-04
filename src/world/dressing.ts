@@ -86,7 +86,8 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   at(farm, 'cottage', 29, -2, 9, 8, 8,
     { yaw: -Math.PI / 2, color: 0xc0d8ef });
   // Leave an aisle between the east pasture rails and the outdoor play pad.
-  at(farm, 'trampoline', 41, 30, 8, 1.1, 7, { color: 0x7960d9 });
+  // Backyard scale: a 4.6 m mat sits with the houses instead of dwarfing them.
+  at(farm, 'trampoline', 41, 30, 4.6, 0.9, 4.6, { color: 0x7960d9 });
   // Lamps mark junctions and the two verge stops, with a clear walking lane.
   for (const [x, z] of [[-9.8, -30], [9.1, -23], [-8.1, -2.5],
     [7.2, 5.2], [-9.8, 28], [8.25, 34.25]] as const) {
@@ -627,6 +628,12 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   const vegetationCount = Math.max(160, Math.round(440 * scale));
   const publicGround = downtownPublicSpaces(island);
   const buildingBounds = buildingFootprints([...island.props, ...result]);
+  // The lighthouse stair spirals out to its 9.5 m entrance flight, well past the
+  // tower footprint: keep crowns clear of the whole ring so no trunk pierces the ramp.
+  const lighthouseTower = island.props.find(p => p.kind === 'lighthouse');
+  const hitsLighthouseStair = (x: number, z: number, crown: number): boolean => !!lighthouseTower &&
+    Math.hypot(x - lighthouseTower.transform.position.x, z - lighthouseTower.transform.position.z) <
+      (9.525 + .6) * (lighthouseTower.size.y / 29) + crown / 2;
   for (let attempt = 0, accepted = 0; attempt < vegetationCount * 8 &&
       accepted < vegetationCount; attempt++) {
     const angle = turn();
@@ -669,9 +676,9 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     if (result.at(-1) === detail &&
         (downtownPublicSpaceAt(publicGround, position.x, position.z, foliageWidth * .55) ||
           inFarmEntrance(position.x, position.z, foliageWidth, yaw) ||
-          (['tree-oak', 'tree-pine', 'bush'].includes(kind) && foliageHitsBuilding({
+          (['tree-oak', 'tree-pine', 'bush'].includes(kind) && (foliageHitsBuilding({
             x: position.x, z: position.z, sx: foliageWidth, sz: foliageWidth, yaw,
-          }, buildingBounds, .15 * scale)))) result.pop();
+          }, buildingBounds, .15 * scale) || hitsLighthouseStair(position.x, position.z, foliageWidth))))) result.pop();
     accepted++;
   }
   const nearbyFoliageSpot = (origin: Vec2, clear: (x: number, z: number) => boolean,

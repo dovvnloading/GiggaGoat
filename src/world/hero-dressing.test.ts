@@ -146,22 +146,25 @@ describe('hero placements on Billy Isle', () => {
       positions: props.map(p => p.transform.position) }));
   });
 
-  it('mounts six noncollidable, unlickable life rings just outside the rail line', () => {
+  it('hangs six noncollidable, unlickable life rings on the walkway face of the balustrade', () => {
     const pier = typesOf(island, 'baa-ardwalk', 'pier')[0]!;
     const centre = island.pois.find(p => p.id === 'baa-ardwalk')!.center;
     const shoreShift = (pier.transform.position.z - pier.size.z / 2 - centre.z) / scale + 38;
     const rings = typesOf(island, 'baa-ardwalk', 'life-ring');
     expect(rings).toHaveLength(6);
     let i = 0;
-    for (const side of [-1, 1]) for (const z of [-25, 7, 39]) {
+    for (const side of [-1, 1]) for (const panel of [-25, 7, 39]) {
       const p = rings[i++]!;
-      expect(p.transform.position.x).toBeCloseTo(centre.x + side * 13.45 * scale, 5);
+      // The +X berth opens the balustrade at 7 m, so that ring moves to the previous panel.
+      const z = side > 0 && panel === 7 ? panel - 8 : panel;
+      expect(p.transform.position.x).toBeCloseTo(centre.x + side * 12.8 * scale, 5);
       expect(p.transform.position.z).toBeCloseTo(centre.z + (z + shoreShift) * scale, 5);
       expect(p.transform.position.y).toBeCloseTo(
         pier.transform.position.y + pier.size.y / 2 + 0.9 * scale, 5);
       expect(p.size).toEqual({ x: 0.9 * scale, y: 0.9 * scale, z: 0.2 * scale });
-      expect(p.transform.rotationY).toBe(side > 0 ? Math.PI / 2 : -Math.PI / 2);
-      expect(Math.abs((p.transform.position.x - centre.x) / scale)).toBeGreaterThan(13.2);
+      expect(p.transform.rotationY).toBe(side > 0 ? -Math.PI / 2 : Math.PI / 2);
+      // Clear of the balustrade (walkway face at 12.95 m) and the grey edge rail beyond it.
+      expect(Math.abs((p.transform.position.x - centre.x) / scale) + .1).toBeLessThan(12.95);
       expect(p.collidable).toBe(false);
       expect(p.lickable).toBe(false);
     }

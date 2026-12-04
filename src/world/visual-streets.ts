@@ -9,9 +9,9 @@ import { paintHoofingtonVerge } from './surface-paint';
 import { hoofingtonVergeData } from './hoofington-verge';
 
 /**
- * Paint the far Hoofington zebra directly above the graded road slabs.
- * Seven 0.5 m-wide bars separated by 0.5 m gaps share one BufferGeometry
- * and one draw call (unlike seven individual boxes/instances).
+ * Paint the far Hoofington zebra directly above the graded road slabs: 0.5 m bars
+ * laid along the traffic direction, spaced 1 m across the carriageway in a 3 m band.
+ * All bars share one BufferGeometry and one draw call.
  */
 function buildHoofingtonZebraCrossing(
   road: RoadDescriptor, centre: { x: number; z: number }, scale: number,
@@ -37,15 +37,18 @@ function buildHoofingtonZebraCrossing(
     return road.points[road.points.length - 1]!.y + 0.22;
   }
 
-  for (let i = 0; i < 7; i++) {
-    const z = crossingZ + (i - 3) * stripePitch;
-    const near = z - stripeWidth / 2, far = z + stripeWidth / 2;
+  const near = crossingZ - 1.5 * scale, far = crossingZ + 1.5 * scale;
+  const bars = Math.max(1, Math.floor((right - left - 0.4 * scale) / stripePitch));
+  const first = (left + right) / 2 - (bars - 1) * stripePitch / 2;
+  for (let i = 0; i < bars; i++) {
+    const x = first + i * stripePitch;
+    const west = x - stripeWidth / 2, east = x + stripeWidth / 2;
     const base = positions.length / 3;
     positions.push(
-      left, surfaceY(near), near,
-      right, surfaceY(near), near,
-      left, surfaceY(far), far,
-      right, surfaceY(far), far,
+      west, surfaceY(near), near,
+      east, surfaceY(near), near,
+      west, surfaceY(far), far,
+      east, surfaceY(far), far,
     );
     indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
   }
