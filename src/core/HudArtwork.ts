@@ -130,8 +130,15 @@ const building = (prop: PropDescriptor, x: number, y: number): string => {
   return mapImage(name, x, y, 20, 19);
 };
 
+// A gold five-point star marks the free-roam playgrounds, which sit off the district paths.
+const PLAYGROUND_STAR = Array.from({ length: 10 }, (_, i) => {
+  const r = i % 2 ? 4.2 : 9.5, a = -Math.PI / 2 + i * Math.PI / 5;
+  return (i ? 'L' : 'M') + (r * Math.cos(a)).toFixed(2) + ' ' + (r * Math.sin(a)).toFixed(2);
+}).join('') + 'Z';
+
 /** Rebuild only when the map's area changes. Every feature is from island data. */
-export function renderHudMinimap(island: IslandData, origin: { x: number; z: number }, scale = MAP_SCALE): string {
+export function renderHudMinimap(island: IslandData, origin: { x: number; z: number }, scale = MAP_SCALE,
+  playgrounds: readonly { x: number; z: number }[] = []): string {
   const zoom = scale / MAP_SCALE;
   const terrain: string[] = [];
   for (let row = 0; row < MAP_TILES; row++) for (let col = 0; col < MAP_TILES; col++) {
@@ -191,6 +198,13 @@ export function renderHudMinimap(island: IslandData, origin: { x: number; z: num
     occupied.push(point);
     return [mapImage(HUD_SPRITES.mapPin, point.x, point.y - 2, 16, 20)];
   });
+  const toys = playgrounds.flatMap(site => {
+    const point = projectHudMap(site, origin, scale);
+    if (point.x < 0 || point.x > 280 || point.y < 0 || point.y > 280) return [];
+    occupied.push(point);
+    return ['<path data-map-playground transform="translate(' + n(point.x) + ' ' + n(point.y) + ')" d="' +
+      PLAYGROUND_STAR + '" fill="#ffd34d" stroke="#5a2f4f" stroke-width="2.4" stroke-linejoin="round"/>'];
+  });
   const trees: string[] = [], structures: string[] = [];
   const treeCandidates: { x: number; y: number; pine: boolean }[] = [];
   let count = 0;
@@ -217,7 +231,7 @@ export function renderHudMinimap(island: IslandData, origin: { x: number; z: num
     '<circle data-map-player-clearance r="43" fill="url(#gg-hud-map-clearance)"/></mask></defs>' +
     '<g shape-rendering="crispEdges">' + terrain.join('') + '</g>' + shorePaths(island, origin, scale) +
     roads.join('') + decking + restaurant + '<g data-map-scenery mask="url(#gg-hud-map-scenery)">' +
-    trees.join('') + structures.join('') + boards.join('') + '</g>' +
+    trees.join('') + structures.join('') + boards.join('') + toys.join('') + '</g>' +
     '<g data-map-objectives><path data-map-climb-target visibility="hidden" ' +
     'd="M-8 10v-21h18l-4 5 4 5H-8" stroke="#463227" stroke-width="2.5" ' +
     'stroke-linejoin="round" fill="#ffdf74"/>' +

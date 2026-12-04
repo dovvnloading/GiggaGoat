@@ -788,7 +788,8 @@ export class GameHud {
       }
       this.mapZone = zone;
       this.mapScale = scale;
-      this.mapCanvas.innerHTML = renderHudMinimap(game.island, this.mapOrigin, scale);
+      this.mapCanvas.innerHTML = renderHudMinimap(game.island, this.mapOrigin, scale,
+        game.playgrounds?.sites.map(site => site.position) ?? []);
       this.hayMapMarker = null;
       this.playerArrow = this.mapCanvas.querySelector('[data-player]');
       this.mapSceneryClearance = this.mapCanvas.querySelector('[data-map-player-clearance]');
