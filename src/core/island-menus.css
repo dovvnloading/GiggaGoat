@@ -177,12 +177,15 @@
 .gg-post-tools button { display: flex; align-items: center; gap: 8px; }
 .gg-post-tools img { width: 40px; height: 40px; border-radius: 50%; }
 .gg-keepsake-panel .gg-keepsake-layout { grid-template-columns: minmax(0,.88fr) minmax(0,1.12fr); }
-.gg-keepsake-browser .gg-keepsake-list { grid-template-rows: repeat(4,45px); gap: 5px; padding: 3px; max-height: none; overflow: visible; }
+.gg-keepsake-browser .gg-keepsake-list { grid-template-rows: repeat(6,42px); gap: 5px; padding: 3px; max-height: none; overflow: visible; }
 .gg-keepsake-layout .gg-keepsake-exhibit {
-  display: grid; align-self: stretch; align-items: start;
-  grid-template-rows: auto auto auto minmax(4.4em,1fr) 48px;
+  display: grid; align-self: stretch; align-items: start; gap: 4px;
+  grid-template-rows: auto auto auto minmax(3em,1fr) auto auto;
 }
-.gg-keepsake-browser .gg-keepsake-list button { min-height: 45px; padding: 7px 12px; margin: 0; border-radius: 7px; font-size: 15px; }
+/* The turntable shares the column with the note and both actions, so nothing scrolls inside the panel. */
+.gg-keepsake-exhibit .gg-keepsake-stage canvas { height: clamp(160px,24vh,250px); object-fit: contain; }
+.gg-keepsake-exhibit :is(h3,p) { margin: 2px 0; }
+.gg-keepsake-browser .gg-keepsake-list button { min-height: 42px; padding: 6px 12px; margin: 0; border-radius: 7px; font-size: 15px; }
 .gg-keepsake-stage button { min-width: 44px; height: 44px; }
 .gg-keepsake-exhibit .gg-keepsake-stage button:focus-visible { outline-color: #643d81; }
 .gg-island-panel .gg-shelf-tally { color: #ffe398; font-size: 13px; margin: 6px 0; }

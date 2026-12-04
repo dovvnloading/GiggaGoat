@@ -23,6 +23,8 @@ export type PauseTab = typeof PAUSE_TABS[number];
 export const TRAVEL_TABS = ['Transport', 'Midway rides'] as const;
 export type TravelTab = typeof TRAVEL_TABS[number];
 export const PAGE_SIZE = 4;
+/** The wardrobe list is short rows, so a page holds more of a shelf. */
+export const KEEPSAKE_PAGE_SIZE = 6;
 // Atlas positions are independent of the order in which the island offers rides.
 const RIDE_PORTRAIT: Record<Ride, number> = {
   boat: 0, plane: 1, balloon: 2, tram: 3,

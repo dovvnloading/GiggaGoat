@@ -15,7 +15,7 @@ import { drawGuideMap, fieldGuideBody, guideArt } from './FieldGuide';
 import guideStyles from './field-guide.css?inline';
 import menuStyles from './island-menus.css?inline';
 import pauseObjects from './assets/menu/pause-objects.webp?url';
-import { esc, PAGE_SIZE, pager, panelHead, pauseBody, pauseTabs, SHELVES, shelfFor,
+import { esc, KEEPSAKE_PAGE_SIZE, PAGE_SIZE, pager, panelHead, pauseBody, pauseTabs, SHELVES, shelfFor,
   shelfItems, toyBody, TRAVEL_TABS, travelBody, travelRides, type PauseTab, type Shelf, type TravelTab } from './IslandMenus';
 
 import { TOYS } from './Toybox';
@@ -624,11 +624,11 @@ export class GameMenu {
       }
       if (key === 'shelf-next' || key === 'shelf-prev') {
         const items = this.collectionItems();
-        const page = Math.floor(items.findIndex(item => item.id === this.selectedKeepsake) / PAGE_SIZE);
-        const last = Math.ceil(items.length / PAGE_SIZE) - 1;
+        const page = Math.floor(items.findIndex(item => item.id === this.selectedKeepsake) / KEEPSAKE_PAGE_SIZE);
+        const last = Math.ceil(items.length / KEEPSAKE_PAGE_SIZE) - 1;
         const next = Math.max(0, Math.min(last, page + (key === 'shelf-next' ? 1 : -1)));
         const focus = next === 0 ? 'shelf-next' : next === last ? 'shelf-prev' : key;
-        this.browseKeepsake(items[next * PAGE_SIZE]!.id, `[data-action="${focus}"]`);
+        this.browseKeepsake(items[next * KEEPSAKE_PAGE_SIZE]!.id, `[data-action="${focus}"]`);
         return;
       }
       if (key === 'turn-left' || key === 'turn-right') {
@@ -1551,20 +1551,20 @@ export class GameMenu {
     const action=wearable?(owned?(book.equipped[item.slot]===item.id?'Take off':'Wear on '+item.slot):''):
       owned?'':book.tracked===item.id?'Stop tracking':'Follow this clue';
     const items = this.collectionItems();
-    const page = Math.floor(items.findIndex(i => i.id === item.id) / PAGE_SIZE);
+    const page = Math.floor(items.findIndex(i => i.id === item.id) / KEEPSAKE_PAGE_SIZE);
     const shelf = shelfFor(item.id);
     const filter = shopping ? '' : `<label class="gg-select-label gg-filter">Collection<select id="gg-shelf">${(Object.keys(SHELVES) as Shelf[]).map(key =>
       `<option value="${key}"${key === shelf ? ' selected' : ''}>${SHELVES[key]} (${shelfItems(key).length})</option>`).join('')}</select></label>`;
-    const list = items.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(i=>{
+    const list = items.slice(page * KEEPSAKE_PAGE_SIZE, (page + 1) * KEEPSAKE_PAGE_SIZE).map(i=>{
         const collected='slot' in i?book.earned.has(i.id):book.found.has(i.id);
         const status='slot' in i && book.equipped[i.slot]===i.id?'Worn':collected?'Owned':book.tracked===i.id?'Tracking':'';
         return '<button type="button" data-action="browse-'+i.id+'" aria-pressed="'+(i.id===item.id)+'"><span>'+esc(i.name)+'</span><small>'+(shopping && !collected ? shopItem(i.id)!.price+' CC' : status)+'</small></button>';
       }).join('');
     const tally = shopping ? balance.toLocaleString() + ' Cud Coins' :
       items.filter(i => 'slot' in i ? book.earned.has(i.id) : book.found.has(i.id)).length + ' / ' + items.length + ' owned';
-    return panelHead(shopping ? 'Snot Shop' : 'Wardrobe &amp; keepsakes', shopping ? 'Return to free roam' : 'Back to pause') +
+    return panelHead(shopping ? 'Snot Shop' : 'Wardrobe', shopping ? 'Return to free roam' : 'Back to pause') +
       '<div class="gg-keepsake-layout gg-catalog-body"><div class="gg-keepsake-browser">'+filter+'<p class="gg-shelf-tally">'+tally+'</p>'+
-      '<nav aria-label="Items" class="gg-keepsake-list">'+list+'</nav>'+pager('shelf',page,Math.ceil(items.length/PAGE_SIZE))+'</div>'+
+      '<nav aria-label="Items" class="gg-keepsake-list">'+list+'</nav>'+pager('shelf',page,Math.ceil(items.length/KEEPSAKE_PAGE_SIZE))+'</div>'+
       '<article class="gg-keepsake-exhibit"><div class="gg-keepsake-stage"><canvas data-keepsake width="480" height="290" role="img" aria-label="'+esc(item.name)+'"></canvas><div><button data-action="turn-left" aria-label="Turn item left">↶</button><button data-action="turn-right" aria-label="Turn item right">↷</button></div></div>'+
       '<small>'+(wearable?'WEARABLE · '+item.slot.toUpperCase():'ISLAND ARTIFACT')+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(owned || shopping ? item.note : item.clue)+'</p>'+
       (stock && !owned ? (balance >= stock.price ? menuButton('buy-stock','Buy &amp; wear · '+stock.price+' Cud Coins',true) : '<p>Need '+(stock.price-balance)+' more Cud Coins</p>') : action?menuButton('use-keepsake',action,true):'') + (shopping ? '' : menuButton('town-book', 'Town rumours · ' + (this.game.town?.found.size ?? 0) + '/' + TOWN_SECRETS.length)) + '</article></div>';
