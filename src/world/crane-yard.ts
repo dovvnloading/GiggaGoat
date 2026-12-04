@@ -229,7 +229,9 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
       { color: 0xdd9c35, dynamicMass: 12, climbable: false, shape: 'cylinder' });
   }
   for (const [x, z, yaw] of [
-    [-35, 28, 0], [-28, 31, 0], [-18, 31, 0], [2, 31, 0],
+    // The barrier beside the west pipe stack stands 1.9 m clear of it: at z 31 it
+    // sat 0.45 m off the stack's footprint and read as shoved into the pipes.
+    [-35, 28, 0], [-28, 31, 0], [-18, 32, 0], [2, 31, 0],
     [10.8, 29.15, 0], [33, 33, Math.PI / 2], [34, -2.65, Math.PI / 2],
     [-34, -13, Math.PI / 2],
   ] as const) {
