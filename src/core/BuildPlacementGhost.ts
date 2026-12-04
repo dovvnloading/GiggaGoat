@@ -35,8 +35,14 @@ export class BuildPlacementGhost {
   readonly root = new THREE.Group();
   private readonly shapes = new Map<PieceType, { body: THREE.BufferGeometry; edges: THREE.EdgesGeometry }>();
   private readonly fill = new THREE.MeshBasicMaterial({
-    color: READY_COLOR, transparent: true, opacity: .24, depthWrite: false,
+    color: READY_COLOR, transparent: true, opacity: .34, depthWrite: false,
   });
+  // An inverted hull draws a thick, toon-style rim around the piece, so the
+  // preview reads as a chunky painted block rather than a 1 px wire box.
+  private readonly rim = new THREE.MeshBasicMaterial({
+    color: READY_COLOR, side: THREE.BackSide, transparent: true, opacity: .82, depthWrite: false,
+  });
+  private readonly outline: THREE.Mesh;
   private readonly wire = new THREE.LineBasicMaterial({
     color: READY_COLOR, transparent: true, opacity: .95, depthWrite: false,
   });
@@ -54,6 +60,10 @@ export class BuildPlacementGhost {
     }
     const floor = this.shapes.get('floor')!;
     this.body = new THREE.Mesh(floor.body, this.fill);
+    this.outline = new THREE.Mesh(floor.body, this.rim);
+    this.outline.scale.setScalar(1.05);
+    this.outline.renderOrder = 3;
+    this.outline.name = 'build-preview-outline';
     this.edges = new THREE.LineSegments(floor.edges, this.wire);
     this.body.renderOrder = 4;
     this.edges.renderOrder = 5;
@@ -62,7 +72,7 @@ export class BuildPlacementGhost {
     this.arrow.name = 'build-preview-orientation';
     this.root.name = 'hay-build-placement-preview';
     this.root.visible = false;
-    this.root.add(this.body, this.edges, this.arrow);
+    this.root.add(this.outline, this.body, this.edges, this.arrow);
   }
 
   update(preview: BuildPreview | null): void {
@@ -71,12 +81,14 @@ export class BuildPlacementGhost {
     const { placement, position, validation } = preview;
     const shape = this.shapes.get(placement.type)!;
     this.body.geometry = shape.body;
+    this.outline.geometry = shape.body;
     this.edges.geometry = shape.edges;
     this.root.position.set(position.x, position.y, position.z);
     this.root.rotation.y = placement.rotation * Math.PI / 2;
     const color = validation.valid ? READY_COLOR : BLOCKED_COLOR;
     this.fill.color.setHex(color);
     this.wire.color.setHex(color);
+    this.rim.color.setHex(color);
     this.arrowPaint.color.setHex(color);
 
     // A blocked cell can contain an opaque piece. Keep its outline legible.
@@ -95,6 +107,7 @@ export class BuildPlacementGhost {
       shape.edges.dispose();
     }
     this.fill.dispose();
+    this.rim.dispose();
     this.wire.dispose();
     this.arrowPaint.dispose();
     this.arrow.geometry.dispose();
