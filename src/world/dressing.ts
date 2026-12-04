@@ -655,7 +655,7 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     const height = kind === 'tree-pine' ? rand(9, 19)
       : kind === 'tree-oak' ? rand(8, 14)
       : kind === 'bush' ? rand(1.8, 4)
-      : kind === 'flower' ? rand(0.5, 0.95) : rand(0.7, 1.35);
+      : kind === 'flower' ? rand(0.8, 1.5) : rand(0.7, 1.35);
     const width = kind === 'tree-oak' ? height * 0.72
       : kind === 'tree-pine' ? height * 0.35
       : kind === 'bush' ? height * 1.25
