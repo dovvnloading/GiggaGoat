@@ -177,9 +177,12 @@ const CSS = `
 .gg-shell .gg-party-outcome span{font-size:clamp(11px,1.4vw,14px);color:#f0ddeb}
 .gg-shell footer{margin-top:14px;color:#e0cfea;font-size:clamp(10px,1.15vw,12px);line-height:1.5}
 .gg-shell .gg-party-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-.gg-shell .gg-party-brief{min-width:0;min-height:85px;padding:8px 10px;border-left:2px solid #ffc962;background:#151b3870;border-radius:0 6px 6px 0}
-.gg-shell .gg-party-brief strong{display:block;color:#ffe092;font-size:13px}
-.gg-shell .gg-party-brief p{margin:4px 0 0;font-size:13px;line-height:1.28}
+.gg-shell .gg-party-brief{display:flex;align-items:center;gap:10px;min-width:0;min-height:96px;padding:2px 6px;
+  border:13px solid transparent;background:var(--gg-sprite) var(--gg-frame-fit)}
+.gg-shell .gg-party-brief-art{flex:none;width:clamp(58px,4.6vw,84px);height:auto;filter:drop-shadow(0 3px 2px #1d103080)}
+.gg-shell .gg-party-brief>span{min-width:0}
+.gg-shell .gg-party-brief strong{display:block;color:#ffe092;font-size:clamp(14px,.95vw,17px)}
+.gg-shell .gg-party-brief p{margin:4px 0 0;color:#fbf0dd;font-size:clamp(13px,.85vw,16px);line-height:1.28}
 .gg-shell .gg-control-jump{display:flex;align-items:center;justify-content:space-between;
   gap:8px;width:100%;min-height:42px;margin:0 0 14px;padding:3px 8px;
   border:9px solid transparent;background:var(--gg-sprite) var(--gg-frame-fit);
@@ -223,7 +226,7 @@ const CSS = `
 @media(max-height:460px) and (min-width:511px){
  .gg-shell .gg-party-grid{gap:7px 10px;margin:7px 0 9px}
  .gg-shell .gg-party-brief{padding:5px 7px}
- .gg-shell .gg-party-actions{grid-template-columns:1fr 1fr}
+ .gg-shell .gg-party-actions{grid-template-columns:1fr}
  .gg-shell :is(.gg-party-actions,.gg-board-actions) .gg-art-button{min-height:47px;padding:2px 8px;border-width:13px;border-image-width:13px}
 }
 @media(max-height:460px){
@@ -1240,15 +1243,17 @@ export class GameMenu {
 
   private partyBody(): string {
     const selected = PARTY_ROUNDS[this.mode];
-    return `<div class="gg-shell-eyebrow">Solo vs. bots</div><h2 id="gg-panel-title">Start a party</h2>
+    const back = this.partyReturn === 'pause' ? 'Back to pause' : 'Back to title';
+    return `<div class="gg-shell-eyebrow">Solo vs. bots</div>${panelHead('Start a party', back)}
       <div class="gg-grid gg-party-grid">
       <label class="gg-select-label">ROUND<select id="gg-mode" aria-describedby="gg-party-brief" ${menuSkin(MENU_SPRITES.stat)}>
         ${Object.entries(PARTY_ROUNDS).map(([id, round]) =>
           `<option value="${id}" ${id === this.mode ? 'selected' : ''}>${round.name}</option>`).join('')}
       </select></label>
-      <div class="gg-party-brief" id="gg-party-brief" aria-live="polite" aria-atomic="true">
-        <strong data-party-venue>${selected.venue}</strong>
-        <p data-party-objective>${selected.objective}</p>
+      <div class="gg-party-brief" id="gg-party-brief" aria-live="polite" aria-atomic="true" ${menuSkin(MENU_SPRITES.stat)}>
+        ${hudSpriteImage(HUD_SPRITES.goatGigga, 'gg-party-brief-art')}
+        <span><strong data-party-venue>${selected.venue}</strong>
+        <p data-party-objective>${selected.objective}</p></span>
       </div>
       <label class="gg-select-label">BOT GOATS<select id="gg-bots" ${menuSkin(MENU_SPRITES.stat)}>
         ${[3,4,5,6,7].map(n=>`<option value="${n}" ${n===this.botCount?'selected':''}>${n} bots</option>`).join('')}
@@ -1258,8 +1263,7 @@ export class GameMenu {
         <option value="normal" ${this.difficulty==='normal'?'selected':''}>Normal · lively</option>
         <option value="hard" ${this.difficulty==='hard'?'selected':''}>Hard · ruthless</option>
       </select></label></div>
-      <div class="gg-options gg-party-actions">${menuButton('start-party','⚡ LAUNCH ROUND',true)}
-      ${menuButton('back','← BACK')}</div>`;
+      <div class="gg-options gg-party-actions">${menuButton('start-party','LAUNCH ROUND',true)}</div>`;
   }
   private partyConfirmBody(): string {
     const trial = this.game.travel?.trials.active;
