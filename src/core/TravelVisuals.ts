@@ -325,7 +325,7 @@ export class TravelVisuals {
   private propThrottle = 0;
   private readonly flame: T.Mesh;
   private readonly wake: T.Mesh;
-  private readonly stationSigns: T.SpriteMaterial[] = [];
+  private readonly stationSigns: T.MeshStandardMaterial[] = [];
   constructor(
     private readonly travel: IslandTravel,
     island: IslandData,
@@ -418,44 +418,59 @@ export class TravelVisuals {
       this.root.add(station);
     }
     const berths = boardwalkBerths(island);
-    for (const id of rideIds) if(!isMidway(id))
-      this.sign(
-        id === 'boat' ? berths[0]!.sign : id === 'plane' ? berths[1]!.sign :
-          travel.stationSignPoint(travel.craft[id].stop, id === 'tram' ? cabin.homeHeading : undefined),
-        { boat: 'MARINA', plane: 'SEAPLANES', balloon: 'BALLOON FIELD', tram: 'SUMMIT LINE' }[id],
-      );
-    this.sign(travel.stationSignPoint(travel.summit, cabin.homeHeading), 'SUMMIT LINE');
+    for (const id of rideIds) if(!isMidway(id)) {
+      const title = { boat: 'MARINA', plane: 'SEAPLANES', balloon: 'BALLOON FIELD', tram: 'SUMMIT LINE' }[id];
+      const berth = id === 'boat' ? berths[0] : id === 'plane' ? berths[1] : undefined;
+      // Berth boards stand along the pier edge, lettered toward the walkway; field
+      // and cable stations face their boarding point.
+      if (berth) this.sign(berth.sign, title, { x: berth.sign.x - berth.side * 6, z: berth.sign.z });
+      else this.sign(travel.stationSignPoint(travel.craft[id].stop, id === 'tram' ? cabin.homeHeading : undefined),
+        title, travel.craft[id].stop);
+    }
+    this.sign(travel.stationSignPoint(travel.summit, cabin.homeHeading), 'SUMMIT LINE', travel.summit);
   }
-  private sign(p: Vec3, title: string) {
+  /**
+   * A painted station board on two posts. It faces `face` (the boarding point) and carries
+   * the lettering on both sides, instead of a camera-facing card balanced on one post.
+   */
+  private sign(p: Vec3, title: string, face?: { x: number; z: number }) {
     const a = new Assembly();
-    a.box(wood, 0, .775, 0, 0.15, 1.65, 0.15);
-    const post = a.finish(this.paint);
-    post.position.set(p.x, p.y, p.z);
-    this.root.add(post);
+    for (const x of [-1.02, 1.02]) {
+      a.box(wood, x, .98, 0, .15, 1.96, .15);
+      a.box(brass, x, 1.99, 0, .2, .06, .2);
+    }
+    a.box(dark, 0, 1.9, 0, 2.3, .7, .07);
+    a.box(wood, 0, 2.28, 0, 2.38, .08, .16);
+    const board = a.finish(this.paint);
+    board.position.set(p.x, p.y, p.z);
+    board.rotation.y = face ? Math.atan2(face.x - p.x, face.z - p.z) : 0;
+    this.root.add(board);
     const canvas = document.createElement('canvas');
-    canvas.width = 384;
-    canvas.height = 92;
+    canvas.width = 512;
+    canvas.height = 128;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.fillStyle = '#264952';
-    ctx.fillRect(0, 0, 384, 92);
+    ctx.fillRect(0, 0, 512, 128);
     ctx.strokeStyle = '#e3bd71';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(5, 5, 374, 82);
+    ctx.lineWidth = 7;
+    ctx.strokeRect(8, 8, 496, 112);
     ctx.fillStyle = '#fff1d3';
-    ctx.font = 'bold 40px Georgia';
+    ctx.font = 'bold 54px Georgia';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(title, 192, 48, 345);
+    ctx.fillText(title, 256, 67, 460);
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
-    const mat = new T.SpriteMaterial({ map });
+    map.anisotropy = 4;
+    const mat = new T.MeshStandardMaterial({ map, roughness: .7 });
     this.stationSigns.push(mat);
-    const placard = new T.Sprite(mat);
-    placard.scale.set(2.55, 0.61, 1);
-    placard.position.copy(post.position);
-    placard.position.y += 1.92;
-    this.root.add(placard);
+    for (const side of [1, -1]) {
+      const face = new T.Mesh(new T.PlaneGeometry(2.18, .58), mat);
+      face.position.set(0, 1.9, side * .04);
+      face.rotation.y = side > 0 ? 0 : Math.PI;
+      board.add(face);
+    }
   }
   /**
    * Draw each craft at its interpolated pose. `alpha` must be the physics alpha the rider's
