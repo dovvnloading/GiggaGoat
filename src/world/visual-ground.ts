@@ -18,7 +18,6 @@ interface ChunkBuffer {
   indices: number[];
 }
 
-const DIRT = new THREE.Color('#B99262');
 /** Hoofington front gardens (painting 08): dark soil beds and pale stone paths. */
 const SOIL = new THREE.Color(0x7b5a3a);
 const STONE_PATH = new THREE.Color('#DDD3C2');
@@ -252,11 +251,10 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96,
         2.4 * scale, 8 * scale, GRAVEL);
     }
   }
-  // Bare-earth patches behind the shops and at the village farmyard keep
-  // distant lawns from reading as empty single-colour carpet.
+  // Gravel patches behind the shops keep distant lawns from reading as empty
+  // single-colour carpet. The farmyard's matching 12 m tan blots read as mud
+  // smears across the west yards, so the village lawn keeps its own grass.
   for (const z of [-32, -18, 4, 22, 34]) {
-    flowerBed(farm.x - 37 * scale, farm.z + z * scale,
-      7 * scale, 6 * scale, DIRT, 0.15);
     quad(city.x + 37 * scale, city.z + z * scale,
       6 * scale, 5 * scale, GRAVEL, -0.09);
   }
