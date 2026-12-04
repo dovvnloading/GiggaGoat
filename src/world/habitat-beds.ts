@@ -133,6 +133,10 @@ export function planHabitatBeds(island: IslandData): Beds {
       if (!safe(x, z, 1.55 * scale)) continue;
       for (let stem = 0; stem < 4; stem++) {
         const px = x + rng.range(-.9, .9) * scale, pz = z + rng.range(-.9, .9) * scale;
+        // Upright tufts on a cliff wall read as plants stuck flat on the rock.
+        const step = .8 * scale;
+        if (Math.hypot(gridSample(island, px + step, pz) - gridSample(island, px - step, pz),
+          gridSample(island, px, pz + step) - gridSample(island, px, pz - step)) > 1.1 * step) continue;
         const coastal = poi === cape;
         plant(coastal ? 'grass_leafsLarge' : bed % 3 ? 'mushroom_tanGroup' : 'mushroom_redGroup',
           px, pz, rng.range(.27, coastal ? .70 : .46), rng.range(0, Math.PI * 2), -.025);
