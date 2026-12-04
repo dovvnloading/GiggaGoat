@@ -13,7 +13,10 @@ const powderDetail = `if (uPowderReady > .5) {
           vec2 driftUV = snowP / (6.2*uTerrainScale) + .035*vec2(sin(snowP.y*.45), sin(snowP.x*.52));
           vec3 finePowder = texture2D(uKitGround,driftUV).rgb;
           vec3 broadPowder = texture2D(uKitGround,snowP/(14.2*uTerrainScale) + .21).rgb;
-          powder = mix(broadPowder,finePowder,.70)*vec3(.87,.93,1.0) * (.94+.08*bank);
+          // Only the kit's light and shade texture the powder; its grass and dirt
+          // hues read as grey blotches on snow.
+          float grain = dot(mix(broadPowder,finePowder,.70), vec3(.3333));
+          powder = vec3(.88,.92,.97) * mix(1.0, .78 + .5*grain, .45) * (.94+.08*bank);
         }`;
 
 /** Pigment on the existing triangles keeps the silhouette, collision and every LOD aligned. */
