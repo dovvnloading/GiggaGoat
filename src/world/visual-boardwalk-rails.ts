@@ -1,4 +1,5 @@
-import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial, MeshToonMaterial, SphereGeometry } from 'three';
+import { BoxGeometry, CanvasTexture, Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  MeshToonMaterial, SphereGeometry, SRGBColorSpace } from 'three';
 import type { IslandData, PropDescriptor } from './types';
 import { boardwalkBerths, boardwalkPierDecks, boardwalkShoreEntry, SPLASH_DIVE_BOARD_ID } from './boardwalk';
 import { accessPathVisual } from './visual-access-path';
@@ -230,6 +231,11 @@ export function buildBoardwalkRailVisuals(island: IslandData) {
     matrix.setPosition((a.x + b.x) / 2, a.y + 2.45 * scale, (a.z + b.z) / 2);
     trimMesh.setMatrixAt(deckTrim.length, matrix);
     trimMesh.setColorAt(deckTrim.length, new Color(0xb45d4c));
+    const sign = archSign(scale);
+    if (sign) {
+      sign.position.set((a.x + b.x) / 2, a.y + 2.45 * scale, (a.z + b.z) / 2);
+      trimMesh.add(sign);
+    }
   } else trimMesh.count--;
   trimMesh.computeBoundingSphere();
   const boarding = boardwalkBerths(island);
@@ -257,4 +263,34 @@ export function buildBoardwalkRailVisuals(island: IslandData) {
     wheelLights.computeBoundingSphere();
   }
   return { mesh, berths, trimMesh, wheelLights, replacedIds };
+}
+
+/** The arrival arch's painted name board, centred on the beam and readable from both approaches. */
+function archSign(scale: number): Mesh | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024; canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#5b2a6e';
+  ctx.fillRect(0, 0, 1024, 192);
+  ctx.strokeStyle = '#e8b04a'; ctx.lineWidth = 14;
+  ctx.strokeRect(14, 14, 996, 164);
+  ctx.strokeStyle = '#3a1747'; ctx.lineWidth = 4;
+  ctx.strokeRect(28, 28, 968, 136);
+  ctx.font = 'bold 112px Georgia, serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 12; ctx.strokeStyle = '#2b1235';
+  ctx.strokeText('BAA-ARDWALK', 512, 102);
+  ctx.fillStyle = '#fff1c9';
+  ctx.fillText('BAA-ARDWALK', 512, 102);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
+  const material = new MeshStandardMaterial({ map: texture, roughness: .78 });
+  material.addEventListener('dispose', () => texture.dispose());
+  const board = new Mesh(new BoxGeometry(6.2 * scale, 1.16 * scale, .14 * scale), material);
+  board.name = 'baa-ardwalk-arch-sign';
+  board.castShadow = false;
+  return board;
 }
