@@ -320,10 +320,12 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
     place(kiosk, side * 8.55, z, 5.0, height, depth, {
       floor: deckY, yaw,
     });
-    // The fitted wall reaches 2.39 m. Seat the frame's back against it,
-    // with the lettering forward of the scalloped trim at 2.45 m.
-    place(sign, side * 8.55, z - 2.48, 3.0, 0.87, 0.21, {
-      centreY: deckY + 2.43 * height / 4.8 * scale, yaw: Math.PI,
+    // Each stall's end wall carries a backing panel (model x 2.51 of the 2.925
+    // half-width, y 1.4-2.4 of 4.81) under a small ledge with hanger hooks.
+    // Hang the board flush on that panel, centred on its height, instead of
+    // 24 cm proud of the wall in front of a blank panel.
+    place(sign, side * 8.55, z - (2.51 * 5 / 5.85 + .115), 3.0, 0.87, 0.21, {
+      centreY: deckY + 1.9 * height / 4.81 * scale, yaw: Math.PI,
       collidable: false, lickable: false, climbable: false,
     });
   }
