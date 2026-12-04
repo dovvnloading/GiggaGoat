@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { PhysicsWorld, Q, RAPIER, V } from '../physics';
+import { PhysicsWorld, V } from '../physics';
 import { Game } from './Game';
 import { GameCharacters } from './GameCharacters';
 import { GameView } from './GameView';
@@ -20,13 +20,16 @@ function cameraFixture(physics: PhysicsWorld) {
   const input = { yaw: 0, pitch: PLAY_CAMERA_PITCH };
   const view = Object.assign(Object.create(GameView.prototype) as {
     updateCamera(alpha: number, dt: number): void;
+    sightLine: { target: THREE.Vector3; radius: number; margin: number };
+    sightActive: boolean;
+    cameraFloor(x: number, z: number): number;
   }, {
-    camera, input, currentSettings: { fov: 67 }, titleCamera: false, cameraDistance: Infinity,
+    camera, input, currentSettings: { fov: 67 }, titleCamera: false,
     cameraAim: new THREE.Vector3(), cameraTarget: new THREE.Vector3(),
-    cameraOffset: new THREE.Vector3(), cameraDirection: new THREE.Vector3(),
-    clearBoom: new THREE.Vector3(), probeBoom: new THREE.Vector3(), obstructionFraming: 0,
-    cameraCollisionShape: new RAPIER.Ball(.25), cameraCollisionRotation: Q(),
-    cameraCollisionFilter: {},
+    cameraOffset: new THREE.Vector3(),
+    sightLine: { target: new THREE.Vector3(), radius: 0, margin: 0, lens: 0 }, sightActive: false,
+    // A flat floor far below: these cases exercise the orbit, not the ground lift.
+    cameraFloor: (): number => -100,
     game: { physics: Object.assign(Object.create(physics) as PhysicsWorld, {
       getInterpolatedTransform: () => ({ translation: V(0, -CAMERA_TARGET_HEIGHT, 0) }),
     }), rules: { style: { scale: 1 } }, goat: {
@@ -85,32 +88,47 @@ describe('free-roam camera / compact HUD reference framing', () => {
     } finally { physics.dispose(); }
   });
 
-  it.each([0, .24])('keeps the chase camera clear of a close obstacle at x=%s', async x => {
+  it.each([0, .24])('holds the chase orbit with a wall behind the goat at x=%s and sees through it', async x => {
     const physics = await PhysicsWorld.create();
     try {
-      const wall = physics.createGround(V(.13, 2, .04), V(x, 0, .52));
+      physics.createGround(V(.13, 2, .04), V(x, 0, .52));
       physics.step(physics.fixedDt);
       const offset = goatOrbitOffset(1, 0, PLAY_CAMERA_PITCH);
+      const orbit = new THREE.Vector3(offset.x, offset.y, offset.z);
       const { view, camera, player } = cameraFixture(physics);
-      if (x > 0) expect(physics.raycast(V(), offset, 5)).toBeNull();
-      view.updateCamera(0, 1 / 60);
-      expect(camera.position.length()).toBeGreaterThan(2.35);
-      expect(player.visible).toBe(true);
-      const towardsCamera = camera.position.clone().normalize();
-      expect(physics.shapeCast(V(), Q(), towardsCamera, new RAPIER.Ball(.25),
-        camera.position.length())).toBeNull();
-      camera.updateMatrixWorld();
-      for (const y of [-.7, .7]) {
-        const hoofOrHorn = new THREE.Vector3(0, y, 0).project(camera);
-        expect(Math.abs(hoofOrHorn.y)).toBeLessThan(.9);
-      }
-
-      physics.removeBody(wall);
-      physics.step(physics.fixedDt);
-      view.updateCamera(0, .5);
-      expect(camera.position.z).toBeGreaterThan(4);
+      for (let i = 0; i < 30; i++) view.updateCamera(0, 1 / 60);
+      // A standard game camera: scenery never shoves the lens in or swings it round.
+      expect(camera.position.distanceTo(orbit)).toBeLessThan(1e-9);
       expect(camera.quaternion.toArray().every(Number.isFinite)).toBe(true);
       expect(player.visible).toBe(true);
+      // The wall face between the lens and the goat is inside the see-through sight line.
+      const { target, radius, margin } = view.sightLine;
+      expect(view.sightActive).toBe(true);
+      expect(target.length()).toBeLessThan(1e-9);
+      const axis = camera.position.clone().sub(target).normalize();
+      const wallFace = axis.clone().multiplyScalar(.48 / axis.z).add(target);
+      wallFace.x = Math.max(0, x - .13);
+      const along = wallFace.clone().sub(target).dot(axis);
+      const offLine = wallFace.clone().sub(target).sub(axis.clone().multiplyScalar(along)).length();
+      expect(offLine).toBeLessThan(radius * .7);
+      expect(along).toBeGreaterThan(margin + radius * .25);
+    } finally {
+      physics.dispose();
+    }
+  });
+
+  it('lifts the lens over a hillside behind the goat and tips the view back onto it', async () => {
+    const physics = await PhysicsWorld.create();
+    try {
+      const { view, camera } = cameraFixture(physics);
+      view.cameraFloor = () => 3.5;
+      view.updateCamera(0, 1 / 60);
+      expect(camera.position.y).toBeCloseTo(3.5 + .45, 8);
+      const toGoat = camera.position.clone().negate().normalize();
+      const looking = camera.getWorldDirection(new THREE.Vector3());
+      expect(looking.dot(toGoat)).toBeGreaterThan(.999);
+      const orbit = goatOrbitOffset(1, 0, PLAY_CAMERA_PITCH);
+      expect(Math.hypot(camera.position.x, camera.position.z)).toBeCloseTo(Math.hypot(orbit.x, orbit.z), 8);
     } finally {
       physics.dispose();
     }

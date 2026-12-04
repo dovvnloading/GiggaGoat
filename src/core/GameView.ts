@@ -9,7 +9,8 @@ import {
   createWorldScene, heightAt, type PropDescriptor, type WorldScene,
   buildAmbientLifeVisuals, buildMarketFruitVisuals, islandWeather,
 } from '../world';
-import { Q, RAPIER, type Vec3 } from '../physics';
+import type { Vec3 } from '../physics';
+import { aimSightCutout, installSightCutout, keepSolid, type SightLine } from './SightCutout';
 import { WinterVisuals } from './WinterVisuals';
 import { IslandAtmosphere } from './IslandAtmosphere';
 import { SKY_HORIZON_COLOR } from '../world/visual-sky';
@@ -65,11 +66,8 @@ interface LibraryWorldVisual {
 
 const lerpAlpha = (speed: number, dt: number): number => 1 - Math.exp(-speed * dt);
 const vec = (p: Vec3): THREE.Vector3 => new THREE.Vector3(p.x, p.y, p.z);
-const CAMERA_COLLISION_SKIN = .04;
-const CAMERA_ESCAPE_ANGLES = [
-  [.72, 0], [1.05, 0], [1.38, 0], [1.52, 0],
-  [.48, .85], [.48, -.85], [.34, 1.6], [.34, -1.6], [.34, Math.PI],
-] as const;
+/** The only thing that can move the follow lens is the ground under it. */
+const CAMERA_GROUND_CLEARANCE = .45;
 const PAUSED_SCENE_INTERVAL_MS = 1000 / 12;
 
 /** All graphics, time sampling, DOM and input live outside the headless Game. */
@@ -166,26 +164,17 @@ export class GameView {
   };
   private readonly cameraTarget = new THREE.Vector3();
   private readonly cameraOffset = new THREE.Vector3();
-  private readonly cameraDirection = new THREE.Vector3();
-  private readonly clearBoom = new THREE.Vector3();
-  private readonly probeBoom = new THREE.Vector3();
   private readonly sunDirection = new THREE.Vector3();
   private readonly shadowFocus = new THREE.Vector3();
   private readonly shadowAcross = new THREE.Vector3();
   private readonly shadowRise = new THREE.Vector3();
-  private obstructionFraming = 0;
   private readonly cameraAim = new THREE.Vector3();
-  private cameraDistance = Infinity;
+  /** Scenery between the lens and this point turns see-through (SightCutout). */
+  private readonly sightLine: SightLine = { target: new THREE.Vector3(), radius: 0, margin: 0, lens: 0 };
+  private sightActive = false;
+  private readonly solidMaterials = new WeakSet<THREE.Material>();
   private cameraTeleportVersion = 0;
   private titleCamera = true;
-  private readonly cameraCollisionShape = new RAPIER.Ball(.25);
-  private readonly cameraCollisionRotation = Q();
-  private readonly cameraCollisionFilter = {
-    predicate: (collider: RAPIER.Collider) => !this.game.goat.ownsBody(collider.parent()),
-  };
-  private readonly cartCameraFilter = {
-    predicate: (collider: RAPIER.Collider) => collider.parent()?.isFixed() ?? true,
-  };
   private readonly audioForward = new THREE.Vector3();
   private readonly audioPose = {
     position: this.camera.position, forward: this.audioForward, up: { x: 0, y: 1, z: 0 },
@@ -209,6 +198,8 @@ export class GameView {
 
   constructor(private readonly host: HTMLElement, readonly game: Game,
     readonly renderer: GameRenderer, private readonly audio?: GameAudio) {
+    // Before any material compiles: blocking scenery dissolves, the camera never dodges it.
+    installSightCutout();
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setPixelRatio(1); // The saved graphics preset is applied by GameMenu.
     this.renderer.shadowMap.enabled = !('isSoftwareRenderer' in renderer);
@@ -237,6 +228,14 @@ export class GameView {
     this.scene.add(this.winter.root);
     this.atmosphere = new IslandAtmosphere(game);
     this.scene.add(this.world.group, this.atmosphere.group, this.shadowSilhouettes);
+    // The ground stays whole; the lens rides above it instead.
+    const terrainMaterials = new Set<THREE.Material>();
+    this.world.group.traverse(object => {
+      if (object instanceof THREE.Mesh && object.userData['terrainChunk']) {
+        for (const material of [object.material].flat()) terrainMaterials.add(material);
+      }
+    });
+    for (const material of terrainMaterials) keepSolid(material);
     // Layer 1 is drawn by the sun's shadow camera only.
     this.world.sun.shadow.camera.layers.enable(1);
     this.relics = new RelicDisplay(game.island, this.world.group);
@@ -335,14 +334,11 @@ export class GameView {
 
   alignCameraForPlay(): void {
     this.resetFrameClock();
-    this.clearBoom.set(0, 0, 0);
-    this.obstructionFraming = 0;
     const { x, y, z } = this.game.goat.torso.translation();
     this.titleCamera = false;
     this.input.yaw = this.game.goat.locomotion.heading;
     this.input.pitch = PLAY_CAMERA_PITCH;
     this.cameraTarget.set(x, y + CAMERA_TARGET_HEIGHT * this.game.rules.style.scale, z);
-    this.cameraDistance = Infinity;
     this.applyCameraFraming(this.desiredCameraFraming());
   }
 
@@ -1005,10 +1001,29 @@ export class GameView {
     }
   }
 
-  private cameraTravel(direction: THREE.Vector3, distance: number, filter = this.cameraCollisionFilter): number {
-    const hit = this.game.physics.shapeCast(this.cameraTarget, this.cameraCollisionRotation,
-      direction, this.cameraCollisionShape, distance, filter);
-    return hit ? Math.max(0, hit.distance - CAMERA_COLLISION_SKIN) : distance;
+  /** Terrain height under the lens. Scenery never pushes the camera; see SightCutout. */
+  private cameraFloor(x: number, z: number): number {
+    return heightAt(this.game.island, x, z);
+  }
+
+  /** The goat is the subject of the sight line: it never dissolves, even pressed against a wall. */
+  private keepPlayerSolid(): void {
+    this.characters.player.root.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      for (const material of [object.material as THREE.Material | THREE.Material[]].flat()) {
+        if (this.solidMaterials.has(material)) continue;
+        this.solidMaterials.add(material);
+        keepSolid(material);
+      }
+    });
+  }
+
+  private aimSight(target: THREE.Vector3, radius: number, margin: number, lens: number): void {
+    this.sightLine.target.copy(target);
+    this.sightLine.radius = radius;
+    this.sightLine.margin = margin;
+    this.sightLine.lens = lens;
+    this.sightActive = true;
   }
 
   private applyCameraFraming(lift: number): void {
@@ -1071,18 +1086,11 @@ export class GameView {
       if (this.camera.position.distanceToSquared(this.cameraOffset) > 38 ** 2) this.camera.position.copy(this.cameraOffset);
       else this.camera.position.lerp(this.cameraOffset, lerpAlpha(7, dt));
       this.cameraTarget.set(p.x, p.y + aim, p.z);
-      // Every ride keeps the lens out of static scenery: the boat boards under the marina
-      // pier and the floatplane beside the seaplane deck.
-      this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
-      const distance = this.cameraDirection.length();
-      this.cameraDirection.normalize();
-      let clear = this.cameraTravel(this.cameraDirection, distance, this.cartCameraFilter);
-      if (clear < distance && clear < radius * .68) {
-        this.probeBoom.set(-Math.sin(yaw) * .6, .8, Math.cos(yaw) * .6);
-        const raised = this.cameraTravel(this.probeBoom, distance, this.cartCameraFilter);
-        if (raised > clear) { this.cameraDirection.copy(this.probeBoom); clear = raised; }
-      }
-      this.camera.position.copy(this.cameraTarget).addScaledVector(this.cameraDirection, clear);
+      // A standard chase camera: it holds its orbit, and scenery between the lens and the
+      // ride (the marina pier, the seaplane deck, town walls) turns see-through instead.
+      // The cut stops short of the craft so the ride itself stays solid.
+      const craft = midway ? .8 : ride === 'cart' ? 1.5 : radius * .4;
+      this.aimSight(this.cameraTarget, Math.max(1, radius * .18), craft, 1.2);
       this.camera.lookAt(p.x + Math.sin(yaw), p.y + aim, p.z - Math.cos(yaw));
       this.updateFieldOfView(this.currentSettings.fov, dt);
       return;
@@ -1102,9 +1110,6 @@ export class GameView {
         this.cameraTarget.distanceToSquared(this.cameraAim) > 16 * 16) {
       this.cameraTeleportVersion = this.game.teleportVersion;
       this.cameraTarget.copy(this.cameraAim);
-      this.cameraDistance = Infinity;
-      this.clearBoom.set(0, 0, 0);
-      this.obstructionFraming = 0;
     } else {
       this.cameraTarget.lerp(this.cameraAim, lerpAlpha(12, dt));
     }
@@ -1112,51 +1117,17 @@ export class GameView {
       goatOrbitOffset(size, yaw, flyingClaw?Math.min(1.22,pitch+.12):pitch);
     this.cameraOffset.set(offset.x, offset.y, offset.z);
     if(flyingClaw)this.cameraOffset.setLength(Math.max(5.1,6.1*size)+Math.min(8.4,cableDepth)*.78);
-    const desiredDistance = this.cameraOffset.length();
-    this.cameraDirection.copy(this.cameraOffset).normalize();
-    // Follow position and obstruction recovery can ease independently of aim.
-    // Keep the camera on the current boom so it shares the movement heading.
-    let travel = this.cameraTravel(this.cameraDirection, desiredDistance);
-    const room = Math.min(desiredDistance, Math.max(2.35 * size, desiredDistance * .72));
-    const blocked = travel < room;
-    if (blocked) {
-      // Sweep from the actual player. A lagging follow pivot can be on the
-      // opposite side of a bale when the goat runs through a narrow gap.
-      this.cameraTarget.copy(this.cameraAim);
-      travel = this.cameraTravel(this.cameraDirection, desiredDistance);
-      for (const [elevation, turn] of CAMERA_ESCAPE_ANGLES) {
-        if (travel >= room) break;
-        this.probeBoom.set(-Math.sin(yaw + turn) * Math.cos(elevation), Math.sin(elevation),
-          Math.cos(yaw + turn) * Math.cos(elevation));
-        const clear = this.cameraTravel(this.probeBoom, desiredDistance);
-        if (clear > travel) {
-          travel = clear;
-          this.cameraDirection.copy(this.probeBoom);
-        }
-      }
-    }
-    if (this.clearBoom.lengthSq() && (blocked || this.obstructionFraming > .01)) {
-      this.probeBoom.copy(this.clearBoom).lerp(this.cameraDirection, lerpAlpha(8, dt)).normalize();
-      const clear = this.cameraTravel(this.probeBoom, desiredDistance);
-      if (clear >= Math.min(room, travel)) {
-        this.cameraDirection.copy(this.probeBoom);
-        travel = clear;
-      }
-    }
-    this.clearBoom.copy(this.cameraDirection);
-    this.obstructionFraming = blocked ? 1 : this.obstructionFraming * Math.exp(-8 * dt);
-    this.cameraDistance = travel <= this.cameraDistance ? travel :
-      this.cameraDistance + (travel - this.cameraDistance) * lerpAlpha(9, dt);
-    this.camera.position.copy(this.cameraTarget).addScaledVector(this.cameraDirection,
-      this.cameraDistance);
+    // A standard follow camera: it always holds the player's orbit. Walls, trees, props and
+    // people behind the goat never shove it in or swing it round; they turn see-through
+    // (SightCutout). Only the ground under the lens can lift it.
+    this.camera.position.copy(this.cameraTarget).add(this.cameraOffset);
+    const floor = this.cameraFloor(this.camera.position.x, this.camera.position.z) +
+      CAMERA_GROUND_CLEARANCE * size;
+    const lifted = floor - this.camera.position.y;
+    if (lifted > 0) this.camera.position.y = floor;
     if (this.titleCamera) {
-      const clearance = Math.max(0, Math.min(1,
-        (this.cameraDistance - 1.1 * size) / Math.max(.01, desiredDistance - 1.1 * size)));
-      const ahead = goatCameraLookAhead(size, yaw, clearance);
+      const ahead = goatCameraLookAhead(size, yaw);
       this.cameraAim.copy(this.cameraTarget).add(this.cameraOffset.set(ahead.x, ahead.y, ahead.z));
-      if (this.cameraDistance < .05) {
-        this.cameraAim.addScaledVector(this.cameraDirection, -.05);
-      }
     } else if(flyingClaw){
       this.cameraAim.copy(this.cameraTarget);this.cameraAim.y-=Math.min(5.3,cableDepth*.45);
     } else {
@@ -1164,13 +1135,15 @@ export class GameView {
       this.cameraAim.copy(this.camera.position)
         .add(this.cameraOffset.set(direction.x, direction.y, direction.z));
     }
-    if (this.obstructionFraming > .001) {
-      // Blend directions of equal length. Keep a rising or side-on camera
-      // looking at the goat without changing the player's movement heading.
+    if (lifted > 0) {
+      // A hillside behind the goat raises the lens; tip it back down onto the goat. Blend
+      // directions of equal length so the player's movement heading never changes.
+      const framing = Math.min(1, lifted / Math.max(.5, 1.5 * size));
       this.cameraOffset.copy(this.cameraTarget).sub(this.camera.position).normalize();
       this.cameraAim.sub(this.camera.position).normalize()
-        .lerp(this.cameraOffset, this.obstructionFraming).add(this.camera.position);
+        .lerp(this.cameraOffset, framing).add(this.camera.position);
     }
+    this.aimSight(this.cameraTarget, Math.max(.6, .95 * size), .1 * size, Math.max(.5, .7 * size));
     this.camera.lookAt(this.cameraAim);
 
     const velocity = this.game.goat.torso.linvel();
@@ -1345,6 +1318,9 @@ export class GameView {
     }
     this.camera.getWorldDirection(this.audioForward);
     this.audio?.frame(dt, this.audioPose, night, weather, this.atmosphere.playerUnderCover);
+    const canvas = this.renderer.domElement;
+    this.keepPlayerSolid();
+    aimSightCutout(this.camera, canvas.width, canvas.height, this.sightActive ? this.sightLine : null);
     const renderStart = performance.now();
     this.renderer.render(this.scene, this.camera);
     const renderElapsed = performance.now() - renderStart;
