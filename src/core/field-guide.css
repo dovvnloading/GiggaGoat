@@ -25,7 +25,8 @@
 }
 .gg-title-lead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
 .gg-title-lead h2 { margin: 0; font: 900 clamp(31px,3.3vw,59px)/1.02 Georgia,serif; letter-spacing: -1.6px; color: var(--paper); text-shadow: 0 2px 9px #23152eaa; }
-.gg-title-lead h2::before { content: ""; display: block; width: 36px; height: 3px; margin-bottom: 9px; background: var(--amber); }
+/* The old amber dash floated above the painted headline with nothing to underline. */
+.gg-title-lead h2::before { content: none; }
 .gg-shell .gg-title-options { display: grid; grid-template-columns: 1.16fr 1fr 1fr; gap: clamp(8px,1vw,16px); }
 .gg-title-options .gg-art-button {
   border: 16px solid transparent; padding: 0 8px;
