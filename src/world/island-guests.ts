@@ -83,7 +83,11 @@ export function islandGuests(island: IslandData, pavedHeight = (_x: number, _z: 
       // The plaza edging can cross a standing mark. Find room for both shoes on one surface.
       const tx = dx / length, tz = dz / length, half = height * scale * .19;
       let best = Infinity;
-      for (const [along, side] of [[0, 0], [.3, 0], [0, -.3], [0, .3], [.55, -.35], [.55, .35]] as const) {
+      // The foreman's mark sits at the loader's bucket: he stands a step back from it.
+      const marks = id === 'port-foreman'
+        ? [[.62, 0], [.6, -.18], [.6, .18]] as const
+        : [[0, 0], [.3, 0], [0, -.3], [0, .3], [.55, -.35], [.55, .35]] as const;
+      for (const [along, side] of marks) {
         const alongMetres = Math.min(along * scale, length * .4);
         const cx = to.x + tx * alongMetres - tz * side * scale, cz = to.z + tz * alongMetres + tx * side * scale;
         const samples = [floor(cx, cz), floor(cx - tz*half, cz + tx*half), floor(cx + tz*half, cz - tx*half),
