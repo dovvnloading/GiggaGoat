@@ -23,8 +23,8 @@ export function goatCameraOffset(size: number, yaw: number, pitch: number): Vec3
   };
 }
 
-/** Look along the street instead of down at the goat. Fade the lead when a
- * wall pulls the camera toward its collision pivot so the goat stays visible. */
+/** Look along the street instead of down at the goat. A clearance below 1
+ * shortens the lead for a close shot so the goat stays centred. */
 export function goatCameraLookAhead(size: number, yaw: number, clearance = 1): Vec3 {
   const ahead = Math.max(1.45, 2.2 * Math.pow(size, .78));
   const weight = Math.max(0, Math.min(1, clearance));
