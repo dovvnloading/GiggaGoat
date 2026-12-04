@@ -216,9 +216,12 @@ describe('resident presentation lifecycle and quality', () => {
       };
       expect(sample(2)).toBe(1);
       expect(skin.material).toBe(original);
-      const foreground = sample(1.25);
+      // A resident more than one height off the camera stays solid.
+      expect(sample(1.25)).toBe(1);
+      expect(skin.material).toBe(original);
+      const foreground = sample(.85);
       expect(skin.renderOrder).toBeGreaterThan(3);
-      const close = sample(.72);
+      const close = sample(.5);
       expect(foreground).toBeLessThan(1);
       expect(close).toBeGreaterThan(0);
       expect(close).toBeLessThan(foreground);

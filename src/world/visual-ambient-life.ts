@@ -263,13 +263,14 @@ export function createResidentRig(asset: GLTF, initial: AmbientResidentState, su
       street.visible = !near;
     },
     updateCameraOpacity(state: AmbientResidentState, camera: THREE.Vector3): number {
-      // Begin the fade before the head fills the foreground. Box distance also
-      // accounts for elevated cameras without fading a person far below them.
+      // Fade only once the body is about to fill the foreground: starting at
+      // 1.7 heights turned residents a few metres off semi-transparent. Box distance
+      // also accounts for elevated cameras without fading a person far below them.
       const dx = camera.x - state.position.x, dz = camera.z - state.position.z;
       const cos = Math.cos(state.yaw), sin = Math.sin(state.yaw);
       point.set(cos * dx - sin * dz, camera.y - state.position.y, sin * dx + cos * dz);
       const clearance = cameraBounds.distanceToPoint(point) / state.height;
-      const opacity = THREE.MathUtils.smoothstep(clearance, .42, 1.7);
+      const opacity = THREE.MathUtils.smoothstep(clearance, .3, 1.05);
       const fading = opacity > 0 && opacity < 1;
       for (const skin of skins) {
         // The ocean and clouds use transparent passes 2 and 3. A resident

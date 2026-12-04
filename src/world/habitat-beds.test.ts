@@ -43,7 +43,7 @@ describe('planted island habitats', () => {
   it('plants continuous rows with grounded roots, and leaves ensemble footprints clear', () => {
     const island = generateIsland({ seed: 'billy-isle' });
     const beds = planHabitatBeds(island);
-    const crops = ['crop_turnip', 'crops_wheatStageB', 'crops_cornStageD'] as const;
+    const crops = ['crop_turnip', 'crops_leafsStageB', 'crops_cornStageD'] as const;
     const dirt = beds.get('crops_dirtSingle')!;
     const onPaving = plantingPaving(island);
     expect(dirt.length).toBeGreaterThanOrEqual(60);

@@ -9,7 +9,7 @@ import { gridSample, riverAt, segmentProjection, terrainFaceHeight, terrainSurfa
 import type { IslandData, PropDescriptor } from './types';
 
 interface Planting { x: number; y: number; z: number; height: number; yaw: number; harvested?: boolean; normal?: THREE.Vector3 }
-type BedModel = 'crops_dirtSingle' | 'crops_cornStageD' | 'crops_wheatStageB' |
+type BedModel = 'crops_dirtSingle' | 'crops_cornStageD' | 'crops_leafsStageB' |
   'crop_turnip' | 'mushroom_tanGroup' | 'mushroom_redGroup' | 'grass_leafsLarge' | 'rock_smallFlatC' | 'flower_yellowA'
   | 'tree_pineGroundA' | 'plant_bushSmall' | 'flower_purpleA';
 type Beds = Map<BedModel, Planting[]>;
@@ -93,9 +93,9 @@ export function planHabitatBeds(island: IslandData): Beds {
   const used: { x: number; z: number }[] = [];
   const onPaving = plantingPaving(island);
   const plots: [number, number, BedModel][] = [
-    [-13, 13, 'crop_turnip'], [14, 5, 'crops_wheatStageB'], [-25, -12, 'crops_cornStageD'],
-    [25, 19, 'crop_turnip'], [-32, 22, 'crops_wheatStageB'], [30, -22, 'crops_cornStageD'],
-    [17, 36, 'crops_wheatStageB'], [-22, 37, 'crops_cornStageD'],
+    [-13, 13, 'crop_turnip'], [14, 5, 'crops_leafsStageB'], [-25, -12, 'crops_cornStageD'],
+    [25, 19, 'crop_turnip'], [-32, 22, 'crops_leafsStageB'], [30, -22, 'crops_cornStageD'],
+    [17, 36, 'crops_leafsStageB'], [-22, 37, 'crops_cornStageD'],
   ];
   for (const [dx, dz, crop] of plots) {
     const radius = 3.25 * scale;
@@ -113,7 +113,9 @@ export function planHabitatBeds(island: IslandData): Beds {
       for (let row = -1; row <= 1; row++) for (let col = -2; col <= 2; col++) {
         const px = x + row * 1.45 * scale, pz = z + col * 1.14 * scale;
         plant('crops_dirtSingle', px, pz, .14, 0, -.055);
-        const height = crop === 'crops_cornStageD' ? 1.27 : crop === 'crop_turnip' ? .47 : .84;
+        // Leafy greens, not bare wheat stalks: a grid of thin pale stems read
+        // as a bed of nails from the street.
+        const height = crop === 'crops_cornStageD' ? 1.27 : crop === 'crop_turnip' ? .47 : .62;
         plant(crop, px, pz, height * rng.range(.84, 1.08), rng.range(-.35, .35), .035,
           used.length % 2 === 1 && row === -1 && col <= 1);
       }
