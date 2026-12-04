@@ -289,7 +289,9 @@ function archSign(scale: number): Mesh | null {
   texture.anisotropy = 4;
   const material = new MeshStandardMaterial({ map: texture, roughness: .78 });
   material.addEventListener('dispose', () => texture.dispose());
-  const board = new Mesh(new BoxGeometry(6.2 * scale, 1.16 * scale, .14 * scale), material);
+  // Deeper than the .42 m beam it is centred on, so both painted faces stand proud of
+  // the beam instead of the beam running across the middle of the lettering.
+  const board = new Mesh(new BoxGeometry(6.2 * scale, 1.16 * scale, .52 * scale), material);
   board.name = 'baa-ardwalk-arch-sign';
   board.castShadow = false;
   return board;
