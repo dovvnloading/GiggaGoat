@@ -363,16 +363,26 @@ export class IslandTravel {
     });
   }
 
-  stationSignPoint(point: Vec3): Vec3 {
+  /**
+   * Where a station's name board stands. With the line's heading, offsets are in the cabin's frame
+   * (+X its open exit side) and clear the 4.6 m platform, so the parked cabin never hides the board.
+   */
+  stationSignPoint(point: Vec3, heading?: number): Vec3 {
     const scale = this.island.size / 600;
-    for (const [dx, dz] of [[2.5, 1.15], [-2.5, 1.15], [1.15, 2.8], [-1.15, -2.8], [0, 3.9]] as const) {
+    const offsets = heading === undefined ?
+      [[2.5, 1.15], [-2.5, 1.15], [1.15, 2.8], [-1.15, -2.8], [0, 3.9]] as const :
+      [[-3.5, 0], [-3.5, 1.6], [-3.5, -1.6], [3.6, 1.9], [3.6, -1.9]] as const;
+    const c = Math.cos(heading ?? 0), s = Math.sin(heading ?? 0);
+    for (const [lx, lz] of offsets) {
+      const dx = lx * c - lz * s, dz = lx * s + lz * c;
       const x = point.x + dx * scale, z = point.z + dz * scale;
       const y = terrainFaceHeight(this.island, x, z);
       if (Math.abs(y - point.y) < 1.5 * scale && this.mountainTrailClearance({ x, z }, .45 * scale) &&
         this.top(x, z, .45 * scale, y + scale) <= y + .3 * scale) return { x, y, z };
     }
-    const z = point.z + 2.8 * scale;
-    return { x: point.x, y: terrainFaceHeight(this.island, point.x, z), z };
+    const [fx, fz] = heading === undefined ? [0, 2.8] : [-3.5 * c, -3.5 * s];
+    const x = point.x + fx * scale, z = point.z + fz * scale;
+    return { x, y: terrainFaceHeight(this.island, x, z), z };
   }
 
   station(p: Vec3): Ride | null {

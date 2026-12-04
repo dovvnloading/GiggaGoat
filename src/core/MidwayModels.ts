@@ -201,9 +201,23 @@ function bathtub(b: Build) {
       );
     b.moving(suds, [s * 0.91, 0.6, 1.57], (m, d, _c, t, on) => {
       m.visible = on && d.pulse > 0.02;
-      m.scale.setScalar(0.55 + d.pulse * 0.63);
+      m.scale.setScalar(0.7 + d.pulse * 1.05);
       m.rotation.z = t * 5;
     });
+    // A burst of bubbles streams back from each tap and rises, swelling until it pops.
+    for (let i = 0; i < 7; i++) {
+      const bubble = new ToyPaint();
+      bubble.ball(i % 3 ? 0xd8f3ee : 0xa9e4d7, [0, 0, 0], [1, 1, 1]);
+      bubble.ball(0xffffff, [-0.38, 0.42, -0.5], [0.24, 0.24, 0.24]);
+      const lane = Math.sin(i * 2.4 + s) * 0.3;
+      b.moving(bubble, [s * 0.91, 0.6, 1.57], (m, d, _c, t, on) => {
+        const phase = (t * 1.45 + i / 7) % 1;
+        m.visible = on && d.pulse > 0.05 && phase < 0.93;
+        if (!m.visible) return;
+        m.position.set(s * (0.91 + phase * 0.55) + lane * phase, 0.6 + phase * (1.1 + lane), 1.57 + phase * 2.4);
+        m.scale.setScalar((0.1 + phase * 0.2) * (0.55 + d.pulse * 0.6) * (phase > 0.86 ? 1.25 : 1));
+      });
+    }
   }
   b.wheels(
     [

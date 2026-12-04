@@ -113,8 +113,20 @@ function boat(a: Assembly) {
   a.rod(brass, v(-0.81, 0.86, -0.82), v(-0.72, 1.3, -0.9), 0.045);
   a.rod(brass, v(0.81, 0.86, -0.82), v(0.72, 1.3, -0.9), 0.045);
   a.rod(cream, v(-0.72, 1.3, -0.9), v(0.72, 1.3, -0.9), 0.041);
-  a.oval(dark, 0, 0.39, 2.7, 0.31, 0.54, 0.36);
-  a.oval(red, 0, 0.73, 2.7, 0.33, 0.22, 0.38);
+  // Outboard: transom clamp, two-tone cowling, leg down through the water, cavitation plate,
+  // gearcase and skeg, with a tiller reaching forward into the cockpit.
+  a.box(dark, 0, 0.74, 2.62, 0.34, 0.2, 0.2);
+  for (const x of [-1, 1]) a.rod(brass, v(x * 0.12, 0.86, 2.55), v(x * 0.12, 0.62, 2.55), 0.03);
+  a.oval(dark, 0, 0.86, 2.86, 0.27, 0.13, 0.31);
+  a.oval(red, 0, 1.01, 2.88, 0.3, 0.24, 0.37);
+  a.oval(cream, 0, 1.14, 2.9, 0.25, 0.1, 0.31);
+  a.box(cream, 0, 0.98, 3.24, 0.36, 0.05, 0.05);
+  a.box(dark, 0, 0.2, 2.92, 0.13, 1.18, 0.21);
+  a.box(dark, 0, -0.24, 2.97, 0.34, 0.035, 0.36);
+  a.oval(dark, 0, -0.42, 2.95, 0.1, 0.1, 0.27);
+  a.box(dark, 0, -0.55, 3.02, 0.03, 0.2, 0.15);
+  a.rod(dark, v(0, 0.95, 2.62), v(0, 0.99, 2.06), 0.035);
+  a.oval(red, 0, 0.99, 2.0, 0.06, 0.06, 0.12);
   for (const x of [-1, 1]) {
     a.rod(brass, v(x * 0.7, 0.81, -2), v(x * 0.48, 0.94, -2.56), 0.04);
     a.oval(cream, x * 0.7, 0.66, 1.88, 0.1, 0.12, 0.17);
@@ -235,18 +247,43 @@ function cableStation(end: 1 | -1, paint: T.Material): T.Mesh {
   return a.finish(paint);
 }
 
+/**
+ * Gondola cabin (forward -Z, cable along Z at y 3.84): panelled skirt, framed open windows under a
+ * header band, a door on the exit side (+X), a domed roof, and a hanger arm up to a two-sheave
+ * carriage that rides on the rope.
+ */
 function tram(a: Assembly) {
   a.box(dark, 0, 0.14, 0, 2.55, 0.28, 2.8);
-  for (const x of [-1, 1]) {
-    a.box(red, x * 1.21, 0.54, 0, 0.13, 0.72, 2.67);
-    for (const z of [-1.29, 1.29]) a.rod(brass, v(x * 1.21, 0.19, z), v(x * 1.13, 2.55, z), 0.07);
-    a.rod(cream, v(x * 1.21, 1.07, -1.29), v(x * 1.21, 1.07, 1.29), 0.045);
-    a.box(wood, x * 0.91, 0.6, 0, 0.39, 0.14, 2.24);
+  // Skirt panels with a cream belt rail; the +X side leaves a doorway.
+  a.box(red, -1.21, 0.62, 0, 0.1, 0.68, 2.62);
+  for (const z of [-1, 1]) {
+    a.box(red, 0, 0.62, z * 1.29, 2.42, 0.68, 0.1);
+    a.box(cream, 0, 0.99, z * 1.29, 2.5, 0.07, 0.15);
+    a.box(red, 1.21, 0.62, z * 0.95, 0.1, 0.68, 0.72);
+    a.box(cream, 1.21, 0.99, z * 0.95, 0.15, 0.07, 0.76);
+    a.box(dark, 1.36, 0.2, 0, 0.22, 0.07, 1.1);
   }
-  a.box(cream, 0, 2.59, 0, 2.65, 0.18, 2.95);
-  a.rod(dark, v(-0.7, 2.65, 0), v(0, 3.68, 0), 0.09);
-  a.rod(dark, v(0.7, 2.65, 0), v(0, 3.68, 0), 0.09);
-  a.box(dark, 0, 3.69, 0, 0.35, 0.36, 1.1);
+  a.box(cream, -1.21, 0.99, 0, 0.15, 0.07, 2.66);
+  // Window frames: corner posts, mullions, door posts and a header band above the glazing line.
+  for (const x of [-1, 1]) for (const z of [-1.29, 1.29]) a.rod(brass, v(x * 1.21, 0.19, z), v(x * 1.21, 2.36, z), 0.065);
+  for (const z of [-1.29, 1.29]) a.rod(brass, v(0, 1, z), v(0, 2.2, z), 0.04);
+  for (const z of [-0.45, 0.45]) a.rod(brass, v(-1.21, 1, z), v(-1.21, 2.2, z), 0.04);
+  for (const z of [-0.58, 0.58]) a.rod(brass, v(1.21, 0.28, z), v(1.21, 2.2, z), 0.055);
+  for (const z of [-1, 1]) a.box(cream, 0, 2.27, z * 1.29, 2.5, 0.16, 0.12);
+  for (const x of [-1, 1]) a.box(cream, x * 1.21, 2.27, 0, 0.12, 0.16, 2.66);
+  // Bench and backrest along the closed side.
+  a.box(wood, -0.92, 0.6, 0, 0.42, 0.12, 2.1);
+  a.box(wood, -1.1, 0.86, 0, 0.08, 0.42, 2.1);
+  // Red trim and a domed cream roof.
+  a.box(red, 0, 2.42, 0, 2.66, 0.13, 2.94);
+  a.oval(cream, 0, 2.5, 0, 1.44, 0.34, 1.58);
+  a.oval(red, 0, 2.82, 0, 0.32, 0.1, 0.32);
+  // Hanger arm and the carriage: two sheaves on the rope between side plates.
+  a.rod(dark, v(0, 2.8, 0), v(0, 3.66, 0.05), 0.085);
+  a.box(dark, 0, 3.66, 0, 0.3, 0.12, 0.98);
+  for (const x of [-1, 1]) a.box(dark, x * 0.13, 3.92, 0, 0.05, 0.44, 0.98);
+  const wheelTurn = new T.Quaternion().setFromAxisAngle(v(0, 1, 0), Math.PI / 2);
+  for (const z of [-0.33, 0.33]) a.add(new T.TorusGeometry(0.16, 0.045, 6, 16), brass, 0, 4.07, z, [1, 1, 1], wheelTurn);
 }
 
 export class TravelVisuals {
@@ -361,7 +398,10 @@ export class TravelVisuals {
           const { x, y, z } = position;
           const crown = v(x, y + size.y / 2, z);
           cable.rod(wood, v(x, y - size.y / 2, z), crown, size.x / 2);
-          cable.rod(dark, crown, top.clone().add(v(0, .23, 0)), size.x / 2);
+          cable.rod(dark, crown, top.clone().add(v(0, -.12, 0)), size.x / 2);
+          // A saddle at the tower head carries the rope instead of the rope passing through the post.
+          cable.oval(brass, top.x, top.y - .1, top.z, .3, .08, .3);
+          cable.oval(dark, top.x, top.y + .02, top.z, .2, .1, .2);
           const brace = v(x, crown.y - .85 * island.size / 600, z);
           cable.rod(wood, brace, crown.clone().lerp(top, .46), size.x * .27);
         }
@@ -380,10 +420,11 @@ export class TravelVisuals {
     const berths = boardwalkBerths(island);
     for (const id of rideIds) if(!isMidway(id))
       this.sign(
-        id === 'boat' ? berths[0]!.sign : id === 'plane' ? berths[1]!.sign : travel.stationSignPoint(travel.craft[id].stop),
+        id === 'boat' ? berths[0]!.sign : id === 'plane' ? berths[1]!.sign :
+          travel.stationSignPoint(travel.craft[id].stop, id === 'tram' ? cabin.homeHeading : undefined),
         { boat: 'MARINA', plane: 'SEAPLANES', balloon: 'BALLOON FIELD', tram: 'SUMMIT LINE' }[id],
       );
-    this.sign(travel.stationSignPoint(travel.summit), 'SUMMIT LINE');
+    this.sign(travel.stationSignPoint(travel.summit, cabin.homeHeading), 'SUMMIT LINE');
   }
   private sign(p: Vec3, title: string) {
     const a = new Assembly();
