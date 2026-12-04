@@ -106,10 +106,11 @@ function painter(center: Vec2, scale: number) {
       const a = i * Math.PI * 2 / sides + phase;
       return [x + Math.cos(a) * rx, z + Math.sin(a) * rz] as const;
     }), color, opacity);
+  // A kerbside gully about 45 x 60 cm on the island, not a metre-wide plate.
   const drain = (x: number, z: number) => {
-    rect(x, z, .72, .94, 0x343c3d, .84);
-    rect(x, z, .61, .83, 0x858b87, .88);
-    for (let i = -3; i <= 3; i++) rect(x, z + i * .104, .49, .046, 0x242b2c, .94);
+    rect(x, z, .28, .37, 0x343c3d, .84);
+    rect(x, z, .23, .32, 0x858b87, .88);
+    for (let i = -2; i <= 2; i++) rect(x, z + i * .056, .17, .024, 0x242b2c, .94);
   };
   // A round 70 cm cover: enough sides that it never reads as an octagon from the street.
   const hatch = (x: number, z: number) => {
