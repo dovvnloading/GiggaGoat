@@ -988,7 +988,6 @@ export function buildLighthouseVisuals(island: IslandData,
   group.add(bollards.finish('lighthouse-warm-pier-lantern-posts'));
   const wreck = get('shipwreck');
   const wreckPlacement: Placement[] = [];
-  const mastPlacement: Placement[] = [];
   if (wreck) {
     const p = wreck.transform.position;
     const base = Math.max(-.95 * scale, p.y - wreck.size.y / 2);
@@ -998,12 +997,8 @@ export function buildLighthouseVisuals(island: IslandData,
       depth: wreck.size.z, yaw: wreck.transform.rotationY,
       roll: -0.22,
     });
-    const mast = { x: p.x + 3.8 * scale, z: p.z + .6 * scale };
-    mastPlacement.push({
-      x: mast.x + 2.8 * scale, y: base + 2 * scale, z: mast.z,
-      width: 2.7 * scale, height: 15 * scale, depth: 2.7 * scale,
-      yaw: -0.18, roll: 0.44,
-    });
+    // The kit hull carries its own masts. A loose spar used to lean on the cliff
+    // beside it, with its yard hanging in the air and its foot in the rock.
   }
 
   // The ordinary rock batch already draws the collidable cape rocks.
@@ -1073,7 +1068,6 @@ export function buildLighthouseVisuals(island: IslandData,
   }
   kitPlacements('tender', 'lighthouse-watercraft-kit-rowboat', boatPlacement);
   kitPlacements('shipwreck', 'lighthouse-pirate-kit-shipwreck', wreckPlacement);
-  kitPlacements('wreckMast', 'lighthouse-broken-ship-mast', mastPlacement);
   kitPlacements('pierLantern', 'lighthouse-library-lanterns', lanterns);
   kitPlacements('life-ring', 'lighthouse-red-white-life-ring', ringPlacement);
   const harbour = batchHeroMeshes(group, 'lighthouse-static-painted-landmarks', mesh => mesh !== cliffRocks && mesh !== footpath);

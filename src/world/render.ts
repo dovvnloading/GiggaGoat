@@ -199,7 +199,9 @@ function terrainGeometry(
   const scale = island.size / 600;
   const workingGround = (island.districtSets ?? []).flatMap(set => set.pieces.map(piece => ({
     centre: piece.bottom, radius: set.name === 'Ranger bivouac' ? piece.length * .61 + .8 * scale : piece.length * .67 + 2.8 * scale,
-    strength: set.name === 'Ranger bivouac' ? .54 : 1, paint: DISTRICT_GROUND[set.district],
+    // The cape yards sit on the keeper's lawn: trodden grass, not a bare dirt decal.
+    strength: set.name === 'Ranger bivouac' ? .54 : set.district === 'old-lighthouse' ? .45 : 1,
+    paint: DISTRICT_GROUND[set.district],
     paved: ['downtown-bleatsville', 'crane-yard', 'the-dam'].includes(set.district),
   }))).filter(p => Math.abs(p.centre.x - cx) <= countX * metres / 2 + p.radius &&
     Math.abs(p.centre.z - cz) <= countZ * metres / 2 + p.radius);
@@ -487,9 +489,11 @@ if (rock > 0.0) {
 }
 vec2 grainUV = vWorld.xz / (5.6 * uTerrainScale);
 vec4 grain = .72 * texture2D(uKitGround, grainUV) + .28 * texture2D(uKitGround, vec2(-grainUV.y, grainUV.x) * .43);
-// Project the stone grain onto the exposed face on near-vertical headlands.
+// Project the grain onto the exposed face on near-vertical headlands and steep
+// grass banks; an overhead projection stretches into dark vertical drip streaks.
 vec3 faceAxes = abs(normalize(cross(dFdx(vWorld), dFdy(vWorld))));
-float cliffFace = (1.0 - smoothstep(.38, .75, faceAxes.y)) * rock;
+float steepFace = 1.0 - smoothstep(.38, .75, faceAxes.y);
+float cliffFace = steepFace * max(rock, .85);
 if (cliffFace > .001) {
   vec2 sideUV = vec2(faceAxes.x > faceAxes.z ? vWorld.z : vWorld.x, vWorld.y) / (5.6 * uTerrainScale);
   grain = mix(grain, texture2D(uKitGround, sideUV), cliffFace);
