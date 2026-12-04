@@ -78,6 +78,8 @@ vec3 skyColor(vec3 worldPosition) {
   glow *= glow; glow *= glow; glow *= glow; glow *= glow; glow *= glow;
   dayColor += vec3(1.0, 0.72, 0.36) * glow * uSunGlowStrength;
   vec3 base = mix(night, dayColor, max(uDay, uGolden));
+  // Winter daylight sits under a pale, cold haze even between squalls.
+  if (uWinter > 0.0) base = mix(base, vec3(0.60, 0.68, 0.78) * (0.45 + 0.55 * uDay), 0.34 * uDay * (1.0 - 0.45 * horizon));
   if (uCover <= 0.0) return base;
   float storm = smoothstep(0.46, 0.96, uCover);
   base = mix(base, uStormSky * (1.0 - 0.30 * horizon), storm * 0.83);
@@ -225,6 +227,7 @@ export function buildSkyVisuals(): SkyVisuals {
   dome.material.addEventListener('dispose', () => uniforms.uCloudField.value.dispose());
 
   const stormCloudColor = new THREE.Color(0x78889d);
+  const winterHaze = new THREE.Color(0xa6b4c6);
   const starPositions: number[] = [];
   for (let i = 0; i < 320; i++) {
     const a = rand() * Math.PI * 2;
@@ -281,6 +284,8 @@ export function buildSkyVisuals(): SkyVisuals {
     if (storm > 0) {
       horizon.convertLinearToSRGB().lerp(uniforms.uStormSky.value, storm * .83).convertSRGBToLinear();
     }
+    // Fog follows the same pale winter haze as the dome.
+    if (weather?.snow) horizon.convertLinearToSRGB().lerp(winterHaze, .3 * daylight).convertSRGBToLinear();
     moon.position.copy(direction).multiplyScalar(-940);
     moon.visible = altitude < -.04;
     uniforms.uDay.value = daylight;
