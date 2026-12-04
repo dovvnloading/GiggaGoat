@@ -737,7 +737,25 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
           return { geometry: new THREE.BoxGeometry(Math.hypot(dx, dz), height, 1.42 * scale)
             .rotateY(Math.atan2(-dz, dx)).translate(x, top - height / 2, z), color: 0x8c8b81 };
         });
-      }));
+      }).concat(pinesBridge.bays.flatMap(span => span.slice(1).flatMap((to, i) => {
+        // Edge girders carry the slab from abutment to abutment, so the deck no
+        // longer reads as a bare slab floating over the river.
+        const from = span[i]!;
+        return (['outer', 'inner'] as const).map(side => {
+          const other = side === 'outer' ? 'inner' : 'outer';
+          const under = (section: typeof from) => ({
+            x: THREE.MathUtils.lerp(section[side].x, section[other].x, .12),
+            y: section[side].y, z: THREE.MathUtils.lerp(section[side].z, section[other].z, .12),
+          });
+          const a = under(from), b = under(to);
+          const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+          const height = .62 * scale;
+          return { geometry: new THREE.BoxGeometry(length + .06 * scale, height, .42 * scale)
+            .rotateZ(Math.atan2(b.y - a.y, length)).rotateY(Math.atan2(-dz, dx))
+            .translate((a.x + b.x) / 2, (a.y + b.y) / 2 - .34 * scale - height / 2, (a.z + b.z) / 2),
+          color: 0x7f7e76 };
+        });
+      }))));
     group.add(mesh);
   }
   const lookoutMasonry = lookouts.flatMap(lookout => lookoutFootings(scenery, lookout));
