@@ -16,6 +16,7 @@ export interface NeighborhoodStreet {
 }
 interface Parcel extends Vec2 { yaw: number; halfX: number; halfZ: number }
 const HOME_STYLES = ['creamHome', 'pinkHome', 'farmhouse', 'cottage', 'yellowHome'] as const;
+const SAME_FOOTPRINT: readonly typeof HOME_STYLES[number][] = ['creamHome', 'pinkHome', 'yellowHome'];
 
 function local(p: Parcel, x: number, z: number): Vec2 {
   const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
@@ -228,7 +229,14 @@ function layOutLot(island: IslandData, street: NeighborhoodStreet, parcel: Parce
   }
   street.walks.push(walk);
   if (lot === 'home') {
-    const style = HOME_STYLES[(address + (street.id === 'mill' ? 2 : 0)) % HOME_STYLES.length]!;
+    let style: typeof HOME_STYLES[number] = HOME_STYLES[(address + (street.id === 'mill' ? 2 : 0)) % HOME_STYLES.length]!;
+    // Never pair two identical homes side by side or across a lane. The three painted
+    // homes share one footprint, so swapping among them leaves the lot layout untouched.
+    const site = local(parcel, 0, -1.8 * scale);
+    const nearby = new Set(island.props.filter(o => o.homeStyle &&
+      Math.hypot(o.transform.position.x - site.x, o.transform.position.z - site.z) < 24 * scale).map(o => o.homeStyle));
+    if (nearby.has(style) && SAME_FOOTPRINT.includes(style))
+      style = SAME_FOOTPRINT.find(other => !nearby.has(other)) ?? style;
     const house = prop('house', 0, -1.8, style === 'farmhouse' ? 10 : 8.8, style === 'cottage' ? 7.1 : 8.5, 8.4);
     house.homeStyle = style;
     const side = address % 2 ? -1 : 1;

@@ -111,6 +111,10 @@ export function makeHoofingtonPlacements(island: IslandData): HoofPlacement[] {
   };
 
 
+  const HOUSE_PAINTS = ['creamHome', 'pinkHome', 'yellowHome'] as const;
+  const houses: { x: number; z: number; model: HoofModel }[] = island.props
+    .filter(p => p.kind === 'house' && p.homeStyle)
+    .map(p => ({ x: p.transform.position.x, z: p.transform.position.z, model: p.homeStyle! }));
   for (const prop of island.props) {
     if ((prop.poiId ?? prop.streetDistrict) !== 'hoofington' || prop.kind === 'hay-bale') continue;
     const dx = (prop.transform.position.x - farm.x) / scale;
@@ -121,10 +125,19 @@ export function makeHoofingtonPlacements(island: IslandData): HoofPlacement[] {
       // shutters, window boxes) in their GLBs; never repaint them here.
       case 'house':
         if (prop.homeStyle) model = prop.homeStyle;
-        else if (dx < 0 && dz > 0) model = 'pinkHome';
-        else if (dx > 0 && dz > 0) model = 'creamHome';
-        else if (dx > 0) model = 'yellowHome';
-        else model = 'farmhouse';
+        else {
+          if (dx < 0 && dz > 0) model = 'pinkHome';
+          else if (dx > 0 && dz > 0) model = 'creamHome';
+          else if (dx > 0) model = 'yellowHome';
+          else model = 'farmhouse';
+          // A quadrant paints all its authored houses alike; vary a painted home
+          // whose neighbour already wears the same model and colours.
+          const { x, z } = prop.transform.position;
+          const near = new Set(houses.filter(h => Math.hypot(h.x - x, h.z - z) < 24 * scale).map(h => h.model));
+          if (near.has(model) && (HOUSE_PAINTS as readonly HoofModel[]).includes(model))
+            model = HOUSE_PAINTS.find(paint => !near.has(paint)) ?? model;
+          houses.push({ x, z, model });
+        }
         break;
       case 'cottage': model = 'cottage'; break;
       case 'barn': model = 'barn'; break;
