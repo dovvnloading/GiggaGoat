@@ -114,7 +114,8 @@ function buildDowntownVerge(island: IslandData, road: RoadDescriptor, group: THR
     geometry.computeBoundingSphere();
     const material = downtownMaterial(color);
     if (surface === walk) {
-      groundUV(geometry, 3.7 * scale);
+      // Half-size pavers: at 3.7 m a tile the Main Street bricks read about a metre long.
+      groundUV(geometry, 1.85 * scale);
       applyMap?.(material, 'downtown-bleatsville');
     }
     const mesh = new THREE.Mesh(geometry, material);
