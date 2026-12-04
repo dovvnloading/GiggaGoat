@@ -85,10 +85,11 @@
 .gg-chart-scale { position: absolute; right: 12px; bottom: 7px; padding-bottom: 5px; color: #fff2d5;
   font: bold 9px/1 "Trebuchet MS",sans-serif; display: flex; justify-content: center; white-space: nowrap; }
 .gg-chart-scale::after { content: ""; position: absolute; inset: auto 0 0; height: 4px; border: solid #e9edce; border-width: 0 1px 2px; }
-.gg-guide-map .gg-chart-pin { position: absolute; z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; transform: translate(-50%,-50%); border: 0; padding: 0; background: transparent; }
+/* Pins sit above the player marker so standing on a district never hides its pin. */
+.gg-guide-map .gg-chart-pin { position: absolute; z-index: 6; display: grid; place-items: center; width: 34px; height: 34px; transform: translate(-50%,-50%); border: 0; padding: 0; background: transparent; }
 .gg-chart-pin>i { width: 13px; height: 13px; background: #f8eccb; border: 3px solid #22464a; border-radius: 50%; box-shadow: 0 1px 3px #172f31; }
 .gg-chart-pin>span { position: absolute; top: 25px; white-space: nowrap; padding: 2px 4px; border-radius: 3px; font: bold clamp(8px,1.03vw,12px)/1.1 "Trebuchet MS",sans-serif; background: #1d3939ed; color: #fff6d9; }
-.gg-chart-pin:is([aria-pressed="true"],:hover) { z-index: 4; }
+.gg-chart-pin:is([aria-pressed="true"],:hover) { z-index: 7; }
 .gg-chart-pin:is([aria-pressed="true"],:hover)>i { border-color: #fff1bc; background: #473d24; box-shadow: 0 0 0 4px #eeb749,0 1px 6px #3e3f25; }
 .gg-chart-pin[aria-pressed="true"]>span { background: #ffd36c; color: #372b18; }
 .gg-chart-player, .gg-chart-waypoint { pointer-events: none; position: absolute; z-index: 5; transform: translate(-50%,-50%); }
@@ -101,6 +102,11 @@
 .gg-chart-legend span:nth-child(2) i { border-radius: 0; background: #ffce50; transform: rotate(45deg); }
 .gg-chart-legend strong { margin-left: auto; font-weight: 600; }
 .gg-district-card { min-width: 0; }
+/* Desktop: the district column fills the map's height; the postcard takes up the slack. */
+@media (min-width: 651px) and (min-height: 501px) {
+  .gg-district-card { display: flex; flex-direction: column; align-self: stretch; }
+  .gg-district-card .gg-guide-postcard { flex: 1 1 auto; min-height: clamp(80px,18vh,180px); }
+}
 .gg-district-card label.gg-district-select { position: relative; display: grid; gap: 4px; font-size: 10px; letter-spacing: 1.4px; }
 .gg-district-select::after { content: ""; position: absolute; right: 6px; bottom: 16px; width: 7px; height: 7px;
   border: solid var(--paper); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }

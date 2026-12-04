@@ -65,7 +65,15 @@ function terrainChart(island: IslandData, bounds: ChartBounds): HTMLCanvasElemen
       pixels.data[at + 3] = 255;
     }
   }
-  ctx.putImageData(pixels, 0, 0);
+  // Soften the per-pixel relief so the coast reads as an inked chart edge, not stair-stepped pixels.
+  const raw = document.createElement('canvas');
+  raw.width = raw.height = mapSize;
+  raw.getContext('2d')!.putImageData(pixels, 0, 0);
+  ctx.fillStyle = 'rgb(' + palette.ocean.join(',') + ')';
+  ctx.fillRect(0, 0, mapSize, mapSize);
+  ctx.filter = 'blur(1.1px)';
+  ctx.drawImage(raw, 0, 0);
+  ctx.filter = 'none';
   const scale = mapSize / bounds.span;
   const mapX = (x: number) => (x - bounds.west) * scale;
   const mapY = (z: number) => (z - bounds.north) * scale;
@@ -105,15 +113,23 @@ function terrainChart(island: IslandData, bounds: ChartBounds): HTMLCanvasElemen
   }
   const roofs = new Set(['house', 'barn', 'silo', 'windmill', 'shop', 'tower', 'lighthouse', 'control-house', 'dam-wall']);
   const decks = new Set(['pier', 'bridge', 'log-bridge', 'dock']);
+  // Decks keep their true outline; buildings read as soft painted roof dots
+  // instead of a scatter of tiny rotated squares.
   for (const prop of island.props) {
-    if (!roofs.has(prop.kind) && !decks.has(prop.kind)) continue;
+    if (!decks.has(prop.kind)) continue;
     const { position, rotationY } = prop.transform;
     const w = Math.max(2, prop.size.x * scale), h = Math.max(2, prop.size.z * scale);
     ctx.save(); ctx.translate(mapX(position.x), mapY(position.z)); ctx.rotate(-rotationY);
-    ctx.fillStyle = decks.has(prop.kind) ? '#c9ab7a' : '#ae7658';
-    ctx.fillRect(-w / 2, -h / 2, w, h);
-    ctx.strokeStyle = '#584f43'; ctx.lineWidth = .75; ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = '#c9ab7a'; ctx.fillRect(-w / 2, -h / 2, w, h);
     ctx.restore();
+  }
+  for (const prop of island.props) {
+    if (!roofs.has(prop.kind)) continue;
+    const { position } = prop.transform;
+    const radius = Math.max(1.6, Math.min(4.6, Math.sqrt(prop.size.x * prop.size.z) * scale * .5));
+    ctx.beginPath(); ctx.arc(mapX(position.x), mapY(position.z), radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#b4684d'; ctx.fill();
+    ctx.strokeStyle = '#f3dfb4'; ctx.lineWidth = .8; ctx.stroke();
   }
   ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(236,245,211,.15)';
   for (let t = mapSize / 8; t < mapSize; t += mapSize / 8) {
