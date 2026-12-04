@@ -17,10 +17,16 @@ const wrap = THREE.MathUtils.euclideanModulo;
 // Whole days count from dawn. The fractional part drives the sky and shop hours.
 export const islandDays = (time: number): number => time / 480 + .09;
 
+// Night is eased so dusk and dawn pass at daytime speed; only deep night runs faster.
+const NIGHT_EDGE = (.5 / .72) * .28 / .5;
+function nightProgress(t: number): number {
+  return ((2 * NIGHT_EDGE - 2) * t + 3 - 3 * NIGHT_EDGE) * t * t + NIGHT_EDGE * t;
+}
+
 // One playable day lasts eight minutes. Give the daylight hours more play time.
 export function islandWeather(time: number, season: IslandSeason = 'summer'): IslandWeather {
   const clock = wrap(islandDays(time), 1);
-  const phase = clock < .72 ? .25 + .5 * clock / .72 : wrap(.75 + .5 * (clock - .72) / .28, 1);
+  const phase = clock < .72 ? .25 + .5 * clock / .72 : wrap(.75 + .5 * nightProgress((clock - .72) / .28), 1);
   // The front travels on its own clock, so rain can arrive at any hour.
   const front = wrap(time + 8, 187);
   const cloud = .29 + .68 * ease(front, 18, 56) * (1 - ease(front, 97, 148));
