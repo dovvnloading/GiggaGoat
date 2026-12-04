@@ -50,6 +50,11 @@ export function winterSurface(material: THREE.MeshToonMaterial, winter: { value:
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       if (uSnowCover > 0.0) {
         float up = clamp(vSnowUp, -1.0, 1.0);
+        #ifdef DOUBLE_SIDED
+        // A back face seen through a double-sided roof (its underside, a distant LOD shell)
+        // takes the side it shows, so it no longer flickers bare paint through the snow.
+        up *= faceDirection;
+        #endif
         vec2 p = vSnowWorld.xz;
         float bank = sin(dot(p, vec2(.15,.081)) + .9*sin(p.y*.13)) * .50
                    + sin(dot(p, vec2(-.39,.23))) * .28 + sin(dot(p, vec2(.8,.37))) * .16;

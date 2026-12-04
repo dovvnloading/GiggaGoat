@@ -169,6 +169,10 @@ export class GameView {
   private readonly cameraDirection = new THREE.Vector3();
   private readonly clearBoom = new THREE.Vector3();
   private readonly probeBoom = new THREE.Vector3();
+  private readonly sunDirection = new THREE.Vector3();
+  private readonly shadowFocus = new THREE.Vector3();
+  private readonly shadowAcross = new THREE.Vector3();
+  private readonly shadowRise = new THREE.Vector3();
   private obstructionFraming = 0;
   private readonly cameraAim = new THREE.Vector3();
   private cameraDistance = Infinity;
@@ -1263,8 +1267,22 @@ export class GameView {
     if (this.scene.fog) this.scene.fog.color.copy(this.world.fogColor);
     this.renderer.setClearColor(this.world.fogColor);
     this.updateCamera(alpha, sceneDt);
-    this.world.sun.position.setLength(145).add(this.cameraTarget);
-    this.world.sun.target.position.copy(this.cameraTarget);
+    // Move the shadow frame in whole texels across the light, so distant roofs and
+    // snow do not crawl and shimmer as the camera glides.
+    const sunDirection = this.sunDirection.copy(this.world.sun.position).normalize();
+    const shadowFocus = this.shadowFocus.copy(this.cameraTarget);
+    const shadowCamera = this.world.sun.shadow.camera;
+    const shadowTexel = (shadowCamera.right - shadowCamera.left) / Math.max(1, this.world.sun.shadow.mapSize.x);
+    const across = this.shadowAcross.set(0, 1, 0).cross(sunDirection);
+    if (across.lengthSq() > 1e-6 && shadowTexel > 0) {
+      across.normalize();
+      const rise = this.shadowRise.crossVectors(sunDirection, across);
+      const side = shadowFocus.dot(across), height = shadowFocus.dot(rise);
+      shadowFocus.addScaledVector(across, Math.round(side / shadowTexel) * shadowTexel - side)
+        .addScaledVector(rise, Math.round(height / shadowTexel) * shadowTexel - height);
+    }
+    this.world.sun.position.copy(sunDirection).multiplyScalar(145).add(shadowFocus);
+    this.world.sun.target.position.copy(shadowFocus);
     this.world.sun.target.updateMatrixWorld();
     const ball=this.game.physics.getInterpolatedTransform(this.game.midwayBall,alpha);
     this.vehicles.pinball.position.copy(ball.translation);this.vehicles.pinball.quaternion.copy(ball.rotation);
