@@ -192,6 +192,12 @@
 .gg-island-panel .gg-toy-catalog { grid-auto-rows: 114px; gap: 8px; }
 .gg-island-panel .gg-toy-card { grid-template-columns: 65px 1fr; padding: 2px 5px; border: 12px solid transparent; background: var(--gg-stat-art) var(--gg-frame-fit); }
 .gg-island-panel .gg-toy-card i { width: 60px; height: 60px; }
+/* Hover, focus and the chosen toy glow along the painted card, not a ring around its frame border. */
+.gg-island-panel .gg-toy-card:is(:hover,:focus-visible) {
+  outline: none; background: var(--gg-stat-art) var(--gg-frame-fit);
+  filter: brightness(1.14) drop-shadow(0 0 3px #ffda66);
+}
+.gg-island-panel .gg-toy-card[aria-pressed=true] { filter: drop-shadow(0 0 2px #ffd766) drop-shadow(0 0 5px #ffd766); }
 .gg-island-panel .gg-toy-card strong { font-size: 17px; }
 .gg-equipped { display: block; margin-top: 4px; color: #ffdf82; font-size: 12px; }
 .gg-shell[data-screen="settings"] .gg-island-panel { height: min(100%,clamp(490px,60vh,550px)); grid-template-rows: auto auto minmax(0,1fr) auto; }
