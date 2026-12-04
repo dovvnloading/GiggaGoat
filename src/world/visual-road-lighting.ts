@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_LOD } from './lod';
 import { copperClaw } from './copper-claw';
-import { fixtureGeometry } from './verge-lamp-art';
+import { BOOK_SWAP_OFFSET, fixtureGeometry } from './verge-lamp-art';
 import { FIXTURES, type LampStyle, type VergeLamp } from './verge-lamps';
 import type { IslandData, Vec3 } from './types';
 
@@ -119,7 +119,7 @@ function makeNotices(lamps: VergeLamp[], scale: number): THREE.Mesh | undefined 
   for (const l of lamps) {
     if (!l.ornament || (l.style !== 'village' && l.style !== 'works')) continue;
     const book = l.style === 'village';
-    const x = book ? 0.432 : 0.24,
+    const x = book ? 0.432 + BOOK_SWAP_OFFSET : 0.24,
       y = book ? 1.785 : 1.62,
       w = book ? 0.68 : 0.45,
       h = book ? 0.14 : 0.67;

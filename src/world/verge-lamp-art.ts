@@ -9,6 +9,9 @@ const ink = 0x284645,
   plank = 0xc28d58;
 type Point = [number, number, number];
 
+/** How far the village book cupboard stands out from its lamp pole, in metres before island scale. */
+export const BOOK_SWAP_OFFSET = 0.16;
+
 /** Build one indexed prototype per silhouette. Glass and painted metal share a draw. */
 export function fixtureGeometry(style: LampStyle | 'rail', ornament: boolean, distant = false): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
@@ -90,8 +93,8 @@ export function fixtureGeometry(style: LampStyle | 'rail', ornament: boolean, di
         style === 'works' ? 0xc38747 : style === 'market' ? 0x42756e : pole, 6);
       cone(x, y - (wide ? .065 : 0), 0, wide ? .27 : .22, .15, wide ? .17 : .4, cream, 6, true);
       if (ornament && style === 'village') {
-        box(.2, 1.55, 0, .41, .65, .7, plank);
-        for (const side of [-1, 1]) box(.22, 1.93, side * .206, .54, .063, .49, 0xa75042, side * .33);
+        box(.36, 1.55, 0, .41, .65, .7, plank);
+        for (const side of [-1, 1]) box(.38, 1.93, side * .206, .54, .063, .49, 0xa75042, side * .33);
       } else if (ornament && style === 'market') {
         rod([0, 2.7, 0], [.62, 2.82, 0], .037, brass);
         rod([.62, 2.82, 0], [.62, 2.28, 0], .022, ink);
@@ -199,20 +202,23 @@ export function fixtureGeometry(style: LampStyle | 'rail', ornament: boolean, di
       }
     }
     if (ornament && style === 'village') {
-      // An open book exchange: pitched red roof, inset back, shelf and coloured spines.
-      box(0.14, 1.53, 0, 0.3, 0.66, 0.7, cedar);
-      box(0.31, 1.52, 0, 0.055, 0.45, 0.59, 0x493f3d);
-      for (const z of [-0.34, 0.34]) box(0.28, 1.53, z, 0.38, 0.66, 0.065, plank);
-      box(0.28, 1.27, 0, 0.4, 0.065, 0.72, plank);
+      // An open book exchange: pitched red roof, inset back, shelf and coloured spines. It stands
+      // off the pole on two iron straps (BOOK_SWAP_OFFSET) instead of being sunk into it.
+      const o = BOOK_SWAP_OFFSET;
+      for (const h of [1.33, 1.72]) box(0.08 + o / 2, h, 0, 0.16 + o, 0.05, 0.1, iron);
+      box(0.14 + o, 1.53, 0, 0.3, 0.66, 0.7, cedar);
+      box(0.31 + o, 1.52, 0, 0.055, 0.45, 0.59, 0x493f3d);
+      for (const z of [-0.34, 0.34]) box(0.28 + o, 1.53, z, 0.38, 0.66, 0.065, plank);
+      box(0.28 + o, 1.27, 0, 0.4, 0.065, 0.72, plank);
       const spines = [0x53807d, 0xbc5f49, 0xd9ab62, 0x657d95, 0xa65452];
       spines.forEach((color, i) => {
         const h = 0.2 + (i % 3) * 0.055,
           z = -0.23 + i * 0.099;
-        box(0.35, 1.31 + h / 2, z, 0.18, h, 0.076, color);
-        box(0.446, 1.36, z, 0.013, 0.021, 0.051, cream);
+        box(0.35 + o, 1.31 + h / 2, z, 0.18, h, 0.076, color);
+        box(0.446 + o, 1.36, z, 0.013, 0.021, 0.051, cream);
       });
-      for (const side of [-1, 1]) box(0.22, 1.93, side * 0.206, 0.54, 0.063, 0.49, 0xa75042, side * 0.33);
-      box(0.39, 1.785, 0, 0.075, 0.15, 0.7, cream);
+      for (const side of [-1, 1]) box(0.22 + o, 1.93, side * 0.206, 0.54, 0.063, 0.49, 0xa75042, side * 0.33);
+      box(0.39 + o, 1.785, 0, 0.075, 0.15, 0.7, cream);
     }
     if (ornament && style === 'market') {
       // A suspended flower basket beneath the brass return arm.

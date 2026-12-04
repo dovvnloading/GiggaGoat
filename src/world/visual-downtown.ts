@@ -321,13 +321,16 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
   scatter('bread', -12.85, 32.8, 2.7, 2.05, 1.2, Math.PI / 2);
   scatter('produce', 20.3, 51.2, 2.2, 1.85, 1.2, -Math.PI / 2);
   scatter('clothes', 12.65, 40.5, 2.2, 2.4, 1.5, -Math.PI / 2);
-  for (const dz of [5, 22]) {
-    scatter('cone', -2.1, dz, 0.45, 0.7, 0.45);
-    scatter('cone', 2.2, dz + 1.4, 0.45, 0.7, 0.45);
+  // Cones stand in the gutter along the kerb (the street is 9.1 m wide), coning off drain works
+  // instead of sitting in the middle of the traffic lanes.
+  for (const [side, dz] of [[-1, 5], [1, 22]] as const) {
+    scatter('cone', side * 4.05, dz, 0.45, 0.7, 0.45);
+    scatter('cone', side * 4.05, dz + 1.6, 0.45, 0.7, 0.45);
   }
-  // Both garlands cross the street with their tops 8 m above the pavement.
-  for (const dz of [-14, 6])
-    scatter('lights', 0, dz, 27, 1.4, 0.12, 0,
+  // Both garlands cross the street with their tops 8 m above the pavement, strung between the
+  // 8 m street lamps at x = ±10.8 so neither end hangs in mid-air.
+  for (const dz of [-7, 23])
+    scatter('lights', 0, dz, 21.4, 1.4, 0.12, 0,
       gridSample(island, centre.x, centre.z + dz * scale) + (8 - 1.4 / 2) * scale);
   return plan;
 }
