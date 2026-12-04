@@ -349,9 +349,9 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
   place('bunting', -11.3, -20, 18.37, 1.5, 0.22, {
     ...pennants, centreY: deckY + 3.25 * scale,
   });
-  // The short strands tie into the visible 1.25 m balustrade posts.
+  // The short strands span a whole 8 m balustrade panel, so each end ties into a 1.25 m post.
   for (const z of [-25, -9]) {
-    place('bunting', -13.08, z, 7.6, .7, 0.16, {
+    place('bunting', -13.08, z, 8.0, .7, 0.16, {
       ...pennants, centreY: deckY + .94 * scale,
     });
   }
