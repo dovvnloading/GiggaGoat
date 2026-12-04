@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { IslandData, Vec3 } from './types';
 import { DOWNTOWN_MODELS, makeDowntownPlacements } from './visual-downtown';
 import { bakeLibraryGeometry } from './visual-hoofington';
@@ -50,18 +51,19 @@ const FINIAL_TOP = .958, TOP_POOL = .877;
 const JET_COUNT = 112, PLUME_COUNT = 48;
 
 type Uniform = { value: number };
-const WATER_VERTEX = `varying vec2 vXZ;
+const WATER_VERTEX = `attribute float edge;
+varying vec2 vXZ; varying float vEdge;
 void main() {
-  vXZ = position.xz;
+  vXZ = position.xz; vEdge = edge;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
-const WATER_FRAGMENT = `uniform float time; uniform float brightness; uniform float edge;
-varying vec2 vXZ;
+const WATER_FRAGMENT = `uniform float time; uniform float brightness;
+varying vec2 vXZ; varying float vEdge;
 void main() {
   float r = length(vXZ);
   float rings = .5 + .5 * sin(r * 90.0 - time * 3.2);
   float weave = (.5 + .5 * sin(vXZ.x * 61.0 + time * 1.3)) * (.5 + .5 * sin(vXZ.y * 57.0 - time * 1.1));
-  vec3 colour = mix(vec3(.16, .47, .56), vec3(.42, .78, .82), .35 * rings + .3 * smoothstep(edge * .7, edge, r));
+  vec3 colour = mix(vec3(.16, .47, .56), vec3(.42, .78, .82), .35 * rings + .3 * smoothstep(vEdge * .7, vEdge, r));
   colour += vec3(.85, .97, 1.0) * pow(weave, 5.0) * .6;
   gl_FragColor = vec4(colour * brightness, .84);
   #include <tonemapping_fragment>
@@ -92,46 +94,39 @@ function fountainCentrepiece(fountain: NonNullable<DowntownLifeAnchors['fountain
   root.name = 'downtown-fountain-centrepiece';
   root.position.set(fountain.position.x, fountain.position.y, fountain.position.z);
   root.scale.setScalar(fountain.scale);
-  const stone = new THREE.MeshStandardMaterial({ color: 0xd8cebd, roughness: .86, metalness: 0 });
-  materials.add(stone);
-  const solid = (geometry: THREE.BufferGeometry, name: string) => {
-    geometries.add(geometry);
-    const mesh = new THREE.Mesh(geometry, stone);
-    mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = true;
+  // One draw each for stone, still water and falling sheets keeps the street draw budget.
+  const add = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string, order = 0) => {
+    const geometry = mergeGeometries(parts)!;
+    for (const part of parts) part.dispose();
+    geometries.add(geometry); materials.add(material);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name; mesh.renderOrder = order;
     root.add(mesh);
+    return mesh;
   };
-  solid(new THREE.LatheGeometry(COLUMN_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 48),
-    'fountain-carved-column');
-  // Rounded lips soften the kit's square-cut basin rim and cup edge.
-  solid(new THREE.TorusGeometry(.9625, .042, 10, 96).rotateX(Math.PI / 2).translate(0, .28, 0), 'fountain-basin-lip');
-  solid(new THREE.TorusGeometry(.335, .052, 10, 48).rotateX(Math.PI / 2).translate(0, .48, 0), 'fountain-cup-lip');
-  const pool = (inner: number, outer: number, y: number, name: string) => {
+  const stone = add([
+    new THREE.LatheGeometry(COLUMN_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 48),
+    // Rounded lips soften the kit's square-cut basin rim and cup edge.
+    new THREE.TorusGeometry(.9625, .042, 10, 96).rotateX(Math.PI / 2).translate(0, .28, 0),
+    new THREE.TorusGeometry(.335, .052, 10, 48).rotateX(Math.PI / 2).translate(0, .48, 0),
+  ], new THREE.MeshStandardMaterial({ color: 0xd8cebd, roughness: .86, metalness: 0 }), 'fountain-carved-column');
+  stone.castShadow = true; stone.receiveShadow = true;
+  const pool = (inner: number, outer: number, y: number) => {
     const geometry = new THREE.RingGeometry(inner, outer, 64, 1).rotateX(-Math.PI / 2).translate(0, y, 0);
-    const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
-      uniforms: { time, brightness, edge: { value: outer } },
-      vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT });
-    geometries.add(geometry); materials.add(material);
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = name; mesh.renderOrder = 1;
-    root.add(mesh);
+    const count = geometry.getAttribute('position').count;
+    geometry.setAttribute('edge', new THREE.BufferAttribute(new Float32Array(count).fill(outer), 1));
+    return geometry;
   };
-  pool(.385, .93, .146, 'fountain-basin-water');
-  pool(.13, .284, .383, 'fountain-cup-water');
-  pool(.055, .232, .722, 'fountain-bowl-water');
-  pool(.03, .132, TOP_POOL, 'fountain-crown-water');
+  add([pool(.385, .93, .146), pool(.13, .284, .383), pool(.055, .232, .722), pool(.03, .132, TOP_POOL)],
+    new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time, brightness },
+      vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT }), 'fountain-pool-water', 1);
   // Each bowl overflows as a thin moving sheet into the water below it.
-  const sheet = (top: number, bottom: number, from: number, to: number, name: string) => {
-    const geometry = new THREE.CylinderGeometry(top, bottom, from - to, 48, 1, true).translate(0, (from + to) / 2, 0);
-    const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { time, brightness }, vertexShader: SHEET_VERTEX, fragmentShader: SHEET_FRAGMENT });
-    geometries.add(geometry); materials.add(material);
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = name; mesh.renderOrder = 2;
-    root.add(mesh);
-  };
-  sheet(.153, .17, .874, .722, 'fountain-crown-overflow');
-  sheet(.264, .278, .72, .383, 'fountain-bowl-overflow');
-  sheet(.39, .45, .48, .146, 'fountain-cup-overflow');
+  const sheet = (top: number, bottom: number, from: number, to: number) =>
+    new THREE.CylinderGeometry(top, bottom, from - to, 48, 1, true).translate(0, (from + to) / 2, 0);
+  add([sheet(.153, .17, .874, .722), sheet(.264, .278, .72, .383), sheet(.39, .45, .48, .146)],
+    new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { time, brightness }, vertexShader: SHEET_VERTEX, fragmentShader: SHEET_FRAGMENT }),
+    'fountain-overflow-sheets', 2);
   return root;
 }
 
