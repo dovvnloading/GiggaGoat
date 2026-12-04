@@ -110,7 +110,8 @@ function fountainCentrepiece(fountain: NonNullable<DowntownLifeAnchors['fountain
     new THREE.TorusGeometry(.9625, .042, 10, 96).rotateX(Math.PI / 2).translate(0, .28, 0),
     new THREE.TorusGeometry(.335, .052, 10, 48).rotateX(Math.PI / 2).translate(0, .48, 0),
   ], new THREE.MeshStandardMaterial({ color: 0xd8cebd, roughness: .86, metalness: 0 }), 'fountain-carved-column');
-  stone.castShadow = true; stone.receiveShadow = true;
+  // Receives the square's shadows; casting would add a pass draw at every street camera.
+  stone.receiveShadow = true;
   const pool = (inner: number, outer: number, y: number) => {
     const geometry = new THREE.RingGeometry(inner, outer, 64, 1).rotateX(-Math.PI / 2).translate(0, y, 0);
     const count = geometry.getAttribute('position').count;
