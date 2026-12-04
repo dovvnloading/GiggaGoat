@@ -284,7 +284,13 @@ export function buildSkyVisuals(): SkyVisuals {
     uniforms.uSun.value.copy(direction);
     sun.position.copy(direction).multiplyScalar(900);
     sun.visible = altitude > -0.07;
-    cloudMaterial.opacity = (0.18 + daylight * 0.76) * (1 - .82 * storm);
+    // Fair-weather puffs give way to the storm deck: rain clears them fully rather than leaving
+    // bright cumulus floating over a grey sky.
+    const overcast = Math.max(storm, THREE.MathUtils.smoothstep(weather?.rain ?? 0, 0, .35));
+    cloudMaterial.opacity = (0.18 + daylight * 0.76) * (1 - overcast);
+    group.children.forEach(child => {
+      if (child.name.startsWith('puffy-cloud-banks-')) child.visible = cloudMaterial.opacity > .02;
+    });
     cloudMaterial.color.setHex(golden > 0.32 ? 0xffcdb6 : 0xffffff);
     if (weather) {
       cloudMaterial.color.lerp(stormCloudColor, storm * .74);

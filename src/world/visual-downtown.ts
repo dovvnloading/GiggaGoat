@@ -476,7 +476,7 @@ export function buildDowntownVisuals(
           visible.filter(p => p.model === 'lamp'), lampModel, island.size, destroyedProps) : null;
         if (disposed) { lanterns?.dispose(); return; }
         if (lanterns) group.add(lanterns.group);
-        streetFacades = instanceStreetFacades(visible, models, group, island.size / 600, DOWNTOWN_MODELS, night);
+        streetFacades = instanceStreetFacades(visible, models, group, island.size / 600, DOWNTOWN_MODELS, night, winter);
         const facades = streetFacades.drawn;
         const staticPlan = visible.filter(p => p.model !== 'lamp' && !facades.has(p));
         const ranges: BakedPlacement<DowntownModel>[] = [];

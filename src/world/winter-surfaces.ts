@@ -63,7 +63,11 @@ export function winterSurface(material: THREE.MeshToonMaterial, winter: { value:
         diffuseColor.rgb = mix(diffuseColor.rgb, rockLuma*vec3(.76,.84,.96), .72);` :
         kind === 'foliage' ? `diffuseColor.rgb *= vec3(.51,.57,.67);
         crust = .93*smoothstep(.07,.68,up+bank*.21);` :
-        `crust = .94*smoothstep(.20,.76,up+bank*.14);`}
+        // Baked districts mix leaves with roofs and walls: green-dominant paint takes the foliage
+        // treatment (wintry tone, powder over the canopy) instead of a white cap on summer green.
+        `float leafy = smoothstep(.035,.15,diffuseColor.g - max(diffuseColor.r,diffuseColor.b));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(.51,.57,.67), leafy);
+        crust = mix(.94*smoothstep(.20,.76,up+bank*.14), .93*smoothstep(.07,.68,up+bank*.21), leafy);`}
         ${trailPowder ? 'crust = max(crust, .96 * (1.0-smoothstep(.18,1.32,vBankDepth+bank*.16)));' : ''}
         ${kind === 'terrain' || trailPowder ? powderDetail : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb,powder, clamp(crust,0.0,.975));
