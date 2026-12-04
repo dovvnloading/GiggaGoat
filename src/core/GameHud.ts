@@ -1066,7 +1066,9 @@ export class GameHud {
     const label=ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
       game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
     if (this.boardCopy.textContent !== label) this.boardCopy.textContent = label;
-    this.setPointerLockHint(pointerLocked, boardInRange || dinner, device, pointerLockUnavailable, runningGig, lookHintNeeded && !cart && !ride && !game.prizes?.active);
+    // One prompt pill at a time: any interaction prompt (board, mail, ride station,
+    // driver, town) stands in for the look hint until it clears.
+    this.setPointerLockHint(pointerLocked, !this.board.hidden, device, pointerLockUnavailable, runningGig, lookHintNeeded && !cart && !ride && !game.prizes?.active);
     this.debug.hidden = !debugVisible;
     if (debugVisible) this.debug.textContent = 'F3 · PERFORMANCE\n' +
       'FPS: ' + (perf?.fps ?? fps).toFixed(0) + '\n' +

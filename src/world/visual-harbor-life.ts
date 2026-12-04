@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { boardwalkBerths } from './boardwalk';
 import { kitShape } from './kit-preview';
 import { gridSample } from './terrain';
 import type { IslandData, Vec2 } from './types';
@@ -22,17 +23,26 @@ export function harborPassages(island: IslandData): Passage[] {
   const pier = island.props.find(p => p.kind === 'pier' && p.poiId === 'baa-ardwalk');
   const cape = island.pois.find(p => p.id === 'old-lighthouse');
   const obstacles = island.props.filter(p => ['pier', 'dock', 'platform', 'shipwreck', 'scaffold'].includes(p.kind));
+  // The runabout and the floatplane (10.4 m upper wing) wait at their berths
+  // off the pier; a passage through either mooring sails through the craft.
+  const moored = boardwalkBerths(island).map(berth => ({
+    x: berth.home.x, z: berth.home.z, radius: (berth.side > 0 ? 6.2 : 3.6) * scale,
+  }));
   const passages: Passage[] = [];
   const add = (center: Vec2, model: BoatModel, side: number,
     dx: number, dz: number, rx: number, rz: number, period: number, phase: number) => {
     const length = (model === 'harborSailboat' ? 7.4 : 7) * scale;
-    for (const shift of [0, 7, 15, 24, 34]) {
+    // Prefer a loop clear of the moored craft; keep the old placement if no
+    // offshore shift has deep enough water.
+    for (const avoidMoored of [true, false]) for (const shift of [0, 7, 15, 24, 34]) {
       const x = center.x + (dx + side * shift) * scale, z = center.z + dz * scale;
       const radiusX = rx * scale, radiusZ = rz * scale;
       const clear = Array.from({ length: 32 }, (_, i) => i / 32 * TURN).every(angle => {
         const atX = x + Math.cos(angle) * radiusX, atZ = z + Math.sin(angle) * radiusZ;
         const room = length * .64;
         if (gridSample(island, atX, atZ) > island.seaLevel - 1.15 * scale) return false;
+        if (avoidMoored && moored.some(craft =>
+          Math.hypot(atX - craft.x, atZ - craft.z) < craft.radius + room)) return false;
         return obstacles.every(p => {
           const { position, rotationY } = p.transform;
           const c = Math.cos(rotationY), s = Math.sin(rotationY);

@@ -108,11 +108,14 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
   for (const [x, z, length, yaw] of pickets) {
     site(farm, 'fence', x, z, length, 1.85, .35, { yaw, breakable: true });
   }
-  for (const [x, z] of [[-8.65, 1.3], [8.8, 21.5], [-11, 30.2]] as const) {
+  // The south seat stands 0.6 m in from the x -11.6 picket line, so its planters
+  // (outer face 0.9 m behind the bench line) clear the pickets instead of
+  // straddling them. Planters stand 12 cm off the 2 m bench's ends.
+  for (const [x, z] of [[-8.65, 1.3], [8.8, 21.5], [-10.4, 30.2]] as const) {
     site(farm, 'bench', x, z, 2, .95, .75, {
       id: 'hoofington-verge-seating-' + z, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, color: 0xa27a58,
     });
-    for (const end of [-1, 1]) site(farm, 'planter', x + Math.sign(x) * .3, z + end * 1.56, 1.2, .94, 1.2, {
+    for (const end of [-1, 1]) site(farm, 'planter', x + Math.sign(x) * .3, z + end * 1.72, 1.2, .94, 1.2, {
       id: 'hoofington-verge-planter-' + z + '-' + end, color: 0xd7ad78,
     });
   }

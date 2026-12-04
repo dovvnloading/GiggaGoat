@@ -60,11 +60,21 @@ function flowerGeometry(palette: typeof palettes[number], detailed: boolean): TH
   };
   panel(new THREE.Vector3(.025, .29, 0), .83, .50, .124, .21, .09, 0x426a42, 0x91a756);
   panel(new THREE.Vector3(.041, .44, 0), 3.72, .41, .101, .18, .15, 0x3d6940, 0x8aa451);
+  const petalStart = positions.length;
   for (let i = 0; i < palette.count; i++) {
     const angle = i * Math.PI * 2 / palette.count;
     const origin = new THREE.Vector3(.115 + .045 * Math.cos(angle), .875, .045 * Math.sin(angle));
     panel(origin, angle + .12, .33 + .022 * Math.cos(i * 2.4),
       palette.width, .022 + .028 * Math.sin(i * 3.2), .078, palette.base, palette.tip);
+  }
+  // Nod each rosette 35 degrees out over its curved stalk. A level rosette is
+  // edge-on from street height, so the bed read as dark stakes with flat heads.
+  // The heart, where pollinators land, stays put.
+  const nodCos = Math.cos(-.62), nodSin = Math.sin(-.62);
+  for (let i = petalStart; i < positions.length; i += 3) {
+    const x = positions[i]! - .115, y = positions[i + 1]! - .9;
+    positions[i] = .115 + x * nodCos - y * nodSin;
+    positions[i + 1] = .9 + x * nodSin + y * nodCos;
   }
   const surfaces = new THREE.BufferGeometry();
   surfaces.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

@@ -297,8 +297,10 @@ export function buildBaaardwalk(island: IslandData): PropDescriptor[] {
   // moves to the neighbouring full panel instead of floating in the opening.
   for (const side of [-1, 1]) for (const panel of [-25, 7, 39]) {
     const z = BERTH_ROWS.some(berth => side === berth.side && panel === berth.along) ? panel - 8 : panel;
-    place('life-ring', side * 12.8, z, 0.9, 0.9, 0.2, {
-      centreY: deckY + 0.9 * scale, yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2,
+    // A 0.72 m ring hung at 0.8 m sits inside the 1.25 m balustrade instead of
+    // a goat-height 0.9 m ring standing proud of the top rail.
+    place('life-ring', side * 12.8, z, 0.72, 0.72, 0.16, {
+      centreY: deckY + 0.8 * scale, yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2,
       collidable: false, lickable: false, climbable: false,
     });
   }

@@ -69,10 +69,18 @@ export class PartySession {
     const center = mode === 'king-of-the-peak' ? arena.summit :
       mode === 'hay-heist' ? arena.barns[0]!.position :
         this.game.island.pois.find(p => p.id === 'hoofington')!.center;
-    const playerHeading = mode === 'hay-heist' ? 0 : undefined;
     const playerStart = mode === 'hay-heist'
       ? { x: center.x - 1.8 * scale, z: center.z + 4 * scale }
       : { x: center.x - 4, z: center.z + 4 };
+    // Open free-for-all rounds facing the herd's ring instead of whatever
+    // heading free roam left, so the bots are on screen at the countdown.
+    // forward() of the resulting steering heading points from the start to the centre.
+    // A flipped or sprawled player keeps their pose (and gets up as usual), so
+    // only a goat already standing roughly upright is turned.
+    const tilt = this.game.goat.torso.rotation();
+    const standing = 1 - 2 * (tilt.x * tilt.x + tilt.z * tilt.z) > .5;
+    const playerHeading = mode === 'hay-heist' ? 0 : standing
+      ? Math.atan2(playerStart.x - center.x, playerStart.z - center.z) : undefined;
     const botSize = .6;
     const roster = Array.from({ length: count }, (_, i) => {
       const id = 'bot-' + (i + 1);

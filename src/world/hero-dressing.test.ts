@@ -160,8 +160,8 @@ describe('hero placements on Billy Isle', () => {
       expect(p.transform.position.x).toBeCloseTo(centre.x + side * 12.8 * scale, 5);
       expect(p.transform.position.z).toBeCloseTo(centre.z + (z + shoreShift) * scale, 5);
       expect(p.transform.position.y).toBeCloseTo(
-        pier.transform.position.y + pier.size.y / 2 + 0.9 * scale, 5);
-      expect(p.size).toEqual({ x: 0.9 * scale, y: 0.9 * scale, z: 0.2 * scale });
+        pier.transform.position.y + pier.size.y / 2 + 0.8 * scale, 5);
+      expect(p.size).toEqual({ x: 0.72 * scale, y: 0.72 * scale, z: 0.16 * scale });
       expect(p.transform.rotationY).toBe(side > 0 ? -Math.PI / 2 : Math.PI / 2);
       // Clear of the balustrade (walkway face at 12.95 m) and the grey edge rail beyond it.
       expect(Math.abs((p.transform.position.x - centre.x) / scale) + .1).toBeLessThan(12.95);
