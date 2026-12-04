@@ -406,8 +406,10 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
             const deltaX = Math.abs(prop.transform.position.x - point.x);
             const deltaZ = Math.abs(prop.transform.position.z - point.z);
             if (prop.kind === 'platform') {
-              return deltaX < (prop.size.x + width * scale) / 2 + .5 * scale &&
-                deltaZ < (prop.size.z + depth * scale) / 2 + .5 * scale;
+              // A clear walk between the two decks: at half a metre apart their
+              // different heights read as one deck stacked through the other.
+              return deltaX < (prop.size.x + width * scale) / 2 + 2.5 * scale &&
+                deltaZ < (prop.size.z + depth * scale) / 2 + 2.5 * scale;
             }
             return Math.hypot(deltaX, deltaZ) < radius + scale;
           })) continue;
