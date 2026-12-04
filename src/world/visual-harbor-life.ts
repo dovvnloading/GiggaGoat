@@ -32,14 +32,17 @@ export function harborPassages(island: IslandData): Passage[] {
   const add = (center: Vec2, model: BoatModel, side: number,
     dx: number, dz: number, rx: number, rz: number, period: number, phase: number) => {
     const length = (model === 'harborSailboat' ? 7.4 : 7) * scale;
-    for (const shift of [0, 7, 15, 24, 34]) {
+    // Prefer a loop clear of the moored craft; keep the old placement if no
+    // offshore shift has deep enough water.
+    for (const avoidMoored of [true, false]) for (const shift of [0, 7, 15, 24, 34]) {
       const x = center.x + (dx + side * shift) * scale, z = center.z + dz * scale;
       const radiusX = rx * scale, radiusZ = rz * scale;
       const clear = Array.from({ length: 32 }, (_, i) => i / 32 * TURN).every(angle => {
         const atX = x + Math.cos(angle) * radiusX, atZ = z + Math.sin(angle) * radiusZ;
         const room = length * .64;
         if (gridSample(island, atX, atZ) > island.seaLevel - 1.15 * scale) return false;
-        if (moored.some(craft => Math.hypot(atX - craft.x, atZ - craft.z) < craft.radius + room)) return false;
+        if (avoidMoored && moored.some(craft =>
+          Math.hypot(atX - craft.x, atZ - craft.z) < craft.radius + room)) return false;
         return obstacles.every(p => {
           const { position, rotationY } = p.transform;
           const c = Math.cos(rotationY), s = Math.sin(rotationY);
