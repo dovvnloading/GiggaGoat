@@ -53,7 +53,8 @@ export class ComboPopText {
         transparent: true,
         opacity: 0,
         depthWrite: false,
-        depthTest: false,
+        // Buildings between the camera and the goat hide the sticker instead of wearing it.
+        depthTest: true,
         toneMapped: false,
       });
       const sprite = new THREE.Sprite(material);
