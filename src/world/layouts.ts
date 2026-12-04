@@ -202,8 +202,9 @@ export function populateProps(island: IslandData, rng: SeededRandom): PropDescri
   props.push(...buildRooftopCourse(byId.get(city)!.center, scale, props));
   site(city, 'tower', 39, -38, 8, 27, 8, { color: 0x95b4d8 });
   // The two shop entrances have clear cross-street views of their marquees.
+  // The west lamp at -22 stood square in front of the Goatflix doors; it moves into the gap to the cafe.
   for (const z of [-37, -22, -7, 3.5, 23, 43]) for (const side of [-1, 1]) {
-    site(city, 'lamp', side * 10.8, z, 0.6, 8, 0.6,
+    site(city, 'lamp', side * 10.8, side < 0 && z === -22 ? -27 : z, 0.6, 8, 0.6,
       { shape: 'cylinder', breakable: true });
   }
   for (let i = 0; i < 14; i++) {
