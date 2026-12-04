@@ -4,7 +4,7 @@ import { gridSample, segmentProjection, terrainFaceHeight } from '../world/terra
 import { boardwalkBerths } from '../world/boardwalk';
 import { LANTERN_HEIGHT } from '../world/lantern';
 import { MIDWAY, midwayIds, isMidway, MidwayDrive, midwayFooting, rideRotation, type MidwayId } from './MidwayRides';
-import { add, rotate, V } from '../physics/math';
+import { add, rotate, V, type Quat } from '../physics/math';
 import type { StuntSound } from './StuntGear';
 import type { PlayerIntent } from './Game';
 import { TravelTrials, type TrialBests } from './TravelTrials';
@@ -48,7 +48,28 @@ export interface Craft {
   vertical: number;
   bank: number;
   pitch: number;
+  /** Swell roll and heave of an occupied boat, simulated so the rider moves with the hull. */
+  sway?: number;
+  bob?: number;
 }
+/** A craft's drawable state. `pose()` blends the last two fixed ticks, like ragdoll interpolation. */
+export interface CraftPose {
+  position: Vec3;
+  heading: number;
+  pitch: number;
+  bank: number;
+  lift: number;
+  scale: number;
+  sway: number;
+  bob: number;
+}
+const poseOf = (c: Craft): CraftPose => ({
+  position: { ...c.position }, heading: c.heading, pitch: c.pitch, bank: c.bank,
+  lift: c.lift ?? 0, scale: c.scale ?? 1, sway: c.sway ?? 0, bob: c.bob ?? 0,
+});
+/** Hull, chassis or basket orientation, including any boat swell. */
+export const craftRotation = (c: Craft | CraftPose): Quat =>
+  rideRotation({ heading: c.heading, pitch: c.pitch, bank: c.bank - (c.sway ?? 0) });
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
 const approach = (n: number, goal: number, step: number) => n + clamp(goal - n, -step, step);
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -76,8 +97,11 @@ export class IslandTravel {
   readonly cableLift: number;
   active: Ride | null = null;
   cableT = 0;
+  /** Counts warps of the occupied craft (a splashdown return), so the rider can snap with it. */
+  warps = 0;
   private cableGoal = 1;
   private readonly moored: Partial<Record<Ride, Vec3>> = {};
+  private readonly previous = {} as Record<Ride, CraftPose>;
   private note = '';
   private noteUntil = 0;
   private readonly cell = 12;
@@ -235,6 +259,44 @@ export class IslandTravel {
       );
     }
     this.cableLift = lift;
+    for (const id of rideIds) this.settle(this.craft[id]);
+  }
+
+  /** Forget a craft's motion history after a warp, so it is not drawn sliding from its old spot. */
+  private settle(c: Craft): void {
+    this.previous[c.kind] = poseOf(c);
+  }
+
+  /**
+   * Drawable pose between the previous and latest fixed ticks. The rider's ragdoll bodies are
+   * interpolated with the same alpha, so vehicle, rider and ride camera move as one.
+   */
+  pose(id: Ride, alpha: number): CraftPose {
+    const c = this.craft[id], from = this.previous[id], to = poseOf(c);
+    const t = clamp(alpha, 0, 1);
+    if (t >= 1) return to;
+    const mix = (a: number, b: number) => a + (b - a) * t;
+    // Keep the latest heading's winding so callers can difference headings between frames.
+    const turn = Math.atan2(Math.sin(c.heading - from.heading), Math.cos(c.heading - from.heading));
+    return {
+      position: {
+        x: mix(from.position.x, to.position.x),
+        y: mix(from.position.y, to.position.y),
+        z: mix(from.position.z, to.position.z),
+      },
+      heading: c.heading - turn * (1 - t),
+      pitch: mix(from.pitch, to.pitch),
+      bank: mix(from.bank, to.bank),
+      lift: mix(from.lift, to.lift),
+      scale: mix(from.scale, to.scale),
+      sway: mix(from.sway, to.sway),
+      bob: mix(from.bob, to.bob),
+    };
+  }
+
+  /** Orientation of the occupied craft. The rider's ragdoll is carried in this frame. */
+  riderRotation(): Quat {
+    return craftRotation(this.craft[this.active!]);
   }
 
   private top(x: number, z: number, r: number, ceiling = Infinity): number {
@@ -345,7 +407,9 @@ export class IslandTravel {
     delete this.moored[id];
     this.active = id;
     c.speed = c.vertical = c.pitch = c.bank = 0;
+    c.sway = c.bob = 0;
     this.parkWheels(c);
+    this.settle(c);
     this.note = '';
   }
   seat(): Vec3 {
@@ -355,7 +419,10 @@ export class IslandTravel {
       const seat=add(c.position,rotate(rideRotation(c),V(0,MIDWAY[c.kind].seat*scale,0)));
       seat.y+=(c.lift ?? 0)*scale;return seat;
     }
-    return { ...c.position, y: c.position.y + seatHeight[c.kind] };
+    // The footplate turns with the hull: a banking plane carries its pilot through the turn.
+    const seat = add(c.position, rotate(craftRotation(c), V(0, seatHeight[c.kind], 0)));
+    seat.y += c.bob ?? 0;
+    return seat;
   }
   instruments(): string {
     if (!this.active) return '';
@@ -431,11 +498,14 @@ export class IslandTravel {
     if (!this.active) return 0;
     const c = this.craft[this.active],
       p = c.position;
+    this.settle(c);
     if(isMidway(c.kind)){
       this.midway.tick(c.kind,c,dt,input,sea,time,this.island.size*.71,this.terrain,this.obstacle,this.sound);
       if(c.kind!=='duck' && c.position.y<=sea+.04 && this.terrain(c.position.x,c.position.z)<sea-.18){
         Object.assign(c.position,c.home);c.heading=c.homeHeading;c.lift=c.speed=c.bank=c.pitch=c.vertical=0;
         this.parkWheels(c);
+        this.settle(c);
+        this.warps++;
         this.midway.reset();this.say('Splashdown! Back at '+MIDWAY[c.kind].port,time);
       }
       return 0;
@@ -509,6 +579,11 @@ export class IslandTravel {
     const groundBelow = blocked ? ground : terrain;
     const below = Math.max(sea, groundBelow, c.kind === 'boat' ? -Infinity : roof);
     p.y = c.kind === 'boat' ? sea : clamp(p.y + c.vertical * dt, below, (165 * this.island.size) / 600);
+    if (c.kind === 'boat') {
+      // Swell is part of the simulated hull pose, so the seated rider rolls and heaves with it.
+      c.sway = Math.sin(time * 1.7) * 0.025;
+      c.bob = Math.sin(time * 1.7) * 0.06;
+    }
     if (p.y <= below + 0.01 && c.vertical < 0) {
       c.vertical = 0;
       c.pitch = 0;
@@ -584,7 +659,9 @@ export class IslandTravel {
       if (c.kind === 'tram') this.cableT = 0;
     }
     c.speed = c.vertical = c.bank = c.pitch = 0;
+    c.sway = c.bob = 0;
     this.parkWheels(c);
+    this.settle(c);
     return { ...exit };
   }
 }
