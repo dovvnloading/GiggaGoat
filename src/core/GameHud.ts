@@ -143,10 +143,10 @@ const CSS = `
 /* The sprite ribbon reaches below the CURRENT GIG text box (~43% of the art).
    Start the live copy below that painted edge while keeping room above the footer. */
 .gg-gig-paper{position:absolute;left:20.5%;right:10%;top:47%;bottom:20%;display:flex;flex-direction:column;align-items:stretch;gap:1px;min-width:0;min-height:0;color:#4e312b;text-shadow:none}
-.gg-gig-title{flex:0 0 auto;font-size:clamp(11px,.84vw,15px);font-weight:1000;line-height:1.12;text-transform:uppercase;letter-spacing:.2px;color:#a55c30;margin:0;min-width:0;overflow-wrap:anywhere}
-.gg-gig-task{flex:0 1 auto;min-height:0;min-width:0;font-size:clamp(13px,1.04vw,18px);line-height:1.13;font-weight:1000;margin:0;overflow-wrap:anywhere}
-.gg-gig-detail{flex:0 0 auto;min-width:0;font-size:clamp(11px,.76vw,14px);line-height:1.12;color:#93543e;overflow-wrap:anywhere;white-space:normal}
-.gg-gig-footer{position:absolute;left:20%;right:12%;bottom:9%;height:10%;display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;color:#4e312b;font-family:inherit;font-weight:900;font-size:clamp(11px,.76vw,13px);white-space:nowrap;opacity:1;filter:none;transform:none;text-shadow:none}
+.gg-gig-title{flex:0 0 auto;font-size:clamp(9px,.77vw,13px);font-weight:1000;line-height:1.04;text-transform:uppercase;letter-spacing:.2px;color:#a55c30;margin:0;min-width:0;overflow-wrap:anywhere}
+.gg-gig-task{flex:0 1 auto;min-height:0;min-width:0;font-size:clamp(11px,.98vw,16px);line-height:1.06;font-weight:1000;margin:0;overflow-wrap:anywhere}
+.gg-gig-detail{flex:0 0 auto;min-width:0;font-size:clamp(10px,.72vw,12px);line-height:1.1;color:#93543e;overflow-wrap:anywhere;white-space:normal}
+.gg-gig-footer{position:absolute;left:20%;right:12%;bottom:9%;height:10%;display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;color:#4e312b;font-family:inherit;font-weight:900;font-size:clamp(8px,.7vw,11px);white-space:nowrap;opacity:1;filter:none;transform:none;text-shadow:none}
 .gg-gig-wallet{display:flex;align-items:center;gap:3px;flex-shrink:0;min-width:0}
 .gg-gig-footer [data-mode]{flex-shrink:0;text-align:right}
 .gg-coin{width:18px;height:18px;flex-shrink:0;object-fit:contain;image-rendering:auto;opacity:1;filter:none;transform:none}
@@ -171,7 +171,6 @@ const CSS = `
   width:clamp(372px,29.5vw,468px);height:var(--gg-desktop-gig-height)
  }
  .gg-map-location{font-size:clamp(12px,1.04vw,16px)}
- .gg-gig-task{font-size:clamp(13px,.95vw,17px)}
  .gg-gig-paper{bottom:24.5%}
  .gg-gig-footer{
   --gg-coin-size:clamp(12px,.86vw,16px);

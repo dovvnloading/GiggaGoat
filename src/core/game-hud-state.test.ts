@@ -219,10 +219,10 @@ describe('in-game HUD state projection', () => {
     const running = deriveHudState(state);
     expect(running.gig).toEqual({
       title: 'Mow-down', task: 'Graze the grass',
-      detail: '4 / 9 PATCHES · 14s LEFT · GOLD PACE*', active: true,
+      detail: '4 / 9 PATCHES · 14s LEFT · GOLD PACE', active: true,
     });
     state.gig.elapsedTicks = 550;
-    expect(deriveHudState(state).gig.detail).toContain('SILVER PACE*');
+    expect(deriveHudState(state).gig.detail).toContain('SILVER PACE');
     state.gig.elapsedTicks = 800;
     expect(deriveHudState(state).gig.detail).toContain('BRONZE PACE');
     state.gig.status = 'completed';

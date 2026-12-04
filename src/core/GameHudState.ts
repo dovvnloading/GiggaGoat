@@ -121,8 +121,8 @@ function runningGigText(run: NonNullable<HudInput['gig']>): Pick<HudState['gig']
           ' kg MOVED · ' + remaining,
       };
     default: {
-      const pace = run.elapsedTicks <= run.goldTicks ? 'GOLD PACE*' :
-        run.elapsedTicks <= run.silverTicks ? 'SILVER PACE*' : 'BRONZE PACE';
+      const pace = run.elapsedTicks <= run.goldTicks ? 'GOLD PACE' :
+        run.elapsedTicks <= run.silverTicks ? 'SILVER PACE' : 'BRONZE PACE';
       return { task: objective.label, detail: formatHudObjective(objective) + ' · ' + remaining + ' · ' + pace };
     }
   }
