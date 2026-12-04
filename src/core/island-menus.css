@@ -34,7 +34,14 @@
 .gg-island-panel .gg-panel-head, .gg-island-panel .gg-settings-head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
 }
-.gg-island-panel :is(.gg-panel-head,.gg-settings-head) h2 { margin: 2px 0 4px; }
+.gg-island-panel :is(.gg-panel-head,.gg-settings-head) h2 { margin: 2px 0 4px; min-width: 0; }
+.gg-island-panel :is(.gg-panel-head,.gg-settings-head) > button { flex: none; }
+.gg-shell[data-screen="bindings"] .gg-panel-head h2 { font-size: clamp(28px,2.5vw,42px); }
+/* Painted fields glow along their own rounded art instead of a square outline. */
+.gg-shell .gg-select-label select:focus-visible,
+.gg-shell[data-pad-focus] .gg-select-label select:focus {
+  outline: none; filter: drop-shadow(0 0 3px #ffe260) drop-shadow(0 0 2px #ffe260);
+}
 .gg-back, .gg-island-panel .gg-settings-back {
   border: 0; min-width: 83px; min-height: 44px; padding: 0 4px 0 40px;
   background: var(--gg-back-art) left center / 36px no-repeat; color: var(--cream);

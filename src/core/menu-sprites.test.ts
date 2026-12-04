@@ -377,7 +377,8 @@ describe('sprite-backed menu DOM', () => {
       expect(root.innerHTML).not.toContain('data-sprite="menu/button_close"');
       expect(root.innerHTML).toContain('data-sprite="menu/button_back"');
       root.querySelector<ButtonStub>('[data-tab="video"]')!.click(); check();
-      expect(root.innerHTML).toContain('data-sprite="menu/checkbox_empty"');
+      expect(root.innerHTML).toContain('data-sprite="menu/toggle_off"');
+      expect(root.innerHTML).not.toContain('data-sprite="menu/checkbox_empty"');
       root.querySelector<ButtonStub>('[data-tab="audio"]')!.click(); check();
       expect(root.innerHTML).toContain('data-sprite="menu/slider"');
       setScreen('party'); check(); // Native selects keep their art and input handling
@@ -404,9 +405,9 @@ describe('sprite-backed menu DOM', () => {
           const active = tab.dataset.tab === selected;
           expect(tab.attrs.get('aria-selected')).toBe(String(active));
           expect(tab.tabIndex).toBe(active ? 0 : -1);
-          expect(tab.dataset.spriteNormal).toBe(active ? MENU_SPRITES.yellowNormal : MENU_SPRITES.purpleNormal);
-          expect(tab.dataset.spriteHover).toBe(active ? MENU_SPRITES.yellowHover : MENU_SPRITES.purpleHover);
-          expect(tab.dataset.spritePressed).toBe(active ? MENU_SPRITES.yellowPressed : MENU_SPRITES.purplePressed);
+          expect(tab.dataset.spriteNormal).toBe(active ? MENU_SPRITES.tabGold : MENU_SPRITES.tabPurple);
+          expect(tab.dataset.spriteHover).toBe(active ? MENU_SPRITES.tabGold : MENU_SPRITES.tabPurple);
+          expect(tab.dataset.spritePressed).toBe(active ? MENU_SPRITES.tabGold : MENU_SPRITES.tabPurple);
         }
       };
       checkTabs('controls');

@@ -200,10 +200,11 @@ const CSS = `
 .gg-shell .gg-settings-back:active{transform:translateY(1px)}
 .gg-shell .gg-settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
   gap:5px;margin:1px 0 13px}
-.gg-shell .gg-tab{display:grid;place-items:center;min-width:0;min-height:49px;
-  padding:4px 1px;border:11px solid transparent;
-  background:var(--gg-sprite) var(--gg-frame-fit);color:#fff5df;text-shadow:1px 2px #493277;
-  font-size:clamp(11px,1.3vw,14px);letter-spacing:.2px;text-align:center}
+.gg-shell .gg-tab{display:grid;place-items:center;min-width:0;height:58px;
+  padding:27px 4px 2px;border:0;
+  background:var(--gg-sprite) var(--gg-frame-fit);color:#fff5df;text-shadow:0 2px #4d245c;
+  font-size:clamp(13px,1vw,16px);letter-spacing:.2px;text-align:center}
+.gg-shell .gg-tab:hover{filter:brightness(1.12)}
 .gg-shell .gg-tab[aria-selected="true"]{color:#4c2b1a;text-shadow:0 1px #ffe39c}
 .gg-shell .gg-tab>span{pointer-events:none}
 .gg-shell[data-screen="settings"] .gg-shell-panel{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
@@ -236,7 +237,7 @@ const CSS = `
  .gg-shell[data-screen="settings"] .gg-settings-head{align-items:center}
  .gg-shell[data-screen="settings"] h2{font-size:24px;margin:2px 0 4px}
  .gg-shell .gg-settings-tabs{margin:2px 0 5px}
- .gg-shell .gg-settings-tabs .gg-tab{min-height:44px;border-width:9px;border-image-width:9px}
+ .gg-shell .gg-settings-tabs .gg-tab{height:50px;padding-top:23px}
  .gg-shell .gg-settings-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;align-items:center;gap:8px 16px}
  .gg-settings-content :is(.gg-control-jump,.gg-control-table,.gg-settings-note){grid-column:1/-1}
  .gg-shell .gg-settings-content :is(.gg-control-jump,.gg-setting,.gg-setting-row){margin:0;min-width:0}
@@ -255,7 +256,7 @@ const CSS = `
  .gg-shell .gg-stat{min-height:79px;border-width:10px;border-image-width:10px}
  .gg-shell .gg-art-button{min-height:59px;font-size:13px}
  .gg-shell .gg-control-table :is(th,td){padding:4px}
- .gg-shell .gg-tab{min-height:44px;border-width:9px;border-image-width:9px}
+ .gg-shell .gg-tab{height:50px;padding-top:23px}
 }
 @media(max-width:510px) and (max-height:700px){
  .gg-shell .gg-party-actions .gg-art-button{
@@ -1034,7 +1035,7 @@ export class GameMenu {
     const button = this.root.querySelector<HTMLButtonElement>('[data-fullscreen]');
     if (!button) return;
     const enabled = !!document.fullscreenElement;
-    const name = enabled ? MENU_SPRITES.checkboxChecked : MENU_SPRITES.checkboxEmpty;
+    const name = enabled ? MENU_SPRITES.toggleOn : MENU_SPRITES.toggleOff;
     button.setAttribute('aria-checked', String(enabled));
     button.dataset.sprite = name;
     button.style.setProperty('--gg-sprite', "url('" + menuSpriteUrl(name) + "')");
@@ -1300,9 +1301,9 @@ export class GameMenu {
     };
     const tabs = SETTINGS_TABS.map(tab => {
       const selected = tab === this.settingsTab;
-      const normal = selected ? MENU_SPRITES.yellowNormal : MENU_SPRITES.purpleNormal;
-      const hover = selected ? MENU_SPRITES.yellowHover : MENU_SPRITES.purpleHover;
-      const pressed = selected ? MENU_SPRITES.yellowPressed : MENU_SPRITES.purplePressed;
+      // Painted hoof tabs, matching the island menus: gold when selected, purple otherwise.
+      const normal = selected ? MENU_SPRITES.tabGold : MENU_SPRITES.tabPurple;
+      const hover = normal, pressed = normal;
       return `<button type="button" role="tab" id="gg-tab-${tab}" data-tab="${tab}"` +
         ` aria-selected="${selected}" aria-controls="gg-settings-panel" tabindex="${selected ? 0 : -1}" class="gg-tab"` +
         ` ${menuSkin(normal)} data-sprite-normal="${normal}"` +
@@ -1327,9 +1328,9 @@ export class GameMenu {
         `<option value="${q}" ${s.graphics === q ? 'selected' : ''}>${nice(q)}</option>`).join('') +
       `</select></label>` +
       `<div class="gg-setting-row"><span id="gg-fullscreen-label">FULLSCREEN</span>` +
-      `<button type="button" class="gg-check" role="checkbox" data-fullscreen` +
+      `<button type="button" class="gg-switch" role="switch" data-fullscreen` +
       ` aria-labelledby="gg-fullscreen-label" aria-checked="${!!document.fullscreenElement}"` +
-      ` ${menuSkin(document.fullscreenElement ? MENU_SPRITES.checkboxChecked : MENU_SPRITES.checkboxEmpty)}>` +
+      ` ${menuSkin(document.fullscreenElement ? MENU_SPRITES.toggleOn : MENU_SPRITES.toggleOff)}>` +
       `<span class="gg-visually-hidden">Toggle fullscreen</span></button></div>`;
     const volumeSlider = (key: 'volume' | 'musicVolume' | 'effectsVolume', label: string): string => {
       const pct = Math.round(s[key] * 100);
