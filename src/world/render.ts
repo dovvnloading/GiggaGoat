@@ -487,9 +487,11 @@ if (rock > 0.0) {
 }
 vec2 grainUV = vWorld.xz / (5.6 * uTerrainScale);
 vec4 grain = .72 * texture2D(uKitGround, grainUV) + .28 * texture2D(uKitGround, vec2(-grainUV.y, grainUV.x) * .43);
-// Project the stone grain onto the exposed face on near-vertical headlands.
+// Project the grain onto the exposed face on near-vertical headlands and steep
+// grass banks; an overhead projection stretches into dark vertical drip streaks.
 vec3 faceAxes = abs(normalize(cross(dFdx(vWorld), dFdy(vWorld))));
-float cliffFace = (1.0 - smoothstep(.38, .75, faceAxes.y)) * rock;
+float steepFace = 1.0 - smoothstep(.38, .75, faceAxes.y);
+float cliffFace = steepFace * max(rock, .85);
 if (cliffFace > .001) {
   vec2 sideUV = vec2(faceAxes.x > faceAxes.z ? vWorld.z : vWorld.x, vWorld.y) / (5.6 * uTerrainScale);
   grain = mix(grain, texture2D(uKitGround, sideUV), cliffFace);
