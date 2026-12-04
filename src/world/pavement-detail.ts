@@ -101,9 +101,9 @@ function painter(center: Vec2, scale: number) {
     polygon(([[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l / 2], [-w / 2, l / 2]] as const)
       .map(([u, v]) => [x + c * u + s * v, z - s * u + c * v] as const), color, opacity);
   };
-  const disc = (x: number, z: number, rx: number, rz: number, color: number, opacity: number, phase = 0) =>
-    polygon(Array.from({ length: 12 }, (_, i) => {
-      const a = i * Math.PI / 6 + phase;
+  const disc = (x: number, z: number, rx: number, rz: number, color: number, opacity: number, phase = 0, sides = 12) =>
+    polygon(Array.from({ length: sides }, (_, i) => {
+      const a = i * Math.PI * 2 / sides + phase;
       return [x + Math.cos(a) * rx, z + Math.sin(a) * rz] as const;
     }), color, opacity);
   const drain = (x: number, z: number) => {
@@ -111,11 +111,12 @@ function painter(center: Vec2, scale: number) {
     rect(x, z, .61, .83, 0x858b87, .88);
     for (let i = -3; i <= 3; i++) rect(x, z + i * .104, .49, .046, 0x242b2c, .94);
   };
+  // A round 70 cm cover: enough sides that it never reads as an octagon from the street.
   const hatch = (x: number, z: number) => {
-    disc(x, z, .48, .48, 0x333a3a, .88);
-    disc(x, z, .405, .405, 0x777c78, .95);
+    disc(x, z, .36, .36, 0x333a3a, .88, 0, 24);
+    disc(x, z, .3, .3, 0x777c78, .95, 0, 24);
     for (let j = -2; j <= 2; j++) {
-      rect(x, z + j * .115, j % 2 === 0 ? .48 : .55, .025, 0x343b39, .8);
+      rect(x, z + j * .085, j % 2 === 0 ? .36 : .42, .02, 0x343b39, .8);
     }
   };
   return { patches, rect, polygon, disc, drain, hatch };
