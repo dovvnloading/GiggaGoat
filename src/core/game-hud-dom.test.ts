@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GameHud } from './GameHud';
+import { MAP_SCALE } from './HudArtwork';
 import { buildShortfall } from './GameHudState';
 import type { Game } from './Game';
 import type { Vec3 } from '../world';
@@ -71,7 +72,7 @@ describe('live free-roam HUD DOM', () => {
     const hud = Object.assign(Object.create(GameHud.prototype) as {
       updateMap(game: Game, location: string, hayHaul: null, tideTarget?: Vec3): void;
     }, {
-      mapOrigin: origin, mapZone: 'open-island',
+      mapOrigin: origin, mapZone: 'open-island', mapScale: MAP_SCALE,
       mapObjectives: { querySelector: vi.fn(() => flag) },
       updateHayMap: vi.fn(),
     });
@@ -111,7 +112,7 @@ describe('live free-roam HUD DOM', () => {
     const hud = Object.assign(Object.create(GameHud.prototype) as {
       updateMap(game: Game, location: string, hayHaul: HayHaulGuidance | null): void;
     }, {
-      mapOrigin: { x: 0, z: 0 }, mapZone: 'open-island', mapObjectives: objectives,
+      mapOrigin: { x: 0, z: 0 }, mapZone: 'open-island', mapScale: MAP_SCALE, mapObjectives: objectives,
     });
     const match = readyMatch({ mode: 'hay-heist', config: { hayPerTeam: 1 } }, ['player', 'rival']);
     const position = match.bales.find(bale => bale.homeTeam === 'blue')!.position;
