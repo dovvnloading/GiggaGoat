@@ -200,9 +200,10 @@ describe('Baa-ardwalk approved painting / shore-to-pier regression', () => {
         const p = sign.transform.position, q = stall.transform.position;
         expect(p.x).toBeCloseTo(q.x, 6);
         const offset = q.z - p.z;
-        expect((offset - sign.size.z / 2) / scale).toBeCloseTo(2.375, 6);
-        expect(offset + sign.size.z / 2).toBeGreaterThan(stall.size.x / 2);
-        expect(p.y - floorOf(stall)).toBeCloseTo(2.43 * stall.size.y / 4.8, 6);
+        // Flush on the end wall's backing panel, inside the eave line.
+        expect((offset - sign.size.z / 2) / scale).toBeCloseTo(2.51 * 5 / 5.85 + .01, 6);
+        expect(offset + sign.size.z / 2).toBeLessThan(stall.size.x / 2);
+        expect(p.y - floorOf(stall)).toBeCloseTo(1.9 * stall.size.y / 4.81, 6);
         expect(sign.transform.rotationY).toBe(Math.PI);
         expect(sign.collidable || sign.lickable || sign.climbable).toBe(false);
         expect(island.colliders.some(c => 'id' in c && c.id === sign.id)).toBe(false);
