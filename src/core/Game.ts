@@ -6,7 +6,6 @@ import { Keepsakes, placeArtifacts } from './Keepsakes';
 import type { HappeningId } from './IslandHappenings';
 import { islandDrivingSurface } from '../world/ambient-navigation';
 import { NpcCapsules } from './NpcCapsules';
-import { isMidway, rideRotation } from './MidwayRides';
 import { IslandTravel, type Ride } from './IslandTravel';
 import type { TrialId } from './TravelTrials';
 import { TownFixtures } from './TownFixtures';
@@ -39,7 +38,8 @@ import {
   WaterSystem, BreakableRegistry, ChainReactions, SurfaceSystem,
   DynamicBodyBudget, applyPhysicsMaterial, type DestructionEvent,
 } from '../chaos';
-import { multiplyRotation, uprightRotation, yawQuaternion } from '../physics/math';
+import { multiplyRotation, Q, uprightRotation, yawQuaternion } from '../physics/math';
+import { goatBodyGeometry } from '../physics/GoatGeometry';
 import { addRapierPropCollider } from '../world/colliders';
 import { isSodaBarrel } from '../world/types';
 import { BOARDWALK_SHORE_GUARD_ID, BOARDWALK_SHORE_ID, boardwalkFarEnd, boardwalkPierDecks } from '../world/boardwalk';
@@ -173,7 +173,6 @@ export class Game {
   readonly midwayBall:RigidBody;
   private readonly ballRack:Vec3;
   private aboardPose: Array<{ body: RigidBody; offset: Vec3; rotation: ReturnType<RigidBody['rotation']> }> = [];
-  private embarkHeading = 0;
   readonly delivery: SeafoodDelivery;
   readonly colliders: ColliderBuild;
   readonly rules: GameSimulation;
@@ -999,6 +998,7 @@ export class Game {
       this.stuntGear.reset();
       // Passengers rest while the same inputs steer the craft.
       this.rules.update(dt);
+      const warps = this.travel.warps;
       const reward = this.travel.tick(dt, intent, this.water.seaLevel, this.physics.time);
       if (reward) this.rules.wallet.credit(reward, 'travel-trial');
       const craft=this.travel.craft[this.travel.active];
@@ -1025,7 +1025,9 @@ export class Game {
           body.applyImpulse(mul(V(dx/len*8,5,dz/len*8),Math.min(60,body.mass())),true);
         }
       }
-      this.movePassenger(this.travel.seat(),craft.heading,isMidway(craft.kind)?rideRotation(craft):undefined);
+      this.movePassenger(this.travel.seat(),craft.heading,this.travel.riderRotation());
+      // A splashdown return warps the craft to its station; do not draw the rider sliding there.
+      if (this.travel.warps !== warps) for (const body of this.goat.bodies) this.physics.resetInterpolation(body);
       return;
     }
     this.delivery.step(dt, this.goat.torso.translation(), this.goat.size, !!this.party.match);
@@ -1509,6 +1511,12 @@ export class Game {
   }
 
   private afterTick(dt: number): void {
+    if (this.cart?.ridden && this.aboardPose.length) {
+      // The cart is a Rapier body that only reaches this tick's pose in the solve. Seat the
+      // rider there too, or the goat is drawn a tick behind its cart and shudders on the deck.
+      this.movePassenger(this.cart.seat(),this.cart.heading,this.cart.body.rotation());
+      for (const {body} of this.aboardPose) this.physics.refreshInterpolation(body);
+    }
     const g = this.goat, p = g.torso.translation();
     let tickClimb = 0;
     if (g.locomotion.isClinging) {
@@ -1773,10 +1781,10 @@ export class Game {
   private mountPassenger(seat: Vec3, heading: number): void {
     this.rules.abilities.cancelActions(this.syncHeldButtons());
     this.positionGoat(seat, -heading);
-    this.embarkHeading = heading;
-    const center = this.goat.torso.translation();
-    this.aboardPose = this.goat.bodies.map(body => ({
-      body, offset: sub(body.translation(),center), rotation: body.rotation(),
+    // Ride in the rig's rest layout, square to the vehicle. Freezing the boarding pose kept a
+    // mid-stride lean or a tilted torso for the whole trip.
+    this.aboardPose = goatBodyGeometry(this.goat.size).map(({ part, offset }) => ({
+      body: this.goat.getPart(part), offset, rotation: Q(),
     }));
     this.water.untrack(this.goat.torso);
     for (const {body} of this.aboardPose) body.setEnabled(false);
@@ -1788,13 +1796,11 @@ export class Game {
     return true;
   }
 
-  private movePassenger(seat: Vec3, heading: number, vehicleRotation?: Quat): void {
-    const rotation = vehicleRotation ? multiplyRotation(vehicleRotation,yawQuaternion(this.embarkHeading)) : yawQuaternion(this.embarkHeading-heading);
-    const riderHeight=V(0,.92*this.goat.size,0);
-    seat=add(seat,vehicleRotation ? rotate(vehicleRotation,riderHeight) : riderHeight);
+  /** Carry the disabled ragdoll in the vehicle frame. Rest offsets are measured from the hooves. */
+  private movePassenger(seat: Vec3, heading: number, vehicleRotation: Quat): void {
     for(const pose of this.aboardPose){
-      pose.body.setTranslation(add(seat,rotate(rotation,pose.offset)),false);
-      pose.body.setRotation(multiplyRotation(rotation,pose.rotation),false);
+      pose.body.setTranslation(add(seat,rotate(vehicleRotation,pose.offset)),false);
+      pose.body.setRotation(multiplyRotation(vehicleRotation,pose.rotation),false);
     }
     this.goat.locomotion.heading=heading;
   }

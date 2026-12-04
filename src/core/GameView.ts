@@ -1016,17 +1016,21 @@ export class GameView {
   private updateCamera(alpha: number, dt: number): void {
     const ride = this.game.cart?.ridden ? 'cart' : this.game.travel?.active;
     if (ride) {
-      const craft = ride === 'cart' ? this.game.cart : this.game.travel.craft[ride];
       const midway = isMidway(ride);
-      const p = ride === 'cart' ? this.game.physics.getInterpolatedTransform(this.game.cart.body,alpha).translation : craft.position;
+      // Follow the same interpolated pose the vehicle and its rider are drawn with. Chasing the
+      // raw fixed-tick state stepped the camera at 60 Hz and made every ride judder.
+      const { position: p, heading } = ride === 'cart'
+        ? { position: this.game.physics.getInterpolatedTransform(this.game.cart.body,alpha).translation,
+          heading: this.game.cart.heading }
+        : this.game.travel.pose(ride, alpha);
       if (this.cameraRide !== ride) {
         this.cameraRide = ride;
-        this.input.yaw = craft.heading + (midway || ride === 'cart' || ride === 'tram' ? .72 : .28);
+        this.input.yaw = heading + (midway || ride === 'cart' || ride === 'tram' ? .72 : .28);
         this.input.pitch = ride === 'cart' || midway ? .11 : PLAY_CAMERA_PITCH;
       } else {
-        this.input.yaw += craft.heading - this.lastCraftHeading;
+        this.input.yaw += heading - this.lastCraftHeading;
       }
-      this.lastCraftHeading = craft.heading;
+      this.lastCraftHeading = heading;
       const yaw = this.input.yaw;
       const radius = midway ? 6.3*Math.max(1,this.game.goat.size/1.15) : { boat: 8, plane: 12.5, balloon: 16, tram: 9, cart: 4.8+this.game.goat.size*1.06 }[ride];
       const pitch = Math.max(-.17, Math.min(1.36, this.input.pitch + .2));
@@ -1039,18 +1043,18 @@ export class GameView {
       if (this.camera.position.distanceToSquared(this.cameraOffset) > 38 ** 2) this.camera.position.copy(this.cameraOffset);
       else this.camera.position.lerp(this.cameraOffset, lerpAlpha(7, dt));
       this.cameraTarget.set(p.x, p.y + aim, p.z);
-      if (ride === 'cart'||midway) {
-        this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
-        const distance = this.cameraDirection.length();
-        this.cameraDirection.normalize();
-        let clear = this.cameraTravel(this.cameraDirection, distance, this.cartCameraFilter);
-        if (clear < distance && clear < radius * .68) {
-          this.probeBoom.set(-Math.sin(yaw) * .6, .8, Math.cos(yaw) * .6);
-          const raised = this.cameraTravel(this.probeBoom, distance, this.cartCameraFilter);
-          if (raised > clear) { this.cameraDirection.copy(this.probeBoom); clear = raised; }
-        }
-        this.camera.position.copy(this.cameraTarget).addScaledVector(this.cameraDirection, clear);
+      // Every ride keeps the lens out of static scenery: the boat boards under the marina
+      // pier and the floatplane beside the seaplane deck.
+      this.cameraDirection.copy(this.camera.position).sub(this.cameraTarget);
+      const distance = this.cameraDirection.length();
+      this.cameraDirection.normalize();
+      let clear = this.cameraTravel(this.cameraDirection, distance, this.cartCameraFilter);
+      if (clear < distance && clear < radius * .68) {
+        this.probeBoom.set(-Math.sin(yaw) * .6, .8, Math.cos(yaw) * .6);
+        const raised = this.cameraTravel(this.probeBoom, distance, this.cartCameraFilter);
+        if (raised > clear) { this.cameraDirection.copy(this.probeBoom); clear = raised; }
       }
+      this.camera.position.copy(this.cameraTarget).addScaledVector(this.cameraDirection, clear);
       this.camera.lookAt(p.x + Math.sin(yaw), p.y + aim, p.z - Math.cos(yaw));
       this.updateFieldOfView(this.currentSettings.fov, dt);
       return;
@@ -1241,7 +1245,7 @@ export class GameView {
     const ball=this.game.physics.getInterpolatedTransform(this.game.midwayBall,alpha);
     this.vehicles.pinball.position.copy(ball.translation);this.vehicles.pinball.quaternion.copy(ball.rotation);
     this.vehicles.pinball.visible=this.vehicles.pinball.position.distanceToSquared(this.camera.position)<80**2;
-    this.vehicles.update(this.game.physics.time,this.camera.position);
+    this.vehicles.update(this.game.physics.time,this.camera.position,alpha,sceneDt);
     this.cartVisuals.update(this.game.physics,this.game.physics.alpha,this.camera.position);
     this.updateCameraFraming(sceneDt);
     this.snotCounter?.update(this.camera);

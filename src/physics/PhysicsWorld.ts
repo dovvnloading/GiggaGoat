@@ -128,6 +128,14 @@ export class PhysicsWorld {
     snapshots.previous = transform;
     snapshots.current = transform;
   }
+  /**
+   * Record a body that was carried to a new pose after this tick's solve as the latest snapshot.
+   * Unlike `resetInterpolation`, the previous snapshot is kept, so the move still interpolates.
+   */
+  refreshInterpolation(body: RigidBody): void {
+    const snapshots = this.transforms.get(body.handle);
+    if (snapshots) snapshots.current = copyTransform(body);
+  }
   get alpha(): number { return clamp(this.accumulator / this.fixedDt, 0, 1); }
 
   /** Drop excess wall-clock time instead of a spiral of death. Call with seconds. */

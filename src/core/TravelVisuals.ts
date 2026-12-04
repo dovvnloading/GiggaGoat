@@ -14,6 +14,7 @@ const cream = 0xffe6b4,
   wood = 0x9a6240,
   red = 0xc64640;
 const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
 /** Bake each rigid assembly into one vertex-coloured draw. Wheels, burner and propeller move separately. */
 class Assembly {
@@ -225,6 +226,16 @@ export class TravelVisuals {
   readonly pinball:T.Mesh;
   private readonly pinballMaterial=new T.MeshStandardMaterial({vertexColors:true,metalness:.32,roughness:.21});
   private readonly propeller: T.Mesh;
+  private readonly propDiscMaterial = new T.MeshBasicMaterial({
+    color: 0xf6e7c8,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  private readonly propDisc: T.Mesh;
+  private propAngle = 0;
+  private propThrottle = 0;
   private readonly flame: T.Mesh;
   private readonly wake: T.Mesh;
   private readonly stationSigns: T.SpriteMaterial[] = [];
@@ -261,6 +272,13 @@ export class TravelVisuals {
     this.propeller = prop.finish(this.paint);
     this.propeller.position.set(0, 1.54, -2.8);
     this.rigs.plane.add(this.propeller);
+    // Blade tips reach 1.18 m from the hub (two 0.62 m ovals centred 0.56 m out).
+    this.propDisc = new T.Mesh(new T.CircleGeometry(1.18, 40), this.propDiscMaterial);
+    this.propDisc.name = 'propeller blur';
+    this.propDisc.position.set(0, 1.54, -2.84);
+    this.propDisc.renderOrder = 4;
+    this.propDisc.visible = false;
+    this.rigs.plane.add(this.propDisc);
     this.flame = new T.Mesh(new T.ConeGeometry(0.23, 0.95, 10), this.glow);
     this.flame.position.y = 2.8;
     this.rigs.balloon.add(this.flame);
@@ -356,34 +374,58 @@ export class TravelVisuals {
     placard.position.y += 1.92;
     this.root.add(placard);
   }
-  update(time: number, camera: T.Vector3) {
+  /**
+   * Draw each craft at its interpolated pose. `alpha` must be the physics alpha the rider's
+   * ragdoll is drawn with, or the passenger slides around the cockpit.
+   */
+  update(time: number, camera: T.Vector3, alpha = 1, dt = 0) {
     for (const id of rideIds) {
       const c = this.travel.craft[id],
-        rig = this.rigs[id];
-      rig.position.copy(c.position);
-      rig.visible = rig.position.distanceToSquared(camera) < (isMidway(id)?80:240) ** 2 || this.travel.active === id;
+        pose = this.travel.pose(id, alpha),
+        rig = this.rigs[id],
+        active = this.travel.active === id;
+      rig.position.set(pose.position.x, pose.position.y, pose.position.z);
+      rig.visible = rig.position.distanceToSquared(camera) < (isMidway(id)?80:240) ** 2 || active;
       if(isMidway(id)){
-        const active=this.travel.active===id;
-        rig.scale.setScalar(c.scale??1);
-        rig.position.y += (c.lift ?? 0) * (c.scale ?? 1);
+        rig.scale.setScalar(pose.scale);
+        rig.position.y += pose.lift * pose.scale;
         if(rig.visible)this.midwayModels.get(id)!.move(this.travel.midway,c,time,active);
       }
-      const rocking = id === 'boat' ? Math.sin(time * 1.7) * 0.025 : 0;
-      rig.rotation.set(c.pitch, -c.heading, -c.bank + rocking, 'YXZ');
-      if (id === 'boat') rig.position.y += Math.sin(time * 1.7) * 0.06;
+      // An occupied boat carries simulated swell (its rider rides it too); a moored one idles.
+      const idle = id === 'boat' && !active ? Math.sin(time * 1.7) : 0;
+      rig.rotation.set(pose.pitch, -pose.heading, -pose.bank + pose.sway + idle * 0.025, 'YXZ');
+      rig.position.y += pose.bob + idle * 0.06;
     }
     this.paintTrail.update(this.travel.midway,time,camera);
-    this.propeller.rotation.z =
-      time * (this.travel.active === 'plane' ? 25 + this.travel.craft.plane.speed * 2 : 0);
+    this.spinPropeller(dt);
     this.flame.visible = this.travel.active === 'balloon' && this.travel.craft.balloon.vertical > 0.15;
     this.flame.scale.y = 0.82 + 0.13 * Math.sin(time * 34);
     const duck=this.travel.active==='duck'&&this.travel.midway.submerged;
     const boat = duck ? this.travel.craft.duck : this.travel.craft.boat;
+    const wakePose = this.travel.pose(duck ? 'duck' : 'boat', alpha);
     this.wake.visible = (this.travel.active==='boat'||duck) && boat.speed>2;
     this.wake.scale.x=duck?.63:1;
-    this.wake.position.set(boat.position.x, boat.position.y + 0.16, boat.position.z);
-    this.wake.rotation.y = -boat.heading;
+    this.wake.position.set(wakePose.position.x, wakePose.position.y + 0.16, wakePose.position.z);
+    this.wake.rotation.y = -wakePose.heading;
     this.wake.scale.z = (duck?.65:1)*(0.55 + boat.speed * 0.035 + 0.04 * Math.sin(time * 7));
+  }
+
+  /**
+   * Integrate the propeller angle so a throttle change never jumps the blades. Real blade speed
+   * aliases into a slow or backwards spin, so the blades cap below the strobe limit and a
+   * translucent disc carries the rest of the speed.
+   */
+  private spinPropeller(dt: number) {
+    const plane = this.travel.craft.plane;
+    const running = this.travel.active === 'plane';
+    const goal = running ? clamp01(0.35 + Math.abs(plane.speed) / 38) : 0;
+    this.propThrottle += (goal - this.propThrottle) * (1 - Math.exp(-3 * dt));
+    // A two-blade prop strobes at half a turn per frame (94 rad/s at 30 fps); 26 rad/s stays clear.
+    this.propAngle = (this.propAngle + dt * 26 * this.propThrottle) % (Math.PI * 2);
+    this.propeller.rotation.z = this.propAngle;
+    const blur = clamp01((this.propThrottle - 0.45) / 0.4);
+    this.propDisc.visible = blur > 0.01;
+    this.propDiscMaterial.opacity = 0.34 * blur;
   }
   dispose() {
     this.root.traverse((o) => {
@@ -399,6 +441,7 @@ export class TravelVisuals {
     this.paint.dispose();
     this.glow.dispose();
     this.foam.dispose();
+    this.propDiscMaterial.dispose();
     this.root.removeFromParent();
   }
 }

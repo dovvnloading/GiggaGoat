@@ -134,7 +134,7 @@ export interface PaintStroke {
   width: number;
   start: boolean;
 }
-export function rideRotation(c: Craft) {
+export function rideRotation(c: Pick<Craft, 'heading' | 'pitch' | 'bank'>) {
   return multiplyRotation(
     yawQuaternion(-c.heading),
     multiplyRotation(
