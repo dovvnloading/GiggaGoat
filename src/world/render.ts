@@ -872,8 +872,10 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
       const moon = THREE.MathUtils.smoothstep(-state.altitude, .02, .30);
       if (state.altitude < 0) sun.position.negate();
       sun.position.y = Math.max(95, sun.position.y);
-      sun.intensity = (.25 + 1.75 * state.daylight + .40 * moon) * (1 - .77 * storm);
-      fill.intensity = .50 + .45 * state.daylight + .30 * storm;
+      // Daytime totals are unchanged; moonlit night drops to about a fifth of noon
+      // so lawns and sand no longer stay daytime-bright under the stars.
+      sun.intensity = (.12 + 1.88 * state.daylight + .30 * moon) * (1 - .77 * storm);
+      fill.intensity = .30 + .65 * state.daylight + .30 * storm;
       fill.color.setRGB(.46 + .15 * state.daylight, .61 + .16 * state.daylight, .92);
       sun.color.setHex(0xffeac9).lerp(sunsetKey, state.golden).lerp(moonKey, moon);
     }
