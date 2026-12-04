@@ -11,9 +11,16 @@ const OFFER_ICONS: Record<Exclude<GigConfig['kind'], 'mow-down'>, HudSpriteName>
   'splash-dive': HUD_SPRITES.launchPad,
 };
 
+// A painted grass tuft in the icon sheet's style: dark outline, two greens and a sunlit tip.
+const MOW_DOWN_ICON = '<svg class="gg-board-icon gg-board-grass" viewBox="0 0 34 34" aria-hidden="true">' +
+  '<path d="M5 30c2-7 3-13 1-21 4 5 6 11 7 17 0-8 1-15 5-22 1 8 1 15 0 22 2-6 5-11 10-14-3 6-4 12-4 18z" ' +
+  'fill="#6fbf3e" stroke="#2f4a1c" stroke-width="2" stroke-linejoin="round"/>' +
+  '<path d="M9 28c0-5-1-9-2-14M18 28c0-7 0-13 1-19M24 28c1-4 2-8 4-11" fill="none" stroke="#b7ec6c" ' +
+  'stroke-width="1.6" stroke-linecap="round"/><path d="M3 31h28" stroke="#2f4a1c" stroke-width="2.4" stroke-linecap="round"/></svg>';
+
 export function gigBoardIcon(kind: GigConfig['kind']): string {
   return kind === 'mow-down'
-    ? '<span class="gg-board-icon gg-board-grass" aria-hidden="true">☘︎</span>'
+    ? MOW_DOWN_ICON
     : hudSpriteImage(OFFER_ICONS[kind], 'gg-board-icon');
 }
 

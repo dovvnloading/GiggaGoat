@@ -39,6 +39,7 @@ const CSS = `
   --gg-frame-fit:center / 100% 100% no-repeat border-box;
   --gg-stat-art:url('${menuSpriteUrl(MENU_SPRITES.stat)}');
   --gg-back-art:url('${menuSpriteUrl(MENU_SPRITES.back)}');
+  --gg-check-art:url('${menuSpriteUrl(MENU_SPRITES.checkboxChecked)}');
   --gg-purple-art:url('${menuSpriteUrl(MENU_SPRITES.purpleNormal)}');
   --gg-gold-art:url('${menuSpriteUrl(MENU_SPRITES.yellowNormal)}');
   padding:12px;background:linear-gradient(120deg,#121632bf,#242044c4 66%,#16182fc4);
@@ -132,12 +133,12 @@ const CSS = `
 }
 .gg-shell .gg-board-choice:hover{filter:brightness(1.12)}
 .gg-shell .gg-board-choice[aria-pressed="true"]::after{
-  content:"✓";position:absolute;right:5px;top:50%;transform:translateY(-50%);
-  color:#ffe260;font:bold 20px/1 "Segoe UI Symbol",sans-serif;pointer-events:none
+  content:"";position:absolute;right:2px;top:50%;width:24px;height:24px;transform:translateY(-50%);
+  background:var(--gg-check-art) center/contain no-repeat;pointer-events:none
 }
 .gg-shell .gg-board-choice strong{display:block;color:#ffe092;font-size:clamp(14px,2.4vw,18px);line-height:1.08}
 .gg-shell .gg-board-icon{width:34px;height:34px;object-fit:contain;justify-self:center}
-.gg-shell .gg-board-grass{display:grid;place-items:center;font:700 31px/1 "Segoe UI Symbol",system-ui,sans-serif;color:#c0f38b}
+.gg-shell .gg-board-grass{display:block}
 .gg-shell .gg-board-meta{display:flex;flex-wrap:wrap;gap:1px 10px;margin-top:4px;line-height:1.2;font-size:clamp(12px,.8vw,14px)}
 .gg-shell .gg-board-difficulty{color:#c8e4fb}
 .gg-shell .gg-board-coins{color:#ffedaf}
@@ -1220,7 +1221,7 @@ export class GameMenu {
             this.game.island.relics.length + ' relics found</small></span>')}
         </div>
         <div class="gg-title-tools">
-        ${menuButton('season',this.settings.season === 'winter' ? 'SUMMER FREE ROAM' : '❄ WINTER FREE ROAM')}
+        ${menuButton('season',this.settings.season === 'winter' ? 'SUMMER FREE ROAM' : 'WINTER FREE ROAM')}
         ${this.game.travelAvailable ? menuButton('travel','ISLAND TRAVEL') : ''}
         <details class="gg-quick-start"><summary>QUICK START</summary>
           <dl>${GAMEPLAY_BINDINGS.filter(binding => binding.quick).map(binding =>
@@ -1228,7 +1229,7 @@ export class GameMenu {
         </details>
         ${progress.length ? `<p class="gg-title-progress">
           ${coins > 0 ? hudSpriteImage(HUD_SPRITES.cudCoin, '') : ''}${progress.join(' · ')}</p>` : ''}
-        ${menuButton('settings','⚙ SETTINGS')}
+        ${menuButton('settings','SETTINGS')}
       </div></div>`;
   }
   private selectPartyMode(value: string): void {

@@ -234,7 +234,9 @@ const CSS = `
  .gg-board-hint,.gg-hint{width:clamp(340px,31vw,460px);height:54px}
  .gg-prompt-copy{min-width:0;flex:0 1 auto;white-space:normal}
 }
-.gg-prompt-mouse{font-family:"Segoe UI Symbol","Apple Color Emoji",system-ui,sans-serif;font-size:13px;line-height:1}
+/* A drawn mouse on the key badge: body outline with a scroll wheel, in the badge's ink colour. */
+.gg-prompt-mouse::before{content:"";display:block;width:8px;height:12px;border:2px solid currentColor;border-radius:5px 5px 6px 6px;
+ background:linear-gradient(currentColor,currentColor) 50% 2px/2px 4px no-repeat}
 .gg-debug{position:absolute;left:20px;top:230px;background:#192542e8;border:2px solid #b7dfbc;border-radius:12px;padding:10px;font:12px/1.5 monospace;white-space:pre;color:#d7ffc9;text-shadow:none}
 @media(max-width:1380px){
  .gg-meter{left:12px;top:13px}
@@ -719,7 +721,7 @@ export class GameHud {
       HUD_SPRITES.keyBadge + '">E</span><span class="gg-prompt-copy" data-board-copy>GOAT GIGS</span></div>' +
       '<div class="gg-hint" data-sprite="' + HUD_SPRITES.promptPill +
       '" data-hint><span class="gg-prompt-key gg-prompt-mouse" data-hint-key data-sprite="' +
-      HUD_SPRITES.keyBadge + '" aria-hidden="true">🖱</span>' +
+      HUD_SPRITES.keyBadge + '" aria-hidden="true"></span>' +
       '<span class="gg-prompt-copy" data-hint-copy>MOUSE / IJKL LOOK · C CAPTURE MOUSE</span></div></div>' +
       '<div class="gg-keepsake-receipt" data-keepsake-receipt role="status" hidden></div>' +
       '<div class="gg-discovery-status" role="status" data-discovery-status></div>' +
@@ -1116,7 +1118,7 @@ export class GameHud {
     if (device !== this.inputDevice) {
       this.inputDevice = device;
       this.hintKey.className = gamepad ? 'gg-prompt-key' : 'gg-prompt-key gg-prompt-mouse';
-      this.hintKey.textContent = gamepad ? 'RS' : '🖱';
+      this.hintKey.textContent = gamepad ? 'RS' : '';
       this.boardKey.textContent = gamepad ? 'X' : 'E';
     }
     const copy = gamepad ? 'RIGHT STICK TO LOOK' : pointerLockUnavailable

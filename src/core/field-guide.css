@@ -49,7 +49,7 @@
 .gg-title-tools :is(button,summary):hover { color: var(--amber); }
 .gg-quick-start { position: relative; font-size: 12px; }
 .gg-quick-start summary { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.gg-quick-start summary::before { content: "+"; font: 18px/1 system-ui; color: var(--amber); }
+.gg-quick-start summary::before { content: none; }
 .gg-quick-start[open] summary::before { content: "−"; }
 .gg-quick-start summary:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 /* The card opens in the open sky band under the logo, clear of the launch buttons, on the painted stat frame. */
