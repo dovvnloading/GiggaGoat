@@ -22,10 +22,10 @@ export function downtownFinish(mesh: string, material: string, brick = false): n
 export type PropFinish = 'concrete' | 'metal' | 'timber' | 'corrugated';
 const finishes: Partial<Record<PropKind, PropFinish>> = {
   'concrete-slab': 'concrete', 'concrete-column': 'concrete',
-  'site-barrier': 'concrete', 'dam-wall': 'concrete',
+  'site-barrier': 'concrete', 'dam-wall': 'concrete', 'pipe-stack': 'concrete',
   container: 'corrugated', 'ac-unit': 'metal', crane: 'metal',
   'crane-jib': 'metal', 'crane-cab': 'metal', 'yard-scaffold': 'metal',
-  'safety-rail': 'metal', 'red-girder': 'metal', 'pipe-stack': 'metal',
+  'safety-rail': 'metal', 'red-girder': 'metal',
   pier: 'timber', dock: 'timber', fence: 'timber', crate: 'timber',
   'pallet-stack': 'timber', 'cable-spool': 'timber',
 };
