@@ -628,6 +628,12 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
   const vegetationCount = Math.max(160, Math.round(440 * scale));
   const publicGround = downtownPublicSpaces(island);
   const buildingBounds = buildingFootprints([...island.props, ...result]);
+  // The lighthouse stair spirals out to its 9.5 m entrance flight, well past the
+  // tower footprint: keep crowns clear of the whole ring so no trunk pierces the ramp.
+  const lighthouseTower = island.props.find(p => p.kind === 'lighthouse');
+  const hitsLighthouseStair = (x: number, z: number, crown: number): boolean => !!lighthouseTower &&
+    Math.hypot(x - lighthouseTower.transform.position.x, z - lighthouseTower.transform.position.z) <
+      (9.525 + .6) * (lighthouseTower.size.y / 29) + crown / 2;
   for (let attempt = 0, accepted = 0; attempt < vegetationCount * 8 &&
       accepted < vegetationCount; attempt++) {
     const angle = turn();
@@ -670,9 +676,9 @@ export function dressIsland(island: IslandData, rng: SeededRandom): PropDescript
     if (result.at(-1) === detail &&
         (downtownPublicSpaceAt(publicGround, position.x, position.z, foliageWidth * .55) ||
           inFarmEntrance(position.x, position.z, foliageWidth, yaw) ||
-          (['tree-oak', 'tree-pine', 'bush'].includes(kind) && foliageHitsBuilding({
+          (['tree-oak', 'tree-pine', 'bush'].includes(kind) && (foliageHitsBuilding({
             x: position.x, z: position.z, sx: foliageWidth, sz: foliageWidth, yaw,
-          }, buildingBounds, .15 * scale)))) result.pop();
+          }, buildingBounds, .15 * scale) || hitsLighthouseStair(position.x, position.z, foliageWidth))))) result.pop();
     accepted++;
   }
   const nearbyFoliageSpot = (origin: Vec2, clear: (x: number, z: number) => boolean,
