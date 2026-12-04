@@ -44,7 +44,7 @@
 .gg-title-tools { min-height: 43px; display: flex; align-items: center; gap: 18px; margin-top: 7px; }
 .gg-shell .gg-title-progress { margin: 0 auto 0 0; display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--paper); }
 .gg-title-progress img { width: 18px; height: 18px; object-fit: contain; }
-.gg-title-tools>.gg-art-button, .gg-quick-start summary { border: 0; border-image: none; background: transparent; width: auto; min-height: 36px; padding: 4px; color: #f2e4ed; text-shadow: none; font-size: 12px; letter-spacing: .5px; }
+.gg-title-tools>.gg-art-button, .gg-quick-start summary { border: 0; border-image: none; background: transparent; width: auto; min-height: 36px; padding: 4px; color: #f2e4ed; text-shadow: none; font-size: clamp(12px,.75vw,14px); letter-spacing: .5px; }
 .gg-title-tools>.gg-art-button { margin-left: auto; }
 .gg-title-tools :is(button,summary):hover { color: var(--amber); }
 .gg-quick-start { position: relative; font-size: 12px; }
@@ -52,9 +52,10 @@
 .gg-quick-start summary::before { content: "+"; font: 18px/1 system-ui; color: var(--amber); }
 .gg-quick-start[open] summary::before { content: "−"; }
 .gg-quick-start summary:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-.gg-quick-start dl { position: absolute; z-index: 3; bottom: 100%; left: 0; width: min(360px,78vw); margin: 0 0 5px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; background: #38224f; border: 1px solid #ac80c6; border-radius: 8px; box-shadow: 0 8px 24px #061e2799; }
-.gg-quick-start dt { color: #ffe196; font-size: 12px; }
-.gg-quick-start dd { margin: 2px 0 0; color: #fff2df; font-size: 11px; font-weight: 500; }
+/* The card opens in the open sky band under the logo, clear of the launch buttons, on the painted stat frame. */
+.gg-quick-start dl { position: fixed; z-index: 3; top: 31vh; left: 50%; transform: translateX(-50%); width: clamp(420px,30vw,560px); margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 22px; padding: 8px 14px; border: 16px solid transparent; border-radius: 0; background: var(--gg-stat-art) var(--gg-frame-fit); filter: drop-shadow(0 6px 3px #281b4890); }
+.gg-quick-start dt { color: #ffe196; font-size: clamp(14px,.9vw,17px); }
+.gg-quick-start dd { margin: 3px 0 0; color: #fff2df; font-size: clamp(13px,.8vw,15px); font-weight: 600; }
 .gg-title-panel>footer { display: none; }
 
 .gg-shell[data-screen="guide"] { padding: clamp(6px,2vmin,24px); background: #251831d4; }

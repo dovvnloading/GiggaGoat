@@ -23,8 +23,8 @@ const CSS = `
 .gg-meter,.gg-map-panel,.gg-stamina,.gg-hotbar{filter:drop-shadow(0 5px 2px #281b4890)}
 /* Composited panel art stays in its natural proportions. The only painted
    interiors are live state (meter, stamina and charge) over the empty sprites. */
-.gg-meter{position:absolute;left:clamp(12px,1.35vw,25px);top:clamp(10px,1.2vw,21px);width:clamp(365px,31.5vw,535px);height:clamp(150px,11.8vw,205px);background:var(--gg-sizeMeterFrame) center/100% 100% no-repeat}
-.gg-meter-label{position:absolute;inset:2% 15% auto;height:18%;display:grid;place-items:center;background:var(--gg-growthBanner) center/100% 100% no-repeat;white-space:nowrap;color:#ffdf68;font-size:clamp(16px,1.5vw,24px);line-height:1;letter-spacing:.4px;text-shadow:0 1px 2px #572b46}
+.gg-meter{position:absolute;left:clamp(12px,1.35vw,25px);top:clamp(10px,1.2vw,21px);width:clamp(300px,23vw,430px);height:clamp(115px,8.8vw,165px);background:var(--gg-sizeMeterFrame) center/100% 100% no-repeat}
+.gg-meter-label{position:absolute;inset:2% 15% auto;height:18%;display:grid;place-items:center;background:var(--gg-growthBanner) center/100% 100% no-repeat;white-space:nowrap;color:#ffdf68;font-size:clamp(13px,1.15vw,20px);line-height:1;letter-spacing:.4px;text-shadow:0 1px 2px #572b46}
 .gg-meter-icons,.gg-meter-stage-labels{position:absolute;left:5%;right:5%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .gg-meter-icons{top:21%;height:44%;grid-template-rows:minmax(0,1fr);align-items:end}
 .gg-meter-stage{min-width:0;min-height:0;height:100%;display:flex;align-items:end;justify-content:center;opacity:.83}
@@ -39,11 +39,11 @@ const CSS = `
 .gg-meter-track::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--gg-growthFill) center/100% 100% no-repeat;filter:grayscale(.94) brightness(.42)}
 .gg-meter-fill{height:100%;clip-path:inset(0 calc(100% - var(--gg-growth,0%)) 0 0);transition:clip-path .12s linear}
 .gg-meter-stage-labels{top:81%;height:15%;align-items:stretch}
-.gg-meter-stage-labels span{display:grid;place-items:center;margin-inline:6%;background:var(--gg-tierPurple) center/100% 100% no-repeat;white-space:nowrap;color:#fff8dd;font-size:clamp(12px,1.1vw,18px);line-height:1;text-shadow:0 1px 2px #4f3041}
+.gg-meter-stage-labels span{display:grid;place-items:center;margin-inline:6%;background:var(--gg-tierPurple) center/100% 100% no-repeat;white-space:nowrap;color:#fff8dd;font-size:clamp(11px,.85vw,15px);line-height:1;text-shadow:0 1px 2px #4f3041}
 .gg-meter-stage-labels span:nth-child(3){background-image:var(--gg-tierBrown)}
 .gg-meter-stage-labels span:nth-child(4){background-image:var(--gg-tierGold)}
 .gg-meter-stage-labels span.is-active{color:#fff2a3}
-.gg-meter-caption{display:grid;place-items:center;color:#fff9db;font-size:clamp(9px,1.05vw,17px);font-variant-numeric:tabular-nums;line-height:1;text-shadow:none;white-space:nowrap}
+.gg-meter-caption{display:grid;place-items:center;color:#fff9db;font-size:clamp(10px,.8vw,14px);font-variant-numeric:tabular-nums;line-height:1;text-shadow:none;white-space:nowrap}
 .gg-meter-caption [data-meter]{display:block;padding:0 6px;border-radius:6px;background:#301f33ed}
 /* Reserve the combo slot so its artwork can appear without moving surrounding controls. */
 .gg-combo{position:absolute;left:50%;top:clamp(4px,.7vw,12px);transform:translateX(-50%);width:clamp(377px,32.3vw,545px);height:clamp(155px,12.7vw,217px);text-align:center}
@@ -489,11 +489,11 @@ const CSS = `
 }
 .gg-toy-info{display:inline-flex;align-items:center;gap:6px;text-align:left;border-left:1px solid #ad8255;padding-left:7px}
 .gg-toy-info[hidden],.gg-toy-hint[hidden]{display:none}
-.gg-toy-info i{width:32px;height:32px;flex:none;border:1px solid #ddac64;border-radius:7px;background:url('${toyIcons}') 0 0/300% 200%}
+.gg-toy-info i{width:clamp(32px,2.1vw,40px);height:clamp(32px,2.1vw,40px);flex:none;border:1px solid #ddac64;border-radius:7px;background:url('${toyIcons}') 0 0/300% 200%}
 .gg-toy-info meter{display:block;appearance:none;height:4px;width:100%;margin-top:2px;border:0;background:#1b160e;border-radius:4px}
 .gg-toy-info meter[hidden]{display:none}.gg-toy-info meter::-webkit-meter-bar{height:4px;border:0;background:#1b160e}
 .gg-toy-info meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,#6fc934,#dfed42)}
-.gg-toy-info b,.gg-toy-info small{display:block}.gg-toy-info b{font-size:12px;color:#ffe59f}.gg-toy-info small{font-size:9px;letter-spacing:.06em;color:#fbf0dd}
+.gg-toy-info b,.gg-toy-info small{display:block}.gg-toy-info b{font-size:clamp(13px,.8vw,16px);color:#ffe59f}.gg-toy-info small{font-size:clamp(11px,.66vw,13px);letter-spacing:.06em;color:#fbf0dd}
 .gg-toy-hint{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(55vw,300px);padding:4px 8px;border-radius:6px;background:#312437ee;color:white}
 @media(max-width:570px){.gg-toy-info i{width:23px;height:23px}.gg-toy-info b{font-size:10px}.gg-toy-info small{font-size:8px}.gg-toy-info{gap:3px;padding-left:4px}}
 @media(max-width:420px){.gg-toy-info i{display:none}}

@@ -81,7 +81,7 @@ const CSS = `
 .gg-toy-card:hover,.gg-toy-card:focus-visible{outline:2px solid #ffda66;background:#583269}
 .gg-toy-card[aria-pressed=true]{border-color:#ffd766}
 .gg-toy-card i{width:46px;height:46px;border-radius:7px;background:var(--toy-icons) 0 0/300% 200%}
-.gg-toy-card strong,.gg-toy-card small{display:block}.gg-toy-card strong{color:#ffe494}.gg-toy-card small{font-size:12px;line-height:1.28;font-weight:500;margin-top:3px}
+.gg-toy-card strong,.gg-toy-card small{display:block}.gg-toy-card strong{color:#ffe494}.gg-toy-card small{font-size:clamp(13px,.8vw,15px);line-height:1.28;font-weight:500;margin-top:3px}
 @media(max-width:540px){.gg-toy-card{grid-template-columns:30px 1fr;padding:5px;gap:4px}.gg-toy-card i{width:30px;height:30px}.gg-toy-card small{font-size:10px}}
 @media(max-width:380px){.gg-toy-catalog{grid-template-columns:1fr}}
 .gg-shell button,.gg-shell select,.gg-shell input{font:inherit}
@@ -138,11 +138,11 @@ const CSS = `
 .gg-shell .gg-board-choice strong{display:block;color:#ffe092;font-size:clamp(14px,2.4vw,18px);line-height:1.08}
 .gg-shell .gg-board-icon{width:34px;height:34px;object-fit:contain;justify-self:center}
 .gg-shell .gg-board-grass{display:grid;place-items:center;font:700 31px/1 "Segoe UI Symbol",system-ui,sans-serif;color:#c0f38b}
-.gg-shell .gg-board-meta{display:flex;flex-wrap:wrap;gap:1px 10px;margin-top:4px;line-height:1.2;font-size:clamp(10px,1.4vw,12px)}
+.gg-shell .gg-board-meta{display:flex;flex-wrap:wrap;gap:1px 10px;margin-top:4px;line-height:1.2;font-size:clamp(12px,.8vw,14px)}
 .gg-shell .gg-board-difficulty{color:#c8e4fb}
 .gg-shell .gg-board-coins{color:#ffedaf}
-.gg-shell .gg-board-note{min-height:3.8em;margin:0 0 8px;padding:4px 8px;border-left:2px solid #ffc962;font-size:12px}
-.gg-shell .gg-board-refresh{margin:7px 0 0;font-size:11px;color:#e6d6ec}
+.gg-shell .gg-board-note{min-height:3.8em;margin:0 0 8px;padding:4px 8px;border-left:2px solid #ffc962;font-size:clamp(13px,.82vw,15px)}
+.gg-shell .gg-board-refresh{margin:7px 0 0;font-size:clamp(12px,.76vw,14px);color:#e6d6ec}
 .gg-shell .gg-board-actions{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 .gg-shell .gg-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:18px 0}
 .gg-shell .gg-stat{display:flex;flex-direction:column;justify-content:center;align-items:center;

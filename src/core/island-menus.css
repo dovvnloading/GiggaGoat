@@ -131,17 +131,19 @@
 .gg-shell .gg-travel-head { display: grid; grid-template-columns: 1fr auto; }
 .gg-travel-head .gg-section-tabs { grid-row: 2; grid-column: 1/-1; }
 .gg-travel-head .gg-back { grid-column: 2; grid-row: 1; }
-.gg-departures { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-rows: 144px; gap: 9px; }
+/* The ride cards share the panel's full height instead of stopping halfway down it. */
+.gg-island-panel .gg-catalog-body:has(> .gg-departures) { display: flex; flex-direction: column; }
+.gg-departures { flex: 1 0 auto; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-rows: minmax(144px,1fr); gap: 12px; }
 .gg-departure {
   display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 81px; padding: 4px 5px;
   border: 13px solid transparent; background: var(--gg-stat-art) var(--gg-frame-fit);
   color: var(--cream); text-align: left;
 }
-.gg-ride-portrait { flex: 0 0 auto; width: 84px; height: 84px; background: var(--ride-portraits) 0 0 / 400% 300% no-repeat; }
+.gg-ride-portrait { flex: 0 0 auto; width: clamp(84px,7vw,124px); height: clamp(84px,7vw,124px); background: var(--ride-portraits) 0 0 / 400% 300% no-repeat; }
 .gg-ride-copy { display: grid; min-width: 0; gap: 3px; }
 .gg-departure strong { color: #ffe594; font-size: clamp(17px,1.35vw,22px); line-height: 1.11; }
-.gg-departure small { color: #e4c4ff; font-size: 12px; font-weight: 800; }
-.gg-departure span:not(.gg-ride-copy) { color: #fff0e6; font-size: 13px; font-weight: 600; line-height: 1.28; }
+.gg-departure small { color: #e4c4ff; font-size: clamp(12px,.78vw,14px); font-weight: 800; }
+.gg-departure span:not(.gg-ride-copy) { color: #fff0e6; font-size: clamp(13px,.85vw,16px); font-weight: 600; line-height: 1.28; }
 .gg-trial-cards { display: grid; gap: 7px; }
 .gg-trial-cards .gg-departure { display: grid; gap: 3px; }
 .gg-pager { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 7px 0; }
@@ -154,6 +156,13 @@
 .gg-travel-links [data-action="post"] { grid-column: 1; justify-self: start; }
 .gg-travel-links .gg-pager { grid-column: 2; margin: 0; }
 .gg-travel-links [data-action="trials"] { grid-column: 3; justify-self: end; }
+/* Island Post and Travel trials are real painted buttons, not underlined text links. */
+.gg-utility.gg-travel-links>button[data-action] {
+  min-height: 46px; padding: 0 18px; border: 10px solid transparent; border-radius: 0;
+  background: var(--gg-purple-art) var(--gg-frame-fit); color: #fff4d6; text-align: center;
+  font-size: 15px; text-shadow: 0 2px #25132f;
+}
+.gg-utility.gg-travel-links>button[data-action]:hover { color: #fff4d6; text-decoration: none; filter: brightness(1.14); }
 .gg-island-panel .gg-post-card { margin-top: 10px; min-height: 150px; }
 .gg-post-card>div { display: grid; grid-template-rows: auto minmax(3em,1fr) 46px; align-items: center; }
 .gg-post-card>div>.gg-art-button { justify-self: start; }
