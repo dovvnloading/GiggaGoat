@@ -17,7 +17,7 @@ export const COURTS = {
     native('farm-watering-can', 3.8, .65, 25)],
   boatHire: [['shoreOffice', -2.6, -1.2, 5.6], ['canoe', 2.5, -.8, 5.3, 10],
     native('fair-coin-telescope', 4.4, 1.8, 95)],
-  beachClub: [['sandShelter', -2, -1.6, 4.8], native('fair-lifeguard-chair', 3.4, -1.9, -12),
+  beachClub: [['sandShelter', -2, -1.6, 4.8], ['parasol', 3.1, -1.5, 3.5],
     native('fair-deckchair', 2.7, 1.1, 22)],
   chipStand: [['snack', 0, -2, 6.3], native('fair-popcorn-trolley', -3.8, 1.3, 20),
     ['picnicBench', 3.7, 1.7, 2.7, 100]],
