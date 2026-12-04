@@ -57,7 +57,7 @@ const layouts: Layout[] = [
   },
   {
     district: 'crane-yard', name: 'Loader apron', x: 16.581, z: 17.121, degrees: 15, items: [
-      ['loader', 0, 0, 5.6, -20], ['timber', 4.6, 1.5, 3.9, 8], ['pallet', 4.7, -2.5, 1.9, -5]]
+      ['loader', 0, 0, 5.6, -20], ['timber', 4, 1.1, 3.9, 8], ['pallet', 3.7, -1.6, 1.9, -5]]
   },
   {
     district: 'crane-yard', name: 'Haulage staging', x: 3.107, z: -20.63, degrees: -45, items: [

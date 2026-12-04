@@ -208,11 +208,10 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
   put('crate', -13.8, 26, 2.5, 1.9, 2.3, { color: 0x9d744a });
   put('crate', -13.8, 26, 2.2, 1.65, 2.0, { bottom: 1.9, color: 0xad8252 });
   for (const [x, z, yaw, width, height, color] of [
-    // A clear metre in front of the pipe stack, so settling crates never nest in the pipes.
-    [-19, 19.9, -0.10, 1.25, 1.06, 0xc39159],
-    [-17, 19.7, 0.12, 1.1, 0.95, 0xb88a61],
-    [-18.6, 21.9, 0.18, 1.32, 1.18, 0xc39159],
-    [-16.5, 21.7, -0.08, 1.02, 0.91, 0xd4a36a],
+    [-19, 20.8, -0.10, 1.25, 1.06, 0xc39159],
+    [-17, 20.6, 0.12, 1.1, 0.95, 0xb88a61],
+    [-18.6, 22.8, 0.18, 1.32, 1.18, 0xc39159],
+    [-16.5, 22.6, -0.08, 1.02, 0.91, 0xd4a36a],
     [26.5, 22.8, -0.18, 1.32, 1.18, 0xc39159],
     [28.6, 23.1, 0.10, 1.15, 1.0, 0xd4a36a],
     [26.6, 25.1, 0.09, 1.12, 0.95, 0xb88a61],
@@ -230,7 +229,7 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
       { color: 0xdd9c35, dynamicMass: 12, climbable: false, shape: 'cylinder' });
   }
   for (const [x, z, yaw] of [
-    [-35, 28, 0], [-28, 31, 0], [-15.5, 31, 0], [2, 31, 0],
+    [-35, 28, 0], [-28, 31, 0], [-18, 31, 0], [2, 31, 0],
     [10.8, 29.15, 0], [33, 33, Math.PI / 2], [34, -2.65, Math.PI / 2],
     [-34, -13, Math.PI / 2],
   ] as const) {
