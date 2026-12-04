@@ -384,7 +384,9 @@ export function expandNeighborhoods(island: IslandData): void {
       const offset = side * (street.width / 2 + street.sidewalk + 2.5 * scale);
       const blade = { x: b.x + Math.cos(yaw) * offset, z: b.z - Math.sin(yaw) * offset,
         yaw, halfX: 1.8 * scale, halfZ: .3 * scale };
-      if (obstacles.some(p => intersects(blade, p)) || parcels.some(p => intersects(blade, p))) continue;
+      // Lot lamps stand at the frontage, outside the parcel rectangles; keep the board clear of their poles.
+      if (obstacles.some(p => intersects(blade, p)) || parcels.some(p => intersects(blade, p)) ||
+        island.props.some(p => p.kind === 'lamp' && intersects(blade, block(p)))) continue;
       island.props.push({ id: 'street-' + street.id + '-sign', kind: 'sign',
         transform: { position: { x: blade.x, z: blade.z, y: gridSample(island, blade.x, blade.z) + 1.35 * scale },
           rotationY: yaw }, size: { x: 3.6 * scale, y: 2.7 * scale, z: .6 * scale },
