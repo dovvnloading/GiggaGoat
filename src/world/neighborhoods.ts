@@ -249,7 +249,7 @@ function layOutLot(island: IslandData, street: NeighborhoodStreet, parcel: Parce
     return;
   }
   if (lot === 'playYard') {
-    prop('trampoline', 0, -1, 4.8, .85, 4.8);
+    prop('trampoline', 0, -1, 3.6, .85, 3.6);
     prop('bench', -4, 1.8, 2, .95, .75, Math.PI / 2);
     prop('tree-oak', 4.9, -4.3, 4.2, 6.5, 4.2);
     return;
