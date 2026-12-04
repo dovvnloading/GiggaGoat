@@ -23,7 +23,7 @@ const CSS = `
 .gg-meter,.gg-map-panel,.gg-stamina,.gg-hotbar{filter:drop-shadow(0 5px 2px #281b4890)}
 /* Composited panel art stays in its natural proportions. The only painted
    interiors are live state (meter, stamina and charge) over the empty sprites. */
-.gg-meter{position:absolute;left:clamp(12px,1.35vw,25px);top:clamp(10px,1.2vw,21px);width:clamp(300px,23vw,430px);height:clamp(115px,8.8vw,165px);background:var(--gg-sizeMeterFrame) center/100% 100% no-repeat}
+.gg-meter{position:absolute;left:clamp(12px,1.35vw,25px);top:clamp(10px,1.2vw,21px);width:clamp(350px,25.5vw,470px);height:clamp(140px,9.6vw,172px);background:var(--gg-sizeMeterFrame) center/100% 100% no-repeat}
 .gg-meter-label{position:absolute;inset:2% 15% auto;height:18%;display:grid;place-items:center;background:var(--gg-growthBanner) center/100% 100% no-repeat;white-space:nowrap;color:#ffdf68;font-size:clamp(13px,1.15vw,20px);line-height:1;letter-spacing:.4px;text-shadow:0 1px 2px #572b46}
 .gg-meter-icons,.gg-meter-stage-labels{position:absolute;left:5%;right:5%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .gg-meter-icons{top:21%;height:44%;grid-template-rows:minmax(0,1fr);align-items:end}
@@ -43,7 +43,7 @@ const CSS = `
 .gg-meter-stage-labels span:nth-child(3){background-image:var(--gg-tierBrown)}
 .gg-meter-stage-labels span:nth-child(4){background-image:var(--gg-tierGold)}
 .gg-meter-stage-labels span.is-active{color:#fff2a3}
-.gg-meter-caption{display:grid;place-items:center;color:#fff9db;font-size:clamp(10px,.8vw,14px);font-variant-numeric:tabular-nums;line-height:1;text-shadow:none;white-space:nowrap}
+.gg-meter-caption{display:grid;place-items:center;color:#fff9db;font-size:clamp(13px,.8vw,15px);font-variant-numeric:tabular-nums;line-height:1;text-shadow:none;white-space:nowrap}
 .gg-meter-caption [data-meter]{display:block;padding:0 6px;border-radius:6px;background:#301f33ed}
 /* Reserve the combo slot so its artwork can appear without moving surrounding controls. */
 .gg-combo{position:absolute;left:50%;top:clamp(4px,.7vw,12px);transform:translateX(-50%);width:clamp(377px,32.3vw,545px);height:clamp(155px,12.7vw,217px);text-align:center}
