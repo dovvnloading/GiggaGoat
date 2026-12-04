@@ -171,6 +171,7 @@ const CSS = `
   width:clamp(372px,29.5vw,468px);height:var(--gg-desktop-gig-height)
  }
  .gg-map-location{font-size:clamp(12px,1.04vw,16px)}
+ .gg-gig-task{font-size:clamp(11px,.85vw,14px)}
  .gg-gig-paper{bottom:24.5%}
  .gg-gig-footer{
   --gg-coin-size:clamp(12px,.86vw,16px);
