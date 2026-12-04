@@ -4,6 +4,8 @@ import type { Game } from './Game';
 import type { Vec3 } from '../physics';
 
 const COUNT = 440;
+// Showers need a dense curtain of longer streaks; flurries keep their own lighter count.
+const RAIN_COUNT = 1400;
 const SPAN = 36;
 const UP = { x: 0, y: 1, z: 0 };
 const wrap = THREE.MathUtils.euclideanModulo;
@@ -11,7 +13,7 @@ const wrap = THREE.MathUtils.euclideanModulo;
 /** Camera-local volume, with drops anchored to world coordinates as the goat moves. */
 export class IslandAtmosphere {
   readonly group = new THREE.Group();
-  private readonly positions = new Float32Array(COUNT * 6);
+  private readonly positions = new Float32Array(RAIN_COUNT * 6);
   private readonly rain = new THREE.LineSegments(new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ color: 0xc3dfec, transparent: true, depthWrite: false, opacity: 0 }));
   private readonly flakes = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
@@ -27,7 +29,7 @@ export class IslandAtmosphere {
         #include <colorspace_fragment>
       }`
   }));
-  private readonly seeds = new Float32Array(COUNT * 3);
+  private readonly seeds = new Float32Array(RAIN_COUNT * 3);
   private readonly lamps: THREE.Vector3[];
   private readonly lights = [new THREE.PointLight(0xffb45e, 0, 13, 2), new THREE.PointLight(0xffb45e, 0, 13, 2)];
   private nextCheck = -1;
@@ -101,8 +103,8 @@ export class IslandAtmosphere {
     }
     this.rain.visible = rain > .012 && !this.cameraUnderCover;
     if (!this.rain.visible) return;
-    const count = Math.ceil(COUNT * rain * (low ? .46 : 1));
-    this.rain.material.opacity = .19 + rain * .22;
+    const count = Math.ceil(RAIN_COUNT * rain * (low ? .46 : 1));
+    this.rain.material.opacity = .26 + rain * .3;
     for (let i = 0; i < count; i++) {
       const s = i * 3, p = i * 6;
       const speed = 12 + 4 * this.seeds[s]!;
@@ -110,7 +112,7 @@ export class IslandAtmosphere {
       const y = camera.y + wrap(this.seeds[s+1]! * 21 - time * speed - camera.y, 21) - 7;
       const z = camera.z + wrap(this.seeds[s+2]! * SPAN - time * .95 - camera.z, SPAN) - SPAN / 2;
       this.positions[p] = x; this.positions[p+1] = y; this.positions[p+2] = z;
-      this.positions[p+3] = x + .052; this.positions[p+4] = y - speed * .022; this.positions[p+5] = z - .021;
+      this.positions[p+3] = x + .108; this.positions[p+4] = y - speed * .046; this.positions[p+5] = z - .044;
     }
     this.rain.geometry.setDrawRange(0, count * 2);
     this.rain.geometry.attributes.position!.needsUpdate = true;

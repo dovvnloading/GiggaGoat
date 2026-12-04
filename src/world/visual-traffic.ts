@@ -40,6 +40,29 @@ function registration(code: string): THREE.CanvasTexture | undefined {
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
+/** The donor taxi's roof sign is a bare grey slab; this painted board encloses it. */
+function taxiBoard(): { geometry: THREE.BoxGeometry; map: THREE.CanvasTexture } | undefined {
+  if (typeof document === 'undefined') return;
+  const sheet = document.createElement('canvas');
+  sheet.width = 256;
+  sheet.height = 104;
+  const ink = sheet.getContext('2d');
+  if (!ink) return;
+  ink.fillStyle = '#f6c840';
+  ink.fillRect(0, 0, 256, 104);
+  ink.strokeStyle = '#4b2a63';
+  ink.lineWidth = 9;
+  ink.strokeRect(5, 5, 246, 94);
+  ink.fillStyle = '#4b2a63';
+  ink.textAlign = 'center';
+  ink.textBaseline = 'middle';
+  ink.font = 'bold 66px sans-serif';
+  ink.fillText('TAXI', 128, 56, 220);
+  const map = new THREE.CanvasTexture(sheet);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return { geometry: new THREE.BoxGeometry(0.112, 0.208, 0.512), map };
+}
 type Finish = THREE.MeshStandardMaterial;
 interface Rig {
   car: TrafficVehicle;
@@ -128,6 +151,7 @@ export class TrafficVisuals {
   private readonly assets: THREE.Object3D[] = [];
   private readonly plates: THREE.Texture[] = [];
   private atlas?: THREE.Texture;
+  private taxiSign?: ReturnType<typeof taxiBoard>;
   private readonly headlamps: THREE.SpotLight[] = [];
   private disposed = false;
 
@@ -338,6 +362,18 @@ export class TrafficVisuals {
     root.add(model);
     const finishes: THREE.Material[] = [...materials.values()];
     if (distantGlass) finishes.push(distantGlass);
+    const body = car.service.model === 'taxi' && !car.service.specialty
+      ? near.children.find((c) => c.userData.part === 'body') : undefined;
+    const board = body ? (this.taxiSign ??= taxiBoard()) : undefined;
+    if (body && board) {
+      const paint = new THREE.MeshStandardMaterial({ map: board.map, roughness: 0.5 });
+      const sign = new THREE.Mesh(board.geometry, paint);
+      sign.name = 'taxi-roof-sign';
+      sign.position.set(0, 1.252, -0.175);
+      sign.receiveShadow = true;
+      body.add(sign);
+      finishes.push(paint);
+    }
     const width = car.width / car.scale * 1.25, length = car.length / car.scale * 1.12;
     const shadowKey = car.service.specialty ?? car.service.model;
     let shade = this.shadows.get(shadowKey);
@@ -567,6 +603,8 @@ export class TrafficVisuals {
     for (const p of this.panels.values()) p.dispose();
     this.atlas?.dispose();
     for (const plate of this.plates) plate.dispose();
+    this.taxiSign?.geometry.dispose();
+    this.taxiSign?.map.dispose();
     this.shadowShape.dispose();
     for (const shade of this.shadows.values()) {
       shade.map?.dispose();
