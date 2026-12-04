@@ -178,6 +178,27 @@ export function renderHudMinimap(island: IslandData, origin: { x: number; z: num
     return '<polygon data-pier-deck points="' + points +
       '" fill="#d6a072" stroke="#775537" stroke-width="2" stroke-linejoin="round"/>';
   }).join('');
+  // Crane Yard freight: containers draw as blocks in their own paint and crane
+  // bases as gold dots, so the yard is not a pale empty square on the map.
+  const freight = island.props.flatMap(prop => {
+    if (prop.kind !== 'container' && prop.kind !== 'crane') return [];
+    const { position, rotationY } = prop.transform;
+    const centre = projectHudMap(position, origin, scale);
+    if (centre.x < -20 || centre.x > 300 || centre.y < -20 || centre.y > 300) return [];
+    if (prop.kind === 'crane') {
+      return ['<circle data-map-freight cx="' + n(centre.x) + '" cy="' + n(centre.y) +
+        '" r="4.5" fill="#f0b63c" stroke="#5a3b28" stroke-width="2"/>'];
+    }
+    const c = Math.cos(rotationY), s = Math.sin(rotationY);
+    const w = prop.size.x / 2, d = prop.size.z / 2;
+    const points = ([[-w, -d], [w, -d], [w, d], [-w, d]] as const).map(([x, z]) => {
+      const m = projectHudMap({ x: position.x + c * x + s * z, z: position.z + c * z - s * x }, origin, scale);
+      return n(m.x) + ',' + n(m.y);
+    }).join(' ');
+    const paint = '#' + (prop.color ?? 0x4589ba).toString(16).padStart(6, '0');
+    return ['<polygon data-map-freight points="' + points + '" fill="' + paint +
+      '" stroke="#3d3a36" stroke-width="1.6" stroke-linejoin="round"/>'];
+  }).join('');
   const supper = copperClaw(island);
   const pier = projectHudMap(supper.origin, origin, scale), unit = supper.scale * scale;
   const start = supper.walk[0]!.z;
@@ -230,7 +251,7 @@ export function renderHudMinimap(island: IslandData, origin: { x: number; z: num
     '<rect width="280" height="280" fill="white"/>' +
     '<circle data-map-player-clearance r="43" fill="url(#gg-hud-map-clearance)"/></mask></defs>' +
     '<g shape-rendering="crispEdges">' + terrain.join('') + '</g>' + shorePaths(island, origin, scale) +
-    roads.join('') + decking + restaurant + '<g data-map-scenery mask="url(#gg-hud-map-scenery)">' +
+    roads.join('') + decking + freight + restaurant + '<g data-map-scenery mask="url(#gg-hud-map-scenery)">' +
     trees.join('') + structures.join('') + boards.join('') + toys.join('') + '</g>' +
     '<g data-map-objectives><path data-map-climb-target visibility="hidden" ' +
     'd="M-8 10v-21h18l-4 5 4 5H-8" stroke="#463227" stroke-width="2.5" ' +

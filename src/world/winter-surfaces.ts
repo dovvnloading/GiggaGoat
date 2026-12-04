@@ -13,7 +13,10 @@ const powderDetail = `if (uPowderReady > .5) {
           vec2 driftUV = snowP / (6.2*uTerrainScale) + .035*vec2(sin(snowP.y*.45), sin(snowP.x*.52));
           vec3 finePowder = texture2D(uKitGround,driftUV).rgb;
           vec3 broadPowder = texture2D(uKitGround,snowP/(14.2*uTerrainScale) + .21).rgb;
-          powder = mix(broadPowder,finePowder,.70)*vec3(.87,.93,1.0) * (.94+.08*bank);
+          // Only the kit's light and shade texture the powder; its grass and dirt
+          // hues read as grey blotches on snow.
+          float grain = dot(mix(broadPowder,finePowder,.70), vec3(.3333));
+          powder = vec3(.88,.92,.97) * mix(1.0, .78 + .5*grain, .45) * (.94+.08*bank);
         }`;
 
 /** Pigment on the existing triangles keeps the silhouette, collision and every LOD aligned. */
@@ -47,6 +50,11 @@ export function winterSurface(material: THREE.MeshToonMaterial, winter: { value:
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       if (uSnowCover > 0.0) {
         float up = clamp(vSnowUp, -1.0, 1.0);
+        #ifdef DOUBLE_SIDED
+        // A back face seen through a double-sided roof (its underside, a distant LOD shell)
+        // takes the side it shows, so it no longer flickers bare paint through the snow.
+        up *= faceDirection;
+        #endif
         vec2 p = vSnowWorld.xz;
         float bank = sin(dot(p, vec2(.15,.081)) + .9*sin(p.y*.13)) * .50
                    + sin(dot(p, vec2(-.39,.23))) * .28 + sin(dot(p, vec2(.8,.37))) * .16;

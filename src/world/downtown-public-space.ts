@@ -71,10 +71,12 @@ uniform vec3 uDowntownEdging[${spaces.length}];
 vec3 downtownGround(vec3 grass, vec2 point) {
   float aa = clamp(length(fwidth(point)), 0.035, 0.35);
   if (point.x < -55.2 || point.x > 35.0 || abs(point.y) > 68.0) return grass;
-  vec2 tile = point / vec2(1.7, 1.1);
+  // Half-size setts (about 1.4 x 0.9 m on the island); joints soften with distance.
+  vec2 tile = point / vec2(0.85, 0.55);
   tile.x += mod(floor(tile.y), 2.0) * 0.5;
   vec2 seam = abs(fract(tile) - 0.5);
-  float grout = smoothstep(0.46 - aa * 0.35, 0.49 + aa * 0.35, max(seam.x, seam.y));
+  float grout = smoothstep(0.46 - aa * 0.7, 0.49 + aa * 0.7, max(seam.x, seam.y)) *
+    (1.0 - smoothstep(0.12, 0.3, aa));
   float tone = 0.96 + mod(dot(floor(tile), vec2(3.0, 7.0)), 5.0) * 0.018;
   for (int i = 0; i < ${spaces.length}; i++) {
     vec4 bounds = uDowntownBounds[i];

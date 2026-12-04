@@ -842,8 +842,9 @@ function makeKeeperStairBraces(tower: PropDescriptor, sections: readonly AccessS
     const anchor = anchorAt(y);
     const end = new THREE.Vector3(outer.x, y, outer.z).lerp(anchor, .08);
     const heel = anchorAt(y - 1.95 * scale);
-    steel.beam(0x3c4549, anchor, end, .26 * scale);
-    steel.beam(0x41484c, heel, end, .22 * scale);
+    // Stair-timber knee braces: dark steel read as black hooks under the ramp.
+    steel.beam(0x7a5a40, anchor, end, .26 * scale);
+    steel.beam(0x6b4d36, heel, end, .22 * scale);
   }
   return steel.finish('lighthouse-keeper-stair-braces');
 }
