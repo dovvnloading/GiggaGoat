@@ -154,20 +154,24 @@ describe('Crane Yard CY-11 ground apron', () => {
     expect(pools.geometry.index?.count).toBe(3 * 32 * 9);
   });
 
-  it('preserves all 37 yellow markings, including their original exact footprints', () => {
+  it('paints a continuous bay edge, lane dashes and a framed caution box at exact footprints', () => {
     const marked = details.quads.filter(quad => shadeOf(quad[0], MARKING, 0.965));
     const expected: [number, number, number, number, number][] = [];
     const add = (x: number, z: number, width: number, length: number, yaw = 0): void => {
       expected.push([x, z, width, length, yaw]);
     };
-    for (let i = 0; i < 13; i++) add(-28 + i * 4.3, 18.5, 2.2, 0.23);
+    // The bay edge is touching segments, not loose dashes that read as debris.
+    for (let i = 0; i < 25; i++) add(-29.1 + 53.8 / 25 * (i + .5), 18.5, 53.8 / 25, 0.2);
     for (const x of [-36, 36]) {
       for (let i = 0; i < 8; i++) add(x, -28 + i * 7.5, 0.23, 3.1);
     }
     for (const z of [-2.5, 2.5]) add(21, -12 + z, 8.4, 0.34);
     for (let i = 0; i < 6; i++) add(12 + i * 2.2, 29, 1.2, 0.28, -0.62);
-    expect(expected).toHaveLength(37);
-    expect(marked).toHaveLength(37);
+    // A frame around the diagonal stripes makes them a keep-clear hatch.
+    for (let i = 0; i < 6; i++) for (const edge of [-.62, .62]) add(11 + 13 / 6 * (i + .5), 29 + edge, 13 / 6, .12);
+    for (const x of [11, 24]) add(x, 29, .12, 1.36);
+    expect(expected).toHaveLength(63);
+    expect(marked).toHaveLength(63);
     for (const [dx, dz, width, length, yaw] of expected) {
       const matches = marked.filter(quad => footprint(quad,
         yard.x + dx * scale, yard.z + dz * scale,
