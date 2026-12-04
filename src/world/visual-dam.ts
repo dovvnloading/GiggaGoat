@@ -170,6 +170,13 @@ export function prepareDamModel(root: THREE.Object3D, island: IslandData): DamMe
       return;
     }
     const material = isFall ? waterfallMaterial(object.material) : object.material;
+    if (material.name === 'SpillwayDark' && material instanceof THREE.MeshStandardMaterial) {
+      // The sluice mouths were a near-black void above each fall. Paint them as a
+      // shadowed, wet water channel so the openings read as depth, not holes.
+      material.color.setRGB(.05, .15, .19);
+      material.emissive.setRGB(.012, .045, .06);
+      material.roughness = Math.min(material.roughness, .35);
+    }
     const signature = Object.keys(geometry.attributes).sort()
       .map(name => {
         const attr = geometry.getAttribute(name);
