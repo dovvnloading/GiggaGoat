@@ -232,7 +232,8 @@ export function buildCraneYard(island: IslandData): PropDescriptor[] {
     // The barrier beside the west pipe stack stands 1.9 m clear of it: at z 31 it
     // sat 0.45 m off the stack's footprint and read as shoved into the pipes.
     [-35, 28, 0], [-28, 31, 0], [-18, 32, 0], [2, 31, 0],
-    [10.8, 29.15, 0], [33, 33, Math.PI / 2], [34, -2.65, Math.PI / 2],
+    // The east gate swings back to x 32.3; this barrier stands 1.4 m clear of the mesh.
+    [10.8, 29.15, 0], [34.2, 33, Math.PI / 2], [34, -2.65, Math.PI / 2],
     [-34, -13, Math.PI / 2],
   ] as const) {
     put('site-barrier', x, z, 4.3, 1.65, 0.9,
