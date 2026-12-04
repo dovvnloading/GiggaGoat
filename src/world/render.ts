@@ -199,7 +199,9 @@ function terrainGeometry(
   const scale = island.size / 600;
   const workingGround = (island.districtSets ?? []).flatMap(set => set.pieces.map(piece => ({
     centre: piece.bottom, radius: set.name === 'Ranger bivouac' ? piece.length * .61 + .8 * scale : piece.length * .67 + 2.8 * scale,
-    strength: set.name === 'Ranger bivouac' ? .54 : 1, paint: DISTRICT_GROUND[set.district],
+    // The cape yards sit on the keeper's lawn: trodden grass, not a bare dirt decal.
+    strength: set.name === 'Ranger bivouac' ? .54 : set.district === 'old-lighthouse' ? .45 : 1,
+    paint: DISTRICT_GROUND[set.district],
     paved: ['downtown-bleatsville', 'crane-yard', 'the-dam'].includes(set.district),
   }))).filter(p => Math.abs(p.centre.x - cx) <= countX * metres / 2 + p.radius &&
     Math.abs(p.centre.z - cz) <= countZ * metres / 2 + p.radius);
