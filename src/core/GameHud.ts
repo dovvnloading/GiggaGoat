@@ -69,6 +69,8 @@ const CSS = `
  font-size:clamp(13px,1.18vw,19px);letter-spacing:0;text-shadow:none;overflow-wrap:anywhere
 }
 .gg-combo[data-party-active="true"]{background:none}
+/* A compact round card: the party should watch the arena, not the scoreboard. */
+@media(min-width:1101px){.gg-combo[data-party-active="true"]{width:clamp(330px,24.5vw,430px);height:clamp(122px,9.4vw,165px)}}
 .gg-combo[data-party-active="true"] > :not(.gg-party-scoreboard){display:none}
 .gg-party-scoreboard{
  position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;
@@ -78,17 +80,17 @@ const CSS = `
  color:#fff8e3;line-height:1.05;text-shadow:none
 }
 .gg-party-head{display:flex;justify-content:space-between;align-items:center;gap:5px;text-align:left}
-.gg-party-title{min-width:0;color:#ffdf80;font-size:clamp(13px,1.65vw,29px);text-wrap:balance}
+.gg-party-title{min-width:0;color:#ffdf80;font-size:clamp(13px,1.2vw,22px);text-wrap:balance}
 .gg-party-clock{display:flex;align-items:baseline;gap:4px;color:#ffebad;white-space:nowrap}
-.gg-party-clock-label,.gg-party-metric-label{font-size:clamp(9px,.76vw,13px);letter-spacing:.2px}
-.gg-party-clock-time{font-size:clamp(23px,2.65vw,44px);font-variant-numeric:tabular-nums;color:#fff8e3}
+.gg-party-clock-label,.gg-party-metric-label{font-size:clamp(9px,.62vw,11px);letter-spacing:.2px}
+.gg-party-clock-time{font-size:clamp(23px,1.95vw,34px);font-variant-numeric:tabular-nums;color:#fff8e3}
 .gg-party-metrics{display:flex;justify-content:center;padding-block:2px;background:#251928aa;border-radius:6px}
 .gg-party-metric{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px}
 .gg-party-metric + .gg-party-metric{border-left:1px solid #f9d38855}
 .gg-party-metric[data-own="true"] .gg-party-metric-label{color:#ffdf80}
-.gg-party-metric-value{font-size:clamp(17px,2.1vw,37px);font-variant-numeric:tabular-nums;white-space:nowrap}
-.gg-party-goal{font-size:clamp(11px,1.14vw,20px)}
-.gg-party-status{font-size:clamp(9px,.85vw,15px);color:#ffe2ac}
+.gg-party-metric-value{font-size:clamp(17px,1.5vw,28px);font-variant-numeric:tabular-nums;white-space:nowrap}
+.gg-party-goal{font-size:clamp(11px,.86vw,15px)}
+.gg-party-status{font-size:clamp(9px,.68vw,12px);color:#ffe2ac}
 .gg-party-status[data-urgent="true"]{
  background:#ffbd65;color:#422216;border-radius:4px;padding:2px 3px
 }
