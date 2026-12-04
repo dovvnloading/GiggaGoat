@@ -172,8 +172,11 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96,
     puddle(yard.x + dx * scale, yard.z + dz * scale, radius * scale, aspect, phase);
   }
   // Loading-bay striping, crane clearance and worn yellow pedestrian marks.
-  for (let i = 0; i < 13; i++) {
-    yardQuad(-28 + i * 4.3, 18.5, 2.2, .23, YARD_MARKING);
+  // The bay edge is one continuous line of touching segments; loose short dashes
+  // read as debris across the lot. Each segment only meets the slab at its
+  // corners, so they stay about one terrain cell long.
+  for (let i = 0; i < 25; i++) {
+    yardQuad(-29.1 + 53.8 / 25 * (i + .5), 18.5, 53.8 / 25, .2, YARD_MARKING);
   }
   for (const x of [-36, 36]) {
     for (let i = 0; i < 8; i++) {
@@ -183,10 +186,15 @@ export function buildGroundDetails(island: IslandData, chunkSize = 96,
   for (const z of [-2.5, 2.5]) {
     yardQuad(21, -12 + z, 8.4, .34, YARD_MARKING);
   }
-  // Diagonal caution stripes near the fenced south entrance and crate pile.
+  // Diagonal caution stripes near the fenced south entrance and crate pile,
+  // framed so they read as a hatched keep-clear box.
   for (let i = 0; i < 6; i++) {
     yardQuad(12 + i * 2.2, 29, 1.2, .28, YARD_MARKING, -.62);
   }
+  for (let i = 0; i < 6; i++) for (const edge of [-.62, .62]) {
+    yardQuad(11 + 13 / 6 * (i + .5), 29 + edge, 13 / 6, .12, YARD_MARKING);
+  }
+  for (const x of [11, 24]) yardQuad(x, 29, .12, 1.36, YARD_MARKING);
 
   // Front gardens follow the painting (QA pass 2, G1): open lawn, a few
   // dark-soil flower beds along the fence and pale stone paths to the doors.
