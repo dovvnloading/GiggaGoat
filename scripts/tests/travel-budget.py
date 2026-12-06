@@ -151,7 +151,10 @@ def check_ultrawide(page, click):
     for lens in (60, 95):
         page.keyboard.press("Escape")
         click("settings")
-        page.locator('[data-tab="video"]').click()
+        # This tab updates the menu in place. Verify its selected state rather
+        # than waiting for a page navigation that the control never initiates.
+        page.locator('[data-tab="video"]').click(no_wait_after=True)
+        page.locator('[data-tab="video"][aria-selected="true"]').wait_for(state="visible")
         slider = page.locator("#gg-setting-fov")
         slider.press("End" if lens == 95 else "Home")
         if lens == 60:

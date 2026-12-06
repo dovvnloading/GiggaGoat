@@ -464,9 +464,10 @@ export class Game {
     physics.raw.createCollider(RAPIER.ColliderDesc.ball(.58).setMass(4).setRestitution(.68).setFriction(.72),this.midwayBall);
     physics.registerBody(this.midwayBall,{kind:'midway-pinball'});
     this.crew = new IslandCrew(island, this.happenings, this.travel, this.life.plan.navigation.surfaceAt, physics,
-      [colliders.terrain, ...colliders.paths]);
+      [colliders.terrain, ...colliders.paths], this.life.plan.navigation);
     this.postmaster = new Postmaster(island, this.life.plan.navigation.surfaceAt, physics);
     this.traffic = new IslandTraffic(island, this.happenings.sites, physics);
+    this.crew.bindTraffic(this.traffic);
     this.cart = new MarketCart(physics,island,type => this.sendMaterialAudio({type,position:this.cart.position}),()=>this.cartCargo());
     this.market = new MarketScene(physics, island, colliders, this.budget);
     this.playgrounds = new FreeRoamPlaygrounds(this, options.progress?.playgroundBests);
@@ -966,11 +967,13 @@ export class Game {
     const weather = islandWeather(this.physics.time, this.season);
     this.roadsideBreaks.update(weather, this.water.seaLevel);
     this.snowGoats.syncColliders(this.physics, this.season === 'winter');
-    this.crew.step(dt, this.physics.time, this.goat.torso.translation(), this.water.seaLevel, ambientEnabled || !!this.travel.active);
     this.postmaster.step(ambientEnabled, this.water.seaLevel, this.goat.torso.translation());
+    this.traffic.companionsReady = this.crew.companionsReady;
     this.traffic.step(dt, {enabled:this.travelAvailable,seaLevel:this.water.seaLevel,
       player:{position:this.goat.torso.translation(),radius:.61*this.goat.size,height:1.15*this.goat.size},
       residents:ambientEnabled ? this.life.residents : [],obstacles:this.lifeObstacles,wet:this.season === 'winter' ? .52 : weather.wet});
+    // Resolve the outing first so the same two actors occupy either the shop or the car on this tick.
+    this.crew.step(dt, this.physics.time, this.goat.torso.translation(), this.water.seaLevel, ambientEnabled || !!this.travel.active);
     if (!ambientEnabled) this.happenings.records?.stop();
     // Do not carry a cosmetic tether into a mode that disables its target.
     if (!ambientEnabled && this.marketFruitTether) this.goat.interactions.detachTongue('replaced', false);
