@@ -213,12 +213,22 @@
   .wl-heading h2 { font-size: 39px; }
   .wl-heading p { margin-top: 4px; font-size: 11px; }
   .wl-body { margin-top: 7px; grid-template-columns: 274px minmax(0, 1fr); gap: 21px; }
-  .wl-story { min-height: 367px; padding: 17px 22px 15px; }
-  .wl-story-top { margin-bottom: 9px; }
-  .wl-story-intro { min-height: 60px; }
-  .wl-story h3 { font-size: 29px; }
-  .wl-story-icon { width: 62px; height: 62px; }
-  .wl-description { margin: 10px 0 12px; font-size: 12px; line-height: 1.5; }
+  /* Keep the initial story and all footer controls above the fold at 720p.
+     Expanded hints remain scrollable and keyboard focus brings them into view. */
+  .wl-story { min-height: 367px; padding: 14px 22px 13px; }
+  .wl-story-top { margin-bottom: 6px; }
+  .wl-story-intro { min-height: 52px; }
+  .wl-story h3 { font-size: 27px; }
+  .wl-story-icon { width: 52px; height: 52px; }
+  .wl-quest-caption { margin-top: 5px; }
+  .wl-description { margin: 7px 0 9px; font-size: 12px; line-height: 1.5; }
+  .wl-objective { padding: 8px 13px 9px; }
+  .wl-objective-head strong { font-size: 14px; }
+  .wl-objective p { margin: 5px 0 8px; }
+  .wl-landmark { margin-block: 7px 2px; }
+  .wl-hint-area { margin-block: 2px 6px; }
+  .wl-story-bottom { padding-top: 9px; }
+  .wl-button { min-height: 42px; }
   .wl-quest { min-height: 71px; padding-block: 8px; }
   .wl-quest-icon { width: 43px; height: 43px; flex-basis: 43px; }
   .wl-quest-copy strong { font-size: 13px; }
