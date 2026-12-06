@@ -16,6 +16,7 @@ import { IslandAtmosphere } from './IslandAtmosphere';
 import { SKY_HORIZON_COLOR } from '../world/visual-sky';
 import { DEFAULT_SETTINGS, type GameSettings } from './Persistence';
 import { AdaptiveResolution } from './AdaptiveResolution';
+import { FrameTriangleBudget } from './FrameTriangleBudget';
 import { GRAPHICS_PRESETS, nearSceneryBoost, sceneryDetailScale, type GraphicsQuality } from './GraphicsQuality';
 import type { GameAudio } from './GameAudio';
 import { PropFactory, InstancedPropRenderer } from '../props';
@@ -89,6 +90,8 @@ export class GameView {
   private clearFogDensity = .0016;
   private readonly toyEffects: ToyEffects;
   private skylineBudgetOrigin: THREE.Vector3 | null = null;
+  private sceneryBudgetBoost = Infinity;
+  private readonly frameTriangleBudget = new FrameTriangleBudget();
   private cameraRide: Ride | 'cart' | null = null;
   private lastCraftHeading = 0;
   private readonly vehicles: TravelVisuals;
@@ -854,6 +857,7 @@ export class GameView {
     if (this.appliedGraphics === settings.graphics) return;
     this.appliedGraphics = settings.graphics;
     this.skylineBudgetOrigin = null;
+    this.sceneryBudgetBoost = Infinity;
     const preset = GRAPHICS_PRESETS[settings.graphics];
     const ratio = this.resolution.configure(settings.graphics, window.devicePixelRatio || 1,
       'isSoftwareRenderer' in this.renderer ? 30 : 60);
@@ -1299,16 +1303,18 @@ export class GameView {
     } else if (triangles < triangleBudget * .68 && this.skylineBudgetOrigin &&
         this.skylineBudgetOrigin.distanceToSquared(this.camera.position) > 45 ** 2) {
       this.skylineBudgetOrigin = null;
+      this.sceneryBudgetBoost = Infinity;
     }
     const detailScale = sceneryDetailScale(this.camera.fov, this.camera.aspect);
     const distantView = this.game.traffic.enabled || this.game.buildMode ||
       !!this.game.travel.active || !!this.skylineBudgetOrigin || detailScale < .8;
-    const nearBoost = software || this.skylineBudgetOrigin ? 1 :
+    const characterBoost = software ? 1 :
       nearSceneryBoost(this.currentSettings.graphics, this.resolution.ratio, this.resolution.maximum);
+    const nearBoost = Math.min(this.sceneryBudgetBoost, this.skylineBudgetOrigin ? 1 : characterBoost);
     this.perfStats.triangleBudget = triangleBudget;
     this.perfStats.nearDetailScale = nearBoost;
     this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || software,
-      !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active), nearBoost);
+      !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active), characterBoost);
     this.world.updateCulling(this.camera, distantView, range, detailScale, nearBoost);
     this.instancedProps.update(this.camera, range * detailScale);
     this.shadowTimer += sceneDt;
@@ -1316,6 +1322,26 @@ export class GameView {
       this.shadowTimer = 0;
       this.refreshShadowCasters();
       this.renderer.shadowMap.needsUpdate = true;
+    }
+    if (!software) {
+      const sun = this.renderer.shadowMap.enabled ? this.world.sun : undefined;
+      let forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
+      // A newly visited street or arriving asset can exceed the budget before
+      // last frame's statistics catch up. Keep full actors/vehicles and the same
+      // draw distance; spend less geometry only on distant scenery LODs.
+      for (const boost of [1, .9, .8]) {
+        if (forecast.total <= triangleBudget) break;
+        if (boost >= nearBoost || boost >= this.sceneryBudgetBoost) continue;
+        this.sceneryBudgetBoost = boost;
+        (this.skylineBudgetOrigin ??= new THREE.Vector3()).copy(this.camera.position);
+        this.world.updateCulling(this.camera, true, range, detailScale, boost);
+        if (sun) {
+          this.refreshShadowCasters();
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+        forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
+        this.perfStats.nearDetailScale = boost;
+      }
     }
     this.camera.getWorldDirection(this.audioForward);
     this.audio?.frame(dt, this.audioPose, night, weather, this.atmosphere.playerUnderCover);

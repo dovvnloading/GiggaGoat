@@ -44,6 +44,9 @@ def visit_crew(page, evidence):
         const angle=Math.atan2(p.x-x,z-p.z);
         g.teleport({x,y:y+.07*k,z},-angle);
         v.alignCameraForPlay();v.input.yaw=angle-.25;v.input.pitch=.075;
+        window.trafficVisit = {phase:range<6 ? 'resident-close' : 'resident-street', worker:id,
+          range, actualRange:Math.hypot(p.x-x,p.z-z)/k, settled:false,
+          startedAt:g.physics.time, renderFrame:v.renderer.info.render.frame};
         window.worker=worker;
         window.fig=v.crew.figures.find(f=>f.actor===worker);
       };
@@ -58,7 +61,10 @@ def visit_crew(page, evidence):
             else:
                 assert page.locator(".gg-crew-caption img").count() == 0, id
             page.wait_for_function("g.goat.locomotion.grounded && !g.goat.isRagdoll",timeout=25000)
-            first = page.evaluate("[fig.rig.armL.rotation.z,fig.rig.head.rotation.x]")
+            first = page.evaluate("""() => {
+              window.trafficVisit.settled = true;
+              return [fig.rig.armL.rotation.z,fig.rig.head.rotation.x];
+            }""")
             page.screenshot(path=evidence/f"{id}-at-work.jpg",type="jpeg",quality=90)
             page.wait_for_function("p => Math.abs(fig.rig.armL.rotation.z-p[0])+Math.abs(fig.rig.head.rotation.x-p[1])>.013",arg=first,timeout=25000)
             close = page.evaluate("""() => ({name:fig.root.name, bones:fig.close.skeleton.bones.length,
@@ -70,7 +76,11 @@ def visit_crew(page, evidence):
             assert 1000 < close["triangles"] <= close["budget"], (id,close)
             # Only camera distance drives detail selection. Leave the physical wharf intact.
             page.evaluate("id => visitWorker(id,17)", id)
-            page.wait_for_function("fig.street.visible && !fig.close.visible",timeout=30000)
+            page.wait_for_function("""() => {
+              const ready=fig.street.visible && !fig.close.visible;
+              if(ready) window.trafficVisit.settled=true;
+              return ready;
+            }""",timeout=30000)
             notes[id]=close
         except Exception:
             print("Visit diagnostics",id,page.evaluate("""() => ({

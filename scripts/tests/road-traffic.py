@@ -20,8 +20,44 @@ def play(page, url, evidence):
       window.g = session.game;
       window.v = session.view;
       window.peak = 0;
+      window.trafficVisit = {phase:'fleet', startedAt:g.physics.time, renderFrame:v.renderer.info.render.frame};
+      window.trafficPeakDetails = null;
+      window.trafficSettledPeak = null;
+      let previousFrame = null, previousPeak = null;
       function sample() {
-        if (!v.paused) window.peak = Math.max(window.peak, v.perfStats.triangles);
+        if (!v.paused) {
+          // Keep every frame in the gate, including teleports and shadow refreshes.
+          // Snapshot values now: inspecting the camera after the tour loses the peak's view.
+          const visit = window.trafficVisit;
+          const frame = {
+            triangles:v.perfStats.triangles, budget:v.perfStats.triangleBudget,
+            drawCalls:v.perfStats.drawCalls, physicsTime:g.physics.time,
+            renderFrame:v.renderer.info.render.frame, teleportVersion:g.teleportVersion,
+            visit:{...visit}, framesSinceVisit:v.renderer.info.render.frame-visit.renderFrame,
+            location:g.location, goat:{...g.goat.torso.translation()},
+            camera:{position:v.camera.position.toArray(), quaternion:v.camera.quaternion.toArray(),
+              target:v.cameraTarget.toArray(), yaw:v.input.yaw, pitch:v.input.pitch,
+              fov:v.camera.fov, aspect:v.camera.aspect},
+            quality:v.currentSettings.graphics, pixelRatio:v.perfStats.pixelRatio,
+            nearDetailScale:v.perfStats.nearDetailScale,
+            forecast:{...v.frameTriangleBudget.estimate}, sceneryBudgetBoost:v.sceneryBudgetBoost,
+            // GameView resets this timer when scheduling a shadow refresh; needsUpdate
+            // itself has already been consumed by WebGLRenderer by the time we sample.
+            shadow:{enabled:v.renderer.shadowMap.enabled, timer:v.shadowTimer,
+              refreshScheduled:v.renderer.shadowMap.enabled && v.shadowTimer===0}
+          };
+          const oldPeak = window.peak;
+          window.peak = Math.max(window.peak, frame.triangles);
+          if (frame.triangles > oldPeak) {
+            window.trafficPeakDetails = {frame, previousFrame, previousPeak,
+              previousSettledPeak:window.trafficSettledPeak};
+            previousPeak = frame;
+          }
+          if (visit.settled && frame.triangles > (window.trafficSettledPeak?.triangles ?? 0)) {
+            window.trafficSettledPeak = frame;
+          }
+          previousFrame = frame;
+        }
         requestAnimationFrame(sample);
       }
       requestAnimationFrame(sample);
@@ -95,9 +131,11 @@ def play(page, url, evidence):
       window.crossing = car.lane.sample(car.distance + 14, {...car.pose});
       g.teleport({x:crossing.x, y:crossing.y+.05, z:crossing.z});
       v.alignCameraForPlay();
+      window.trafficVisit = {phase:'crossing-stop', startedAt:g.physics.time, renderFrame:v.renderer.info.render.frame};
     }""")
     advance(3.6)
     stopped = page.evaluate("""() => {
+      window.trafficVisit.settled = true;
       const goat = g.goat.torso.translation();
       return {speed:car.speed, separation:Math.hypot(goat.x-car.pose.x,goat.z-car.pose.z),
         collider:car.body?.isEnabled(), odometer:car.odometer};
@@ -107,8 +145,11 @@ def play(page, url, evidence):
     advance(.25)
     answered = page.evaluate("g.traffic.time-car.answeredAt")
     assert 0 <= answered < 1.5, answered
-    page.evaluate("""() => g.teleport({x:crossing.x+Math.cos(crossing.yaw)*9,
-      y:crossing.y+1,z:crossing.z-Math.sin(crossing.yaw)*9})""")
+    page.evaluate("""() => {
+      g.teleport({x:crossing.x+Math.cos(crossing.yaw)*9,
+        y:crossing.y+1,z:crossing.z-Math.sin(crossing.yaw)*9});
+      window.trafficVisit = {phase:'crossing-resume', startedAt:g.physics.time, renderFrame:v.renderer.info.render.frame};
+    }""")
     # End the observation as soon as the vehicle has covered the required distance.
     # Retain the six-second simulation deadline when the renderer runs slowly.
     start = page.evaluate("g.physics.time")
@@ -118,13 +159,20 @@ def play(page, url, evidence):
     assert moved > 2, moved
     page.screenshot(path=evidence / "crossing.jpg", type="jpeg", quality=85)
     report = {"fleet": fleet, "stopped": stopped, "resumedMetres": moved,
-              "hornSecondsAgo": answered, "peakTriangles": page.evaluate("peak"), "budget": page.evaluate("v.perfStats.triangleBudget"), "errors": errors}
+              "hornSecondsAgo": answered, "peakTriangles": page.evaluate("peak"), "budget": page.evaluate("v.perfStats.triangleBudget"),
+              "peakDiagnostics": page.evaluate("trafficPeakDetails"), "errors": errors}
     (evidence / "road-traffic.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(report, flush=True)
     assert 1000 < report["peakTriangles"] <= report["budget"], report
-    visit_crew(page, evidence)
-    peak = page.evaluate("peak")
-    assert 1000 < peak <= report["budget"], {"residentTourPeak": peak, "budget": report["budget"]}
+    try:
+        visit_crew(page, evidence)
+    finally:
+        tour = page.evaluate("""() => ({residentTourPeak:peak, peakDiagnostics:trafficPeakDetails,
+          settledPeak:trafficSettledPeak})""")
+        report["residentTour"] = tour
+        (evidence / "road-traffic.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print("Resident tour peak", tour, flush=True)
+    assert 1000 < tour["residentTourPeak"] <= report["budget"], {**tour, "budget": report["budget"]}
     assert not errors, errors
 
 

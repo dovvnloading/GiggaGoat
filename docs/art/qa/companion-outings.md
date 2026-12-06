@@ -29,6 +29,7 @@ Spawns check dry ground, same-lane headway, oncoming traffic, residents, dynamic
 - Game integration tests verify same-tick departure, shared car occupancy, disabled sidewalk colliders, full-lap return and reuse of the original actor objects and collider handles.
 - Geometry tests cover vehicle bounds, tyre contact, open seats, lamp interfaces and detail budgets. Actual GLB skeleton tests check seat anchoring under chassis rotation and island scaling.
 - Static mesh inspection found feet below the sill and a gap between Beth’s hands and the wheel; the seated poses were corrected before the final review.
+- The full resident tour exposed a transient 682,783-triangle frame above High’s existing 650,000 limit. A current-frame preflight now counts visible draw ranges, instances, material passes and sun shadows before rendering, then selects simpler scenery LODs when necessary. Character and vehicle detail, draw distance and the strict test limit are preserved. Peak diagnostics retain the exact resident, camera and shadow context for future regressions.
 - TypeScript and the production build are checked with the repository’s existing commands. The PR runs the full repository CI gates.
 
 ### Model inspection
