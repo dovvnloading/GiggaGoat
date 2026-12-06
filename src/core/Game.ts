@@ -2042,7 +2042,8 @@ export class Game {
     }
     return this.playgrounds?.message(feet) ?? post ?? (this.ambientLifeEnabled && !this.cart.ridden ? this.town.message : undefined) ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
       (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
-      (this.season === 'winter' && this.ambientLifeEnabled ? this.snowGoats.message(time) : undefined) ?? this.keepsakes.direction(feet);
+      (this.season === 'winter' && this.ambientLifeEnabled && !this.exploration.destination
+        ? this.snowGoats.message(time, !this.winterlight.active) : undefined) ?? this.keepsakes.direction(feet);
   }
 
   exportProgress(): GameProgress {

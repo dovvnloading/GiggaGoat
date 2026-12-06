@@ -123,6 +123,7 @@ describe('Winterlight in the playable island', () => {
     const game = await Game.create();
     try {
       game.winterlight.active = true;
+      game.season = 'winter'; // Match the effective season applied by the production view.
       const { items, stations } = game.winterlight.layout;
       const snowman = stations.find(station => station.id === 'snowman')!;
       const snowballs = items.filter(item => item.kind === 'snowball');
@@ -139,6 +140,13 @@ describe('Winterlight in the playable island', () => {
       expect(game.atWinterlightStation).toBe(true);
       // Walking past a station must leave the main objective card available.
       expect(game.happeningMessage).toBeUndefined();
+      // A ready snow-goat sculpture still prompts, unless a route is pinned.
+      game.snowGoats.packed = 16;
+      expect(game.happeningMessage?.task).toBe('Bleat on open snow to sculpt');
+      game.exploration.track({ kind: 'district', id: 'old-lighthouse' });
+      expect(game.happeningMessage).toBeUndefined();
+      game.exploration.track(null);
+      game.snowGoats.packed = 0;
       game.step({ bleat: true });
       expect(game.winterlight.event.snowmanStage).toBe(0);
       expect(rewards).toEqual([]);

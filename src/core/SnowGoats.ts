@@ -117,9 +117,10 @@ export class SnowGoats {
     return this.sculptures.length === 1 ? 25 : 0;
   }
 
-  message(time: number): HappeningMessage | undefined {
+  message(time: number, includeWalkingProgress = true): HappeningMessage | undefined {
     if (time < this.noteUntil) return { title:'SNOW GOATS', task:this.note, detail:'WINTER ON BILLY ISLE' };
     if (this.sculptures.length >= MAX_SCULPTURES) return;
+    if (!includeWalkingProgress && this.packed < PACK_DISTANCE) return;
     return { title:'SNOW GOATS', task:this.packed >= PACK_DISTANCE ? 'Bleat on open snow to sculpt' : 'Pack powder by walking on snow',
       detail: this.packed >= PACK_DISTANCE ? 'E / PAD X · BUILD A SNOW GOAT' : Math.floor(this.packed) + ' / ' + PACK_DISTANCE + ' m OF HOOFPRINTS' };
   }
