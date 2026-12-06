@@ -941,7 +941,8 @@ export class GameHud {
     const activeGig = game.gigs.active;
     const run = activeGig?.status === 'running' ? activeGig : game.pendingGigResult;
     // Enter a little inside the interaction radius to avoid blinking at its edge.
-    const bleatAtCounter = game.atPostalStop || game.atRecordCounter || game.atPlayground || game.atWinterlightStation;
+    const festivalStation = game.atWinterlightStation;
+    const bleatAtCounter = game.atPostalStop || game.atRecordCounter || game.atPlayground || festivalStation;
     const ride = game.travel?.active;
     this.hotbar.hidden = !!ride;
     const mailbox = !bleatAtCounter && game.atMailbox;
@@ -1080,9 +1081,9 @@ export class GameHud {
     const prize=this.gamePrizePrompt(game);
     const sharkStand=game.atSharkStand && !game.landShark.trial;
     const town = !boardInRange && !bleatAtCounter && game.townPrompt;
-    this.board.hidden = !!cart || !!midway || !(game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
+    this.board.hidden = !!cart || !!midway || !(festivalStation || game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
-    const label=ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
+    const label=festivalStation?'FESTIVE BAA':ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
       game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
     if (this.boardCopy.textContent !== label) this.boardCopy.textContent = label;
     // One prompt pill at a time: any interaction prompt (board, mail, ride station,

@@ -2023,7 +2023,10 @@ export class Game {
   get happeningMessage() {
     if (this.party.match || this.gigs.active?.status === 'running' || this.pendingGigResult || this.buildMode) return;
     const feet = this.happeningPosition(), time = this.physics.time;
-    const festival = this.winterlightAvailable && this.winterlight.message(feet, time);
+    // Nearby stations use the interaction footer. Explicit field-guide routes
+    // keep the objective card, including while a festive receipt is still live.
+    const festival = this.winterlightAvailable && !this.exploration.destination &&
+      this.winterlight.message(feet, time, false);
     if (festival) return festival;
     const streetNotice = this.townActivities.notice(time);
     if (streetNotice) return streetNotice;

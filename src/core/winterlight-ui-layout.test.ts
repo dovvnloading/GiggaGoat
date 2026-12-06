@@ -13,6 +13,9 @@ let bundle = '';
 beforeAll(async () => {
   const result = await build({
     configFile: false, root: process.cwd(), publicDir: false, logLevel: 'error',
+    // IIFE output has no import.meta.url. Keep the real sprite helpers' production
+    // /assets/ -> site-root resolution, using the checked-in public assets here.
+    define: { 'import.meta.url': JSON.stringify(pathToFileURL(resolve('public/assets/winterlight-fixture.js')).href) },
     build: {
       target: 'es2022', write: false, minify: false, sourcemap: false,
       lib: { entry: resolve('src/core/winterlight-ui.ts'), name: 'WinterlightFixture', formats: ['iife'] },
@@ -65,10 +68,28 @@ function exerciseJournal(width: number, height: number): JournalReport {
   event.interact('winterlight-tree');
   const finished = event.snapshot();
   const fixture = { initial, tracked, finished };
+  // Install before the component bundle so even parse/bootstrap errors are
+  // returned to Vitest instead of being mistaken for a failed Chrome launch.
+  const bootstrap = `
+    const fixtureErrors = [];
+    window.reportWinterlightFixture = report => {
+      const result = parent.document.getElementById('winterlight-result');
+      result.textContent = JSON.stringify({ ...report, errors: [...(report.errors || []), ...fixtureErrors] });
+      result.dataset.complete = 'true';
+    };
+    window.addEventListener('error', event => {
+      fixtureErrors.push(String(event.error?.stack || event.message || 'Unknown fixture error'));
+      window.reportWinterlightFixture({});
+    });
+    window.addEventListener('unhandledrejection', event => {
+      fixtureErrors.push(String(event.reason?.stack || event.reason));
+      window.reportWinterlightFixture({});
+    });
+  `;
   const script = `
+    try {
     const fixture = ${JSON.stringify(fixture)};
     const errors = [];
-    window.addEventListener('error', event => { if (event.error) errors.push(String(event.error)); });
     const host = document.getElementById('host'), canvas = document.getElementById('game');
     let state = { event: fixture.initial, active: true, mode: 'auto', snow: 'full',
       target: { label: 'First flurry', district: 'Hoofington', distance: 32 } };
@@ -112,7 +133,6 @@ function exerciseJournal(width: number, height: number): JournalReport {
       return { viewport: [innerWidth, innerHeight], dialogFits: fits(dialog), controlsFit,
         noHorizontalOverflow, controlsReachableByFocus: reachable };
     };
-    try {
       ui.update(state); ui.setHudVisible(true); ui.open();
       const fresh = bounds();
       query('[data-wl-quest="decorations"]').click();
@@ -150,15 +170,16 @@ function exerciseJournal(width: number, height: number): JournalReport {
         lockedFinaleDisabled, offTrackDisabled, completedTrackDisabled, tabWraps, shiftTabWraps,
         repeatedNStaysOpen, nCloses, escapeCloses, closeEventLeaked, ownerCanvasKeepsFocus, errors };
       ui.dispose();
-      parent.document.getElementById('winterlight-result').textContent = JSON.stringify(report);
+      window.reportWinterlightFixture(report);
     } catch (error) {
-      parent.document.getElementById('winterlight-result').textContent = JSON.stringify({ errors: [String(error), error.stack] });
+      window.reportWinterlightFixture({ errors: [String(error), error.stack] });
     }
   `;
   const inner = '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}' +
     '#host{position:fixed;inset:0}#game{position:absolute;inset:0;width:100%;height:100%}</style>' +
     '<div id="host"><canvas id="game" tabindex="-1"></canvas></div>' +
-    '<script>' + bundle.replaceAll('</script', '<\\/script') + '</script><script>' + script + '</script>';
+    '<script>' + bootstrap + '</script><script>' + bundle.replaceAll('</script', '<\\/script') +
+    '</script><script>' + script + '</script>';
   const escaped = inner.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
   const html = '<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden}</style>' +
     '<pre id="winterlight-result"></pre><iframe style="position:absolute;inset:0;border:0;width:' + width +
@@ -166,8 +187,10 @@ function exerciseJournal(width: number, height: number): JournalReport {
   const directory = mkdtempSync(join(tmpdir(), 'gigga-winterlight-ui-'));
   try {
     const file = join(directory, 'journal.html'); writeFileSync(file, html);
-    const output = dumpChromeDom(pathToFileURL(file).href, { width, height, expectedOutput: '"fresh":' });
-    const encoded = output.match(/<pre id="winterlight-result">([\s\S]*?)<\/pre>/)?.[1];
+    const output = dumpChromeDom(pathToFileURL(file).href, {
+      width, height, expectedOutput: '<pre id="winterlight-result" data-complete="true">',
+    });
+    const encoded = output.match(/<pre id="winterlight-result" data-complete="true">([\s\S]*?)<\/pre>/)?.[1];
     if (!encoded) throw new Error('The real journal fixture returned no result: ' + output.slice(-1800));
     return JSON.parse(encoded.replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>')) as JournalReport;
   } finally { rmSync(directory, { recursive: true, force: true }); }

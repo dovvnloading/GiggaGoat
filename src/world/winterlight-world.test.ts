@@ -7,11 +7,41 @@ import { buildWinterlightVisuals } from './winterlight-visuals';
 import { placeIslandHappenings } from '../core/IslandHappenings';
 import { gigBoardPosition } from './gig-board-sites';
 import { placeTownSecrets } from '../core/TownSites';
+import { FrameTriangleBudget } from '../core/FrameTriangleBudget';
 
 const empty: WinterlightSnapshot = { quests: [], selectedQuest: 'snowman', snowmanStage: 0,
   restoredTowns: [], deliveredTowns: [], collectedIds: [], complete: false };
 
 describe('Winterlight shared world placement', () => {
+  it('reserves first-frame traffic headroom while preserving nearby holiday art and quest landmarks', () => {
+    const island = generateIsland({ seed: 'billy-isle', resolution: 193 });
+    const layout = placeWinterlightSites(island), visuals = buildWinterlightVisuals(island, layout);
+    const scene = new THREE.Scene(); scene.add(visuals.group);
+    const camera = new THREE.PerspectiveCamera(67, 1152 / 680, .07, 2200);
+    camera.position.set(6.952042534885744, 8.113425506496093, 220.83345607584354);
+    camera.quaternion.set(-.05929067532404367, -.1491692245220539, -.008960909143922826, .9869918238680714);
+    visuals.update(5.2, empty, camera.position);
+    const budget = new FrameTriangleBudget();
+    const full = budget.measure(scene, camera).total;
+    const landmarks = layout.stations.map(site => visuals.group.getObjectByName('winterlight-station-' + site.id)!);
+    const landmarkVisibility = landmarks.map(node => node.visible);
+    const pickups = layout.items.map(item => visuals.group.getObjectByName('winterlight-pickup-' + item.id)!);
+    const pickupVisibility = pickups.map(node => node.visible);
+    visuals.updateCulling(camera.position, .8);
+    const constrained = budget.measure(scene, camera).total;
+    // This camera previously submitted 186,104 festival triangles and pushed
+    // the full traffic frame 18,090 above its 650,000 budget. Keep at least 40k
+    // extra headroom instead of relying on a single lucky frame.
+    expect(constrained).toBeLessThan(186104 - 40000);
+    expect(constrained).toBeLessThan(full);
+    expect(constrained).toBeGreaterThan(20000);
+    expect(landmarks.map(node => node.visible)).toEqual(landmarkVisibility);
+    expect(pickups.map(node => node.visible)).toEqual(pickupVisibility);
+    visuals.updateCulling(camera.position, 1);
+    expect(budget.measure(scene, camera).total).toBe(full);
+    console.info('WINTERLIGHT_TRAFFIC_BUDGET', { previous:186104, full, constrained });
+    visuals.dispose();
+  }, 90000);
   it.each([
     { seed: 'billy-isle', resolution: 65, size: 600 },
     { seed: 'billy-isle', resolution: 193, size: 600 },

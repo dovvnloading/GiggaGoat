@@ -4,6 +4,7 @@ import { workshop } from './copper-claw-art';
 import { terrainFaceHeight } from './terrain';
 import { FIXTURES } from './verge-lamps';
 import { hashString } from './random';
+import { visibleGeometryParts } from './visible-geometry';
 import type { IslandData, PoiId, PropDescriptor, Vec3 } from './types';
 import type { WinterlightSnapshot } from '../gameplay/winterlight';
 import type { WinterlightLayout, WinterlightStationSite } from './winterlight-layout';
@@ -13,6 +14,8 @@ export { WINTERLIGHT_SNOWGOAT_BALLS, WINTERLIGHT_TREE_TRUNK } from './winterligh
 export interface WinterlightVisuals {
   group: THREE.Group;
   update(time: number, state: WinterlightSnapshot, view: Vec3, active?: boolean, reducedMotion?: boolean): void;
+  /** Share the game's current scenery allowance before its first render forecast. */
+  updateCulling(view: Vec3, detailScale?: number): void;
   celebrate(id: string, time: number): void;
   dispose(): void;
 }
@@ -294,7 +297,10 @@ function dressBuilding(prop: PropDescriptor, scale: number, material: THREE.Mate
   return kit.finish('winterlight-house-trimmings', material);
 }
 
-interface SceneBatch { mesh: THREE.Mesh; centre: THREE.Vector3; radius: number; town?: PoiId }
+interface SceneBatch {
+  mesh: THREE.Mesh; centre: THREE.Vector3; radius: number; town?: PoiId;
+  cull: (inView: (bounds: THREE.Sphere) => boolean) => boolean;
+}
 
 /** Shared geometry and per-district batches keep hundreds of tiny festive details
  * out of the draw-call hot path. Existing winter shaders own snow and weather. */
@@ -374,10 +380,16 @@ export function buildWinterlightVisuals(island: IslandData, layout: WinterlightL
     }
   }
   for (const [key, batch] of staticParts) {
+    let endVertex = 0;
+    const placements = batch.parts.map(geometry => {
+      geometry.computeBoundingSphere(); endVertex += geometry.getAttribute('position').count;
+      return { endVertex, bounds: geometry.boundingSphere!.clone() };
+    });
     const geometry = mergeGeometries(batch.parts)!; batch.parts.forEach(g => g.dispose());
     geometry.computeBoundingSphere(); geometries.add(geometry);
     const mesh = new THREE.Mesh(geometry, paint); mesh.name = 'winterlight-town-dressing-' + key; mesh.receiveShadow = true;
-    group.add(mesh); batches.push({ mesh, centre: geometry.boundingSphere!.center.clone(), radius: geometry.boundingSphere!.radius, town: batch.town });
+    group.add(mesh); batches.push({ mesh, centre: geometry.boundingSphere!.center.clone(), radius: geometry.boundingSphere!.radius,
+      town: batch.town, cull: visibleGeometryParts(geometry, placements) });
   }
   group.userData.decoratedBuildings = buildingCount;
 
@@ -495,6 +507,23 @@ export function buildWinterlightVisuals(island: IslandData, layout: WinterlightL
   const pose = new THREE.Object3D(), centre = new THREE.Vector3(); let burstAt = -Infinity, burstSize = 1;
   let lastSnapshot: WinterlightSnapshot | undefined;
   let collected = new Set<string>(), restored = new Set<PoiId>(), delivered = new Set<PoiId>();
+  let sceneryAllowance = 1;
+
+  function updateCulling(view: Vec3, detailScale = 1): void {
+    sceneryAllowance = Number.isFinite(detailScale) ? THREE.MathUtils.clamp(detailScale, .8, 1) : 1;
+    // The skyline budget changes decorative reach, never quest visibility or
+    // the geometry beside the player. At its tightest setting every decoration
+    // within 65 m remains detailed. Compact individual placements within each
+    // draw instead of pulling an entire distant block into view with one lamp.
+    const reach = (125 - 300 * (1 - sceneryAllowance)) * scale;
+    for (const batch of batches) {
+      const distance = Math.hypot(view.x - batch.centre.x, view.z - batch.centre.z);
+      batch.mesh.visible = distance < batch.radius + reach && (!batch.town || restored.has(batch.town));
+      if (!batch.mesh.visible) continue;
+      batch.cull(bounds => Math.hypot(view.x - bounds.center.x, view.z - bounds.center.z) < reach + bounds.radius);
+      batch.mesh.visible = batch.mesh.geometry.drawRange.count > 0;
+    }
+  }
 
   function update(time: number, state: WinterlightSnapshot, view: Vec3, active = true, reducedMotion = false): void {
     group.visible = active; if (!active) return;
@@ -506,10 +535,7 @@ export function buildWinterlightVisuals(island: IslandData, layout: WinterlightL
       if (snowWorkshop) snowWorkshop.visible = state.snowmanStage === 0;
       treeGlow.value = state.complete ? 2.2 : .12 + state.restoredTowns.length * .16;
     }
-    for (const batch of batches) {
-      const distance = Math.hypot(view.x - batch.centre.x, view.z - batch.centre.z);
-      batch.mesh.visible = distance < batch.radius + 125 * scale && (!batch.town || restored.has(batch.town));
-    }
+    updateCulling(view, sceneryAllowance);
     for (const rig of stationRigs) {
       const distance = Math.hypot(view.x - rig.site.position.x, view.z - rig.site.position.z);
       rig.root.visible = distance < (rig.site.kind === 'snowman' || rig.site.kind === 'finale' ? 230 : 105) * scale;
@@ -547,5 +573,5 @@ export function buildWinterlightVisuals(island: IslandData, layout: WinterlightL
   function dispose(): void {
     group.removeFromParent(); confetti.dispose(); geometries.forEach(g => g.dispose()); resources.forEach(r => r.dispose()); group.clear();
   }
-  return { group, update, celebrate, dispose };
+  return { group, update, updateCulling, celebrate, dispose };
 }

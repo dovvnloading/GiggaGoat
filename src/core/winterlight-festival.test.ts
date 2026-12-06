@@ -136,9 +136,20 @@ describe('Winterlight in the playable island', () => {
       game.teleport(beside(game, snowman), 0);
       tick(game);
       expect(crown()).toBeCloseTo(snowman.position.y, 1);
+      expect(game.atWinterlightStation).toBe(true);
+      // Walking past a station must leave the main objective card available.
+      expect(game.happeningMessage).toBeUndefined();
       game.step({ bleat: true });
       expect(game.winterlight.event.snowmanStage).toBe(0);
       expect(rewards).toEqual([]);
+      const stationReceipt = game.happeningMessage;
+      expect(stationReceipt).toMatchObject({ source: 'winterlight', title: snowman.title });
+      // A deliberate route keeps priority even while the bleat receipt is live.
+      game.exploration.track({ kind: 'district', id: 'old-lighthouse' });
+      expect(game.exploration.destination?.district.name).toBe('Old Lighthouse');
+      expect(game.happeningMessage).toBeUndefined();
+      game.exploration.track(null);
+      expect(game.happeningMessage).toEqual(stationReceipt);
       tick(game, 60);
       for (let stage = 0; stage < 3; stage++) {
         for (const item of snowballs.slice(stage * 4, (stage + 1) * 4)) {
@@ -152,6 +163,8 @@ describe('Winterlight in the playable island', () => {
         game.step({ bleat: true });
         tick(game);
         expect(game.winterlight.event.snowmanStage).toBe(stage + 1);
+        expect(game.happeningMessage).toMatchObject({ source: 'winterlight' });
+        expect(game.happeningMessage?.detail).toContain('Cud Coins');
         expect(crown() - snowman.position.y).toBeCloseTo([4.107, 6.3625, 8.15][stage]!, 1);
       }
       expect(rewards.filter(reward => reward !== 3)).toEqual([20, 30, 50]);

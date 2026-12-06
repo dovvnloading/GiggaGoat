@@ -91,9 +91,10 @@ export class WinterlightFestival {
     return true;
   }
 
-  message(feet: Vec3, time: number): HappeningMessage | undefined {
+  message(feet: Vec3, time: number, includeStation = true): HappeningMessage | undefined {
     if (!this.active) return;
     if (this.receipt && time < this.receipt.until) return this.receipt.message;
+    if (!includeStation) return;
     const site = this.near(feet);
     if (site) return { source: 'winterlight', title: site.title, task: 'E / gamepad X · Give a festive baa',
       detail: this.event.stationHint(site.id) };
