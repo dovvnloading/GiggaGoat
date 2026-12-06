@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { workshop } from './copper-claw-art';
 import { terrainFaceHeight } from './terrain';
 import { FIXTURES } from './verge-lamps';
+import { LANTERN_HEIGHT } from './lantern';
 import { hashString } from './random';
 import { visibleGeometryParts } from './visible-geometry';
 import type { IslandData, PoiId, PropDescriptor, Vec3 } from './types';
@@ -353,8 +354,10 @@ export function buildWinterlightVisuals(island: IslandData, layout: WinterlightL
   }
   for (const prop of island.props) {
     if (prop.kind !== 'lamp') continue;
-    const kit = workshop(); wreath(kit, 0, prop.size.y / scale * .67, .22, .38);
-    bow(kit, 0, prop.size.y / scale * .46, .18, .52);
+    // Town lanterns render at native height; their collider/export marker is taller.
+    const kit = workshop(), height = LANTERN_HEIGHT / scale;
+    wreath(kit, 0, height * .67, .22, .38);
+    bow(kit, 0, height * .46, .18, .52);
     capture(kit.finish('winterlight-town-lantern-wreath', paint),
       { ...prop.transform.position, y: prop.transform.position.y - prop.size.y / 2 }, prop.transform.rotationY);
   }
