@@ -983,13 +983,15 @@ export class GameView {
     this.refreshShadowCasters();
     const selected = this.selectedSceneryShadows;
     let forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
+    let removed = false;
     while (forecast.total > triangleBudget && selected.length) {
       selected.pop()!.castShadow = false;
+      removed = true;
       this.sceneryShadowLimit = selected.length;
       forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
     }
     // Clear removed casters from the cached texture on this same frame.
-    this.renderer.shadowMap.needsUpdate = true;
+    if (removed) this.renderer.shadowMap.needsUpdate = true;
   }
 
   private updateBuildings(): void {
@@ -1384,7 +1386,7 @@ export class GameView {
     this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || software,
       !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active), characterBoost);
     this.world.updateCulling(this.camera, distantView, range, detailScale, nearBoost);
-    this.festivalVisuals?.updateCulling(this.camera.position, nearBoost);
+    this.festivalVisuals?.updateCulling(this.camera.position, nearBoost, this.camera);
     this.instancedProps.update(this.camera, range * detailScale);
     this.shadowTimer += sceneDt;
     if (this.shadowTimer >= .1 && this.renderer.shadowMap.enabled) {
@@ -1407,7 +1409,7 @@ export class GameView {
         this.sceneryBudgetBoost = boost;
         (this.skylineBudgetOrigin ??= new THREE.Vector3()).copy(this.camera.position);
         this.world.updateCulling(this.camera, true, range, detailScale, boost);
-        this.festivalVisuals?.updateCulling(this.camera.position, boost);
+        this.festivalVisuals?.updateCulling(this.camera.position, boost, this.camera);
         if (sun) {
           this.refreshShadowCasters();
           this.renderer.shadowMap.needsUpdate = true;

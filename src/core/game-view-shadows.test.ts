@@ -174,6 +174,17 @@ describe('GameView shadow caster selection', () => {
       view.refreshShadowCasters();
       expect(meter.measure(scene, camera, sun)).toEqual(full);
       expect(protectedMeshes.every(mesh => mesh.castShadow)).toBe(true);
+      view.renderer.shadowMap.needsUpdate = false;
+      view.fitSceneryShadows(sun, full.total);
+      expect(view.renderer.shadowMap.needsUpdate).toBe(false);
+      // An impossible budget must preserve actors and stop dirtying the cached
+      // map after all removable scenery shadows have already been exhausted.
+      view.fitSceneryShadows(sun, 0);
+      expect(view.sceneryShadowLimit).toBe(0);
+      expect(protectedMeshes.every(mesh => mesh.castShadow)).toBe(true);
+      view.renderer.shadowMap.needsUpdate = false;
+      view.fitSceneryShadows(sun, 0);
+      expect(view.renderer.shadowMap.needsUpdate).toBe(false);
     } finally {
       instances.dispose(); geometry.dispose(); detailed.dispose(); material.dispose(); sun.dispose();
     }
