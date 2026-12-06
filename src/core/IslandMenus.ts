@@ -88,10 +88,12 @@ export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gam
       (canUnlockGlide(game) ? choice('unlock-glide', 'Unlock glide', TUNING.progression.unlockCosts.glide + ' Cud Coins', HUD_SPRITES.cudCoin) : '');
   } else if (tab === 'Modes') {
     cards = choice('party', 'Party modes', '3 rounds to choose from', HUD_SPRITES.goatGigga) +
-      (game.ambientLifeEnabled ? choice('season', settings.season === 'winter' ? 'Summer free roam' : 'Winter free roam',
-        settings.season === 'winter' ? 'Switch season' : 'Switch season', HUD_SPRITES.markerTreePine) : '');
+      (game.ambientLifeEnabled ? choice('season', game.season === 'winter' ? 'Summer free roam' : 'Winter free roam',
+        'Switch season', HUD_SPRITES.markerTreePine) : '');
   } else {
     cards = choice('guide', 'Field guide', game.exploration.collected.size + ' / ' + game.island.relics.length + ' relics') +
+      (game.winterlight && !gig && !ride ? choice('winterlight', 'Winterlight Festival',
+        game.winterlight.active ? 'Christmas quests · N to open' : 'Visit the Christmas event', HUD_SPRITES.markerTreePine) : '') +
       (canTravel ? choice('travel', 'Island travel', rideIds.length + ' departures') : '') +
       (ride ? choice('return-station', 'Return to station', RIDES[ride].port, HUD_SPRITES.mapPin) : '') +
       (gig ? choice('abandon-gig', 'Abandon gig', gig.setup.info.title, HUD_SPRITES.gigCard) : '');
@@ -102,7 +104,7 @@ export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gam
   return `<div class="gg-pause-scene" style="--district-art:url('${guideArt(district?.id ?? 'hoofington')}')">
     <div class="gg-pause-context"><span class="gg-pause-mode">${esc(session)}</span><h2 id="gg-panel-title">Paused</h2></div>
     <img class="gg-pause-billy" alt="" src="${pauseBilly}" draggable="false">
-    <div class="gg-pause-location"><strong>${esc(place)}</strong><small>${weatherCaption(islandWeather(game.physics.time, settings.season))}</small></div>
+    <div class="gg-pause-location"><strong>${esc(place)}</strong><small>${weatherCaption(islandWeather(game.physics.time, game.season ?? settings.season))}</small></div>
     <button type="button" class="gg-resume" data-action="resume" ${resumeSkin}><span>Resume</span><kbd aria-hidden="true">${gamepad ? 'Start' : 'Esc'}</kbd></button></div>
     <div class="gg-pause-desk" style="--pause-icons:url('${pauseIcons}')"><div class="gg-pause-balance">${hudSpriteImage(HUD_SPRITES.cudCoin, '')}${game.rules.wallet.coins.toLocaleString()} Cud Coins</div>
       ${tabs.length ? sectionTabs('Pause sections', tabs, tab) : ''}

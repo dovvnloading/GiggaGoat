@@ -64,7 +64,7 @@ export class IslandAtmosphere {
     });
   }
 
-  update(weather: IslandWeather, camera: THREE.Vector3, player: Vec3, low: boolean): void {
+  update(weather: IslandWeather, camera: THREE.Vector3, player: Vec3, low: boolean, snowfall = 1): void {
     const { time, rain, phase } = weather;
     const dusk = THREE.MathUtils.smoothstep(-Math.cos(phase * Math.PI * 2), -.40, .22);
     const lightPower = 115 * (1 - dusk);
@@ -85,10 +85,10 @@ export class IslandAtmosphere {
       }
     }
     for (const light of this.lights) light.intensity = lightPower;
-    this.flakes.visible = !!weather.snow && !this.cameraUnderCover;
+    this.flakes.visible = !!weather.snow && snowfall > 0 && !this.cameraUnderCover;
     if (this.flakes.visible) {
       const snow = weather.snow!;
-      const count = Math.round(COUNT * (.26 + .74*snow) * (low ? .48 : 1));
+      const count = Math.round(COUNT * (.26 + .74*snow) * (low ? .48 : 1) * Math.min(1, Math.max(0, snowfall)));
       const pts = this.flakes.geometry.getAttribute('position') as THREE.BufferAttribute;
       const gust = .80*Math.sin(time*.37) + .48*Math.sin(time*.61);
       for (let i=0;i<count;i++) {

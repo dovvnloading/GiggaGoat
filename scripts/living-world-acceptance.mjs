@@ -118,7 +118,7 @@ try{
         gpuUnresolved:finished.gpuUnresolved,snapshots:finished.snapshots,events:finished.events,
         errors:[...errors],warnings:[...warnings]
       });
-      status.textContent='Profile exported. N starts a new run. Keep the unedited video and presentation trace separately.';
+      status.textContent='Profile exported. Alt+N starts a new run. Keep the unedited video and presentation trace separately.';
     }catch(error){status.textContent='Export failed: '+String(error);console.error(error);}
     finally{exporting=false;}
   };
@@ -166,7 +166,7 @@ try{
       if(start-lastSample>=1000){
         const current=snapshot();active.snapshots.push({ms:start-active.start,...current});
         lastSample=start;
-        status.textContent='QA '+Math.floor((start-active.start)/1000)+'s · '+quality+' · N export · M mark ('+classification+')';
+        status.textContent='QA '+Math.floor((start-active.start)/1000)+'s · '+quality+' · Alt+N export · M mark ('+classification+')';
       }
     }
   };
@@ -194,21 +194,22 @@ try{
         initial:snapshot(),initialAssets:assetState(),frames:[],snapshots:[],events:[],
         gpuSamples:[],gpuDisjoint:0,gpuUnresolved:0,markers:0};
       note('start');
-      status.textContent='QA recording · N export · M rooftop idle / revisit markers';
+      status.textContent='QA recording · Alt+N export · M rooftop idle / revisit markers';
     }catch(error){status.textContent='Cannot start: '+String(error);}
     finally{exporting=false;}
   }
   window.addEventListener('keydown',event=>{
-    if(event.repeat||!event.isTrusted||event.ctrlKey||event.altKey||event.metaKey||
+    if(event.repeat||!event.isTrusted||event.ctrlKey||event.metaKey||
       event.target instanceof HTMLInputElement||event.target instanceof HTMLSelectElement)return;
-    if(event.code==='KeyN'){
+    // Keep the profiler shortcut separate from the game's N journal binding.
+    if(event.code==='KeyN'&&event.altKey){
       event.preventDefault();
       if(session)void finish('manual');else void start();
-    }else if(event.code==='KeyM'&&session&&!view.paused){
+    }else if(event.code==='KeyM'&&!event.altKey&&session&&!view.paused){
       event.preventDefault();
       const label=['rooftop-idle-observed','market-revisit-observed'][session.markers]??'additional-manual-marker';
       session.markers++;note('reviewer-marker',{label,position:{...game.goat.torso.translation()}});
     }
   });
-  status.textContent='Enter Free Roam, warm up and choose quality. N starts/export; M marks rooftop idle then market revisit. '+classification;
+  status.textContent='Enter Free Roam, warm up and choose quality. Alt+N starts/export; M marks rooftop idle then market revisit. '+classification;
 }catch(error){status.textContent='QA unavailable: '+String(error);console.error(error);}

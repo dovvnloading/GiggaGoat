@@ -162,6 +162,10 @@ class ChromePage {
         state = await this.evaluate<string>('JSON.stringify({' +
           'menu: document.querySelector(".gg-shell-panel")?.textContent?.slice(0, 200),' +
           'hidden: document.querySelector(".gg-shell")?.hidden,' +
+          'objectiveHeader: document.querySelector("[data-gig-header]")?.textContent,' +
+          'objectiveTask: document.querySelector("[data-gig-task]")?.textContent,' +
+          'objectiveDetail: document.querySelector("[data-gig-detail]")?.textContent,' +
+          'interaction: document.querySelector("[data-board-copy]")?.textContent,' +
           'visibility: document.visibilityState,' +
           'partyPhase: document.querySelector("[data-party-clock-label]")?.textContent,' +
           'partyClock: document.querySelector("[data-party-clock]")?.textContent,' +

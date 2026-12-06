@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { GameView } from './GameView';
+import { FrameTriangleBudget } from './FrameTriangleBudget';
 import { createWorldScene, generateIsland } from '../world';
 
 function selectCasters(group: THREE.Group, graphics: 'medium' | 'high' = 'high'): () => void {
@@ -12,6 +13,7 @@ function selectCasters(group: THREE.Group, graphics: 'medium' | 'high' = 'high')
     currentSettings: { graphics },
     cameraTarget: new THREE.Vector3(),
     shadowDefaults: new WeakMap<THREE.Mesh, boolean>(),
+    selectedSceneryShadows: [], sceneryShadowLimit: Infinity,
   });
   const refresh = () =>
     (view as unknown as { refreshShadowCasters(): void }).refreshShadowCasters();
@@ -31,6 +33,7 @@ describe('GameView shadow caster selection', () => {
     const view = Object.assign(Object.create(GameView.prototype), {
       world: { group }, currentSettings: {graphics:'high'}, cameraTarget:new THREE.Vector3(),
       shadowDefaults:new WeakMap(), shadowSilhouettes:proxies,
+      selectedSceneryShadows:[], sceneryShadowLimit:Infinity,
     });
     view.refreshShadowCasters();
     expect(building.castShadow).toBe(false);
@@ -110,6 +113,81 @@ describe('GameView shadow caster selection', () => {
     expect(meshes.map(mesh => mesh.castShadow)).toEqual([
       true, true, true, true, true, true, false, false,
     ]);
+  });
+
+  it('fits seasonal shadows farthest first without changing colour geometry or moving-character shadows', () => {
+    const scene = new THREE.Scene(), world = new THREE.Group(), proxies = new THREE.Group();
+    const camera = new THREE.PerspectiveCamera(60, 16 / 9, .1, 100);
+    camera.position.set(0, 0, 8); camera.lookAt(0, 0, 0);
+    const sun = new THREE.DirectionalLight(); sun.castShadow = true;
+    sun.position.set(3, 8, 4); sun.shadow.camera.left = sun.shadow.camera.bottom = -15;
+    sun.shadow.camera.right = sun.shadow.camera.top = 15; sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.camera.layers.enable(1);
+    scene.add(world, proxies, sun, sun.target);
+    const geometry = new THREE.BoxGeometry(), detailed = new THREE.BoxGeometry(1, 1, 1, 6, 6, 6);
+    const material = new THREE.MeshBasicMaterial();
+    const near = new THREE.Mesh(geometry, material); near.castShadow = true;
+    const instances = new THREE.InstancedMesh(geometry, material, 4); instances.castShadow = true;
+    for (let i = 0; i < 4; i++) instances.setMatrixAt(i, new THREE.Matrix4().makeTranslation(3, 0, 0));
+    const building = new THREE.Mesh(detailed, material); building.castShadow = true; building.position.x = 5;
+    building.userData.shadowSilhouette = geometry;
+    world.add(near, instances, building);
+    const protectedMeshes: THREE.Mesh[] = [];
+    for (const name of ['Island guests', 'copper-claw-delivery-truck', 'harbor-life', 'everyday-town-scenes']) {
+      const root = new THREE.Group(); root.name = name;
+      const moving = new THREE.Mesh(geometry, material); moving.castShadow = true;
+      root.add(moving); world.add(root); protectedMeshes.push(moving);
+    }
+    const player = new THREE.SkinnedMesh(geometry, material);
+    player.castShadow = true; player.frustumCulled = false; scene.add(player); protectedMeshes.push(player);
+    const vehicle = new THREE.Mesh(geometry, material); vehicle.castShadow = true;
+    scene.add(vehicle); protectedMeshes.push(vehicle);
+    const landmark = new THREE.Mesh(detailed, material); scene.add(landmark);
+    const meter = new FrameTriangleBudget();
+    const view = Object.assign(Object.create(GameView.prototype), {
+      world: { group: world }, scene, camera, currentSettings: { graphics: 'high' }, cameraTarget: new THREE.Vector3(),
+      shadowDefaults: new WeakMap(), shadowSilhouettes: proxies, selectedSceneryShadows: [], sceneryShadowLimit: Infinity,
+      frameTriangleBudget: meter, renderer: { shadowMap: { needsUpdate: false } },
+    });
+    try {
+      view.refreshShadowCasters();
+      const full = { ...meter.measure(scene, camera, sun) };
+      // Remove the far proxy (12 triangles) and then the instanced batch (48),
+      // while keeping the nearest scenery caster and every moving actor.
+      view.fitSceneryShadows(sun, full.total - 50);
+      const fitted = { ...meter.measure(scene, camera, sun) };
+      expect(fitted.total).toBeLessThanOrEqual(full.total - 50);
+      expect(fitted.colour).toBe(full.colour);
+      expect(fitted.shadow).toBe(full.shadow - 60);
+      expect(view.sceneryShadowLimit).toBe(1);
+      expect(near.castShadow).toBe(true);
+      expect(instances.castShadow).toBe(false);
+      expect(protectedMeshes.every(mesh => mesh.castShadow && mesh.visible)).toBe(true);
+      expect([near, instances, building, landmark].every(mesh => mesh.visible)).toBe(true);
+      expect(building.geometry).toBe(detailed); expect(landmark.geometry).toBe(detailed);
+      expect(view.renderer.shadowMap.needsUpdate).toBe(true);
+      // A normal refresh retains the cap, including detached shadow proxies.
+      view.refreshShadowCasters();
+      expect(meter.measure(scene, camera, sun)).toEqual(fitted);
+      // Event/match changes and pressure recovery clear the same cap.
+      view.sceneryShadowLimit = Infinity;
+      view.refreshShadowCasters();
+      expect(meter.measure(scene, camera, sun)).toEqual(full);
+      expect(protectedMeshes.every(mesh => mesh.castShadow)).toBe(true);
+      view.renderer.shadowMap.needsUpdate = false;
+      view.fitSceneryShadows(sun, full.total);
+      expect(view.renderer.shadowMap.needsUpdate).toBe(false);
+      // An impossible budget must preserve actors and stop dirtying the cached
+      // map after all removable scenery shadows have already been exhausted.
+      view.fitSceneryShadows(sun, 0);
+      expect(view.sceneryShadowLimit).toBe(0);
+      expect(protectedMeshes.every(mesh => mesh.castShadow)).toBe(true);
+      view.renderer.shadowMap.needsUpdate = false;
+      view.fitSceneryShadows(sun, 0);
+      expect(view.renderer.shadowMap.needsUpdate).toBe(false);
+    } finally {
+      instances.dispose(); geometry.dispose(); detailed.dispose(); material.dispose(); sun.dispose();
+    }
   });
 });
 

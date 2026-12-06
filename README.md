@@ -3,6 +3,34 @@
 A wobbly-physics goat sandbox for the browser: lick, headbutt, climb and build your way across
 Billy Isle, and grow GIGGA by causing stylish chaos. See [docs/DESIGN.md](docs/DESIGN.md).
 
+## Christmas on Billy Isle — the Winterlight Festival
+
+December brings snow, garlands, wreaths, candy canes, wrapped presents, glowing street lights,
+and a Christmas adventure across all eight districts. The festival opens automatically from
+**December 1 through January 6**. Choose **Christmas free roam**, then press **N** for the
+Winterlight journal (or **Pause → Island → Winterlight Festival** with a gamepad).
+
+- **Snowman of Gigga Proportions:** find 12 hidden snowballs and bring them to the Hoofington
+  workshop in bundles of four. Each festive bleat builds another part of Sir Snow-a-Lot.
+- **The Great Tinsel Tangle:** recover nine lost decorations and return them to the three
+  town light stations. The restored stars and Christmas displays stay in the world.
+- **Special Baa-livery:** find six misplaced parcels and deliver each pair to its town's giving tree.
+- **One Glorious Christmas Baa:** finish the three adventures, then light the great Winterlight
+  Tree in Downtown with **E / gamepad X** for the finale.
+
+Touch the floating snowflake-marked collectibles to pick them up. Track a chapter in the journal
+and follow its snowflake marker on the minimap; the tracker names your nearest objective and its
+distance. There is no timer. Every find and hand-in saves immediately, and the complete festival
+awards **456 Cud Coins** without repeat payouts. Gigs, party rounds, vehicle rides and build mode
+pause festival collection.
+
+The journal's **Seasonal / Always on / Off** controls let you visit Christmas outside the season or return to
+your usual island. **Full / Gentle / Off** snowfall controls only the falling particles; progress
+and snowy scenery are preserved. The event respects reduced-motion preferences and the normal
+audio settings. The original winter hoofprints and snow-goat sculpting still work too.
+
+Implementation and validation notes: [Winterlight Festival review](docs/art/qa/winterlight-festival.md).
+
 ## Local discoveries
 
 Look for animated roadside vignettes around Billy Isle, from the Hoofington breakfast bell to the keeper's signal lantern. Get close and bleat (E / gamepad X) to trigger a little scene and earn Cud Coins on your first discovery. You can revisit for another reaction after a short cooldown; discoveries persist with your normal save. They are optional and stay out of active gigs and party modes.

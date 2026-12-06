@@ -12,6 +12,8 @@ import {
 import type { Vec3 } from '../physics';
 import { aimSightCutout, installSightCutout, keepSolid, type SightLine } from './SightCutout';
 import { WinterVisuals } from './WinterVisuals';
+import { isWinterlightActive } from '../gameplay/winterlight';
+import { buildWinterlightVisuals } from '../world/winterlight-visuals';
 import { IslandAtmosphere } from './IslandAtmosphere';
 import { SKY_HORIZON_COLOR } from '../world/visual-sky';
 import { DEFAULT_SETTINGS, type GameSettings } from './Persistence';
@@ -70,6 +72,17 @@ const vec = (p: Vec3): THREE.Vector3 => new THREE.Vector3(p.x, p.y, p.z);
 /** The only thing that can move the follow lens is the ground under it. */
 const CAMERA_GROUND_CLEARANCE = .45;
 const PAUSED_SCENE_INTERVAL_MS = 1000 / 12;
+// These moving residents and vehicles live inside the otherwise static world
+// group. Their shadows have the same protection as the separate player/crew.
+const ACTIVE_WORLD_SHADOW_ROOTS = new Set([
+  'Island guests', 'copper-claw-delivery-truck', 'harbor-life', 'everyday-town-scenes',
+]);
+function protectsWorldShadow(mesh: THREE.Mesh): boolean {
+  if (mesh instanceof THREE.SkinnedMesh) return true;
+  for (let node: THREE.Object3D | null = mesh; node; node = node.parent)
+    if (ACTIVE_WORLD_SHADOW_ROOTS.has(node.name) || node.userData.role) return true;
+  return false;
+}
 
 /** All graphics, time sampling, DOM and input live outside the headless Game. */
 import { ToyEffects } from './ToyEffects';
@@ -86,11 +99,17 @@ function gigBeaconBeam(color: number): THREE.Mesh {
 
 export class GameView {
   private readonly winter: WinterVisuals;
+  private festivalVisuals?: ReturnType<typeof buildWinterlightVisuals>;
+  private readonly stopFestival: () => void;
+  private readonly reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly atmosphere: IslandAtmosphere;
   private clearFogDensity = .0016;
   private readonly toyEffects: ToyEffects;
   private skylineBudgetOrigin: THREE.Vector3 | null = null;
   private sceneryBudgetBoost = Infinity;
+  private festivalBudgetActive = false;
+  private sceneryShadowLimit = Infinity;
+  private readonly selectedSceneryShadows: THREE.Mesh[] = [];
   private readonly frameTriangleBudget = new FrameTriangleBudget();
   private cameraRide: Ride | 'cart' | null = null;
   private lastCraftHeading = 0;
@@ -229,6 +248,11 @@ export class GameView {
       this.world.updatePeople(game.physics.time + dt, game.water.seaLevel, game.delivery.renderTime));
     this.winter = new WinterVisuals(game.island, game.snowGoats);
     this.scene.add(this.winter.root);
+    const celebrate = (cue: import('./WinterlightFestival').WinterlightCue): void => {
+      this.festivalVisuals?.celebrate(cue.change.id, cue.time);
+    };
+    game.winterlight.listeners.add(celebrate);
+    this.stopFestival = () => game.winterlight.listeners.delete(celebrate);
     this.atmosphere = new IslandAtmosphere(game);
     this.scene.add(this.world.group, this.atmosphere.group, this.shadowSilhouettes);
     // The ground stays whole; the lens rides above it instead.
@@ -849,8 +873,9 @@ export class GameView {
 
   /** Settings now control the same render budgets, including draw distance. */
   applySettings(settings: GameSettings): void {
-    if (this.currentSettings.fov !== settings.fov) this.nextPausedRender = 0;
-    this.game.season = settings.season;
+    this.nextPausedRender = 0;
+    this.game.winterlight.active = isWinterlightActive(new Date(), settings.winterlight ?? 'auto');
+    this.game.season = this.game.winterlight.active ? 'winter' : settings.season;
     this.currentSettings = { ...settings };
     this.input.sensitivity = settings.mouseSensitivity;
     this.input.invertY = settings.invertY;
@@ -858,6 +883,7 @@ export class GameView {
     this.appliedGraphics = settings.graphics;
     this.skylineBudgetOrigin = null;
     this.sceneryBudgetBoost = Infinity;
+    this.sceneryShadowLimit = Infinity;
     const preset = GRAPHICS_PRESETS[settings.graphics];
     const ratio = this.resolution.configure(settings.graphics, window.devicePixelRatio || 1,
       'isSoftwareRenderer' in this.renderer ? 30 : 60);
@@ -919,13 +945,17 @@ export class GameView {
       if (dist <= preset.shadowDistance) candidates.push({ mesh: object, dist });
     });
     for (const proxy of this.shadowSilhouettes.children) proxy.visible = false;
+    this.selectedSceneryShadows.length = 0;
     let used = 0;
     candidates.sort((a, b) => a.dist - b.dist);
     for (let i = 0; i < Math.min(candidates.length, preset.maxShadowCasters); i++) {
       const { mesh } = candidates[i]!;
+      const protectedShadow = protectsWorldShadow(mesh);
+      if (!protectedShadow && this.selectedSceneryShadows.length >= this.sceneryShadowLimit) continue;
       const silhouette = mesh.userData.shadowSilhouette as THREE.BufferGeometry | undefined;
       if (!silhouette || silhouette === mesh.geometry) {
         mesh.castShadow = true;
+        if (!protectedShadow) this.selectedSceneryShadows.push(mesh);
         continue;
       }
       let proxy = this.shadowSilhouettes.children[used++] as THREE.Mesh | undefined;
@@ -937,11 +967,31 @@ export class GameView {
         this.shadowSilhouettes.add(proxy);
       }
       proxy.visible = true;
+      proxy.castShadow = true;
       proxy.geometry = silhouette;
       proxy.material = mesh.material;
       proxy.matrix.copy(mesh.matrixWorld);
       proxy.matrixWorldNeedsUpdate = true;
+      if (!protectedShadow) this.selectedSceneryShadows.push(proxy);
     }
+  }
+
+  /** Last seasonal pressure step: retain every visible model and its colour
+   * pass, then trim the farthest selected scenery shadows. The saved cap also
+   * applies to later 10 Hz refreshes, so they cannot reinstate the overrun. */
+  private fitSceneryShadows(sun: THREE.DirectionalLight, triangleBudget: number): void {
+    this.refreshShadowCasters();
+    const selected = this.selectedSceneryShadows;
+    let forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
+    let removed = false;
+    while (forecast.total > triangleBudget && selected.length) {
+      selected.pop()!.castShadow = false;
+      removed = true;
+      this.sceneryShadowLimit = selected.length;
+      forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
+    }
+    // Clear removed casters from the cached texture on this same frame.
+    if (removed) this.renderer.shadowMap.needsUpdate = true;
   }
 
   private updateBuildings(): void {
@@ -1285,7 +1335,25 @@ export class GameView {
       !this.titleCamera && this.game.ambientLifeEnabled, this.currentSettings.graphics === 'low' || 'isSoftwareRenderer' in this.renderer);
     this.marketVisuals.update(this.game.market.items, this.camera.position);
     this.winter.update(!!weather.snow, weather.time, this.camera.position);
-    this.atmosphere.update(weather, this.camera.position, playerPosition, this.currentSettings.graphics === 'low');
+    const festivalActive = this.game.winterlight.active && !match;
+    if (festivalActive !== this.festivalBudgetActive) {
+      // Seasonal scenery can need a closer LOD transition in the busiest
+      // streets. Reforecast from full quality when the event or match changes;
+      // its cached constraint must not follow the player into ordinary play.
+      this.festivalBudgetActive = festivalActive;
+      this.skylineBudgetOrigin = null;
+      this.sceneryBudgetBoost = Infinity;
+      this.sceneryShadowLimit = Infinity;
+      this.shadowTimer = 1;
+    }
+    if (festivalActive && !this.festivalVisuals) {
+      this.festivalVisuals = buildWinterlightVisuals(this.game.island, this.game.winterlight.layout);
+      this.scene.add(this.festivalVisuals.group);
+    }
+    this.festivalVisuals?.update(weather.time, this.game.winterlight.snapshot,
+      this.camera.position, festivalActive, this.reducedMotion);
+    const snowfall = this.currentSettings.snowfall === 'off' ? 0 : this.currentSettings.snowfall === 'gentle' ? .3 : 1;
+    this.atmosphere.update(weather, this.camera.position, playerPosition, this.currentSettings.graphics === 'low', snowfall);
     if ('isSoftwareRenderer' in this.renderer) {
       this.renderer.setEnvironment(weather, this.world.sun.position, this.world.sun.target.position);
     }
@@ -1304,6 +1372,8 @@ export class GameView {
         this.skylineBudgetOrigin.distanceToSquared(this.camera.position) > 45 ** 2) {
       this.skylineBudgetOrigin = null;
       this.sceneryBudgetBoost = Infinity;
+      this.sceneryShadowLimit = Infinity;
+      this.shadowTimer = 1;
     }
     const detailScale = sceneryDetailScale(this.camera.fov, this.camera.aspect);
     const distantView = this.game.traffic.enabled || this.game.buildMode ||
@@ -1316,6 +1386,7 @@ export class GameView {
     this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || software,
       !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active), characterBoost);
     this.world.updateCulling(this.camera, distantView, range, detailScale, nearBoost);
+    this.festivalVisuals?.updateCulling(this.camera.position, nearBoost, this.camera);
     this.instancedProps.update(this.camera, range * detailScale);
     this.shadowTimer += sceneDt;
     if (this.shadowTimer >= .1 && this.renderer.shadowMap.enabled) {
@@ -1329,18 +1400,26 @@ export class GameView {
       // A newly visited street or arriving asset can exceed the budget before
       // last frame's statistics catch up. Keep full actors/vehicles and the same
       // draw distance; spend less geometry only on distant scenery LODs.
-      for (const boost of [1, .9, .8]) {
+      // The festival adds protected quest landmarks to streets that already
+      // approach the budget. Allow further scenery-only steps while it is
+      // visible; actors and the draw distance keep their existing quality.
+      for (const boost of festivalActive ? [1, .9, .8, .7, .6, .55, .5] : [1, .9, .8]) {
         if (forecast.total <= triangleBudget) break;
         if (boost >= nearBoost || boost >= this.sceneryBudgetBoost) continue;
         this.sceneryBudgetBoost = boost;
         (this.skylineBudgetOrigin ??= new THREE.Vector3()).copy(this.camera.position);
         this.world.updateCulling(this.camera, true, range, detailScale, boost);
+        this.festivalVisuals?.updateCulling(this.camera.position, boost, this.camera);
         if (sun) {
           this.refreshShadowCasters();
           this.renderer.shadowMap.needsUpdate = true;
         }
         forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
         this.perfStats.nearDetailScale = boost;
+      }
+      if (festivalActive && sun && forecast.total > triangleBudget) {
+        this.fitSceneryShadows(sun, triangleBudget);
+        (this.skylineBudgetOrigin ??= new THREE.Vector3()).copy(this.camera.position);
       }
     }
     this.camera.getWorldDirection(this.audioForward);
@@ -1384,6 +1463,8 @@ export class GameView {
     this.relics.dispose();
     this.buildGhost.dispose();
     this.winter.dispose();
+    this.stopFestival();
+    this.festivalVisuals?.dispose();
     this.atmosphere.dispose();
     this.toyEffects.dispose();
     this.vehicles.dispose();

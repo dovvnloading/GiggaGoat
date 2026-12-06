@@ -25,6 +25,8 @@ export interface GameProgress {
   townActivities?: import('../world/town-activities').TownActivitySave;
   keepsakes?: import('./Keepsakes').KeepsakeSave;
   snowGoats?: import('./SnowGoats').SnowSculpture[];
+  /** Optional for saves created before the Winterlight Festival. */
+  winterlight?: import('../gameplay/winterlight').WinterlightSave;
   trialBests?: import('./TravelTrials').TrialBests;
   playgroundBests?: import('./FreeRoamPlaygrounds').PlaygroundBests;
   /** Stable IDs of discovered town rumours; absent in older saves. */
@@ -40,6 +42,8 @@ export interface GameSettings {
   invertY: boolean;
   fov: number;
   season: import('../world/island-weather').IslandSeason;
+  winterlight: import('../gameplay/winterlight').WinterlightMode;
+  snowfall: 'full' | 'gentle' | 'off';
   graphics: 'low' | 'medium' | 'high';
   /** Master, music and effects gains are stored with the same versioned game save. */
   volume: number;
@@ -54,7 +58,7 @@ export interface GameSave {
 export const SAVE_KEY = 'gigga-goat/save/v1';
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = Object.freeze({
   mouseSensitivity: 1, invertY: false, fov: DEFAULT_FIELD_OF_VIEW, graphics: 'high',
-  season: 'summer', volume: .8, musicVolume: .52, effectsVolume: .88,
+  season: 'summer', winterlight: 'auto', snowfall: 'full', volume: .8, musicVolume: .52, effectsVolume: .88,
 });
 
 export function validateSettings(raw: unknown): GameSettings {
@@ -67,6 +71,8 @@ export function validateSettings(raw: unknown): GameSettings {
     invertY: typeof s.invertY === 'boolean' ? s.invertY : DEFAULT_SETTINGS.invertY,
     fov: between(s.fov, 55, 95, DEFAULT_SETTINGS.fov),
     season: s.season === 'winter' ? 'winter' : 'summer',
+    winterlight: s.winterlight === 'on' || s.winterlight === 'off' ? s.winterlight : 'auto',
+    snowfall: s.snowfall === 'gentle' || s.snowfall === 'off' ? s.snowfall : 'full',
     graphics: s.graphics === 'low' || s.graphics === 'medium' || s.graphics === 'high'
       ? s.graphics : DEFAULT_SETTINGS.graphics,
     volume: between(s.volume, 0, 1, DEFAULT_SETTINGS.volume),

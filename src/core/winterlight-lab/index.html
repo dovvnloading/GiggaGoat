@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#30223d" />
+  <title>Winterlight Festival review · Gigga-Goat</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <aside id="review" aria-label="Winterlight review controls">
+    <header><span class="eyebrow">BILLY ISLE / EVENT REVIEW</span><h1>Winterlight<br><em>Festival</em></h1><p>The real Christmas event, island and animated goat. This fresh review session never loads or writes your game save.</p></header>
+    <fieldset id="controls" disabled>
+      <label for="scene">Visit a festival location</label>
+      <select id="scene"><option value="snowman">Loading the island…</option></select>
+      <div class="two"><div><label for="angle">Camera</label><select id="angle"><option value="front">Front three-quarter</option><option value="back">Reverse view</option><option value="wide">Wide view</option></select></div><div><label for="light">Time of day</label><select id="light"><option value="day">Daylight</option><option value="dusk">Golden hour</option><option value="night">Christmas night</option></select></div></div>
+      <label for="stage">Prepare event progress</label>
+      <select id="stage"><option value="0">Fresh festival · all finds hidden</option><option value="1">Snowman · first snowball</option><option value="2">Snowman · scarf stage</option><option value="3">Giant snowman complete</option><option value="4">Snowman + all town lights restored</option><option value="5">All missions complete · finale ready</option><option value="6">Tree lit · festival complete</option></select>
+      <div class="two"><div><label for="quality">Graphics</label><select id="quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></div><div><label for="snow">Snowfall</label><select id="snow"><option value="full">Full flurries</option><option value="gentle">Gentle</option><option value="off">Off</option></select></div></div>
+      <label class="check"><input id="motion" type="checkbox" checked /> Animate the live island</label>
+      <label class="check"><input id="hud" type="checkbox" /> Show gameplay HUD</label>
+      <div class="two buttons"><button id="inspect" type="button">Inspect location</button><button id="play" type="button">Play here</button></div>
+      <button id="journal" type="button" class="wide secondary">Open festival journal · N</button>
+      <button id="clean" type="button" class="wide secondary">Toggle clean view · F8</button>
+      <button id="reset" type="button" class="wide secondary">Reload a fresh festival</button>
+    </fieldset>
+    <section class="diagnostics" aria-label="Live production diagnostics"><div class="section-heading">LIVE CHECKS <span id="mode">Loading</span></div><dl>
+      <div><dt>Goat rig</dt><dd id="hero">Waiting for goat_hero.glb</dd></div>
+      <div><dt>Renderer</dt><dd id="renderer">Loading</dd></div>
+      <div><dt>Scenery</dt><dd id="scenery">Waiting for event art</dd></div>
+      <div><dt>Geometry</dt><dd id="geometry">—</dd></div>
+      <div><dt>Progress</dt><dd id="progress">Fresh festival</dd></div>
+      <div><dt>Sites</dt><dd id="sites">—</dd></div>
+      <div><dt>Clock</dt><dd id="clock">—</dd></div>
+      <div><dt>Errors</dt><dd id="errors">0</dd></div>
+    </dl></section>
+    <details><summary>Error details</summary><pre id="error-details">None.</pre></details>
+    <p class="footnote">WASD move · mouse / IJKL look · Space jump · E bleat. N opens the journal. Esc returns to inspection. F8 restores these controls. Choosing an earlier progress stage reloads a fresh review.</p>
+  </aside>
+  <main id="app" aria-label="Playable Winterlight Festival review"><div class="gg-boot" data-boot role="status">Preparing a little Christmas magic…</div></main>
+  <div id="caption" aria-live="polite"><b id="scene-title">Winterlight Festival</b><span id="scene-detail">Loading the real island and animated hero.</span></div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

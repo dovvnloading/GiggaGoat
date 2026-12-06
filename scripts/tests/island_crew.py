@@ -89,6 +89,28 @@ def visit_crew(page, evidence):
                 heading:worker.heading,age:g.physics.time-worker.greetedAt,
                 visible:fig.root.visible,close:fig.close?.visible,street:fig.street?.visible,
                 captionId:v.crew.bubble.dataset.speaker})"""),flush=True)
+            if page.evaluate("v.perfStats.triangles > v.perfStats.triangleBudget"):
+                print("Resident budget composition", id, page.evaluate("""() => {
+                  const sun=v.renderer.shadowMap.enabled ? v.world.sun : undefined;
+                  const measure=()=>({...v.frameTriangleBudget.measure(v.scene,v.camera,sun)});
+                  const forecast=measure(), parts=[];
+                  // Diagnose the real loaded scene without drawing a different
+                  // frame or changing the production gate. Restore every root.
+                  for(const root of [...v.world.group.children,v.festivalVisuals?.group]) {
+                    if(!root?.visible || root.isLight) continue;
+                    root.visible=false;
+                    try {
+                      const without=measure();
+                      const triangles=forecast.total-without.total;
+                      if(triangles>0) parts.push({name:root.name,triangles,
+                        colour:forecast.colour-without.colour,shadow:forecast.shadow-without.shadow});
+                    } finally { root.visible=true; }
+                  }
+                  measure();
+                  return {forecast,nearScale:v.perfStats.nearDetailScale,
+                    festivalActive:g.winterlight?.active,
+                    largest:parts.sort((a,b)=>b.triangles-a.triangles).slice(0,12)};
+                }"""), flush=True)
             page.screenshot(path=evidence/f"{id}-diagnostic.jpg",type="jpeg",quality=88)
             raise
     print("Working island residents",notes,flush=True)
