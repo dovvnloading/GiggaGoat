@@ -30,15 +30,17 @@ def play(page, url, evidence):
     page.wait_for_function("v.traffic.root.userData.ready && !v.paused", timeout=100000)
     fleet = page.evaluate("""() => ({
       vehicles: v.traffic.rigs.length,
-      ordinary: g.traffic.vehicles.filter(c => !c.service.specialty).length,
+      ordinary: g.traffic.vehicles.filter(c => !c.service.specialty && !c.service.companions).length,
       specialties: g.traffic.vehicles.filter(c => c.service.specialty).length,
+      companions: g.traffic.vehicles.filter(c => c.service.companions).length,
       activeSpecialties: g.traffic.vehicles.filter(c => c.service.specialty && c.active).length,
       models: new Set(g.traffic.vehicles.map(c => c.service.model)).size,
       liveries: v.traffic.rigs.filter(r => r.root.getObjectByName('painted-service-panels')).length,
       rolling: v.traffic.rigs.every(r => r.wheels.length === (r.car.service.specialty === 'lawnmageddon' ? 6 : 4)),
       serviceDoors: v.traffic.rigs.filter(r => r.hatch).length
     })""")
-    assert fleet["vehicles"] == 21 and fleet["ordinary"] == 16 and fleet["specialties"] == 5, fleet
+    assert fleet["vehicles"] == 22 and fleet["ordinary"] == 16, fleet
+    assert fleet["specialties"] == 5 and fleet["companions"] == 1, fleet
     assert fleet["activeSpecialties"] <= 2 and fleet["models"] == 11 and fleet["liveries"] == 4, fleet
     assert fleet["rolling"] and fleet["serviceDoors"] >= 3, fleet
     # Measure the actual animated tire vertices. Counting mounts alone lets a

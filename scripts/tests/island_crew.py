@@ -5,7 +5,8 @@ import sys
 
 
 def visit_crew(page, evidence):
-    ids = ["pip", "vesper", "marlo", "lux", "tavi", "beth", "erin", "max", "matt", "noni", "sailor", "skyler"]
+    # Inspect the companions together before the remote tour gives their outing time to begin.
+    ids = ["beth", "skyler", "sailor", "noni", "pip", "vesper", "marlo", "lux", "tavi", "erin", "max", "matt"]
     assert sorted(page.evaluate("g.crew.members.map(m => m.id)")) == sorted(ids)
     notes = {}
     page.evaluate("""() => {
