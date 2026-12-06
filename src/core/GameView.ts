@@ -269,7 +269,8 @@ export class GameView {
       : undefined;
     this.traffic = new TrafficVisuals(game.traffic, prepareModel);
     this.scene.add(this.traffic.root);
-    this.crew = new IslandCrewVisual(game.crew, host, this.cameraViewport, prepareModel);
+    this.crew = new IslandCrewVisual(game.crew, host, this.cameraViewport, prepareModel,
+      () => this.traffic.companionRoot);
     this.scene.add(this.crew.root);
     this.postmaster = new PostmasterVisual(game.postmaster, prepareModel);
     this.scene.add(this.postmaster.root);

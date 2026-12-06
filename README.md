@@ -28,6 +28,14 @@ Their first appearance opportunity occurs after roughly a minute of free roam, w
 
 The [specialty vehicle review](docs/art/qa/specialty-vehicle-review.md) records the visual critiques, corrections and mechanical checks. For a closer look during development, open `/src/core/specialty-lab/` after starting the game server.
 
+## Friends around Noni’s
+
+Beth and Skyler now spend their time together outside Noni’s Metal Records in Downtown. They chat, stroll a short stretch of the frontage, and react to the music. **Sailor** hangs out beside Noni with sea-glass teal hair.
+
+Occasionally Beth takes Skyler around the island in their pearl-white **Pearl Regent GT** convertible. Both real characters sit in the open cabin, with Beth at the wheel. The first departure opportunity comes after 90–135 seconds of free roam; later visits at the shop last five to seven minutes between drives. They wait for a clear road and an unseen moment to leave or return, and stay in the car if you follow them. Gigs, party modes and build mode pause the routine.
+
+For a close look during development, open `/src/core/companions-lab/`. Its desktop controls inspect the shared hangout, Sailor and Noni, and the occupied car in the production game. See [the companion review](docs/art/qa/companion-outings.md) for implementation and verification notes.
+
 ## Living Billy Isle roadmap
 
 Track the living-world work, district backlog, milestone acceptance criteria and adversarial quality gates in

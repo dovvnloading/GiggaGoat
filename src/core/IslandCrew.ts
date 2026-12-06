@@ -6,6 +6,8 @@ import { segmentProjection } from '../world/terrain';
 import type { IslandData, Vec3 } from '../world/types';
 import type { HappeningId, IslandHappenings } from './IslandHappenings';
 import type { IslandTravel } from './IslandTravel';
+import type { IslandTraffic, TrafficVehicle } from './IslandTraffic';
+import { isAmbientSegmentSafe, type AmbientNavigation } from '../world/ambient-navigation';
 
 export const CREW = {
   pip: {
@@ -39,9 +41,9 @@ export const CREW = {
     working: 'Car on the line. Keep the landing clear.',
   },
   beth: {
-    name: 'Beth', height: 1.76, site: 'breakfast-bell',
-    hello: 'That bell is my alarm. Go on, give it a bleat.',
-    working: 'Right on time. I owe you a coffee.',
+    name: 'Beth', height: 1.76, site: 'needle-drop',
+    hello: 'Skyler picks the music. I pick the scenic route. Look out for our white convertible!',
+    working: 'That one’s going on our driving playlist.',
   },
   erin: {
     name: 'Erin the Baker', height: 1.74, site: 'honey-rolls',
@@ -63,15 +65,15 @@ export const CREW = {
     hello: 'This is my shop. Vesper drops the needle. Give us three bleats on the beat.',
     working: 'There it is! Keep time with the kick drum.',
   },
-  sailer: {
-    name: 'Sailer', height: 1.67, site: 'wind-up-parade',
-    hello: 'Watch those pinwheels. One good bleat gets the whole row going.',
-    working: 'Look down the line! Even the little one is spinning.',
+  sailor: {
+    name: 'Sailor', height: 1.67, site: 'needle-drop',
+    hello: 'Noni saved me a spot by the speakers. Give us three bleats on the beat!',
+    working: 'This is our song, Noni! Turn it up!',
   },
   skyler: {
-    name: 'Skyler', height: 1.86, site: 'shift-whistle',
-    hello: 'The yard runs on that whistle. Reckon you can do its job?',
-    working: 'That’s break. I’m putting the clipboard away.',
+    name: 'Skyler', height: 1.86, site: 'needle-drop',
+    hello: 'Beth’s got the keys. I’m finding us a record for the long way home.',
+    working: 'Perfect. Windows down, this track on repeat.',
   },
 } as const;
 export type CrewId = keyof typeof CREW;
@@ -94,6 +96,9 @@ export interface CrewMember extends Route {
   playerDistance: number;
   greetedAt: number;
   work: boolean;
+  /** One character instance changes seats; no duplicate people remain at the shop. */
+  riding?: TrafficVehicle;
+  socialTarget?: CrewId;
   collider?: Collider;
 }
 
@@ -103,6 +108,7 @@ function routes(
   travel: IslandTravel,
   ground: (x: number, z: number) => number,
   supports: readonly Collider[],
+  navigation: AmbientNavigation,
 ): Partial<Record<CrewId, Route>> {
   const result: Partial<Record<CrewId, Route>> = {},
     k = island.size / 600;
@@ -162,16 +168,60 @@ function routes(
     ['pip', 'honey-rolls'],
     ['vesper', 'needle-drop'],
     ['lux', 'signal-home'],
-    ['beth', CREW.beth.site],
     ['erin', CREW.erin.site],
     ['max', CREW.max.site],
     ['matt', CREW.matt.site],
     ['noni', CREW.noni.site],
-    ['sailer', CREW.sailer.site],
-    ['skyler', CREW.skyler.site],
   ] as const) {
     const site = happenings.sites.find((s) => s.definition.id === activity);
     if (site) along(id, site.position, site.yaw);
+  }
+  const records = happenings.sites.find((s) => s.definition.id === 'needle-drop');
+  if (records) {
+    // Reserve complete, short strolling lanes on the actual paved frontage.
+    // The pair stays a conversational distance apart even when either pauses.
+    const clear = (points: Vec3[]): boolean => points.every((p, i) =>
+      !nearProp(p) && !nearRide(p) &&
+      streets.every((r) => segmentProjection(p, r.a, r.b).distance >= r.half + .4 * k) &&
+      Object.values(result).every((route) =>
+        route.points.every((other) => Math.hypot(other.x - p.x, other.z - p.z) >= 1.15 * k)) &&
+      isAmbientSegmentSafe(navigation, i ? points[i - 1]! : p, p, .36 * k, 1.93 * k));
+    const shortRoute = (at: Vec3, yaw: number, side = 0): Vec3[] =>
+      Array.from({ length: 9 }, (_, i) => {
+        const x = at.x + Math.cos(yaw) * side * k + Math.sin(yaw) * i * .1 * k;
+        const z = at.z - Math.sin(yaw) * side * k + Math.cos(yaw) * i * .1 * k;
+        return { x, y: ground(x, z), z };
+      });
+    const candidates = navigation.nodes
+      .filter(({ position: p }) => Math.hypot(p.x - records.position.x, p.z - records.position.z) < 14 * k)
+      .slice();
+    const noni = result.noni;
+    if (noni) {
+      const friend = noni.points[4]!;
+      candidates.sort((a, b) =>
+        Math.hypot(a.position.x - friend.x, a.position.z - friend.z) -
+        Math.hypot(b.position.x - friend.x, b.position.z - friend.z));
+      for (const { position } of candidates) {
+        // Keep Sailor beside Noni rather than wandering to another shop.
+        if (Math.hypot(position.x - friend.x, position.z - friend.z) > 4.2 * k) break;
+        const points = shortRoute(position, records.yaw);
+        if (!clear(points)) continue;
+        result.sailor = { points, yaw: Math.atan2(friend.x - position.x, friend.z - position.z) };
+        break;
+      }
+    }
+    candidates.sort((a, b) =>
+      Math.hypot(a.position.x - records.position.x, a.position.z - records.position.z) -
+      Math.hypot(b.position.x - records.position.x, b.position.z - records.position.z));
+    pairSearch: for (const { position } of candidates) {
+      for (const yaw of [records.yaw, records.yaw + Math.PI / 2]) {
+        const beth = shortRoute(position, yaw, -1), skyler = shortRoute(position, yaw, 1);
+        if (!clear(beth) || !clear(skyler)) continue;
+        result.beth = { points: beth, yaw: yaw + Math.PI / 2 };
+        result.skyler = { points: skyler, yaw: yaw - Math.PI / 2 };
+        break pairSearch;
+      }
+    }
   }
   const tram = travel.craft.tram;
   // Find a broad tread beside the station. A path can be level along its length
@@ -251,6 +301,7 @@ function routes(
 export class IslandCrew {
   readonly members: CrewMember[];
   readonly scale: number;
+  private traffic?: IslandTraffic;
   constructor(
     island: IslandData,
     private happenings: IslandHappenings,
@@ -258,9 +309,10 @@ export class IslandCrew {
     ground: (x: number, z: number) => number,
     private physics: PhysicsWorld,
     supports: readonly Collider[],
+    navigation: AmbientNavigation,
   ) {
     this.scale = island.size / 600;
-    const paths = routes(island, happenings, travel, ground, supports);
+    const paths = routes(island, happenings, travel, ground, supports, navigation);
     this.members = (Object.keys(CREW) as CrewId[]).flatMap((id, i) => {
       const route = paths[id];
       return route
@@ -276,27 +328,72 @@ export class IslandCrew {
               gait: 0,
               progress: 0,
               direction: 1,
-              wait: 1.4 + (i % 5) * 0.43,
+              wait: id === 'beth' || id === 'skyler' ? 3 : 1.4 + (i % 5) * 0.43,
               near: false,
               playerDistance: Infinity,
               greetedAt: -Infinity,
               work: false,
+              socialTarget: id === 'beth' ? 'skyler' : id === 'skyler' ? 'beth' :
+                id === 'sailor' ? 'noni' : id === 'noni' ? 'sailor' : undefined,
             },
           ]
         : [];
     });
   }
 
+  bindTraffic(traffic: IslandTraffic): void {
+    this.traffic = traffic;
+    const homes = ['beth', 'skyler'].flatMap(id => {
+      const actor = this.members.find(a => a.id === id);
+      return actor ? [actor.points[0]!] : [];
+    });
+    if (homes.length === 2) traffic.setCompanionHome(homes);
+  }
+
+  get companionsReady(): boolean {
+    return ['beth', 'skyler'].every(id => this.members.some(a => a.id === id && a.ready));
+  }
+
   step(dt: number, time: number, player: Vec3, sea: number, enabled: boolean): void {
     const k = this.scale;
+    const pair = this.members.filter(a => a.id === 'beth' || a.id === 'skyler');
+    const pairNear = pair.some(a => Math.abs(player.y - a.position.y) < 2.6 * k &&
+      Math.hypot(player.x - a.position.x, player.z - a.position.z) < (a.near ? 5.2 : 3.8) * k);
+    const pairDistance = Math.min(...pair.map(a => Math.hypot(player.x - a.position.x, player.z - a.position.z) / k));
     for (const a of this.members) {
+      const companion = a.id === 'beth' || a.id === 'skyler';
+      const car = companion ? this.traffic?.companionCar : undefined;
+      if (car?.active) {
+        a.riding = car;
+        Object.assign(a.position, { x: car.pose.x, y: car.pose.y, z: car.pose.z });
+        a.heading = car.pose.yaw;
+        a.onDuty = enabled && a.ready && car.available && sea < car.pose.y + .055 * k;
+        a.playerDistance = Math.hypot(player.x - car.pose.x, player.z - car.pose.z) / k;
+        const near = a.onDuty && a.playerDistance < 6 && Math.abs(player.y - car.pose.y) < 3 * k;
+        if (near && !a.near) a.greetedAt = time;
+        a.near = near;
+        a.walk = 0;
+        a.work = false;
+        a.collider?.setEnabled(false);
+        continue;
+      }
+      if (a.riding) {
+        a.riding = undefined;
+        a.progress = 0;
+        a.direction = 1;
+        a.wait = 3;
+        a.walk = 0;
+        a.near = false;
+        Object.assign(a.position, a.points[0]);
+        a.heading = a.yaw;
+      }
       a.onDuty = enabled && a.ready && sea < a.position.y + 0.055 * k;
       const dx = player.x - a.position.x,
         dz = player.z - a.position.z,
         distance = Math.hypot(dx, dz) / k;
       a.playerDistance = distance;
       const sameLevel = Math.abs(player.y - a.position.y) < 2.6 * k;
-      if (!a.onDuty || distance > 68) {
+      if (!a.onDuty || (companion ? pairDistance : distance) > 68) {
         a.near = false;
         a.collider?.setEnabled(false);
         continue;
@@ -311,14 +408,14 @@ export class IslandCrew {
           break;
         case 'noni':
         case 'vesper':
+        case 'sailor':
+        case 'beth':
+        case 'skyler':
           a.work = this.happenings.records?.age(time) !== undefined;
           break;
         case 'lux':
-        case 'beth':
         case 'matt':
-        case 'max':
-        case 'sailer':
-        case 'skyler': {
+        case 'max': {
           const activity: HappeningId = a.id === 'lux' ? 'signal-home' : CREW[a.id].site;
           const site = this.happenings.sites.find((s) => s.definition.id === activity);
           a.work = !!site && this.happenings.reaction(site, time) !== undefined;
@@ -331,7 +428,7 @@ export class IslandCrew {
           a.work = this.travel.active === 'tram';
           break;
       }
-      const walking = !near && !a.work && a.wait <= 0;
+      const walking = !(companion ? pairNear : near) && !a.work && a.wait <= 0;
       a.walk += (Number(walking) - a.walk) * Math.min(1, dt * 8);
       let heading = a.yaw;
       if (walking) {
@@ -339,7 +436,7 @@ export class IslandCrew {
         if (a.progress >= 1 || a.progress <= 0) {
           a.progress = Math.max(0, Math.min(1, a.progress));
           a.direction *= -1;
-          a.wait = 3.2 + (a.id.length % 3) * 0.65;
+          a.wait = companion ? 8.5 : 3.2 + (a.id.length % 3) * 0.65;
         }
         const f = a.progress * 8,
           i = Math.min(7, Math.floor(f)),
@@ -351,7 +448,10 @@ export class IslandCrew {
         a.position.z = p.z + (q.z - p.z) * u;
         heading = Math.atan2((q.x - p.x) * a.direction, (q.z - p.z) * a.direction);
         a.gait += dt * 6.6;
-      } else if (!near) a.wait = Math.max(0, a.wait - dt);
+      } else if (!(companion ? pairNear : near)) a.wait = Math.max(0, a.wait - dt);
+      const friend = a.socialTarget && this.members.find(other => other.id === a.socialTarget);
+      if (!walking && !near && friend && !friend.riding)
+        heading = Math.atan2(friend.position.x - a.position.x, friend.position.z - a.position.z);
       if (near) heading = Math.atan2(dx, dz);
       const delta = heading - a.heading;
       a.heading += Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, dt * 5);

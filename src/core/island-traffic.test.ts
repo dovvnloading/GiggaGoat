@@ -94,7 +94,7 @@ describe('island road traffic', () => {
           );
         }
     }
-    const ordinary = traffic.vehicles.filter(car => !car.service.specialty);
+    const ordinary = traffic.vehicles.filter(car => !car.service.specialty && !car.service.companions);
     expect(ordinary).toHaveLength(16);
     expect(new Set(ordinary.map((c) => c.service.model)).size).toBe(11);
     expect(closest).toBeGreaterThan(2.6);

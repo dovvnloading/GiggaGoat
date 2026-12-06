@@ -8,6 +8,8 @@ import type { RecordPlayback } from './NoniSession';
 import { SeededRandom } from '../world/random';
 import { MAX_ACTIVE_SPECIALTIES, SPECIALTY_HIDDEN_DISTANCE, SPECIALTY_VEHICLES,
   type SpecialtyVehicleId } from './specialty-vehicles';
+import { CompanionOutings, COMPANION_CAR_DIMENSIONS, COMPANION_CAR_HIDDEN_DISTANCE,
+  COMPANION_HOME_HIDDEN_DISTANCE, type CompanionOutingState } from './companion-outings';
 
 export type FleetModel =
   | 'delivery'
@@ -33,6 +35,8 @@ interface Service {
   stops: Stop[];
   livery?: Livery;
   specialty?: SpecialtyVehicleId;
+  /** Beth and Skyler share this car and its schedule; it has no generic driver. */
+  companions?: boolean;
 }
 const SERVICES: readonly Service[] = [
   {
@@ -222,6 +226,8 @@ interface Tick {
   obstacles: readonly TrafficObstacle[];
   seaLevel: number;
   wet: number;
+  /** Optional detached camera position, in addition to the player, protects visible handoffs. */
+  observer?: Vec3;
 }
 const blankPose = (): DrivingPose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, curvature: 0 });
 
@@ -257,6 +263,13 @@ export class IslandTraffic {
   private specialtyAppearances = 0;
   private specialtyPreview?: SpecialtyVehicleId;
   private lastTick?: Tick;
+  private readonly companionOutings: CompanionOutings;
+  private companion?: TrafficVehicle;
+  private companionHomes: Vec3[] = [];
+  private companionHome = 0;
+  private companionRetryAt = 0;
+  /** Set by the crew renderer's actual asset readiness, so an empty car never departs. */
+  companionsReady = false;
 
   constructor(
     island: IslandData,
@@ -264,6 +277,7 @@ export class IslandTraffic {
     private readonly physics?: PhysicsWorld
   ) {
     this.scale = island.size / 600;
+    this.companionOutings = new CompanionOutings(island.seed);
     this.specialtyRandom = new SeededRandom(String(island.seed) + ':specialty-traffic');
     this.specialtyOrder = SPECIALTY_VEHICLES.map(definition => definition.id);
     for (let i = this.specialtyOrder.length - 1; i > 0; i--) {
@@ -289,7 +303,8 @@ export class IslandTraffic {
       name: definition.name, model: definition.model, origin: definition.origin,
       offset: definition.offset, lane: definition.lane, cruise: definition.cruise,
       stops: [], specialty: definition.id,
-    }))];
+    })), { name: 'Beth & Skyler’s Pearl GT', model: 'sedan-sports', origin: 'records',
+      offset: 0, lane: 1, cruise: 8.8, stops: [], companions: true }];
     for (const service of services) {
       const lane = this.lanes[service.lane]!,
         scale = 1.22 * this.scale;
@@ -309,7 +324,8 @@ export class IslandTraffic {
       );
       if (service.livery === 'bakery') this.bakeryStop = lane.nearest(stops.bakery);
       const specialty = SPECIALTY_VEHICLES.find(definition => definition.id === service.specialty);
-      const [width, height, length] = specialty?.dimensions ?? DIMENSIONS[service.model];
+      const [width, height, length] = service.companions ? COMPANION_CAR_DIMENSIONS :
+        specialty?.dimensions ?? DIMENSIONS[service.model];
       const stopIndex = Math.max(
         0,
         schedule.findIndex((s) => s > distance)
@@ -326,7 +342,7 @@ export class IslandTraffic {
         pose,
         previous: { ...pose },
         available: true,
-        active: !specialty,
+        active: !specialty && !service.companions,
         distance,
         odometer: 0,
         lastStep: 0,
@@ -341,7 +357,127 @@ export class IslandTraffic {
       };
       this.vehicles.push(car);
       if (specialty) this.specialties.push({ car, home: distance, retireAt: Infinity });
+      if (service.companions) this.companion = car;
     }
+  }
+
+  get companionCar(): TrafficVehicle | undefined { return this.companion; }
+
+  get companionState(): CompanionOutingState { return this.companionOutings.state; }
+
+  /** Save the two clear sidewalk homes once; their live positions move into the car during a drive. */
+  setCompanionHome(homes: readonly Vec3[]): void {
+    if (!this.companion || homes.length !== 2 ||
+      homes.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z))) return;
+    this.companionHomes = homes.map(p => ({ ...p }));
+    const [a, b] = this.companionHomes as [Vec3, Vec3];
+    this.companionHome = this.companion.lane.nearest({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
+  }
+
+  private hiddenCompanionPoint(point: Vec3, range: number, tick: Tick): boolean {
+    const distant = (observer: Vec3) => Math.hypot(point.x - observer.x, point.z - observer.z) >= range * this.scale;
+    return distant(tick.player.position) && (!tick.observer || distant(tick.observer));
+  }
+
+  private companionHomesClear(tick: Tick): boolean {
+    const unit = this.scale;
+    return this.companionHomes.every(home => {
+      const occupied = (position: Vec3, radius: number, bottom: number, top: number) =>
+        Math.hypot(position.x - home.x, position.z - home.z) < radius + .38 * unit &&
+        bottom < home.y + 1.9 * unit && top > home.y + .1 * unit;
+      if (tick.obstacles.some(p => occupied(p.position, p.radius, p.position.y - p.height * .5,
+        p.position.y + p.height * .5)) ||
+        tick.residents.some(p => occupied(p.position, p.radius, p.position.y, p.position.y + p.height))) return false;
+      let blocked = false;
+      this.physics?.raw.intersectionsWithShape({ x: home.x, y: home.y + .9 * unit, z: home.z },
+        { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(.5 * unit, .3 * unit), collider => {
+          if (!collider.isSensor()) blocked = true;
+          return !blocked;
+        });
+      return !blocked;
+    });
+  }
+
+  private companionSpawn(tick: Tick): number | undefined {
+    const car = this.companion!, unit = this.scale, pose = blankPose();
+    // Stay within the home's high street. A busy curb postpones the outing instead of moving it districts.
+    for (let candidate = 0; candidate < 13; candidate++) {
+      const offset = Math.ceil(candidate / 2) * 8 * unit * (candidate % 2 ? 1 : -1);
+      const distance = car.lane.ahead(0, this.companionHome + offset);
+      car.lane.sample(distance, pose);
+      if (!this.hiddenCompanionPoint(pose, COMPANION_CAR_HIDDEN_DISTANCE, tick)) continue;
+      if ([-.5, 0, .5].some(axle => car.lane.sample(distance + axle * car.length, this.ahead).y <=
+        tick.seaLevel + .2 * unit)) continue;
+      const occupied = (position: Vec3, radius: number, bottom: number, top: number) => {
+        const dx = position.x - pose.x, dz = position.z - pose.z;
+        return bottom < pose.y + car.height && top > pose.y + .1 * unit &&
+          Math.abs(dx * Math.cos(pose.yaw) - dz * Math.sin(pose.yaw)) < car.width / 2 + radius + .6 * unit &&
+          Math.abs(dx * Math.sin(pose.yaw) + dz * Math.cos(pose.yaw)) < car.length / 2 + radius + 2 * unit;
+      };
+      const player = tick.player;
+      if (occupied(player.position, player.radius, player.position.y - player.height * .5,
+        player.position.y + player.height * .5) ||
+        tick.obstacles.some(p => occupied(p.position, p.radius, p.position.y - p.height * .5,
+          p.position.y + p.height * .5)) ||
+        tick.residents.some(p => occupied(p.position, p.radius, p.position.y, p.position.y + p.height))) continue;
+      if (this.vehicles.some(other => other !== car && other.active && other.available &&
+        (other.lane === car.lane
+          ? Math.min(car.lane.ahead(distance, other.distance), car.lane.ahead(other.distance, distance)) <
+            (car.length + other.length) / 2 + 24 * unit
+          : Math.hypot(pose.x - other.pose.x, pose.z - other.pose.z) < (car.length + other.length) / 2))) continue;
+      if (this.physics) {
+        let blocked = false;
+        const rotation = { x: 0, y: Math.sin(pose.yaw / 2), z: 0, w: Math.cos(pose.yaw / 2) };
+        this.physics.raw.intersectionsWithShape({ x: pose.x, y: pose.y + car.height * .55, z: pose.z },
+          rotation, new RAPIER.Cuboid(car.width * .5, car.height * .4, car.length * .5), collider => {
+            if (!collider.isSensor()) blocked = true;
+            return !blocked;
+          });
+        if (blocked) continue;
+      }
+      return distance;
+    }
+    return;
+  }
+
+  private updateCompanions(dt: number, tick: Tick): void {
+    const car = this.companion;
+    if (!tick.enabled || !car || this.companionHomes.length !== 2) return;
+    this.companionOutings.tick(dt);
+    const homesHidden = this.companionHomes.every(home =>
+      this.hiddenCompanionPoint(home, COMPANION_HOME_HIDDEN_DISTANCE, tick));
+    const homesDry = this.companionHomes.every(home => home.y > tick.seaLevel + .055 * this.scale);
+    if (car.active) {
+      const nearHome = Math.min(car.lane.ahead(this.companionHome, car.distance),
+        car.lane.ahead(car.distance, this.companionHome)) < 56 * this.scale;
+      const completed = car.odometer >= car.lane.length && nearHome;
+      const flooded = Math.min(car.pose.y,
+        car.lane.sample(car.distance + car.length * 1.5, this.ahead).y) < tick.seaLevel + .12 * this.scale;
+      if ((completed || flooded) && homesHidden && homesDry &&
+        this.hiddenCompanionPoint(car.pose, COMPANION_CAR_HIDDEN_DISTANCE, tick) && this.companionHomesClear(tick)) {
+        car.active = false;
+        car.speed = car.lastStep = car.hailed = car.dwell = 0;
+        car.braking = false;
+        if (car.body?.isEnabled()) car.body.setEnabled(false);
+        this.companionOutings.arrive();
+      }
+      return;
+    }
+    if (!this.companionOutings.due || !this.companionsReady || !car.available ||
+      !homesHidden || !homesDry || this.companionOutings.state.time < this.companionRetryAt) return;
+    const distance = this.companionSpawn(tick);
+    if (distance === undefined) {
+      this.companionRetryAt = this.companionOutings.state.time + 3;
+      return;
+    }
+    car.distance = distance;
+    car.lane.sample(distance, car.pose);
+    Object.assign(car.previous, car.pose);
+    car.odometer = car.lastStep = car.speed = car.hailed = car.dwell = 0;
+    car.braking = false;
+    car.answeredAt = -Infinity;
+    car.active = true;
+    this.companionOutings.depart();
   }
 
   get specialtyState(): SpecialtyTrafficState {
@@ -535,6 +671,7 @@ export class IslandTraffic {
     this.enabled = tick.enabled;
     this.lastTick = tick;
     this.updateSpecialties(dt, tick);
+    this.updateCompanions(dt, tick);
     const unit = this.scale;
     for (const car of this.vehicles) {
       const p = car.pose;
@@ -674,5 +811,8 @@ export class IslandTraffic {
     this.specialties.length = 0;
     this.lastTick = undefined;
     this.specialtyPreview = undefined;
+    this.companion = undefined;
+    this.companionHomes.length = 0;
+    this.companionsReady = false;
   }
 }

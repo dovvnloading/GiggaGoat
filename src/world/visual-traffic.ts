@@ -5,6 +5,7 @@ import type { IslandTraffic, TrafficVehicle } from '../core/IslandTraffic';
 import { angleDelta } from './traffic-lanes';
 import { publicAssetUrl } from './public-assets';
 import { createSpecialtyVehicle } from './specialty-vehicle-models';
+import { createCompanionCar } from './companion-car-model';
 
 const BRANDS = {
   post: { tile: 0, paint: 0x12646b },
@@ -155,6 +156,11 @@ export class TrafficVisuals {
   private readonly headlamps: THREE.SpotLight[] = [];
   private disposed = false;
 
+  /** The animated islanders share the interpolated vehicle transform when seated. */
+  get companionRoot(): THREE.Group | undefined {
+    return this.rigs.find(rig => rig.car.service.companions)?.root;
+  }
+
   constructor(private readonly traffic: IslandTraffic,
     private readonly prepareModel?: (model: THREE.Object3D) => Promise<unknown>) {
     this.root.name = 'island-road-traffic';
@@ -171,6 +177,8 @@ export class TrafficVisuals {
   }
   private async load(): Promise<void> {
     const loader = new GLTFLoader();
+    // The bespoke convertible is self-contained and remains available if a fleet download fails.
+    for (const car of this.traffic.vehicles) if (car.service.companions) this.install(car, new THREE.Group());
     const atlas = new THREE.TextureLoader()
       .loadAsync(publicAssetUrl('assets/island-traffic/service-liveries.webp'))
       .then(
@@ -193,6 +201,7 @@ export class TrafficVisuals {
       }
       this.assets.push(gltf.scene);
       for (const car of this.traffic.vehicles) {
+        if (car.service.companions) continue;
         const prototype = gltf.scene.children.find((model) => model.userData.fleetModel === car.service.model);
         if (prototype) this.install(car, prototype);
       }
@@ -210,7 +219,8 @@ export class TrafficVisuals {
               return;
             }
             this.assets.push(scene);
-            for (const car of this.traffic.vehicles) if (car.service.model === model) this.install(car, scene);
+            for (const car of this.traffic.vehicles)
+              if (!car.service.companions && car.service.model === model) this.install(car, scene);
           } catch {
             /* Other vehicles remain available if an individual donor asset is offline. */
           }
@@ -235,7 +245,10 @@ export class TrafficVisuals {
     if (!this.disposed) this.root.userData.ready = true;
   }
   private install(car: TrafficVehicle, template: THREE.Object3D): void {
-    if (car.service.specialty) {
+    if (car.service.companions) {
+      template = createCompanionCar();
+      this.assets.push(template);
+    } else if (car.service.specialty) {
       template = createSpecialtyVehicle(template, car.service.specialty);
       this.assets.push(template);
     }
@@ -255,7 +268,7 @@ export class TrafficVisuals {
       materials.set(original, m);
       // The kit uses a thin shell and a palette atlas painted for its outside.
       // Light the reverse faces with inward normals and a separate cabin finish.
-      if (!/^(driver-|specialty-|registration$|front-|rear-)/.test(m.name)) {
+      if (!/^(driver-|specialty-|companion-|registration$|front-|rear-)/.test(m.name)) {
         const glass = m.name === 'windscreen';
         m.side = THREE.DoubleSide;
         m.forceSinglePass = true;
@@ -273,7 +286,8 @@ export class TrafficVisuals {
         const prefix = car.service.livery ? fleet[car.service.livery] : 'BI';
         const number = String(this.traffic.vehicles.indexOf(car) + 1).padStart(2, '0');
         const customs = { starfall: 'STAR 01', lawnmageddon: 'MOW 06', sundae: 'SCOOP', royal: 'BAA VIP', bass: 'BASS 11' };
-        const plate = registration(car.service.specialty ? customs[car.service.specialty] : prefix + ' ' + number);
+        const plate = registration(car.service.companions ? 'BS 01' :
+          car.service.specialty ? customs[car.service.specialty] : prefix + ' ' + number);
         m.map = plate ?? null;
         if (plate) this.plates.push(plate);
         m.roughness = 0.52;
@@ -375,7 +389,7 @@ export class TrafficVisuals {
       finishes.push(paint);
     }
     const width = car.width / car.scale * 1.25, length = car.length / car.scale * 1.12;
-    const shadowKey = car.service.specialty ?? car.service.model;
+    const shadowKey = car.service.companions ? 'pearl-regent' : car.service.specialty ?? car.service.model;
     let shade = this.shadows.get(shadowKey);
     if (!shade) {
       const canvas = document.createElement('canvas');
@@ -583,6 +597,9 @@ export class TrafficVisuals {
         Math.max(THREE.MathUtils.smoothstep(inside, 0, .12 * unit),
           THREE.MathUtils.smoothstep(clearance, 0.08 * unit, 1.1 * unit)) *
         THREE.MathUtils.smoothstep(cutoff - distance, 0, 13 * unit);
+      // Real companion figures share this fade, so an open cabin never
+      // dissolves beneath two fully opaque, apparently floating passengers.
+      root.userData.trafficOpacity = opacity;
       for (const m of rig.finishes) {
         const value = opacity * (m.userData.trafficOpacity ?? 1);
         if (m.transparent !== value < 0.999) {

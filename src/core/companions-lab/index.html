@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#2b203b" />
+  <title>Companions review · Gigga-Goat</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <aside id="review" aria-label="Companion scene review">
+    <header><span class="eyebrow">BILLY ISLE / CHARACTER REVIEW</span><h1>Good company</h1><p>The real residents, car and animated goat in the playable island.</p></header>
+    <fieldset id="controls" disabled>
+      <label for="scene">Scene</label>
+      <select id="scene"><option value="pair">Beth &amp; Skyler · hangout</option><option value="shop">Sailor &amp; Noni · record shop</option><option value="car">Pearl Regent GT · seated pair</option></select>
+      <label for="angle">Camera</label>
+      <select id="angle"><option value="front">Front three-quarter</option><option value="rear">Rear three-quarter</option><option value="side">Side profile</option><option value="high">Raised view</option></select>
+      <div class="two"><div><label for="quality">Quality</label><select id="quality"><option value="high">High</option><option value="low">Low</option></select></div><div><label for="light">Lighting</label><select id="light"><option value="day">Daylight</option><option value="night">Night</option></select></div></div>
+      <label class="check"><input id="motion" type="checkbox" /> Run physics and routines</label>
+      <label class="check"><input id="hud" type="checkbox" /> Show gameplay HUD</label>
+      <div class="two buttons"><button id="reset" type="button">Reset scene</button><button id="inspect" type="button">Inspect</button></div>
+      <button id="play" class="wide" type="button">Play beside scene</button>
+      <button id="natural" class="wide" type="button">Resume natural routine</button>
+      <button id="capture" class="wide" type="button">Save game frame</button>
+    </fieldset>
+    <section class="diagnostics" aria-label="Actual game diagnostics">
+      <div class="section-heading">LIVE CHECKS <span id="mode">Loading</span></div>
+      <dl><div><dt>Player</dt><dd id="hero">Waiting for goat_hero.glb</dd></div><div><dt>Residents</dt><dd id="residents">Waiting for islanders</dd></div><div><dt>Pair</dt><dd id="pair-gap">—</dd></div><div><dt>Shop</dt><dd id="shop-gap">—</dd></div><div><dt>Routine</dt><dd id="routine">—</dd></div><div><dt>Car</dt><dd id="car-status">—</dd></div><div><dt>Speed</dt><dd id="speed">—</dd></div><div><dt>Renderer</dt><dd id="renderer">—</dd></div><div><dt>Geometry</dt><dd id="geometry">—</dd></div><div><dt>Errors</dt><dd id="errors">0</dd></div></dl>
+      <pre id="actor-details" aria-label="Character asset and seat status"></pre>
+    </section>
+    <details><summary>Error details</summary><pre id="error-details">None.</pre></details>
+    <p class="footnote">Scene selection explicitly overrides the outing for inspection. Resume natural routine restores ordinary play. A legacy goat fallback fails the player check.</p>
+  </aside>
+  <main id="app" aria-label="Playable companion review"><div class="gg-boot" data-boot role="status">Loading the playable island…</div></main>
+  <div id="caption" aria-live="polite"><b id="title">Preparing Billy Isle</b><span id="subtitle">Production Game and GameView are loading.</span></div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

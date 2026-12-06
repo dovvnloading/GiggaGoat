@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CREW, type CrewMember, type IslandCrew } from '../core/IslandCrew';
 import { publicAssetUrl } from './public-assets';
+import { poseCompanionRig, seatCompanionFigure } from './companion-poses';
 
 // Only these islanders have illustrated portrait art. The named human residents
 // speak through their animated character in the scene and a text caption.
@@ -45,6 +46,7 @@ class WorkingFigure {
   private street?: THREE.SkinnedMesh;
   private rig?: Rig;
   private readonly elbows: { joint: THREE.Object3D; frame: THREE.Quaternion; inverse: THREE.Quaternion }[] = [];
+  private readonly finishes: { material: THREE.Material; opacity: number; transparent: boolean; depthWrite: boolean }[] = [];
   private loading = false;
   private disposed = false;
   private retry = 0;
@@ -53,6 +55,7 @@ class WorkingFigure {
     readonly actor: CrewMember,
     readonly scale: number,
     private readonly prepareModel?: (scene: THREE.Object3D) => Promise<unknown>,
+    private readonly companionFrame?: () => THREE.Object3D | undefined,
   ) {
     this.root.name = CREW[actor.id].name;
     this.root.visible = false;
@@ -81,6 +84,11 @@ class WorkingFigure {
           o.material.emissive.set(0xffffff);
           o.material.emissiveIntensity = .1;
         }
+        for (const material of Array.isArray(o.material) ? o.material : [o.material]) {
+          if (this.finishes.some(finish => finish.material === material)) continue;
+          this.finishes.push({ material, opacity: material.opacity, transparent: material.transparent,
+            depthWrite: material.depthWrite });
+        }
       });
       await this.prepareModel?.(scene);
       if (this.disposed) { release(scene); return; }
@@ -105,11 +113,28 @@ class WorkingFigure {
   update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean, nearBoost = 1): void {
     const a = this.actor,
       dist = this.root.position.copy(a.position).distanceTo(camera.position) / this.scale;
-    if (enabled && dist < 72 && !this.scene && !this.loading && performance.now() >= this.retry)
+    // Load the two real occupants before an unseen departure is allowed, even
+    // when the player has not visited their Downtown hangout yet.
+    const companion = a.id === 'beth' || a.id === 'skyler';
+    if (enabled && (dist < 72 || companion) && !this.scene && !this.loading && performance.now() >= this.retry)
       void this.load();
-    this.root.visible = enabled && a.onDuty && dist < 56 && !!this.rig;
+    const chassis = a.riding && this.companionFrame?.();
+    this.root.visible = enabled && a.onDuty && !!this.rig &&
+      (a.riding ? !!chassis?.visible : dist < 56);
     if (!this.root.visible || !this.close || !this.street || !this.rig) return;
-    this.root.rotation.y = a.heading;
+    const fade = chassis ? Number(chassis.userData.trafficOpacity ?? 1) : 1;
+    for (const finish of this.finishes) {
+      const { material } = finish, transparent = finish.transparent || fade < .999;
+      if (material.transparent !== transparent) {
+        material.transparent = transparent;
+        material.needsUpdate = true;
+      }
+      material.opacity = finish.opacity * fade;
+      material.depthWrite = fade < .999 ? false : finish.depthWrite;
+    }
+    if (companion && a.riding && chassis)
+      seatCompanionFigure(this.root, a.id as 'beth' | 'skyler', CREW[a.id].height * this.scale, chassis);
+    else this.root.rotation.set(0, a.heading, 0);
     const detailed = !reduced && dist < (this.close.visible ? 12 : 10) * nearBoost;
     this.close.visible = detailed;
     // The cheaper animated silhouette also casts the near character's sun shadow.
@@ -125,10 +150,17 @@ class WorkingFigure {
       work = (1 - a.walk) * (1 - salute);
     const beat = Math.sin(phase * (a.work ? 1.9 : 1)),
       lift = (0.5 + 0.5 * beat) * work;
-    r.thighL.rotation.x = -leg * 0.32;
-    r.thighR.rotation.x = leg * 0.32;
-    r.shinL.rotation.x = Math.max(0, -leg) * 0.4;
-    r.shinR.rotation.x = Math.max(0, leg) * 0.4;
+    if (companion && a.riding) {
+      poseCompanionRig(r, a.id as 'beth' | 'skyler', time, a.riding.pose.curvature * this.scale,
+        time - a.riding.answeredAt);
+      for (const { joint, frame, inverse } of this.elbows)
+        joint.quaternion.premultiply(frame).multiply(inverse);
+      return;
+    }
+    r.thighL.rotation.set(-leg * 0.32, 0, 0);
+    r.thighR.rotation.set(leg * 0.32, 0, 0);
+    r.shinL.rotation.set(Math.max(0, -leg) * 0.4, 0, 0);
+    r.shinR.rotation.set(Math.max(0, leg) * 0.4, 0, 0);
     r.armL.rotation.set(leg * 0.22, 0, -0.22);
     r.armR.rotation.set(-leg * 0.22, 0, 0.22);
     r.forearmL.rotation.set(-0.12, 0, 0);
@@ -161,10 +193,11 @@ class WorkingFigure {
         r.forearmR.rotation.x -= 0.93 * lift;
         r.head.rotation.y += 0.3 * Math.sin(phase * 0.68) * work;
         break;
-      case 'beth': // Check a wristwatch, then glance towards the breakfast bell.
-        r.forearmL.rotation.x -= work * (0.55 + 0.64 * lift);
-        r.armL.rotation.y -= 0.22 * lift;
-        r.head.rotation.x += 0.24 * lift;
+      case 'beth': // Share a story with Skyler, then nod along to the shop's music.
+        r.armL.rotation.x -= .28 * lift;
+        r.forearmL.rotation.x -= work * (.42 + .46 * lift);
+        r.armL.rotation.y -= .18 * lift;
+        r.head.rotation.x += (a.work ? .16 : .055) * beat * work;
         break;
       case 'erin': // Count out rolls to the customer and present the fresh batch.
         r.armL.rotation.x -= 0.45 * work + 0.24 * lift;
@@ -190,16 +223,17 @@ class WorkingFigure {
         r.forearmR.rotation.x -= 0.7 * work;
         r.chest.rotation.y += 0.10 * beat * work;
         break;
-      case 'sailer': // Follow the gust down the row of pinwheels.
-        r.head.rotation.y += 0.40 * beat * work;
-        r.armL.rotation.z += (a.work ? 1.03 : 0.38) * lift;
+      case 'sailor': // Trade a glance with Noni, then sway to the record-shop beat.
+        r.head.rotation.y += .16 * beat * work;
+        r.chest.rotation.z += (a.work ? .075 : .025) * beat * work;
+        r.armL.rotation.z += (a.work ? 1.03 : 0.25) * lift;
         r.forearmL.rotation.x -= 0.35 * lift;
         break;
-      case 'skyler': // Tick off the shift and signal a break when the whistle sounds.
-        r.armL.rotation.x -= 0.48 * work;
-        r.forearmL.rotation.x -= 0.63 * work;
-        r.forearmR.rotation.x -= (0.45 + 0.20 * beat) * work;
-        r.armR.rotation.z -= (a.work ? 1.12 : 0.14) * lift;
+      case 'skyler': // Answer Beth with an open-hand gesture and an occasional nod.
+        r.armR.rotation.x -= .32 * lift;
+        r.forearmR.rotation.x -= (.38 + .30 * lift) * work;
+        r.armR.rotation.z -= (a.work ? .55 : .20) * lift;
+        r.head.rotation.x += .07 * Math.sin(phase * .73) * work;
         break;
       case 'tavi': // Signal clearance toward the cable, then bring the arm back in.
         r.armL.rotation.z += (a.work ? 1.48 : 0.73) * lift;
@@ -218,6 +252,7 @@ class WorkingFigure {
     this.disposed = true;
     this.actor.ready = false;
     if (this.scene) release(this.scene);
+    this.finishes.length = 0;
     this.root.clear();
   }
 }
@@ -233,8 +268,9 @@ export class IslandCrewVisual {
   private lastGreeting = -Infinity;
   private captionUntil = -Infinity;
   constructor(crew: IslandCrew, host: HTMLElement, private readonly viewport: THREE.Vector2,
-    prepareModel?: (scene: THREE.Object3D) => Promise<unknown>) {
-    this.figures = crew.members.map((a) => new WorkingFigure(a, crew.scale, prepareModel));
+    prepareModel?: (scene: THREE.Object3D) => Promise<unknown>,
+    companionFrame?: () => THREE.Object3D | undefined) {
+    this.figures = crew.members.map((a) => new WorkingFigure(a, crew.scale, prepareModel, companionFrame));
     for (const f of this.figures) this.root.add(f.root);
     this.bubble = document.createElement('div');
     this.bubble.className = 'gg-crew-caption';
@@ -264,7 +300,7 @@ export class IslandCrewVisual {
     }
     const { actor: a, scale } = speaker,
       info = CREW[a.id];
-    this.point.copy(a.position);
+    this.point.copy(speaker.root.position);
     this.point.y += (info.height + 0.24) * scale;
     this.point.project(camera);
     if (Math.abs(this.point.x) > 0.86 || Math.abs(this.point.y) > 0.82 || Math.abs(this.point.z) > 1) {
@@ -293,7 +329,8 @@ export class IslandCrewVisual {
       }
       this.name.textContent = info.name;
     }
-    const line = a.work ? info.working : info.hello;
+    const line = a.riding ? (a.id === 'beth' ? 'Taking the scenic route. See you back at Noni’s!' :
+      'Best seats on the island. Beth, give our friend a wave!') : a.work ? info.working : info.hello;
     if (this.words.textContent !== line) this.words.textContent = line;
     // Keep the speech and portrait on one composited surface as the camera moves.
     const x = Math.round(THREE.MathUtils.clamp((this.point.x + 1) / 2, .26, .74) * this.viewport.x);
