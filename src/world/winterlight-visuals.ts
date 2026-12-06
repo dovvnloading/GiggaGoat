@@ -510,12 +510,13 @@ export function buildWinterlightVisuals(island: IslandData, layout: WinterlightL
   let sceneryAllowance = 1;
 
   function updateCulling(view: Vec3, detailScale = 1): void {
-    sceneryAllowance = Number.isFinite(detailScale) ? THREE.MathUtils.clamp(detailScale, .8, 1) : 1;
+    sceneryAllowance = Number.isFinite(detailScale) ? THREE.MathUtils.clamp(detailScale, .6, 1) : 1;
     // The skyline budget changes decorative reach, never quest visibility or
     // the geometry beside the player. At its tightest setting every decoration
-    // within 65 m remains detailed. Compact individual placements within each
+    // within 35 m remains detailed. Compact individual placements within each
     // draw instead of pulling an entire distant block into view with one lamp.
-    const reach = (125 - 300 * (1 - sceneryAllowance)) * scale;
+    const reach = (sceneryAllowance >= .8 ? 125 - 300 * (1 - sceneryAllowance) :
+      65 - 150 * (.8 - sceneryAllowance)) * scale;
     for (const batch of batches) {
       const distance = Math.hypot(view.x - batch.centre.x, view.z - batch.centre.z);
       batch.mesh.visible = distance < batch.radius + reach && (!batch.town || restored.has(batch.town));

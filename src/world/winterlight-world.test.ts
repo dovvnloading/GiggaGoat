@@ -42,6 +42,37 @@ describe('Winterlight shared world placement', () => {
     console.info('WINTERLIGHT_TRAFFIC_BUDGET', { previous:186104, full, constrained });
     visuals.dispose();
   }, 90000);
+  it('cooperates with the deeper scenery budget at the crowded Skyler street view', () => {
+    const island = generateIsland({ seed: 'billy-isle', resolution: 193 });
+    const layout = placeWinterlightSites(island), visuals = buildWinterlightVisuals(island, layout);
+    const scene = new THREE.Scene(); scene.add(visuals.group);
+    const camera = new THREE.PerspectiveCamera(67, 1152 / 680, .07, 2200);
+    camera.position.set(159.53569097589207, 7.771082539973596, 133.79989307491445);
+    camera.quaternion.set(-.034885858107082834, .3660150238925434, .01373200087491839, .9298534354085296);
+    visuals.update(9.4167, empty, camera.position);
+    const budget = new FrameTriangleBudget();
+    const landmarks = layout.stations.map(site => visuals.group.getObjectByName('winterlight-station-' + site.id)!);
+    const landmarkVisibility = landmarks.map(node => node.visible);
+    const measure = (boost: number): number => {
+      visuals.updateCulling(camera.position, boost);
+      return budget.measure(scene, camera).total;
+    };
+    const full = measure(1), previousFloor = measure(.8), intermediate = measure(.7), constrained = measure(.6);
+    // This exact camera reached 723,708 total triangles in the live resident
+    // tour. Its nonfestival scene already used about 635k, so the renderer must
+    // also lower distant world LODs. Verify that holiday art contributes real
+    // headroom at those new steps without removing either quest landmark.
+    expect(intermediate).toBeLessThan(previousFloor);
+    expect(constrained).toBeLessThan(intermediate);
+    expect(previousFloor - constrained).toBeGreaterThan(30000);
+    expect(constrained).toBeLessThan(60000);
+    expect(landmarks.map(node => node.visible)).toEqual(landmarkVisibility);
+    expect(visuals.group.getObjectByName('winterlight-station-winterlight-tree')!.visible).toBe(true);
+    expect(visuals.group.getObjectByName('winterlight-station-downtown-lights')!.visible).toBe(true);
+    expect(measure(1)).toBe(full);
+    console.info('WINTERLIGHT_SKYLER_BUDGET', { full, previousFloor, intermediate, constrained });
+    visuals.dispose();
+  }, 90000);
   it.each([
     { seed: 'billy-isle', resolution: 65, size: 600 },
     { seed: 'billy-isle', resolution: 193, size: 600 },

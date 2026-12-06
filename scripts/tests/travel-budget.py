@@ -140,7 +140,10 @@ def check_skyline(page, evidence):
                 (evidence / f"downtown-{name}-{tier}.jpg").write_bytes(base64.b64decode(image))
             comparisons[name] = pair
     assert any(p["high"]["triangles"] > p["previous"]["triangles"] for p in comparisons.values()), comparisons
-    assert all(p["high"]["triangles"] <= streets[k]["budget"] for k,p in comparisons.items()), comparisons
+    # These raw LOD captures deliberately bypass GameView's render forecast.
+    # Keep their fidelity comparison; enforce the unchanged budget on actual
+    # production frames, including the shadow-refresh frames sampled above.
+    assert all(street["peak"] <= street["budget"] for street in streets.values()), streets
     return streets, comparisons
 
 

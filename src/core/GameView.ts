@@ -96,6 +96,7 @@ export class GameView {
   private readonly toyEffects: ToyEffects;
   private skylineBudgetOrigin: THREE.Vector3 | null = null;
   private sceneryBudgetBoost = Infinity;
+  private festivalBudgetActive = false;
   private readonly frameTriangleBudget = new FrameTriangleBudget();
   private cameraRide: Ride | 'cart' | null = null;
   private lastCraftHeading = 0;
@@ -1297,6 +1298,14 @@ export class GameView {
     this.marketVisuals.update(this.game.market.items, this.camera.position);
     this.winter.update(!!weather.snow, weather.time, this.camera.position);
     const festivalActive = this.game.winterlight.active && !match;
+    if (festivalActive !== this.festivalBudgetActive) {
+      // Seasonal scenery can need a closer LOD transition in the busiest
+      // streets. Reforecast from full quality when the event or match changes;
+      // its cached constraint must not follow the player into ordinary play.
+      this.festivalBudgetActive = festivalActive;
+      this.skylineBudgetOrigin = null;
+      this.sceneryBudgetBoost = Infinity;
+    }
     if (festivalActive && !this.festivalVisuals) {
       this.festivalVisuals = buildWinterlightVisuals(this.game.island, this.game.winterlight.layout);
       this.scene.add(this.festivalVisuals.group);
@@ -1349,7 +1358,10 @@ export class GameView {
       // A newly visited street or arriving asset can exceed the budget before
       // last frame's statistics catch up. Keep full actors/vehicles and the same
       // draw distance; spend less geometry only on distant scenery LODs.
-      for (const boost of [1, .9, .8]) {
+      // The festival adds protected quest landmarks to streets that already
+      // approach the budget. Allow further scenery-only steps while it is
+      // visible; actors and the draw distance keep their existing quality.
+      for (const boost of festivalActive ? [1, .9, .8, .7, .6, .55, .5] : [1, .9, .8]) {
         if (forecast.total <= triangleBudget) break;
         if (boost >= nearBoost || boost >= this.sceneryBudgetBoost) continue;
         this.sceneryBudgetBoost = boost;
