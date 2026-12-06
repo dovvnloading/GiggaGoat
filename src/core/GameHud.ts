@@ -598,6 +598,7 @@ export class GameHud {
   private mapZone = '';
   private mapScale = MAP_SCALE;
   private hayMapMarker: SVGGElement | null = null;
+  private festivalMapMarker: SVGGElement | null = null;
   private readonly stamina: HTMLElement;
   private readonly staminaNumber: HTMLElement;
   private readonly staminaLabel: HTMLElement;
@@ -798,6 +799,7 @@ export class GameHud {
       this.mapCanvas.innerHTML = renderHudMinimap(game.island, this.mapOrigin, scale,
         game.playgrounds?.sites.map(site => site.position) ?? []);
       this.hayMapMarker = null;
+      this.festivalMapMarker = null;
       this.playerArrow = this.mapCanvas.querySelector('[data-player]');
       this.mapSceneryClearance = this.mapCanvas.querySelector('[data-map-player-clearance]');
       this.mapObjectives = this.mapCanvas.querySelector('[data-map-objectives]');
@@ -820,6 +822,20 @@ export class GameHud {
       }
     }
     this.updateHayMap(match ? hayHeistGuidance(match, position, 'player') : hayHaul, point);
+    const festivalTarget = game.winterlightAvailable ? game.winterlight?.destination(position) : undefined;
+    if (festivalTarget && this.mapObjectives) {
+      if (!this.festivalMapMarker) {
+        this.festivalMapMarker = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        this.festivalMapMarker.setAttribute('data-map-winterlight', '');
+        this.festivalMapMarker.innerHTML = '<title>Winterlight quest destination</title>' +
+          '<circle r="7.2" fill="#4e315f" stroke="#ffe3a0" stroke-width="1.6"/>' +
+          '<path d="M0-4.7v9.4M-4-2.35l8 4.7M-4 2.35l8-4.7" stroke="#b8f5f2" stroke-width="1.5" stroke-linecap="round"/>';
+        this.mapObjectives.appendChild(this.festivalMapMarker);
+      }
+      const destination = separateMapObjective(gigMapPoint(festivalTarget.position, this.mapOrigin, this.mapScale), point);
+      this.festivalMapMarker.setAttribute('transform', `translate(${destination.x.toFixed(1)} ${destination.y.toFixed(1)})`);
+      this.festivalMapMarker.setAttribute('visibility', 'visible');
+    } else this.festivalMapMarker?.setAttribute('visibility', 'hidden');
     const run = game.gigs.active;
     const contractTarget = !match && run?.status === 'running' && run.objective.kind === 'summit'
       ? run.objective.next : undefined;
@@ -925,7 +941,7 @@ export class GameHud {
     const activeGig = game.gigs.active;
     const run = activeGig?.status === 'running' ? activeGig : game.pendingGigResult;
     // Enter a little inside the interaction radius to avoid blinking at its edge.
-    const bleatAtCounter = game.atPostalStop || game.atRecordCounter || game.atPlayground;
+    const bleatAtCounter = game.atPostalStop || game.atRecordCounter || game.atPlayground || game.atWinterlightStation;
     const ride = game.travel?.active;
     this.hotbar.hidden = !!ride;
     const mailbox = !bleatAtCounter && game.atMailbox;
@@ -1038,8 +1054,10 @@ export class GameHud {
       else delete this.gigCard.dataset.guideFace;
     }
     const header = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' :
+      happening?.source === 'winterlight' ? 'WINTERLIGHT FESTIVAL' :
       happening?.source === 'playground' ? 'PLAYGROUND' : happening?.source === 'town' ? 'TOWN RUMOURS' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : face ? 'FIELD GUIDE' : 'CURRENT GIG';
     const cardLabel = cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' :
+      happening?.source === 'winterlight' ? 'Winterlight Festival' :
       happening?.source === 'playground' ? 'Free-roam playground' : happening?.source === 'town' ? 'Town rumours' : happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
     if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
     if (cardLabel !== this.gigCard.getAttribute('aria-label')) this.gigCard.setAttribute('aria-label', cardLabel);
@@ -1049,7 +1067,8 @@ export class GameHud {
     this.gigDetail.textContent = notice?.detail ?? (destination
       ? waypointBearing(game.goat.torso.translation(), destination.position, cameraYaw)
       : guide && !boardInRange ? guideKey : state.gig.detail);
-    const discovery = notice ? notice.heading + '. ' + notice.title + '. ' + notice.detail : '';
+    const discovery = notice ? notice.heading + '. ' + notice.title + '. ' + notice.detail :
+      happening?.source === 'winterlight' ? happening.title + '. ' + happening.task + '. ' + happening.detail : '';
     if (discovery !== this.discoveryStatus.textContent) this.discoveryStatus.textContent = discovery;
     const runningGig = run?.status === 'running' && !game.party.match;
     this.gigCheckbox.hidden = !runningGig;

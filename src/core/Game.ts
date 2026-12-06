@@ -1,5 +1,6 @@
 import { shopSite } from './SnotShop';
 import { SnowGoats } from './SnowGoats';
+import { WinterlightFestival } from './WinterlightFestival';
 import { RoadsideBreaks } from './RoadsideBreaks';
 import { IslandPost } from './IslandPost';
 import { Keepsakes, placeArtifacts } from './Keepsakes';
@@ -195,6 +196,7 @@ export class Game {
   private readonly mailboxes: Vec3[];
   season: import('../world/island-weather').IslandSeason = 'summer';
   readonly snowGoats: SnowGoats;
+  readonly winterlight: WinterlightFestival;
   readonly roadsideBreaks: RoadsideBreaks;
   readonly happenings: IslandHappenings;
   readonly prankCounter: ReturnType<typeof shopSite>;
@@ -471,6 +473,12 @@ export class Game {
     this.cart = new MarketCart(physics,island,type => this.sendMaterialAudio({type,position:this.cart.position}),()=>this.cartCargo());
     this.market = new MarketScene(physics, island, colliders, this.budget);
     this.playgrounds = new FreeRoamPlaygrounds(this, options.progress?.playgroundBests);
+    this.winterlight = new WinterlightFestival(island, options.progress?.winterlight,
+      amount => this.rules.wallet.credit(amount, 'winterlight'),
+      [...this.happenings.sites.map(site => site.position), ...this.town.sites.map(site => site.at),
+        ...this.prizes.sites.map(site => site.at),
+        ...Object.values(this.travel.craft).flatMap(craft => [craft.home, craft.stop]),
+        ...this.playgrounds.sites.flatMap(site => [site.position, ...site.targets, ...site.gates])]);
     const town = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
     this.lifeObstacleSources.push({body:this.cart.body,radius:1.55,height:1.35});
     for (const [id, body] of colliders.bodies) {
@@ -956,6 +964,7 @@ export class Game {
   step(intent: PlayerIntent = {}): void { this.advance(FIXED_DT, intent); }
 
   private beforeTick(dt: number): void {
+    this.winterlight.syncColliders(this.physics, this.winterlight.active && !this.party.match);
     this.cart.setAvailable(!this.party.match && this.gigs.active?.status !== 'running');
     const ambientEnabled = this.ambientLifeEnabled;
     this.townFixtures.setEnabled(ambientEnabled);
@@ -1473,6 +1482,11 @@ export class Game {
     } else g.interactions.setReel(0);
     if (commands.bleat) {
       this.sendVisualCue(g, 'bleat');
+      if (player && this.winterlight.interact(this.happeningPosition(), this.physics.time,
+        this.winterlightAvailable && !g.isRagdoll)) {
+        g.interactions.bleat();
+        return;
+      }
       if (player && this.playgrounds?.interact(this.happeningPosition())) return;
       if (player) this.playgrounds?.noteInterference();
       if (player) {
@@ -1556,6 +1570,17 @@ export class Game {
     } else this.snowGoats.stopWalking();
     this.updateIslandLife(dt);
     this.playgrounds?.tick(this.happeningPosition());
+    if (!rescued) this.winterlight.tick(this.happeningPosition(), g.size, this.physics.time,
+      this.winterlightAvailable && !g.isRagdoll);
+  }
+
+  get winterlightAvailable(): boolean {
+    return this.winterlight.active && this.ambientLifeEnabled && !this.cart.ridden &&
+      !this.prizes.trial && !this.landShark.trial && !this.playgrounds?.activeId;
+  }
+
+  get atWinterlightStation(): boolean {
+    return this.winterlightAvailable && !!this.winterlight.near(this.happeningPosition());
   }
 
   get ambientLifeEnabled(): boolean {
@@ -1998,6 +2023,8 @@ export class Game {
   get happeningMessage() {
     if (this.party.match || this.gigs.active?.status === 'running' || this.pendingGigResult || this.buildMode) return;
     const feet = this.happeningPosition(), time = this.physics.time;
+    const festival = this.winterlightAvailable && this.winterlight.message(feet, time);
+    if (festival) return festival;
     const streetNotice = this.townActivities.notice(time);
     if (streetNotice) return streetNotice;
     const prize=this.ambientLifeEnabled && this.prizes.message;
@@ -2019,6 +2046,7 @@ export class Game {
     const progress: GameProgress = { gameplay: this.rules.toJSON(), gigs: this.gigs.director.toJSON(),
       gigBodies: this.gigs.saveBodies(), acknowledgedGigAttempt: this.acknowledgedGigAttempt,
       exploration: this.exploration.toJSON(),
+      winterlight: this.winterlight.event.toJSON(),
       townActivities: this.townActivities.snapshot(),
       keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
     if (this.playgrounds) progress.playgroundBests = this.playgrounds.snapshot();
@@ -2061,6 +2089,7 @@ export class Game {
     this.visualCueListeners.clear();
     this.vfxCueListeners.clear();
     this.materialAudioListeners.clear();
+    this.winterlight.dispose(this.physics);
     this.life.dispose();
     this.residentCapsules.dispose();
     this.traffic.dispose();

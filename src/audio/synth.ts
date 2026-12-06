@@ -274,6 +274,29 @@ export class ProceduralSynth {
       case 'checkpoint':
         t(0, 660, .11, .15, 'sine'); t(.07, 880, .20, .1, 'sine');
         break;
+      case 'winterlight-pickup':
+        // A soft powder crunch followed by two glass-bell partials.
+        n(0, .15, .10, 1900, 'lowpass');
+        t(.025, 1046.5, .40, .11); t(.10, 1568, .55, .075);
+        t(.025, 2868, .17, .025);
+        break;
+      case 'winterlight-build':
+      case 'winterlight-finale':
+      case 'winterlight-chimes': {
+        // Original major-pentatonic celesta phrases. No audio downloads or
+        // separate context: these obey the normal spatial/effects volume bus.
+        const finale = id === 'winterlight-finale', ambient = id === 'winterlight-chimes';
+        const notes = finale ? [0, 7, 12, 16, 19, 24, 19, 24] : ambient ? [12, 7, 16, 12] : [0, 4, 7, 12];
+        const beat = ambient ? .34 : finale ? .20 : .14;
+        notes.forEach((note, i) => {
+          const hz = 523.25 * 2 ** (note / 12), gain = ambient ? .045 : finale ? .105 : .09;
+          t(i * beat, hz, ambient ? 1.1 : .8, gain);
+          t(i * beat, hz * 2.756, .28, gain * .22);
+          t(i * beat, hz * 4.03, .13, gain * .07);
+        });
+        if (finale) { t(.8, 261.63, 1.8, .10, 'triangle'); t(1, 392, 1.6, .07); }
+        break;
+      }
       case 'build-snap':
         t(0, 540, .15, .17, 'triangle', 310);
         t(.065, 680, .13, .12, 'sine');

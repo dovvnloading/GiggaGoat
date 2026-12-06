@@ -16,6 +16,7 @@ export const DEFAULT_AUDIO_SETTINGS: Readonly<AudioSettings> = Object.freeze({
 export const SOUND_IDS = [
   'toy-gas', 'toy-glob', 'toy-brew', 'toy-sock', 'toy-pogo', 'toy-duck',
   'graze', 'checkpoint', 'bleat', 'headbutt-charge', 'headbutt-impact',
+  'winterlight-pickup', 'winterlight-build', 'winterlight-finale', 'winterlight-chimes',
   'tongue-shoot', 'tongue-stick', 'tongue-reel', 'tongue-snap',
   'footstep-grass', 'footstep-sand', 'footstep-wood', 'footstep-rock',
   'footstep-metal', 'footstep-water', 'jump', 'flip-whoosh', 'landing',
@@ -107,7 +108,7 @@ export type VoiceDecision = { allowed: true; steal: number | null } |
   { allowed: false; reason: 'culled' | 'priority' };
 export function soundPriority(sound: SoundId): number {
   if (sound === 'tide-warning' || sound === 'victory' || sound === 'elimination' ||
-      sound === 'gigga-grow' || sound === 'gigga-shrink') return 100;
+      sound === 'gigga-grow' || sound === 'gigga-shrink' || sound === 'winterlight-finale') return 100;
   if (sound === 'headbutt-impact' || sound === 'gig-success' ||
       sound === 'gig-fail' || sound.startsWith('rating-')) return 86;
   if (sound === 'splash' || sound === 'crate-break' || sound === 'prop-break' ||
@@ -119,11 +120,11 @@ export function soundPriority(sound: SoundId): number {
 }
 export function soundLimit(sound: SoundId): number {
   if (sound.startsWith('footstep-')) return 4;
-  if (sound.startsWith('ambient-')) return 2;
+  if (sound.startsWith('ambient-') || sound === 'winterlight-chimes') return 2;
   if (sound.startsWith('rating-') || sound === 'victory' ||
       sound === 'gig-success' || sound === 'gig-fail' ||
       sound === 'gigga-grow' || sound === 'gigga-shrink' ||
-      sound === 'tide-warning') return 1;
+      sound === 'tide-warning' || sound === 'winterlight-finale') return 1;
   if (sound === 'bleat') return 3;
   if (sound === 'headbutt-impact' || sound === 'landing') return 5;
   return 4;

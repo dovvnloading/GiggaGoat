@@ -12,6 +12,8 @@ import {
 import type { Vec3 } from '../physics';
 import { aimSightCutout, installSightCutout, keepSolid, type SightLine } from './SightCutout';
 import { WinterVisuals } from './WinterVisuals';
+import { isWinterlightActive } from '../gameplay/winterlight';
+import { buildWinterlightVisuals } from '../world/winterlight-visuals';
 import { IslandAtmosphere } from './IslandAtmosphere';
 import { SKY_HORIZON_COLOR } from '../world/visual-sky';
 import { DEFAULT_SETTINGS, type GameSettings } from './Persistence';
@@ -86,6 +88,9 @@ function gigBeaconBeam(color: number): THREE.Mesh {
 
 export class GameView {
   private readonly winter: WinterVisuals;
+  private festivalVisuals?: ReturnType<typeof buildWinterlightVisuals>;
+  private readonly stopFestival: () => void;
+  private readonly reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly atmosphere: IslandAtmosphere;
   private clearFogDensity = .0016;
   private readonly toyEffects: ToyEffects;
@@ -229,6 +234,11 @@ export class GameView {
       this.world.updatePeople(game.physics.time + dt, game.water.seaLevel, game.delivery.renderTime));
     this.winter = new WinterVisuals(game.island, game.snowGoats);
     this.scene.add(this.winter.root);
+    const celebrate = (cue: import('./WinterlightFestival').WinterlightCue): void => {
+      this.festivalVisuals?.celebrate(cue.change.id, cue.time);
+    };
+    game.winterlight.listeners.add(celebrate);
+    this.stopFestival = () => game.winterlight.listeners.delete(celebrate);
     this.atmosphere = new IslandAtmosphere(game);
     this.scene.add(this.world.group, this.atmosphere.group, this.shadowSilhouettes);
     // The ground stays whole; the lens rides above it instead.
@@ -849,8 +859,9 @@ export class GameView {
 
   /** Settings now control the same render budgets, including draw distance. */
   applySettings(settings: GameSettings): void {
-    if (this.currentSettings.fov !== settings.fov) this.nextPausedRender = 0;
-    this.game.season = settings.season;
+    this.nextPausedRender = 0;
+    this.game.winterlight.active = isWinterlightActive(new Date(), settings.winterlight ?? 'auto');
+    this.game.season = this.game.winterlight.active ? 'winter' : settings.season;
     this.currentSettings = { ...settings };
     this.input.sensitivity = settings.mouseSensitivity;
     this.input.invertY = settings.invertY;
@@ -1285,7 +1296,15 @@ export class GameView {
       !this.titleCamera && this.game.ambientLifeEnabled, this.currentSettings.graphics === 'low' || 'isSoftwareRenderer' in this.renderer);
     this.marketVisuals.update(this.game.market.items, this.camera.position);
     this.winter.update(!!weather.snow, weather.time, this.camera.position);
-    this.atmosphere.update(weather, this.camera.position, playerPosition, this.currentSettings.graphics === 'low');
+    const festivalActive = this.game.winterlight.active && !match;
+    if (festivalActive && !this.festivalVisuals) {
+      this.festivalVisuals = buildWinterlightVisuals(this.game.island, this.game.winterlight.layout);
+      this.scene.add(this.festivalVisuals.group);
+    }
+    this.festivalVisuals?.update(weather.time, this.game.winterlight.snapshot,
+      this.camera.position, festivalActive, this.reducedMotion);
+    const snowfall = this.currentSettings.snowfall === 'off' ? 0 : this.currentSettings.snowfall === 'gentle' ? .3 : 1;
+    this.atmosphere.update(weather, this.camera.position, playerPosition, this.currentSettings.graphics === 'low', snowfall);
     if ('isSoftwareRenderer' in this.renderer) {
       this.renderer.setEnvironment(weather, this.world.sun.position, this.world.sun.target.position);
     }
@@ -1384,6 +1403,8 @@ export class GameView {
     this.relics.dispose();
     this.buildGhost.dispose();
     this.winter.dispose();
+    this.stopFestival();
+    this.festivalVisuals?.dispose();
     this.atmosphere.dispose();
     this.toyEffects.dispose();
     this.vehicles.dispose();

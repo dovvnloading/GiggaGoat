@@ -97,6 +97,7 @@ export class GameAudio {
     return false;
   };
   private lastSnowGreeting = -Infinity;
+  private nextFestivalChime = 14;
   private objectiveAttempt = -1;
   private objectiveCount = 0;
   private readonly barns: Vec3[];
@@ -148,6 +149,15 @@ export class GameAudio {
       if (event.reason === 'island-post') this.playPostalRecording('postmark', .9);
     }));
     this.off.push(game.onMaterialAudio(this.onMaterialContact));
+    if (game.winterlight) {
+      const festiveSound = (cue: import('./WinterlightFestival').WinterlightCue): void => {
+        const kind = cue.change.kind;
+        this.queueCue({ sound: kind === 'pickup' ? 'winterlight-pickup' : kind === 'finale' ? 'winterlight-finale' : 'winterlight-build',
+          position: cue.position, intensity: kind === 'pickup' ? .55 : .8 });
+      };
+      game.winterlight.listeners.add(festiveSound);
+      this.off.push(() => game.winterlight.listeners.delete(festiveSound));
+    }
     for (const type of GAMEPLAY_EVENT_TYPES) {
       this.off.push(game.rules.events.on(type, data => {
         this.gameplay.push({ type, data } as GameplayAudioEvent);
@@ -323,6 +333,14 @@ export class GameAudio {
       this.sizes.set(goat.id, goat.size);
     }
     const player = goats[0]!;
+    const festival = this.game.winterlight;
+    if (festival?.active && !this.menuOpen && !this.hidden && this.game.winterlightAvailable &&
+      this.game.physics.time >= this.nextFestivalChime) {
+      this.nextFestivalChime = this.game.physics.time + 24;
+      const station = festival.layout.stations.find(site =>
+        Math.hypot(site.position.x - player.position.x, site.position.z - player.position.z) < 24);
+      if (station) this.queueCue({ sound: 'winterlight-chimes', intensity: .22, position: station.position });
+    }
     if (this.game.life) this.cues.push(...this.lifeAudio.sample(this.game.physics.time,
       this.game.life.residents, camera.position, !this.hidden && !this.menuOpen && this.game.ambientLifeEnabled));
     const sculpture = this.game.snowGoats;

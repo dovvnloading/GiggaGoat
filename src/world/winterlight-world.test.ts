@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { generateIsland, hashIsland } from './island';
+import { WINTERLIGHT_ITEMS, WINTERLIGHT_STATIONS, type WinterlightSnapshot } from '../gameplay/winterlight';
+import { placeWinterlightSites, winterlightGround } from './winterlight-layout';
+import { buildWinterlightVisuals } from './winterlight-visuals';
+import { placeIslandHappenings } from '../core/IslandHappenings';
+import { gigBoardPosition } from './gig-board-sites';
+import { placeTownSecrets } from '../core/TownSites';
+
+const empty: WinterlightSnapshot = { quests: [], selectedQuest: 'snowman', snowmanStage: 0,
+  restoredTowns: [], deliveredTowns: [], collectedIds: [], complete: false };
+
+describe('Winterlight shared world placement', () => {
+  it.each([
+    { seed: 'billy-isle', resolution: 65, size: 600 },
+    { seed: 'billy-isle', resolution: 193, size: 600 },
+    { seed: 'winterlight-small', resolution: 97, size: 400 },
+    { seed: 'winterlight-large', resolution: 97, size: 900 },
+  ])('places every required pickup and station safely on $seed at $resolution / $size', options => {
+    const island = generateIsland(options), before = hashIsland(island), scale = options.size / 600;
+    const boards = island.pois.map(p => gigBoardPosition(island, p));
+    const happenings = placeIslandHappenings(island, boards);
+    const excluded = [...boards, ...happenings.map(h => h.position)];
+    const secrets = placeTownSecrets(island, happenings, excluded);
+    const layout = placeWinterlightSites(island, [...excluded, ...secrets.map(s => s.at)]);
+    expect(layout.items.map(i => i.id)).toEqual(WINTERLIGHT_ITEMS.map(i => i.id));
+    expect(layout.stations.map(s => s.id)).toEqual(WINTERLIGHT_STATIONS.map(s => s.id));
+    for (const item of layout.items) expect(winterlightGround(island, item.position, .85 * scale), item.id).toBe(item.position.y);
+    for (const site of layout.stations) expect(winterlightGround(island, site.position, site.radius), site.id).toBe(site.position.y);
+    const all = [...layout.items, ...layout.stations];
+    for (const [index, a] of all.entries()) for (const b of all.slice(index + 1)) {
+      expect(Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z), a.id + ' / ' + b.id).toBeGreaterThan(3 * scale);
+    }
+    expect(hashIsland(island)).toBe(before);
+  }, 90000);
+
+  it('keeps geometry bounded, reacts to saved progression, and releases every owned geometry', () => {
+    const island = generateIsland({ seed: 'billy-isle', resolution: 65 });
+    const layout = placeWinterlightSites(island), before = hashIsland(island);
+    const visuals = buildWinterlightVisuals(island, layout), scene = new THREE.Scene(); scene.add(visuals.group);
+    const snow = layout.stations.find(s => s.kind === 'snowman')!;
+    visuals.update(0, empty, snow.position, true);
+    expect(visuals.group.visible).toBe(true);
+    expect(visuals.group.userData.decoratedBuildings).toBeGreaterThan(30);
+    expect(visuals.group.getObjectByName('winterlight-empty-snow-workshop')!.visible).toBe(true);
+    expect(visuals.group.getObjectByName('winterlight-snowgoat-stage-1')!.visible).toBe(false);
+    for (const district of ['hoofington', 'downtown-bleatsville', 'baa-ardwalk']) {
+      visuals.update(0, empty, island.pois.find(p => p.id === district)!.center);
+      let visibleTriangles = 0, visibleDraws = 0;
+      visuals.group.traverseVisible(object => {
+        if (!(object instanceof THREE.Mesh)) return;
+        visibleDraws++; visibleTriangles += (object.geometry.index?.count ?? object.geometry.getAttribute('position').count) / 3;
+      });
+      expect(visibleTriangles, district + ' festival triangle budget').toBeLessThan(230000);
+      expect(visibleDraws, district + ' festival draw budget').toBeLessThan(90);
+    }
+    const completed = { ...empty, snowmanStage: 3 as const, complete: true,
+      collectedIds: layout.items.map(i => i.id), restoredTowns: ['hoofington' as const], deliveredTowns: ['hoofington' as const] };
+    visuals.update(1, completed, snow.position);
+    expect(visuals.group.getObjectByName('winterlight-empty-snow-workshop')!.visible).toBe(false);
+    expect(visuals.group.getObjectByName('winterlight-snowgoat-stage-3')!.visible).toBe(true);
+    for (const item of layout.items) expect(visuals.group.getObjectByName('winterlight-pickup-' + item.id)!.visible).toBe(false);
+    visuals.celebrate('snowman', 1); visuals.update(2, completed, snow.position);
+    const stars = visuals.group.getObjectByName('winterlight-celebration-stars') as THREE.InstancedMesh;
+    expect(stars.count).toBe(80);
+    visuals.update(2, completed, snow.position, true, true); expect(stars.count).toBe(0);
+    visuals.update(10, completed, snow.position, false); expect(visuals.group.visible).toBe(false);
+    const owned = new Set<THREE.BufferGeometry>();
+    let triangles = 0;
+    visuals.group.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      expect(object.geometry.getAttribute('position').array.every(Number.isFinite), object.name).toBe(true);
+      owned.add(object.geometry); triangles += (object.geometry.index?.count ?? object.geometry.getAttribute('position').count) / 3;
+    });
+    expect(triangles).toBeLessThan(500000);
+    let disposed = 0; owned.forEach(g => g.addEventListener('dispose', () => disposed++)); visuals.dispose();
+    expect(disposed).toBe(owned.size); expect(scene.children).toHaveLength(0); expect(hashIsland(island)).toBe(before);
+  }, 90000);
+});

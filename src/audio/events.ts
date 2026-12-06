@@ -138,7 +138,9 @@ export function mapGameplay(event: GameplayAudioEvent): AudioCue[] {
     case 'build:broken': return [cue('build-collapse', { intensity: .7 })];
     case 'build:collapsed': return event.data.pieces.length ?
       [cue('build-collapse', { intensity: clamp(event.data.pieces.length / 9) })] : [];
-    case 'coins:changed': return [cue(event.data.after > event.data.before ? 'coin' : 'ui-back')];
+    // Festival discoveries have their own spatial glass-bell acknowledgement.
+    case 'coins:changed': return event.data.reason === 'winterlight' ? [] :
+      [cue(event.data.after > event.data.before ? 'coin' : 'ui-back')];
     case 'unlock:claimed': return [cue('ui-confirm')];
     case 'challenge:completed': return [cue('gig-success')];
     case 'challenge:progress': return [];

@@ -41,6 +41,10 @@ def play(page, url, out):
 
     page.goto(url, wait_until="commit")
     boot()
+    # Exercise the base season controls independently of the calendar-based festival.
+    action("winterlight")
+    page.locator('[data-wl-mode="off"]').press("Enter")
+    page.locator('[data-wl-action="close"]').press("Enter")
     assert page.evaluate("g.season==='summer' && !!v.renderer.isWebGLRenderer")
     action("play")
     profile = {"summer": sample()}

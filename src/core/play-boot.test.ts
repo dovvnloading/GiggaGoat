@@ -53,6 +53,18 @@ vi.mock('./game-renderer', () => ({
   })),
 }));
 
+// This smoke test exercises the real title PLAY routing and goat simulation.
+// The separate festival journal is presentation, like the GameView stub below;
+// its full DOM is covered by desktop browser QA rather than ElementStub.
+vi.mock('./winterlight-ui', () => ({
+  WinterlightUI: class {
+    readonly isOpen = false;
+    setHudVisible(_visible: boolean): void {}
+    update(_state: unknown): void {}
+    dispose(): void {}
+  },
+}));
+
 vi.mock('./GameView', async () => {
   const { GameInput } = await import('./GameInput');
   const { SPAWN_CAMERA_YAW_OFFSET } = await import('./GoatCamera');

@@ -3,6 +3,7 @@ import { availableParallelism, totalmem } from 'node:os';
 
 const chromeTests = [
   'src/core/gig-card-layout.test.ts',
+  'src/core/winterlight-ui-layout.test.ts',
   'src/world/viewer/chrome-profile.test.ts',
   // Include this CI smoke test automatically if it lands on main.
   'src/core/browser-smoke.test.ts',

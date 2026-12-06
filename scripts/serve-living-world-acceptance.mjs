@@ -27,4 +27,4 @@ await server.listen();
 const address=server.httpServer.address();
 if(!address||typeof address==='string')throw new Error('No local listening port');
 console.log('Open on the reference device: http://127.0.0.1:'+address.port+'/scripts/living-world-acceptance.html');
-console.log('Use normal Free Roam controls; N starts/finishes a profile, M marks rooftop idle/revisit. Ctrl+C stops the local server.');
+console.log('Use normal Free Roam controls; Alt+N starts/finishes a profile, M marks rooftop idle/revisit. Ctrl+C stops the local server.');

@@ -30,8 +30,9 @@ import { KEEPSAKES, type ItemId } from './Keepsakes';
 import { exhibitView } from './KeepsakeVisuals';
 import './keepsakes.css';
 import { TOWN_SECRETS, type TownId } from './TownSites';
+import { WinterlightUI } from './winterlight-ui';
 
-type Screen = 'town-book' | 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
+type Screen = 'winterlight' | 'town-book' | 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
   'board' | 'gig-results' | 'party-results' | 'exit-confirm' | 'bindings';
 const CSS = `
 /* Paint each frame as one texture. Fractional desktop scales reveal gaps between CSS border-image tiles. */
@@ -325,6 +326,7 @@ const BINDINGS = {
     { action: 'Turn without mouse capture', keyboard: 'Hold cursor at window edge', gamepad: '—' },
     { action: 'Open party picker', keyboard: 'P', gamepad: 'Pause → Modes' },
     { action: 'Open field guide', keyboard: 'M', gamepad: 'View / Select' },
+    { action: 'Open Winterlight Festival', keyboard: 'N', gamepad: 'Pause → Island' },
     { action: 'Pause', keyboard: 'Esc', gamepad: 'Start' },
     { action: 'Performance overlay', keyboard: 'F3', gamepad: '—' },
   ],
@@ -355,6 +357,10 @@ export class GameMenu {
   private difficulty: BotDifficulty = 'normal';
   private lastSavedTick = 0;
   private savedKeepsakesRevision = 0;
+  private readonly winterlightUI?: WinterlightUI;
+  private winterlightReturn: Screen = 'playing';
+  private savedWinterlightRevision = 0;
+  private nextWinterlightUpdate = 0;
   private selectedKeepsake: ItemId = 'soda-jumper';
   private selectedRumour: TownId = 'pumpkin';
   private keepsakeAngle = exhibitView(this.selectedKeepsake)[0];
@@ -386,6 +392,47 @@ export class GameMenu {
     this.root.className = 'gg-shell';
     this.root.setAttribute('aria-label', 'Gigga-Goat menus');
     host.appendChild(this.root);
+    if (game.winterlight) this.winterlightUI = new WinterlightUI(host, {
+      onOpenChange: open => {
+        if (open) {
+          this.winterlightReturn = this.screen;
+          this.setScreen('winterlight');
+          this.audio?.playMenuCue('ui-confirm');
+        } else {
+          // Latch the closing press so holding B / Start cannot activate the
+          // newly revealed menu on its next animation frame.
+          const pad = navigator.getGamepads?.().find(p => p?.connected);
+          this.padAccept = !!pad?.buttons[0]?.pressed;
+          this.padBack = !!pad?.buttons[1]?.pressed;
+          this.padMenu = !!pad?.buttons[9]?.pressed;
+          this.padGuide = !!pad?.buttons[8]?.pressed;
+          this.padDirection = pad?.buttons[13]?.pressed || (pad?.axes[1] ?? 0) > .6 ? 1 :
+            pad?.buttons[12]?.pressed || (pad?.axes[1] ?? 0) < -.6 ? -1 : 0;
+          this.padHorizontal = pad?.buttons[15]?.pressed || (pad?.axes[0] ?? 0) > .65 ? 1 :
+            pad?.buttons[14]?.pressed || (pad?.axes[0] ?? 0) < -.65 ? -1 : 0;
+          this.setScreen(this.winterlightReturn, '[data-action="winterlight"]');
+          this.audio?.playMenuCue('ui-back');
+        }
+      },
+      onTrack: quest => {
+        game.winterlight.event.track(quest);
+        game.buildMode = false;
+        this.save(); this.updateWinterlightUI();
+        if (this.winterlightReturn === 'title') this.view.alignCameraForPlay();
+        this.winterlightReturn = 'playing';
+        this.winterlightUI?.close();
+      },
+      onModeChange: mode => {
+        this.settings.winterlight = mode;
+        this.view.applySettings(this.settings);
+        this.save(); this.updateWinterlightUI();
+      },
+      onSnowChange: snow => {
+        this.settings.snowfall = snow;
+        this.view.applySettings(this.settings);
+        this.save(); this.updateWinterlightUI();
+      },
+    });
     this.root.addEventListener('click', event => {
       const target = event.target as HTMLElement;
       if (this.screen === 'title') {
@@ -521,7 +568,17 @@ export class GameMenu {
 
   private save(): void {
     this.savedExplorationRevision = this.game.exploration.revision;
+    this.savedWinterlightRevision = this.game.winterlight?.revision ?? 0;
     saveGame(this.game, this.settings);
+  }
+
+  private updateWinterlightUI(): void {
+    if (!this.winterlightUI || !this.game.winterlight) return;
+    const festival = this.game.winterlight;
+    this.winterlightUI.setHudVisible(this.screen === 'playing' && this.game.winterlightAvailable);
+    this.winterlightUI.update({ event: festival.snapshot, active: festival.active,
+      mode: this.settings.winterlight ?? 'auto', snow: this.settings.snowfall ?? 'full',
+      target: festival.destination(this.game.goat.torso.translation()) });
   }
 
   private selectDistrict(id: string, focus = '#gg-guide-district'): void {
@@ -563,6 +620,7 @@ export class GameMenu {
     }
     this.view.input.setActive(next === 'playing');
     this.view.hud.setVisible(next === 'playing');
+    this.updateWinterlightUI();
     if (next !== 'playing' && document.pointerLockElement === this.view.renderer.domElement) {
       document.exitPointerLock();
     }
@@ -584,6 +642,9 @@ export class GameMenu {
   private travelReturn: 'title' | 'pause' = 'title';
   private postReturn: 'travel' | 'playing' = 'travel';
   private action(key: string, mouseClick = false): void {
+    if (key === 'winterlight' && !this.game.party.match && this.game.gigs.active?.status !== 'running' && this.winterlightUI) {
+      this.updateWinterlightUI(); this.winterlightUI.open(); return;
+    }
     if (this.screen === 'travel' && (key === 'rides-prev' || key === 'rides-next')) {
       const last = Math.ceil(travelRides(this.travelTab).length / PAGE_SIZE) - 1;
       this.travelPage = Math.max(0, Math.min(last, this.travelPage + (key === 'rides-next' ? 1 : -1)));
@@ -733,7 +794,10 @@ export class GameMenu {
       return;
     }
     if (key === 'season' && (this.screen === 'title' || this.screen === 'pause')) {
-      this.settings.season = this.settings.season === 'winter' ? 'summer' : 'winter';
+      // An explicit summer choice also leaves the automatic holiday event;
+      // otherwise December's override would make this button appear broken.
+      this.settings.season = this.game.season === 'winter' ? 'summer' : 'winter';
+      if (this.settings.season === 'summer') this.settings.winterlight = 'off';
       this.view.applySettings(this.settings);
       this.save();
       this.view.alignCameraForPlay();
@@ -853,6 +917,12 @@ export class GameMenu {
     else this.setScreen('title');
   }
   private onKey(event: KeyboardEvent): void {
+    if (this.winterlightUI?.isOpen) return;
+    if (event.code === 'KeyN' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey &&
+      (this.screen === 'playing' || this.screen === 'pause' || this.screen === 'title') &&
+      !this.game.party.match && this.game.gigs.active?.status !== 'running') {
+      event.preventDefault(); event.stopPropagation(); this.action('winterlight'); return;
+    }
     delete this.root.dataset.padFocus;
     if (event.code === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey && this.screen !== 'playing') {
       this.wrapMenuTab(event);
@@ -1077,6 +1147,7 @@ export class GameMenu {
   }
   private interact(): boolean {
     if (this.screen !== 'playing') return false;
+    if (this.game.atWinterlightStation) return false;
     if(this.game.travel?.active){this.game.leaveRide();return true;}
     if(this.game.interactCart?.())return true;
     const prize=this.game.prizes?.booth;
@@ -1146,6 +1217,13 @@ export class GameMenu {
 
   /** Poll menu controls and surface results on every browser animation frame. */
   private frame(): void {
+    const festivalRevision = this.game.winterlight?.revision ?? 0;
+    if (performance.now() >= this.nextWinterlightUpdate || festivalRevision !== this.savedWinterlightRevision) {
+      this.nextWinterlightUpdate = performance.now() + 180;
+      this.updateWinterlightUI();
+    }
+    if (festivalRevision !== this.savedWinterlightRevision) this.save();
+    if (this.winterlightUI?.isOpen) return;
     const pad = navigator.getGamepads?.().find(p => p?.connected);
     if (pad) {
       const buttons = pad.buttons;
@@ -1213,7 +1291,7 @@ export class GameMenu {
         <div class="gg-title-lead"><h2>Billy Isle</h2></div>
         <div class="gg-title-options">
           ${menuButton('play', hudSpriteImage(HUD_SPRITES.goatBilly, 'gg-launch-photo') + '<span class="gg-launch-name"><b>' +
-            (playingGig ? 'Resume gig' : this.settings.season === 'winter' ? 'Winter free roam' : 'Free roam') + '</b><small>Play on Billy Isle</small></span>', true)}
+            (playingGig ? 'Resume gig' : this.game.winterlight?.active ? 'Christmas free roam' : this.game.season === 'winter' ? 'Winter free roam' : 'Free roam') + '</b><small>Play on Billy Isle</small></span>', true)}
           ${menuButton('party', hudSpriteImage(HUD_SPRITES.goatGigga, 'gg-launch-photo') +
             '<span class="gg-launch-name"><b>Party modes</b><small>Challenge the bot herd</small></span>')}
           ${menuButton('guide', `<i class="gg-launch-photo gg-launch-map" aria-hidden="true" style="background-image:url('${pauseObjects}')"></i>` +
@@ -1221,7 +1299,8 @@ export class GameMenu {
             this.game.island.relics.length + ' relics found</small></span>')}
         </div>
         <div class="gg-title-tools">
-        ${menuButton('season',this.settings.season === 'winter' ? 'SUMMER FREE ROAM' : 'WINTER FREE ROAM')}
+        ${this.game.winterlight && !playingGig ? menuButton('winterlight', this.game.winterlight.active ? '❄ WINTERLIGHT FESTIVAL · CHRISTMAS EVENT' : 'WINTERLIGHT FESTIVAL') : ''}
+        ${menuButton('season',this.game.season === 'winter' ? 'SUMMER FREE ROAM' : 'WINTER FREE ROAM')}
         ${this.game.travelAvailable ? menuButton('travel','ISLAND TRAVEL') : ''}
         <details class="gg-quick-start"><summary>QUICK START</summary>
           <dl>${GAMEPLAY_BINDINGS.filter(binding => binding.quick).map(binding =>
@@ -1572,6 +1651,7 @@ export class GameMenu {
   }
   private screenBody(): string {
     switch (this.screen) {
+      case 'winterlight': return '';
       case 'title': return this.titleBody();
       case 'pause': return pauseBody(this.game, this.settings, this.pauseTab, this.root.dataset.padFocus !== undefined);
       case 'guide': return fieldGuideBody(this.game, this.guideDistrict);
@@ -1604,7 +1684,7 @@ export class GameMenu {
   private render(focus = 'button'): void {
     this.resultLayout?.disconnect();
     this.root.setAttribute('data-screen', this.screen);
-    if (this.screen === 'playing') { this.root.hidden = true; this.root.style.display='none'; return; }
+    if (this.screen === 'playing' || this.screen === 'winterlight') { this.root.hidden = true; this.root.style.display='none'; return; }
     this.root.hidden = false; this.root.style.display = 'grid';
     const body = this.screenBody();
     const partyResults = this.screen === 'party-results';
@@ -1634,6 +1714,7 @@ export class GameMenu {
   }
   dispose(): void {
     this.save();
+    this.winterlightUI?.dispose();
     this.resultLayout?.disconnect();
     window.removeEventListener('keydown', this.keyHandler, true);
     window.removeEventListener('keyup', this.escapeReleased, true);
