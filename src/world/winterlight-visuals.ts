@@ -337,11 +337,15 @@ interface TreeStyle {
   height: number; radius: number; base: number; tips: readonly number[]; seed: number;
   bulb: number; bauble: number; sag: number; palette: readonly number[]; topper?: number;
 }
+/** Where each tier's rings sit down its slant. The last ring hugs the hem so the snow on a
+ * bough point fades out within its final tenth instead of washing down the bough. */
+const BOUGH_RINGS = [0, .25, .5, .75, .9, 1] as const;
+
 /** Evergreen tiers whose boughs end in sharp, drooping points, so each hem reads as a
  * serrated star rather than pleated cloth. Snow caps only the bough points; lights drape
  * from point to point and baubles hang beneath alternate points. */
 function evergreen(k: Kit, o: TreeStyle): void {
-  const tiers = o.tips.length, rows = 4, span = o.height - o.base;
+  const tiers = o.tips.length, rows = BOUGH_RINGS.length - 1, span = o.height - o.base;
   for (let tier = 0; tier < tiers; tier++) {
     const f = tier / tiers, tips = o.tips[tier]!, columns = tips * 4, twist = tier * .55 + o.seed % 7;
     const hem = o.base + span * .72 * f;
@@ -351,7 +355,7 @@ function evergreen(k: Kit, o: TreeStyle): void {
     const spine = (j: number): number => ((Math.cos(j / columns * Math.PI * 2 * tips) + 1) / 2) ** 3;
     const positions: number[] = [], index: number[] = [];
     for (let r = 0; r <= rows; r++) for (let j = 0; j <= columns; j++) {
-      const u = r / rows, a = j / columns * Math.PI * 2 + twist, tip = spine(j);
+      const u = BOUGH_RINGS[r]!, a = j / columns * Math.PI * 2 + twist, tip = spine(j);
       // The serration grows toward the hem; higher up each tier stays a smooth cone.
       const rho = R * u * (1 + .1 * (2 * tip - 1) * u * u) * (1 + .02 * Math.sin(a * 17 + tier));
       const y = apex - (apex - hem) * u - R * .14 * u * u * tip + R * .04 * u * u * (1 - tip);
@@ -369,9 +373,9 @@ function evergreen(k: Kit, o: TreeStyle): void {
     // only on the points themselves; a faint glow keeps the boughs from going black beside
     // their own lights at night.
     k.paint(foliage, (_, i) => {
-      const r = Math.floor(i / (columns + 1)), j = i % (columns + 1), u = r / rows, tip = spine(j);
+      const r = Math.floor(i / (columns + 1)), j = i % (columns + 1), u = BOUGH_RINGS[r]!, tip = spine(j);
       const green = mix(mix(PALETTE.pineDark, PALETTE.pine, .3 + .7 * u), PALETTE.pineLight, tip * u * u * .3);
-      return r === rows && tip > .6 && hash01(j * 7.3 + tier * 31 + o.seed) > .2 ? mix(green, PALETTE.snow, .72) : green;
+      return r === rows && tip > .6 && hash01(j * 7.3 + tier * 31 + o.seed) > .2 ? mix(green, PALETTE.snow, .9) : green;
     }, .04);
     const ends: THREE.Vector3[] = [];
     for (let m = 0; m < tips; m++) {
