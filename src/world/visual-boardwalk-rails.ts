@@ -1,6 +1,6 @@
 import { BoxGeometry, CanvasTexture, Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   MeshToonMaterial, SphereGeometry, SRGBColorSpace } from 'three';
-import type { IslandData, PropDescriptor } from './types';
+import type { IslandData, PropDescriptor, Vec3 } from './types';
 import { boardwalkBerths, boardwalkPierDecks, boardwalkShoreEntry, SPLASH_DIVE_BOARD_ID } from './boardwalk';
 import { accessPathVisual } from './visual-access-path';
 import { TOON_RAMP } from './visual-props';
@@ -41,7 +41,8 @@ function joined(rails: PropDescriptor[], side: boolean): boolean {
   });
 }
 
-function appendRail(parts: RailPart[], rails: PropDescriptor[], side: boolean): void {
+/** The frame a straight guard is drawn in, and where its posts stand along it. */
+function railLayout(rails: PropDescriptor[], side: boolean) {
   const first = rails[0]!, last = rails.at(-1)!;
   const horizontal = first.size.x * .98 / MODEL_LENGTH;
   const vertical = first.size.y * .98 / MODEL_HEIGHT;
@@ -50,6 +51,26 @@ function appendRail(parts: RailPart[], rails: PropDescriptor[], side: boolean): 
   const cross = across(first, side);
   const start = along(first, side) - 4 * horizontal;
   const end = along(last, side) + 4 * last.size.x * .98 / MODEL_LENGTH;
+  const centre = (start + end) / 2;
+  if (rails.length === 1) {
+    // Preserve the stock bays along the approach and the narrow Splash Dive entrance.
+    const posts = [-3.89, -2, 0, 2, 3.89].map(offset => centre + offset * horizontal);
+    return { horizontal, vertical, depth, floor, cross, start, end, centre, posts };
+  }
+  const seams = rails.slice(1).map((rail, i) => {
+    const previous = rails[i]!;
+    return (along(previous, side) + previous.size.x / 2 +
+      along(rail, side) - rail.size.x / 2) / 2;
+  });
+  const ends = [start + .11 * horizontal, ...seams, end - .11 * horizontal];
+  const posts = ends.slice(0, -1).flatMap((from, i) =>
+    Array.from({ length: 4 }, (_, bay) => from + (ends[i + 1]! - from) * bay / 4));
+  posts.push(ends.at(-1)!);
+  return { horizontal, vertical, depth, floor, cross, start, end, centre, posts };
+}
+
+function appendRail(parts: RailPart[], rails: PropDescriptor[], side: boolean): void {
+  const { horizontal, vertical, depth, floor, cross, start, end, centre, posts } = railLayout(rails, side);
 
   const box = (position: number, bottom: number, width: number,
     height: number, thickness: number, colour = RAIL_WHITE) => {
@@ -66,29 +87,19 @@ function appendRail(parts: RailPart[], rails: PropDescriptor[], side: boolean): 
   };
   const picket = (position: number) => box(position, .12, .05 * horizontal, .52, .05);
 
-  const centre = (start + end) / 2, length = end - start;
+  const length = end - start;
   box(centre, .06, length, .12, .12);
   box(centre, .575, length, .09, .09, CAP_SHADE);
   box(centre, 1.13, length, .12, .16);
 
   if (rails.length === 1) {
-    // Preserve the stock bays along the approach and the narrow Splash Dive entrance.
-    for (const offset of [-3.89, -2, 0, 2, 3.89]) post(centre + offset * horizontal);
+    for (const position of posts) post(position);
     for (let bay = 0; bay < 4; bay++) {
       for (let i = 0; i < 6; i++) picket(start + (2 * bay + .375 + .25 * i) * horizontal);
     }
     return;
   }
 
-  const seams = rails.slice(1).map((rail, i) => {
-    const previous = rails[i]!;
-    return (along(previous, side) + previous.size.x / 2 +
-      along(rail, side) - rail.size.x / 2) / 2;
-  });
-  const ends = [start + .11 * horizontal, ...seams, end - .11 * horizontal];
-  const posts = ends.slice(0, -1).flatMap((from, i) =>
-    Array.from({ length: 4 }, (_, bay) => from + (ends[i + 1]! - from) * bay / 4));
-  posts.push(ends.at(-1)!);
   for (const [i, position] of posts.entries()) {
     post(position);
     const next = posts[i + 1];
@@ -149,9 +160,10 @@ function appendShoreEntry(parts: RailPart[], island: IslandData): void {
   }
 }
 
-/** The timber shore entry and Baa-ardwalk railings share one draw. */
-export function buildBoardwalkRailVisuals(island: IslandData) {
-  const isBoardwalk = (prop: PropDescriptor) => prop.poiId === 'baa-ardwalk';
+const isBoardwalk = (prop: PropDescriptor) => prop.poiId === 'baa-ardwalk';
+interface RailRun { rails: PropDescriptor[]; side: boolean }
+/** The straight guards as drawn: joined runs first, then each remaining stock rail. */
+function railRuns(island: IslandData): { middle: Vec3; drawn: RailRun[] } | null {
   const [deck] = island.props.filter(prop => isBoardwalk(prop) && prop.kind === 'pier')
     .sort((a, b) => b.size.x - a.size.x);
   if (!deck) return null;
@@ -170,19 +182,47 @@ export function buildBoardwalkRailVisuals(island: IslandData) {
     { rails: sideRails.filter(prop => prop.transform.position.x > middle.x), side: true },
   ];
 
-  const parts: RailPart[] = [], deckTrim: RailPart[] = [];
-  const replacedIds = new Set<string>();
+  const drawn: RailRun[] = [], used = new Set<string>();
   for (const run of runs) {
     // The corners have intentional openings. Only join the straight runs where
     // the guard footprints meet.
     if (!joined(run.rails, run.side)) continue;
-    appendRail(parts, run.rails, run.side);
-    for (const rail of run.rails) replacedIds.add(rail.id);
+    drawn.push(run);
+    for (const rail of run.rails) used.add(rail.id);
   }
   for (const rail of rails) {
-    if (replacedIds.has(rail.id)) continue;
-    appendRail(parts, [rail], Math.abs(Math.cos(rail.transform.rotationY)) < .001);
-    replacedIds.add(rail.id);
+    if (used.has(rail.id)) continue;
+    drawn.push({ rails: [rail], side: Math.abs(Math.cos(rail.transform.rotationY)) < .001 });
+    used.add(rail.id);
+  }
+  return { middle, drawn };
+}
+
+/** Each drawn guard's post tops (the finial crowns) in world space, in order along it, with
+ * the horizontal unit direction from the guard toward the middle of the deck. */
+export function boardwalkRailPostTops(island: IslandData): { posts: Vec3[]; inward: { x: number; z: number } }[] {
+  const layout = railRuns(island);
+  if (!layout) return [];
+  return layout.drawn.map(({ rails, side }) => {
+    const { vertical, floor, cross, posts } = railLayout(rails, side);
+    const y = floor + 1.43 * vertical;
+    const toward = Math.sign((side ? layout.middle.x : layout.middle.z) - cross) || 1;
+    return {
+      posts: posts.map(position => side ? { x: cross, y, z: position } : { x: position, y, z: cross }),
+      inward: side ? { x: toward, z: 0 } : { x: 0, z: toward },
+    };
+  });
+}
+
+/** The timber shore entry and Baa-ardwalk railings share one draw. */
+export function buildBoardwalkRailVisuals(island: IslandData) {
+  const layout = railRuns(island);
+  if (!layout) return null;
+  const parts: RailPart[] = [], deckTrim: RailPart[] = [];
+  const replacedIds = new Set<string>();
+  for (const run of layout.drawn) {
+    appendRail(parts, run.rails, run.side);
+    for (const rail of run.rails) replacedIds.add(rail.id);
   }
   appendShoreEntry(parts, island);
   const scale = island.size / 600;

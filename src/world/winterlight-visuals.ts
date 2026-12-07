@@ -7,6 +7,7 @@ import { visibleGeometryParts } from './visible-geometry';
 import { fitLibraryModel } from './library-fit';
 import { HOOFINGTON_MODELS, makeHoofingtonPlacements } from './visual-hoofington';
 import { DOWNTOWN_MODELS, makeDowntownPlacements } from './visual-downtown';
+import { boardwalkRailPostTops } from './visual-boardwalk-rails';
 import type { IslandData, PoiId, PropDescriptor, Vec3 } from './types';
 import type { WinterlightSnapshot } from '../gameplay/winterlight';
 import type { WinterlightItemSite, WinterlightLayout, WinterlightStationSite } from './winterlight-layout';
@@ -336,8 +337,9 @@ interface TreeStyle {
   height: number; radius: number; base: number; tips: readonly number[]; seed: number;
   bulb: number; bauble: number; sag: number; palette: readonly number[]; topper?: number;
 }
-/** Drooping, scalloped evergreen tiers with snow on the boughs, lights draped from bough
- * tip to bough tip and baubles hanging beneath alternate tips. */
+/** Evergreen tiers whose boughs end in sharp, drooping points, so each hem reads as a
+ * serrated star rather than pleated cloth. Snow caps only the bough points; lights drape
+ * from point to point and baubles hang beneath alternate points. */
 function evergreen(k: Kit, o: TreeStyle): void {
   const tiers = o.tips.length, rows = 4, span = o.height - o.base;
   for (let tier = 0; tier < tiers; tier++) {
@@ -345,12 +347,13 @@ function evergreen(k: Kit, o: TreeStyle): void {
     const hem = o.base + span * .72 * f;
     const apex = tier === tiers - 1 ? o.height : Math.min(o.height, hem + span * .4);
     const R = o.radius * (1 - .78 * f);
+    // 1 on a bough's spine, falling away steeply to 0 in the notch between two boughs.
+    const spine = (j: number): number => ((Math.cos(j / columns * Math.PI * 2 * tips) + 1) / 2) ** 3;
     const positions: number[] = [], index: number[] = [];
     for (let r = 0; r <= rows; r++) for (let j = 0; j <= columns; j++) {
-      const u = r / rows, a = j / columns * Math.PI * 2 + twist, wave = Math.cos(j / columns * Math.PI * 2 * tips);
-      const tip = Math.max(0, wave);
-      const rho = R * u * (1 + .09 * wave * u) * (1 + .025 * Math.sin(a * 17 + tier));
-      const y = apex - (apex - hem) * u - R * .12 * u * u * tip + R * .05 * u * u * (1 - tip);
+      const u = r / rows, a = j / columns * Math.PI * 2 + twist, tip = spine(j);
+      const rho = R * u * (1 + .1 * (2 * tip - 1) * u) * (1 + .02 * Math.sin(a * 17 + tier));
+      const y = apex - (apex - hem) * u - R * .14 * u * u * tip + R * .04 * u * u * (1 - tip);
       positions.push(Math.sin(a) * rho, y, Math.cos(a) * rho);
       if (r && j) {
         const c = r * (columns + 1) + j, b = c - columns - 1;
@@ -361,16 +364,19 @@ function evergreen(k: Kit, o: TreeStyle): void {
     foliage.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     foliage.setIndex(index);
     foliage.computeVertexNormals();
+    // A soft shade change along each bough, not stripes; a faint glow keeps the boughs
+    // from going black beside their own lights at night.
     k.paint(foliage, (_, i) => {
-      const r = Math.floor(i / (columns + 1)), j = i % (columns + 1), u = r / rows;
-      const tip = Math.max(0, Math.cos(j / columns * Math.PI * 2 * tips));
-      const green = mix(mix(PALETTE.pineDark, PALETTE.pine, u), PALETTE.pineLight, tip * u * .8);
-      return u > .55 && tip > .5 && hash01(j * 7.3 + tier * 31 + o.seed) > .3 ? mix(green, PALETTE.snow, .5 + .4 * tip * u) : green;
-    });
+      const r = Math.floor(i / (columns + 1)), j = i % (columns + 1), u = r / rows, tip = spine(j);
+      const green = mix(mix(PALETTE.pineDark, PALETTE.pine, .25 + .75 * u), PALETTE.pineLight, tip * u * .35);
+      return u >= .5 && tip > .6 && hash01(j * 7.3 + tier * 31 + o.seed) > .25
+        ? mix(green, PALETTE.snow, .3 + .5 * tip * u) : green;
+    }, .04);
     const ends: THREE.Vector3[] = [];
     for (let m = 0; m < tips; m++) {
-      const a = m / tips * Math.PI * 2 + twist, rho = R * 1.07;
-      ends.push(new THREE.Vector3(Math.sin(a) * rho, hem - R * .12 + .02, Math.cos(a) * rho));
+      // The very point of each bough, where the hem's spine ends.
+      const a = m / tips * Math.PI * 2 + twist, rho = R * 1.08;
+      ends.push(new THREE.Vector3(Math.sin(a) * rho, hem - R * .14 + .02, Math.cos(a) * rho));
     }
     const wire: THREE.Vector3[] = [];
     for (let m = 0; m < tips; m++) {
@@ -462,36 +468,39 @@ interface Facade {
   wreath?: { at: P; width: number };
   /** Gold star mount for a restored town: a ridge, gable apex or parapet centre. */
   star?: P;
+  /** The level ridge or parapet span (normalized x) a star may step along to clear a rooftop relic. */
+  slide?: readonly [number, number];
   warm?: boolean;
 }
 const FACADES = {
   pinkHome: {
     runs: [{ path: [[-.37, .7, .436], [.485, .7, .436]] }],
     eaves: [[[-.37, .7, .436], [.485, .7, .436]]],
-    wreath: { at: [.035, .158, .424], width: .069 }, star: [-.14, .995, .133],
+    wreath: { at: [.035, .158, .424], width: .069 }, star: [-.14, .995, .133], slide: [-.36, .2],
   },
   creamHome: {
     runs: [{ path: [[-.465, .694, .297], [.465, .694, .297]] }, { path: [[-.465, .366, .416], [.465, .366, .416]] }],
     eaves: [[[-.465, .694, .297], [.465, .694, .297]], [[-.465, .366, .416], [.465, .366, .416]]],
-    wreath: { at: [.005, .158, .425], width: .09 }, star: [0, .98, 0],
+    wreath: { at: [.005, .158, .425], width: .09 }, star: [0, .98, 0], slide: [-.38, .38],
   },
   yellowHome: {
     runs: [{ path: [[-.475, .706, .406], [.475, .706, .406]] }],
     eaves: [[[-.475, .706, .406], [.475, .706, .406]]],
-    wreath: { at: [0, .158, .398], width: .08 }, star: [0, .999, .01],
+    wreath: { at: [0, .158, .398], width: .08 }, star: [0, .999, .01], slide: [-.38, .38],
   },
   farmhouse: {
     runs: [{ path: [[-.188, .785, .406], [.149, .785, .406]] }, { path: [[.158, .588, .406], [.485, .588, .406]] },
       { path: [[-.485, .415, .386], [-.21, .5, .386]] }],
     eaves: [[[-.188, .785, .406], [.149, .785, .406]], [[.158, .588, .406], [.485, .588, .406]]],
-    wreath: { at: [-.01, .17, .398], width: .08 }, star: [-.02, .998, .01],
+    wreath: { at: [-.01, .17, .398], width: .08 }, star: [-.02, .998, .01], slide: [-.14, .1],
   },
   // The blue cottage's entrance side is the model's -Z. This entry is already turned to the street.
+  // Its wreath hangs on the door itself, clear of the porch-eave lights above.
   cottage: {
     runs: [{ path: [[-.03, .997, .475], [-.446, .7, .475]] }, { path: [[.396, .702, .089], [-.02, .999, .089]] },
       { path: [[.01, .394, .446], [.356, .394, .446]] }],
     eaves: [[[.01, .394, .446], [.356, .394, .446]]],
-    wreath: { at: [.183, .33, .452], width: .2 }, star: [-.03, .997, .475],
+    wreath: { at: [.183, .177, .452], width: .11 }, star: [-.03, .997, .475],
   },
   barn: {
     runs: [{ path: [[-.297, .797, .44], [0, .985, .44], [.297, .797, .44]] },
@@ -538,7 +547,7 @@ function shopFacade(model: string): Facade | undefined {
       (Math.abs(next[2] - best[2]) <= .001 && next[1] - next[0] > best[1] - best[0]) ? next : best);
     facade = {
       runs: parapets.map(([left, right, y, z]) => ({ path: [[left + .01, y, z], [right - .01, y, z]] as const })),
-      eaves: [], star: [(top[0] + top[1]) / 2, top[2], top[3] - .02], warm: true,
+      eaves: [], star: [(top[0] + top[1]) / 2, top[2], top[3] - .02], slide: [top[0] + .06, top[1] - .06], warm: true,
     };
     shopFacades.set(model, facade);
   }
@@ -597,10 +606,11 @@ function facadeChoices(island: IslandData, scale: number): Map<PropDescriptor, F
   }
   for (const prop of island.props) {
     if (choices.has(prop)) continue;
-    // The keeper's cottage and the cape house are the white versions of the village shells.
+    // The keeper's cottage and the cape house are the white versions of the village shells,
+    // drawn by the prop library, which fits authored shells to 98% of the anchor box.
     if (prop.poiId === 'old-lighthouse' && (prop.kind === 'house' || prop.kind === 'cottage')) {
       choices.set(prop, { facade: prop.kind === 'house' ? FACADES.creamHome : FACADES.pinkHome,
-        frame: authoredFrame(prop.size, scale, prop.transform.rotationY, 1, 1) });
+        frame: authoredFrame(prop.size, scale, prop.transform.rotationY, .98, .98) });
     } else if (prop.kind === 'control-house') {
       choices.set(prop, { facade: FACADES.controlHouse, frame: authoredFrame(prop.size, scale, prop.transform.rotationY, 1, 1) });
     }
@@ -623,7 +633,7 @@ function dressFacade(prop: PropDescriptor, { facade, frame }: FacadeChoice, mate
   }
   if (facade.wreath) {
     const at = frame.at(facade.wreath.at);
-    const radius = THREE.MathUtils.clamp(facade.wreath.width * frame.span.x * .4, .2, .7);
+    const radius = THREE.MathUtils.clamp(facade.wreath.width * frame.span.x * .35, .2, .75);
     k.adopt(wreathGeometry(radius, seed % 17).translate(at.x, at.y, at.z + radius * .3));
   }
   return k.finish('winterlight-house-trimmings', material);
@@ -650,9 +660,47 @@ function evergreenSwag(k: Kit, path: readonly THREE.Vector3[], seed: number): vo
   }
 }
 
-function restoredStar({ facade, frame }: FacadeChoice, material: THREE.Material): THREE.Mesh | undefined {
+/** Warm bulbs on a wire swagged between boardwalk post crowns. The wire ties on just under
+ * each finial and hangs on the deck side of the guard, clear of the top rail and its posts. */
+function railFestoon(k: Kit, posts: readonly THREE.Vector3[], inward: THREE.Vector3, seed: number): void {
+  const wire: THREE.Vector3[] = [], tie = inward.clone().multiplyScalar(.09), hang = inward.clone().multiplyScalar(.19);
+  for (let i = 1; i < posts.length; i++) {
+    const a = posts[i - 1]!.clone().setY(posts[i - 1]!.y - .04), b = posts[i]!.clone().setY(posts[i]!.y - .04);
+    const sag = Math.min(.3, a.distanceTo(b) * .15);
+    for (let q = i > 1 ? 1 : 0; q <= 8; q++) {
+      const t = q / 8, p = a.clone().lerp(b, t).add(q === 0 || q === 8 ? tie : hang);
+      p.y -= sag * Math.sin(Math.PI * t);
+      wire.push(p);
+    }
+    for (const [n, t] of [.28, .5, .72].entries()) {
+      const p = a.clone().lerp(b, t).add(hang);
+      p.y -= sag * Math.sin(Math.PI * t) + .07;
+      k.add(bulbGeometry(.058), WARM_BULBS[(seed + i * 3 + n) % WARM_BULBS.length]!, p.x, p.y, p.z, .95);
+    }
+  }
+  k.tube(wire, .018, PALETTE.wire, 3);
+}
+
+/** A gold star on the ridge. Where a Goat relic rests on the roof, the star steps along the
+ * level ridge (never off it) to stand clear, or the roof keeps the relic to itself. */
+function restoredStar({ facade, frame }: FacadeChoice, material: THREE.Material, origin: Vec3, scale: number,
+  relics: readonly Vec3[]): THREE.Mesh | undefined {
   if (!facade.star) return;
-  const k = kit(), at = frame.at(facade.star), radius = THREE.MathUtils.clamp(frame.span.x * .045, .32, .6);
+  const radius = THREE.MathUtils.clamp(frame.span.x * .045, .32, .6);
+  const [x, y, z] = facade.star;
+  const [low, high]: readonly [number, number] = facade.slide ?? [x, x];
+  const cos = Math.cos(frame.yaw), sin = Math.sin(frame.yaw);
+  const clear = (point: THREE.Vector3): boolean => relics.every(relic => Math.hypot(
+    relic.x - (origin.x + (point.x * cos + point.z * sin) * scale),
+    relic.y - (origin.y + (point.y + radius * .78) * scale),
+    relic.z - (origin.z + (point.z * cos - point.x * sin) * scale)) > 2.4 * scale);
+  let at: THREE.Vector3 | undefined;
+  for (const step of [0, -.18, .18, -.3, .3, -.42, .42]) {
+    const candidate = frame.at([THREE.MathUtils.clamp(x + step, Math.min(low, x), Math.max(high, x)), y, z]);
+    if (clear(candidate)) { at = candidate; break; }
+  }
+  if (!at) return;
+  const k = kit();
   k.rod([at.x, at.y - .1, at.z], [at.x, at.y + radius * .5, at.z], .035, PALETTE.goldDeep, 5);
   k.add(starGeometry(radius, radius * .3), PALETTE.gold, at.x, at.y + radius * .78, at.z + .02, 1.2);
   return k.finish('winterlight-restored-star', material);
@@ -718,7 +766,7 @@ function snowGoatPart(stage: 1 | 2 | 3, material: THREE.Material): THREE.Mesh {
       const sweep = new THREE.CatmullRomCurve3([[.38, 7.95, .05], [.5, 8.5, -.3], [.62, 8.85, -.8], [.72, 8.72, -1.3],
         [.78, 8.32, -1.58]].map(([x, y, z]) => new THREE.Vector3(side * x!, y!, z!))).getPoints(16);
       const sides = 7;
-      k.tube(sweep, t => .2 - .155 * t, (_, i) => Math.floor(i / sides) % 3 ? PALETTE.horn : PALETTE.hornRidge, sides);
+      k.tube(sweep, t => .26 - .2 * t, (_, i) => Math.floor(i / sides) % 3 ? PALETTE.horn : PALETTE.hornRidge, sides);
     }
     k.add(new THREE.CylinderGeometry(.22, .02, .6, 7).rotateX(.2), PALETTE.snow, 0, 6.08, 1.3);
     for (const side of [-1, 1]) k.oval(.62 + side * .13, 7.98, .64, .34, .05, .16, PALETTE.pineLight, side * .6);
@@ -874,13 +922,26 @@ export function buildWinterlightVisuals(island: IslandData, layout: WinterlightL
     if (!dressed.has(prop.kind) || prop.size.x < 3 * scale || prop.size.y < 3.5 * scale || prop.size.x > 25 * scale) continue;
     const choice = choices.get(prop);
     if (!choice) continue;
-    capture(dressFacade(prop, choice, paint), prop.transform.position, choice.frame.yaw);
+    const origin = prop.transform.position;
+    capture(dressFacade(prop, choice, paint), origin, choice.frame.yaw);
     buildingCount++;
     // Restored towns gain a second, clearly readable layer: gold stars on the rooflines.
     const district = prop.poiId ?? prop.streetDistrict;
     if (district && TOWNS.has(district)) {
-      const star = restoredStar(choice, paint);
-      if (star) capture(star, prop.transform.position, choice.frame.yaw, district);
+      const relics = island.relics.map(relic => relic.position)
+        .filter(relic => Math.hypot(relic.x - origin.x, relic.z - origin.z) < 30 * scale);
+      const star = restoredStar(choice, paint, origin, scale, relics);
+      if (star) capture(star, origin, choice.frame.yaw, district);
+    }
+  }
+  // The Baa-ardwalk's lights come back along its boardwalk: warm festoons swag from post to
+  // post on every railing once the town is relit. One placement per stretch of four bays.
+  for (const [run, { posts, inward }] of boardwalkRailPostTops(island).entries()) {
+    for (let from = 0; from < posts.length - 1; from += 4) {
+      const stretch = posts.slice(from, from + 5), origin = stretch[0]!, k = kit();
+      const local = stretch.map(p => new THREE.Vector3((p.x - origin.x) / scale, (p.y - origin.y) / scale, (p.z - origin.z) / scale));
+      railFestoon(k, local, new THREE.Vector3(inward.x, 0, inward.z), hashString('baa-ardwalk-rail-' + run) + from);
+      capture(k.finish('winterlight-boardwalk-festoon', paint), origin, 0, 'baa-ardwalk');
     }
   }
   // Wind evergreen roping round the real street lamps, beyond the POI centres too.
