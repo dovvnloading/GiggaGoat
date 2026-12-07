@@ -306,19 +306,20 @@ export class WinterlightEvent {
     const quests: WinterlightQuest[] = [
       { id: 'snowman', title: 'Snowman of Gigga Proportions',
         description: 'Find twelve hidden snowballs across Billy Isle, then bring them to Hoofington in bundles of four. Build a giant snowman with a very goatish grin.',
+        // The tracker's tally already counts snowballs; the objective names the next step only.
         objective: this.stage === 3 ? 'Sir Snow-a-Lot is ready for Christmas!' : held >= 4
-          ? `Return to the Hoofington workshop · build stage ${this.stage + 1} / 3`
-          : `Find ${4 - held} more snowballs for stage ${this.stage + 1} / 3 · ${snowballCount} / 12 found`,
+          ? `Return to the Hoofington workshop to build stage ${this.stage + 1} of 3`
+          : `Find ${4 - held} more snowball${4 - held === 1 ? '' : 's'} for stage ${this.stage + 1} of 3`,
         progress: snowballCount, total: 12, complete: this.stage === 3, available: true, reward: 100, clue: clue('snowman') },
       { id: 'decorations', title: 'The Great Tinsel Tangle',
         description: 'A December gust scattered the festival decorations. Recover nine keepsakes and restore the lights in Hoofington, Downtown and the Baa-ardwalk.',
-        objective: restoredTowns.length === 3 ? 'All three towns are glowing again!' :
-          `${this.count('ornament')} / 9 decorations found · ${restoredTowns.length} / 3 towns restored`,
+        objective: restoredTowns.length === 3 ? 'All three towns are glowing again!' : restoredTowns.length
+          ? `${restoredTowns.length} of 3 towns glowing again` : 'Find the scattered decorations and relight each town',
         progress: this.count('ornament'), total: 9, complete: restoredTowns.length === 3, available: true, reward: 75, clue: clue('decorations') },
       { id: 'presents', title: 'Special Baa-livery',
         description: 'Six Christmas parcels bounced out of the delivery sleigh. Find them, then return each pair to its town’s giving tree. No wrapping paper was eaten. Probably.',
-        objective: deliveredTowns.length === 3 ? 'Every parcel is home for Christmas!' :
-          `${this.count('present')} / 6 parcels found · ${deliveredTowns.length} / 3 deliveries made`,
+        objective: deliveredTowns.length === 3 ? 'Every parcel is home for Christmas!' : deliveredTowns.length
+          ? `${deliveredTowns.length} of 3 giving trees filled` : 'Find the lost parcels and bring each pair to its town',
         progress: this.count('present'), total: 6, complete: deliveredTowns.length === 3, available: true, reward: 75, clue: clue('presents') },
       { id: 'finale', title: 'One Glorious Christmas Baa',
         description: 'A snowman, three glowing towns and a little kindness. Gather at the great tree in Downtown and fill the island with Christmas light.',
