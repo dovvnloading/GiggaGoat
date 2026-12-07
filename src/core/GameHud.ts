@@ -149,6 +149,7 @@ const CSS = `
 .gg-gig-title{flex:0 0 auto;font-size:clamp(9px,.77vw,13px);font-weight:1000;line-height:1.04;text-transform:uppercase;letter-spacing:.2px;color:#a55c30;margin:0;min-width:0;overflow-wrap:anywhere}
 .gg-gig-task{flex:0 1 auto;min-height:0;min-width:0;font-size:clamp(11px,.98vw,16px);line-height:1.06;font-weight:1000;margin:0;overflow-wrap:anywhere}
 .gg-gig-detail{flex:0 0 auto;min-width:0;font-size:clamp(10px,.72vw,12px);line-height:1.1;color:#93543e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gg-gig-card[data-festival] .gg-gig-detail{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
 .gg-gig-footer{position:absolute;left:20%;right:12%;bottom:9%;height:10%;display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;color:#4e312b;font-family:inherit;font-weight:900;font-size:clamp(8px,.7vw,11px);white-space:nowrap;opacity:1;filter:none;transform:none;text-shadow:none}
 .gg-gig-wallet{display:flex;align-items:center;gap:3px;flex-shrink:0;min-width:0}
 .gg-gig-footer [data-mode]{flex-shrink:0;text-align:right}
@@ -1061,6 +1062,12 @@ export class GameHud {
       happening?.source === 'winterlight' ? 'Winterlight Festival' :
       happening?.source === 'playground' ? 'Free-roam playground' : happening?.source === 'town' ? 'Town rumours' : happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
     if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
+    // Festival hints and announcements are whole sentences: they get a second line, not an ellipsis.
+    const festival = header === 'WINTERLIGHT FESTIVAL' && !face;
+    if (festival !== (this.gigCard.dataset.festival !== undefined)) {
+      if (festival) this.gigCard.dataset.festival = '';
+      else delete this.gigCard.dataset.festival;
+    }
     if (cardLabel !== this.gigCard.getAttribute('aria-label')) this.gigCard.setAttribute('aria-label', cardLabel);
     this.gigTitle.textContent = notice?.heading ?? (destination ?
       (guide?.waypoint?.kind === 'relic' ? 'Tracked relic' : 'District waypoint') : state.gig.title);
