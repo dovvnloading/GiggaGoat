@@ -352,7 +352,8 @@ function evergreen(k: Kit, o: TreeStyle): void {
     const positions: number[] = [], index: number[] = [];
     for (let r = 0; r <= rows; r++) for (let j = 0; j <= columns; j++) {
       const u = r / rows, a = j / columns * Math.PI * 2 + twist, tip = spine(j);
-      const rho = R * u * (1 + .1 * (2 * tip - 1) * u) * (1 + .02 * Math.sin(a * 17 + tier));
+      // The serration grows toward the hem; higher up each tier stays a smooth cone.
+      const rho = R * u * (1 + .1 * (2 * tip - 1) * u * u) * (1 + .02 * Math.sin(a * 17 + tier));
       const y = apex - (apex - hem) * u - R * .14 * u * u * tip + R * .04 * u * u * (1 - tip);
       positions.push(Math.sin(a) * rho, y, Math.cos(a) * rho);
       if (r && j) {
@@ -364,13 +365,13 @@ function evergreen(k: Kit, o: TreeStyle): void {
     foliage.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     foliage.setIndex(index);
     foliage.computeVertexNormals();
-    // A soft shade change along each bough, not stripes; a faint glow keeps the boughs
-    // from going black beside their own lights at night.
+    // A soft shade change toward each bough point, never a stripe down the tier. Snow sits
+    // only on the points themselves; a faint glow keeps the boughs from going black beside
+    // their own lights at night.
     k.paint(foliage, (_, i) => {
       const r = Math.floor(i / (columns + 1)), j = i % (columns + 1), u = r / rows, tip = spine(j);
-      const green = mix(mix(PALETTE.pineDark, PALETTE.pine, .25 + .75 * u), PALETTE.pineLight, tip * u * .35);
-      return u >= .5 && tip > .6 && hash01(j * 7.3 + tier * 31 + o.seed) > .25
-        ? mix(green, PALETTE.snow, .3 + .5 * tip * u) : green;
+      const green = mix(mix(PALETTE.pineDark, PALETTE.pine, .3 + .7 * u), PALETTE.pineLight, tip * u * u * .3);
+      return r === rows && tip > .6 && hash01(j * 7.3 + tier * 31 + o.seed) > .2 ? mix(green, PALETTE.snow, .72) : green;
     }, .04);
     const ends: THREE.Vector3[] = [];
     for (let m = 0; m < tips; m++) {
@@ -661,13 +662,21 @@ function evergreenSwag(k: Kit, path: readonly THREE.Vector3[], seed: number): vo
 }
 
 /** Warm bulbs on a wire swagged between boardwalk post crowns. The wire ties on just under
- * each finial and hangs on the deck side of the guard, clear of the top rail and its posts. */
-function railFestoon(k: Kit, posts: readonly THREE.Vector3[], inward: THREE.Vector3, seed: number): void {
-  const wire: THREE.Vector3[] = [], tie = inward.clone().multiplyScalar(.09), hang = inward.clone().multiplyScalar(.19);
+ * each finial and hangs on the deck side of the guard, clear of the top rail and its posts.
+ * A bay that already carries pennant bunting is left to its flags. */
+function railFestoon(k: Kit, posts: readonly THREE.Vector3[], inward: THREE.Vector3, seed: number,
+  flagged: (a: THREE.Vector3, b: THREE.Vector3) => boolean): void {
+  const tie = inward.clone().multiplyScalar(.09), hang = inward.clone().multiplyScalar(.19);
+  let wire: THREE.Vector3[] = [];
+  const string = (): void => {
+    if (wire.length > 1) k.tube(wire, .018, PALETTE.wire, 3);
+    wire = [];
+  };
   for (let i = 1; i < posts.length; i++) {
     const a = posts[i - 1]!.clone().setY(posts[i - 1]!.y - .04), b = posts[i]!.clone().setY(posts[i]!.y - .04);
+    if (flagged(a, b)) { string(); continue; }
     const sag = Math.min(.3, a.distanceTo(b) * .15);
-    for (let q = i > 1 ? 1 : 0; q <= 8; q++) {
+    for (let q = wire.length ? 1 : 0; q <= 8; q++) {
       const t = q / 8, p = a.clone().lerp(b, t).add(q === 0 || q === 8 ? tie : hang);
       p.y -= sag * Math.sin(Math.PI * t);
       wire.push(p);
@@ -678,7 +687,7 @@ function railFestoon(k: Kit, posts: readonly THREE.Vector3[], inward: THREE.Vect
       k.add(bulbGeometry(.058), WARM_BULBS[(seed + i * 3 + n) % WARM_BULBS.length]!, p.x, p.y, p.z, .95);
     }
   }
-  k.tube(wire, .018, PALETTE.wire, 3);
+  string();
 }
 
 /** A gold star on the ridge. Where a Goat relic rests on the roof, the star steps along the
@@ -936,12 +945,23 @@ export function buildWinterlightVisuals(island: IslandData, layout: WinterlightL
   }
   // The Baa-ardwalk's lights come back along its boardwalk: warm festoons swag from post to
   // post on every railing once the town is relit. One placement per stretch of four bays.
+  const bunting = island.props.filter(prop => prop.kind === 'bunting');
   for (const [run, { posts, inward }] of boardwalkRailPostTops(island).entries()) {
     for (let from = 0; from < posts.length - 1; from += 4) {
       const stretch = posts.slice(from, from + 5), origin = stretch[0]!, k = kit();
       const local = stretch.map(p => new THREE.Vector3((p.x - origin.x) / scale, (p.y - origin.y) / scale, (p.z - origin.z) / scale));
-      railFestoon(k, local, new THREE.Vector3(inward.x, 0, inward.z), hashString('baa-ardwalk-rail-' + run) + from);
-      capture(k.finish('winterlight-boardwalk-festoon', paint), origin, 0, 'baa-ardwalk');
+      // Bays spanned by a strand of pennants (along the strand, beside it and near its height).
+      const flagged = (a: THREE.Vector3, b: THREE.Vector3): boolean => {
+        const x = origin.x + (a.x + b.x) / 2 * scale, y = origin.y + (a.y + b.y) / 2 * scale;
+        const z = origin.z + (a.z + b.z) / 2 * scale;
+        return bunting.some(({ transform: { position: p, rotationY }, size }) => {
+          const dx = x - p.x, dz = z - p.z, cos = Math.cos(rotationY), sin = Math.sin(rotationY);
+          return Math.abs(dx * cos - dz * sin) < size.x / 2 + .2 * scale &&
+            Math.abs(dx * sin + dz * cos) < size.z / 2 + .6 * scale && Math.abs(y - p.y) < 1.4 * scale;
+        });
+      };
+      railFestoon(k, local, new THREE.Vector3(inward.x, 0, inward.z), hashString('baa-ardwalk-rail-' + run) + from, flagged);
+      if (k.count()) capture(k.finish('winterlight-boardwalk-festoon', paint), origin, 0, 'baa-ardwalk');
     }
   }
   // Wind evergreen roping round the real street lamps, beyond the POI centres too.
