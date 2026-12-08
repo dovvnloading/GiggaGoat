@@ -1,4 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import { buildMarketFruitVisuals } from '../world/visual-market-fruit';
 import { BreakableRegistry, DynamicBodyBudget } from '../chaos';
 import { applyExplosion, PhysicsWorld, sub, V } from '../physics';
 import { generateIsland, type ColliderBuild, type IslandData, type PropDescriptor } from '../world';
@@ -47,6 +49,47 @@ describe('finite reactive market scene (LW-106)', () => {
     for (const item of scene.items) {
       expect(physics.bodyData(item.body!.handle)).toMatchObject({ kind: 'prop', owner: item.id, data: 'fruit' });
       expect(Object.values(item.body!.linvel()).every(Number.isFinite)).toBe(true);
+    }
+  });
+
+  it('keeps all six active bodies visible during failed fruit asset requests', async () => {
+    const { scene, physics } = await market();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const visuals = buildMarketFruitVisuals(scene.items, {
+      loadAsset: async () => { throw new Error('asset unavailable'); },
+    });
+    try {
+      expect(scene.disrupt(MARKET_CRATE_ID, V(1, 0, 0), 1, 0)).toBe(true);
+      const batches = visuals.root.children as THREE.InstancedMesh[];
+      expect(batches).toHaveLength(2);
+      const proxies = batches.map(batch => batch.geometry);
+      const assertVisibleBodies = () => {
+        visuals.update(scene.items, V());
+        expect(scene.activeBodies).toBe(6);
+        expect(batches.reduce((count, batch) => count + batch.count, 0)).toBe(6);
+        for (const batch of batches) {
+          expect(batch.visible).toBe(true);
+          const model = batch.name.slice('market-'.length);
+          const items = scene.items.filter(item => item.model === model && item.visible);
+          items.forEach((item, index) => {
+            const matrix = new THREE.Matrix4();
+            batch.getMatrixAt(index, matrix);
+            const position = new THREE.Vector3().setFromMatrixPosition(matrix);
+            expect(position.distanceTo(new THREE.Vector3().copy(item.position))).toBeLessThan(.00001);
+            expect(new THREE.Vector3().setFromMatrixScale(matrix).x).toBeCloseTo(item.radius * 2);
+          });
+        }
+      };
+      assertVisibleBodies();
+      await visuals.ready;
+      expect(warning).toHaveBeenCalledTimes(2);
+      expect(batches.map(batch => batch.geometry)).toEqual(proxies);
+      physics.step(1 / 60);
+      scene.update(physics.time, V(), true, -10);
+      assertVisibleBodies();
+    } finally {
+      visuals.dispose();
+      warning.mockRestore();
     }
   });
 

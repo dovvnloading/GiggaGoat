@@ -53,6 +53,18 @@ function releaseAsset(asset: GLTF): void {
   for (const item of textures) item.dispose();
 }
 
+/** A unit-diameter, palette-matched proxy for fruit whose native art is unavailable. */
+function fruitProxy(model: MarketFruitVisualState['model']): THREE.BufferGeometry {
+  const geometry = new THREE.SphereGeometry(.5, 12, 8);
+  const colour = new THREE.Color(model === 'apple' ? 0xc83732 : 0xef8b24);
+  const colours = new Float32Array(geometry.getAttribute('position').count * 3);
+  for (let i = 0; i < colours.length; i += 3) colour.toArray(colours, i);
+  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 /** Two fixed-capacity instanced draws, including while fruit is in flight. */
 export function buildMarketFruitVisuals(
   initialItems: readonly MarketFruitVisualState[],
@@ -69,6 +81,21 @@ export function buildMarketFruitVisuals(
   const dummy = new THREE.Object3D();
   let disposed = false;
   const models = [...new Set(initialItems.map(item => item.model))];
+  // Bodies can already exist when asset requests are pending. Allocate each
+  // batch once and swap only its geometry when the native art arrives.
+  for (const model of models) {
+    const capacity = initialItems.filter(item => item.model === model).length;
+    const mesh = new THREE.InstancedMesh(fruitProxy(model), material, capacity);
+    mesh.name = 'market-' + model;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.count = 0;
+    batches.set(model, mesh);
+    root.add(mesh);
+  }
+  update(initialItems);
+
   const canLoad = options.loadAsset || typeof document !== 'undefined';
   const ready = Promise.allSettled(canLoad ? models.map(async model => {
     let asset: GLTF | undefined;
@@ -79,15 +106,13 @@ export function buildMarketFruitVisuals(
       if (disposed) return;
       const geometry = marketFruitGeometry(asset);
       if (!geometry) throw new Error('Market fruit has no valid geometry');
-      const capacity = initialItems.filter(item => item.model === model).length;
-      const mesh = new THREE.InstancedMesh(geometry, material, capacity);
-      mesh.name = 'market-' + model;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.count = 0;
-      batches.set(model, mesh);
-      root.add(mesh);
+      const mesh = batches.get(model)!;
+      const proxy = mesh.geometry;
+      mesh.geometry = geometry;
+      mesh.boundingBox = null;
+      mesh.boundingSphere = null;
+      if (mesh.count) mesh.computeBoundingSphere();
+      proxy.dispose();
     } catch (error) {
       if (!disposed) console.warn('Market fruit art unavailable:', model, error);
     } finally {
@@ -95,37 +120,39 @@ export function buildMarketFruitVisuals(
     }
   }) : []).then(() => { root.userData['ready'] = true; });
 
+  function update(items: readonly MarketFruitVisualState[], cameraPosition?: Readonly<Vec3>): void {
+    if (disposed) return;
+    for (const [model, mesh] of batches) {
+      let count = 0;
+      for (const item of items) {
+        if (item.model !== model || !item.visible || count >= mesh.instanceMatrix.count) continue;
+        const p = item.position, q = item.rotation;
+        if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) ||
+          !Number.isFinite(q.x) || !Number.isFinite(q.y) || !Number.isFinite(q.z) ||
+          !Number.isFinite(q.w) || !Number.isFinite(item.radius) || item.radius <= 0) continue;
+        if (cameraPosition) {
+          const dx = p.x - cameraPosition.x, dy = p.y - cameraPosition.y, dz = p.z - cameraPosition.z;
+          // Include the whole fruit envelope plus a small margin: culling
+          // cannot remove a vertex while the shader still gives it opacity.
+          if (dx * dx + dy * dy + dz * dz > (82 + item.radius) ** 2) continue;
+        }
+        dummy.position.copy(p);
+        dummy.quaternion.set(q.x, q.y, q.z, q.w).normalize();
+        dummy.scale.setScalar(item.radius * 2);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(count++, dummy.matrix);
+      }
+      mesh.count = count;
+      mesh.visible = count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (count) mesh.computeBoundingSphere();
+    }
+  }
+
   return {
     root,
     ready,
-    update(items: readonly MarketFruitVisualState[], cameraPosition?: Readonly<Vec3>): void {
-      if (disposed) return;
-      for (const [model, mesh] of batches) {
-        let count = 0;
-        for (const item of items) {
-          if (item.model !== model || !item.visible || count >= mesh.instanceMatrix.count) continue;
-          const p = item.position, q = item.rotation;
-          if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) ||
-            !Number.isFinite(q.x) || !Number.isFinite(q.y) || !Number.isFinite(q.z) ||
-            !Number.isFinite(q.w) || !Number.isFinite(item.radius) || item.radius <= 0) continue;
-          if (cameraPosition) {
-            const dx = p.x - cameraPosition.x, dy = p.y - cameraPosition.y, dz = p.z - cameraPosition.z;
-            // Include the whole fruit envelope plus a small margin: culling
-            // cannot remove a vertex while the shader still gives it opacity.
-            if (dx * dx + dy * dy + dz * dz > (82 + item.radius) ** 2) continue;
-          }
-          dummy.position.copy(p);
-          dummy.quaternion.set(q.x, q.y, q.z, q.w).normalize();
-          dummy.scale.setScalar(item.radius * 2);
-          dummy.updateMatrix();
-          mesh.setMatrixAt(count++, dummy.matrix);
-        }
-        mesh.count = count;
-        mesh.visible = count > 0;
-        mesh.instanceMatrix.needsUpdate = true;
-        if (count) mesh.computeBoundingSphere();
-      }
-    },
+    update,
     dispose(): void {
       if (disposed) return;
       disposed = true;

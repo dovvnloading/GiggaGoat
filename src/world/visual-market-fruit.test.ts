@@ -46,6 +46,41 @@ it('renders six moving fruits in two bounded batches and never invents extra ins
   } finally { visuals.dispose(); visuals.dispose(); }
 });
 
+it('shows radius-matched proxies immediately and retains live instance state when art arrives', async () => {
+  const asset = await load('apple');
+  let resolve!: (value: GLTF) => void;
+  const pending = new Promise<GLTF>(done => { resolve = done; });
+  const items = [fruit('apple', 0), fruit('apple', 1)];
+  const visuals = buildMarketFruitVisuals(items, { loadAsset: () => pending });
+  try {
+    const batch = visuals.root.getObjectByName('market-apple') as THREE.InstancedMesh;
+    const proxy = batch.geometry;
+    const bounds = proxy.boundingBox!.getSize(new THREE.Vector3());
+    expect(bounds.toArray()).toEqual([1, 1, 1]);
+    expect(proxy.getAttribute('color').count).toBe(proxy.getAttribute('position').count);
+    expect(batch.count).toBe(2);
+    const matrix = new THREE.Matrix4();
+    batch.getMatrixAt(0, matrix);
+    expect(new THREE.Vector3().setFromMatrixScale(matrix).x).toBeCloseTo(items[0]!.radius * 2);
+    let disposed = false;
+    proxy.addEventListener('dispose', () => { disposed = true; });
+    items[0]!.position.y = 8;
+    visuals.update([items[0]!]);
+    batch.getMatrixAt(0, matrix);
+    const before = matrix.clone();
+    resolve(asset);
+    await visuals.ready;
+    expect(visuals.root.children).toEqual([batch]);
+    expect(batch.geometry).not.toBe(proxy);
+    expect(disposed).toBe(true);
+    expect(batch.count).toBe(1);
+    expect(batch.visible).toBe(true);
+    batch.getMatrixAt(0, matrix);
+    expect(matrix.equals(before)).toBe(true);
+    expect(batch.boundingSphere).not.toBeNull();
+  } finally { visuals.dispose(); }
+});
+
 it('does not attach late assets after the market view is disposed', async () => {
   let resolve!: (value: GLTF) => void;
   const pending = new Promise<GLTF>(done => { resolve = done; });
