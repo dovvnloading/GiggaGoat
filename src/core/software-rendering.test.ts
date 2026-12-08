@@ -73,6 +73,43 @@ describe('software 3D rendering', () => {
     expect(blended).toBeGreaterThan(20);
   });
 
+  function gradePixel(air: SoftwareAtmosphere, time: number, horizon: number, density: number): number {
+    const frame = new SoftwareFrame(imageData(1, 1));
+    frame.pixels[0] = pixel(60, 110, 45);
+    frame.depth[0] = 1 / 160;
+    air.grade(frame, islandWeather(time), horizon, density);
+    return frame.pixels[0]!;
+  }
+
+  it('refreshes fog density and horizon at unchanged weather time', () => {
+    const air = new SoftwareAtmosphere(), time = 100, horizon = 0xa4d6ed;
+    const high = gradePixel(air, time, horizon, .0016);
+    const low = gradePixel(air, time, horizon, .0032);
+    expect(low).not.toBe(high);
+    expect(low).toBe(gradePixel(new SoftwareAtmosphere(), time, horizon, .0032));
+    const newHorizon = 0xd9a079;
+    const changed = gradePixel(air, time, newHorizon, .0032);
+    expect(changed).not.toBe(low);
+    expect(changed).toBe(gradePixel(new SoftwareAtmosphere(), time, newHorizon, .0032));
+  });
+
+  it('throttles advancing weather but refreshes when the scene freezes', () => {
+    const air = new SoftwareAtmosphere(), horizon = 0xa4d6ed;
+    const initial = gradePixel(air, 100, horizon, .0016);
+    expect(gradePixel(air, 100.1, horizon, .0032)).toBe(initial);
+    expect(gradePixel(air, 100.1, horizon, .0032))
+      .toBe(gradePixel(new SoftwareAtmosphere(), 100.1, horizon, .0032));
+  });
+
+  it('invalidates the fog palette immediately for a graphics preset change', () => {
+    const air = new SoftwareAtmosphere(), horizon = 0xa4d6ed;
+    const initial = gradePixel(air, 100, horizon, .0016);
+    air.invalidateGrade();
+    const changed = gradePixel(air, 100.1, horizon, .0032);
+    expect(changed).not.toBe(initial);
+    expect(changed).toBe(gradePixel(new SoftwareAtmosphere(), 100.1, horizon, .0032));
+  });
+
   it('uses tide and shelf depth to shade the sea without rebuilding its mesh', () => {
     const atlas = new THREE.DataTexture(new Float32Array(9).fill(-1), 3, 3, THREE.RedFormat, THREE.FloatType);
     const level = { value: 0 };
