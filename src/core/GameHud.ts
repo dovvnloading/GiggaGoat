@@ -942,7 +942,8 @@ export class GameHud {
     const activeGig = game.gigs.active;
     const run = activeGig?.status === 'running' ? activeGig : game.pendingGigResult;
     // Enter a little inside the interaction radius to avoid blinking at its edge.
-    const festivalStation = game.atWinterlightStation;
+    const wonderPrompt = game.wonderPrompt;
+    const festivalStation = game.atWinterlightStation || !!wonderPrompt;
     const bleatAtCounter = game.atPostalStop || game.atRecordCounter || game.atPlayground || festivalStation;
     const ride = game.travel?.active;
     this.hotbar.hidden = !!ride;
@@ -1056,14 +1057,14 @@ export class GameHud {
       else delete this.gigCard.dataset.guideFace;
     }
     const header = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' :
-      happening?.source === 'winterlight' ? 'WINTERLIGHT FESTIVAL' :
+      happening?.source === 'winterlight' ? 'WINTERLIGHT FESTIVAL' : happening?.source === 'wonder' ? 'WINTERLIGHT WONDERS' :
       happening?.source === 'playground' ? 'PLAYGROUND' : happening?.source === 'town' ? 'TOWN RUMOURS' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : face ? 'FIELD GUIDE' : 'CURRENT GIG';
     const cardLabel = cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' :
-      happening?.source === 'winterlight' ? 'Winterlight Festival' :
+      happening?.source === 'winterlight' ? 'Winterlight Festival' : happening?.source === 'wonder' ? 'Winterlight Wonders' :
       happening?.source === 'playground' ? 'Free-roam playground' : happening?.source === 'town' ? 'Town rumours' : happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
     if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
     // Festival hints and announcements are whole sentences: they get a second line, not an ellipsis.
-    const festival = header === 'WINTERLIGHT FESTIVAL' && !face;
+    const festival = (header === 'WINTERLIGHT FESTIVAL' || header === 'WINTERLIGHT WONDERS') && !face;
     if (festival !== (this.gigCard.dataset.festival !== undefined)) {
       if (festival) this.gigCard.dataset.festival = '';
       else delete this.gigCard.dataset.festival;
@@ -1076,7 +1077,7 @@ export class GameHud {
       ? waypointBearing(game.goat.torso.translation(), destination.position, cameraYaw)
       : guide && !boardInRange ? guideKey : state.gig.detail);
     const discovery = notice ? notice.heading + '. ' + notice.title + '. ' + notice.detail :
-      happening?.source === 'winterlight' ? happening.title + '. ' + happening.task + '. ' + happening.detail : '';
+      happening?.source === 'winterlight' || happening?.source === 'wonder' ? happening.title + '. ' + happening.task + '. ' + happening.detail : '';
     if (discovery !== this.discoveryStatus.textContent) this.discoveryStatus.textContent = discovery;
     const runningGig = run?.status === 'running' && !game.party.match;
     this.gigCheckbox.hidden = !runningGig;
@@ -1090,7 +1091,7 @@ export class GameHud {
     const town = !boardInRange && !bleatAtCounter && game.townPrompt;
     this.board.hidden = !!cart || !!midway || !(festivalStation || game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
-    const label=festivalStation?'FESTIVE BAA':ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
+    const label=wonderPrompt?wonderPrompt:festivalStation?'FESTIVE BAA':ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
       game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
     if (this.boardCopy.textContent !== label) this.boardCopy.textContent = label;
     // One prompt pill at a time: any interaction prompt (board, mail, ride station,

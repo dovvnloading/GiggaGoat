@@ -31,8 +31,9 @@ import { exhibitView } from './KeepsakeVisuals';
 import './keepsakes.css';
 import { TOWN_SECRETS, type TownId } from './TownSites';
 import { WinterlightUI } from './winterlight-ui';
+import { WonderUI } from './wonder-ui';
 
-type Screen = 'winterlight' | 'town-book' | 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
+type Screen = 'winterlight' | 'wonders' | 'town-book' | 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
   'board' | 'gig-results' | 'party-results' | 'exit-confirm' | 'bindings';
 const CSS = `
 /* Paint each frame as one texture. Fractional desktop scales reveal gaps between CSS border-image tiles. */
@@ -327,6 +328,7 @@ const BINDINGS = {
     { action: 'Open party picker', keyboard: 'P', gamepad: 'Pause → Modes' },
     { action: 'Open field guide', keyboard: 'M', gamepad: 'View / Select' },
     { action: 'Open Winterlight Festival', keyboard: 'N', gamepad: 'Pause → Island' },
+    { action: 'Open Wonder Pouch', keyboard: 'Z', gamepad: 'Pause → Island' },
     { action: 'Pause', keyboard: 'Esc', gamepad: 'Start' },
     { action: 'Performance overlay', keyboard: 'F3', gamepad: '—' },
   ],
@@ -361,6 +363,11 @@ export class GameMenu {
   private winterlightReturn: Screen = 'playing';
   private savedWinterlightRevision = 0;
   private nextWinterlightUpdate = 0;
+  private readonly wonderUI?: WonderUI;
+  private wonderReturn: Screen = 'playing';
+  private savedWonderRevision = 0;
+  private nextWonderUpdate = 0;
+  private wonderCounts = { treats: 0, waiting: 0 };
   private selectedKeepsake: ItemId = 'soda-jumper';
   private selectedRumour: TownId = 'pumpkin';
   private keepsakeAngle = exhibitView(this.selectedKeepsake)[0];
@@ -399,17 +406,7 @@ export class GameMenu {
           this.setScreen('winterlight');
           this.audio?.playMenuCue('ui-confirm');
         } else {
-          // Latch the closing press so holding B / Start cannot activate the
-          // newly revealed menu on its next animation frame.
-          const pad = navigator.getGamepads?.().find(p => p?.connected);
-          this.padAccept = !!pad?.buttons[0]?.pressed;
-          this.padBack = !!pad?.buttons[1]?.pressed;
-          this.padMenu = !!pad?.buttons[9]?.pressed;
-          this.padGuide = !!pad?.buttons[8]?.pressed;
-          this.padDirection = pad?.buttons[13]?.pressed || (pad?.axes[1] ?? 0) > .6 ? 1 :
-            pad?.buttons[12]?.pressed || (pad?.axes[1] ?? 0) < -.6 ? -1 : 0;
-          this.padHorizontal = pad?.buttons[15]?.pressed || (pad?.axes[0] ?? 0) > .65 ? 1 :
-            pad?.buttons[14]?.pressed || (pad?.axes[0] ?? 0) < -.65 ? -1 : 0;
+          this.latchPad();
           this.setScreen(this.winterlightReturn, '[data-action="winterlight"]');
           this.audio?.playMenuCue('ui-back');
         }
@@ -432,6 +429,32 @@ export class GameMenu {
         this.view.applySettings(this.settings);
         this.save(); this.updateWinterlightUI();
       },
+    });
+    if (game.wonders) this.wonderUI = new WonderUI(host, {
+      onOpenChange: open => {
+        if (open) {
+          this.wonderReturn = this.screen;
+          this.setScreen('wonders');
+          this.audio?.playMenuCue('ui-confirm');
+        } else {
+          this.latchPad();
+          this.setScreen(this.wonderReturn, '[data-action="wonders"]');
+        }
+      },
+      onKeep: (wonder, reward) => {
+        if (game.keepWonderGift(wonder, reward)) this.save();
+        this.updateWonderUI();
+      },
+      onUnwrap: treat => {
+        if (game.unwrapWonderTreat(treat)) this.save();
+        this.updateWonderUI();
+      },
+      onWear: aura => {
+        if (game.wonders.equip(aura)) this.save();
+        this.updateWonderUI();
+      },
+      onPouchRequest: () => this.action('wonders'),
+      onCue: cue => this.audio?.playMenuCue(cue === 'click' ? 'ui-click' : cue === 'confirm' ? 'ui-confirm' : 'ui-back'),
     });
     this.root.addEventListener('click', event => {
       const target = event.target as HTMLElement;
@@ -569,7 +592,38 @@ export class GameMenu {
   private save(): void {
     this.savedExplorationRevision = this.game.exploration.revision;
     this.savedWinterlightRevision = this.game.winterlight?.revision ?? 0;
+    this.savedWonderRevision = this.game.wonders?.revision ?? 0;
     saveGame(this.game, this.settings);
+  }
+
+  /** Latch the closing press so holding B / Start cannot activate the
+   * newly revealed menu on its next animation frame. */
+  private latchPad(): void {
+    const pad = navigator.getGamepads?.().find(p => p?.connected);
+    this.padAccept = !!pad?.buttons[0]?.pressed;
+    this.padBack = !!pad?.buttons[1]?.pressed;
+    this.padMenu = !!pad?.buttons[9]?.pressed;
+    this.padGuide = !!pad?.buttons[8]?.pressed;
+    this.padDirection = pad?.buttons[13]?.pressed || (pad?.axes[1] ?? 0) > .6 ? 1 :
+      pad?.buttons[12]?.pressed || (pad?.axes[1] ?? 0) < -.6 ? -1 : 0;
+    this.padHorizontal = pad?.buttons[15]?.pressed || (pad?.axes[0] ?? 0) > .65 ? 1 :
+      pad?.buttons[14]?.pressed || (pad?.axes[0] ?? 0) < -.65 ? -1 : 0;
+  }
+
+  /** The Wonder Pouch opens during free roam while the Christmas festival is on. */
+  private get wondersOpenable(): boolean {
+    return !!this.wonderUI && !!this.game.winterlight?.active && !this.game.party.match && this.game.gigs.active?.status !== 'running';
+  }
+
+  /** Distances need the placed wonders, so they are only measured while the pouch can show them. */
+  private updateWonderUI(withDistances = this.wonderUI?.isOpen ?? false): void {
+    if (!this.wonderUI || !this.game.wonders) return;
+    const snapshot = this.game.wonders.ledger.snapshot();
+    this.wonderCounts = { treats: snapshot.treats.reduce((sum, treat) => sum + treat.count, 0),
+      waiting: snapshot.wonders.filter(wonder => wonder.status === 'waiting').length };
+    const canUse = this.game.winterlightAvailable && !this.game.goat.isRagdoll;
+    this.wonderUI.update({ snapshot, distances: withDistances ? this.game.wonderDistances() : {}, canUse,
+      resting: canUse ? undefined : 'Treats, auras and gifts wait here until you are back out roaming Billy Isle.' });
   }
 
   private updateWinterlightUI(): void {
@@ -642,6 +696,10 @@ export class GameMenu {
   private travelReturn: 'title' | 'pause' = 'title';
   private postReturn: 'travel' | 'playing' = 'travel';
   private action(key: string, mouseClick = false): void {
+    if (key === 'wonders') {
+      if (this.wondersOpenable) { this.updateWonderUI(true); this.wonderUI!.openPouch(); }
+      return;
+    }
     if (key === 'winterlight' && !this.game.party.match && this.game.gigs.active?.status !== 'running' && this.winterlightUI) {
       this.updateWinterlightUI(); this.winterlightUI.open(); return;
     }
@@ -917,7 +975,11 @@ export class GameMenu {
     else this.setScreen('title');
   }
   private onKey(event: KeyboardEvent): void {
-    if (this.winterlightUI?.isOpen) return;
+    if (this.winterlightUI?.isOpen || this.wonderUI?.isOpen) return;
+    if (event.code === 'KeyZ' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey &&
+      (this.screen === 'playing' || this.screen === 'pause') && this.wondersOpenable) {
+      event.preventDefault(); event.stopPropagation(); this.action('wonders'); return;
+    }
     if (event.code === 'KeyN' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey &&
       (this.screen === 'playing' || this.screen === 'pause' || this.screen === 'title') &&
       !this.game.party.match && this.game.gigs.active?.status !== 'running') {
@@ -1147,7 +1209,7 @@ export class GameMenu {
   }
   private interact(): boolean {
     if (this.screen !== 'playing') return false;
-    if (this.game.atWinterlightStation) return false;
+    if (this.game.atWinterlightStation || this.game.wonderPrompt) return false;
     if(this.game.travel?.active){this.game.leaveRide();return true;}
     if(this.game.interactCart?.())return true;
     const prize=this.game.prizes?.booth;
@@ -1223,7 +1285,8 @@ export class GameMenu {
       this.updateWinterlightUI();
     }
     if (festivalRevision !== this.savedWinterlightRevision) this.save();
-    if (this.winterlightUI?.isOpen) return;
+    if (this.wonderUI) this.wonderFrame();
+    if (this.winterlightUI?.isOpen || this.wonderUI?.isOpen) return;
     const pad = navigator.getGamepads?.().find(p => p?.connected);
     if (pad) {
       const buttons = pad.buttons;
@@ -1276,6 +1339,23 @@ export class GameMenu {
       this.savedKeepsakesRevision=revision;
       this.lastSavedTick = this.game.physics.stepCount;
       this.save();
+    }
+  }
+  /** Pouch chip, riddle card, saves, and presenting a freshly solved wonder's gifts. */
+  private wonderFrame(): void {
+    const wonders = this.game.wonders, ui = this.wonderUI!;
+    const revision = wonders.revision;
+    if (performance.now() >= this.nextWonderUpdate || revision !== this.savedWonderRevision) {
+      this.nextWonderUpdate = performance.now() + 250;
+      this.updateWonderUI();
+    }
+    if (revision !== this.savedWonderRevision) this.save();
+    const visible = this.screen === 'playing' && this.game.winterlightAvailable && !this.game.party.match;
+    ui.setHud({ visible, treats: this.wonderCounts.treats, waiting: this.wonderCounts.waiting,
+      riddle: visible ? this.game.wonderRiddle : undefined, gamepad: this.view.input.device === 'gamepad' });
+    if (this.screen === 'playing' && !ui.isOpen && !this.winterlightUI?.isOpen) {
+      const offer = wonders.takeOffer(this.game.physics.time);
+      if (offer) { this.updateWonderUI(); ui.offerGift(offer); }
     }
   }
   private titleBody(): string {
@@ -1651,7 +1731,7 @@ export class GameMenu {
   }
   private screenBody(): string {
     switch (this.screen) {
-      case 'winterlight': return '';
+      case 'winterlight': case 'wonders': return '';
       case 'title': return this.titleBody();
       case 'pause': return pauseBody(this.game, this.settings, this.pauseTab, this.root.dataset.padFocus !== undefined);
       case 'guide': return fieldGuideBody(this.game, this.guideDistrict);
@@ -1684,7 +1764,7 @@ export class GameMenu {
   private render(focus = 'button'): void {
     this.resultLayout?.disconnect();
     this.root.setAttribute('data-screen', this.screen);
-    if (this.screen === 'playing' || this.screen === 'winterlight') { this.root.hidden = true; this.root.style.display='none'; return; }
+    if (this.screen === 'playing' || this.screen === 'winterlight' || this.screen === 'wonders') { this.root.hidden = true; this.root.style.display='none'; return; }
     this.root.hidden = false; this.root.style.display = 'grid';
     const body = this.screenBody();
     const partyResults = this.screen === 'party-results';
@@ -1715,6 +1795,7 @@ export class GameMenu {
   dispose(): void {
     this.save();
     this.winterlightUI?.dispose();
+    this.wonderUI?.dispose();
     this.resultLayout?.disconnect();
     window.removeEventListener('keydown', this.keyHandler, true);
     window.removeEventListener('keyup', this.escapeReleased, true);

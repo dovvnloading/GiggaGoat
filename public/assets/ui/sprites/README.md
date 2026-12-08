@@ -17,4 +17,8 @@ Load the files through a root-safe public-asset URL so they work on GitHub Pages
 
 `button_yellow_normal` (326x136), `button_yellow_hover` (326x144), `button_yellow_pressed` (321x144), `button_purple_normal` (323x126), `button_purple_hover` (317x128), `button_purple_pressed` (319x126), `panel_tall` (540x796), `stat_card` (431x191), `toggle_off` (235x124), `toggle_on` (240x124), `slider` (903x99), `checkbox_empty` (122x124), `checkbox_checked` (122x123), `button_close` (150x151), `button_back` (152x153), `tab_brown` (447x165), `tab_gold_active` (447x174), `tab_purple` (458x165)
 
+## Winterlight Wonders gifts (from 04_wonders_treats, 05_wonders_auras, 06_wonders_decor)
+
+All 256x256, centred on a transparent square: treats `gingerbread-cookie`, `fireworks-crate`, `snow-globe-shaker`, `christmas-crackers`, `sky-lanterns`, `reindeer-whistle`, `wishing-star`; auras `aurora-ribbons`, `snowflake-halo`, `candy-cane-sparks`, `starlight-wake`, `jingle-collar`, `frost-breath`; decor `giant-snow-globe`, `gingerbread-cottage`, `nutcracker-guards`, `ice-reindeer`, `music-box-carousel`, `lantern-arch`, `north-star-beacon`; and `gift-box` and `wonder-pouch` for unopened gifts and the pouch. File names match the reward ids in `src/gameplay/winterlight-wonders.ts`.
+
 License: original art made for Gigga-Goat (CC0).

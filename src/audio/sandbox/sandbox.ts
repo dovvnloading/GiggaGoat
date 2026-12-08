@@ -92,7 +92,8 @@ const groups: readonly { name: string; sounds: readonly SoundId[] }[] = [
   { name: 'Goat verbs', sounds: SOUND_IDS.slice(0, 19) },
   { name: 'Chaos and builds', sounds: SOUND_IDS.slice(19, 31) },
   { name: 'Gigs, party and UI', sounds: SOUND_IDS.slice(31, 44) },
-  { name: 'Island nature', sounds: SOUND_IDS.slice(44) },
+  { name: 'Island nature', sounds: SOUND_IDS.slice(44).filter(id => !id.startsWith('wonder-')) },
+  { name: 'Winterlight Wonders', sounds: SOUND_IDS.filter(id => id.startsWith('wonder-')) },
 ];
 async function play(id: SoundId, spatial = false): Promise<void> {
   if (!await engine.unlock()) { refresh(); return; }

@@ -1,6 +1,9 @@
 import { shopSite } from './SnotShop';
 import { SnowGoats } from './SnowGoats';
 import { WinterlightFestival } from './WinterlightFestival';
+import { WinterlightWonders } from './WinterlightWonders';
+import type { RiddleView } from './wonder-ui-markup';
+import type { TreatId, WonderId, WonderRewardId } from '../gameplay/winterlight-wonders';
 import { RoadsideBreaks } from './RoadsideBreaks';
 import { IslandPost } from './IslandPost';
 import { Keepsakes, placeArtifacts } from './Keepsakes';
@@ -197,6 +200,8 @@ export class Game {
   season: import('../world/island-weather').IslandSeason = 'summer';
   readonly snowGoats: SnowGoats;
   readonly winterlight: WinterlightFestival;
+  /** Ten festive puzzles; each solve offers two gifts and the goat keeps one. */
+  readonly wonders: WinterlightWonders;
   readonly roadsideBreaks: RoadsideBreaks;
   readonly happenings: IslandHappenings;
   readonly prankCounter: ReturnType<typeof shopSite>;
@@ -473,12 +478,14 @@ export class Game {
     this.cart = new MarketCart(physics,island,type => this.sendMaterialAudio({type,position:this.cart.position}),()=>this.cartCargo());
     this.market = new MarketScene(physics, island, colliders, this.budget);
     this.playgrounds = new FreeRoamPlaygrounds(this, options.progress?.playgroundBests);
+    const festiveExclusions = [...this.happenings.sites.map(site => site.position), ...this.town.sites.map(site => site.at),
+      ...this.prizes.sites.map(site => site.at),
+      ...Object.values(this.travel.craft).flatMap(craft => [craft.home, craft.stop]),
+      ...this.playgrounds.sites.flatMap(site => [site.position, ...site.targets, ...site.gates])];
     this.winterlight = new WinterlightFestival(island, options.progress?.winterlight,
-      amount => this.rules.wallet.credit(amount, 'winterlight'),
-      [...this.happenings.sites.map(site => site.position), ...this.town.sites.map(site => site.at),
-        ...this.prizes.sites.map(site => site.at),
-        ...Object.values(this.travel.craft).flatMap(craft => [craft.home, craft.stop]),
-        ...this.playgrounds.sites.flatMap(site => [site.position, ...site.targets, ...site.gates])]);
+      amount => this.rules.wallet.credit(amount, 'winterlight'), festiveExclusions);
+    this.wonders = new WinterlightWonders(island, options.progress?.wonders, () => this.winterlight.layout,
+      festiveExclusions, (x, z) => this.life.plan.navigation.surfaceAt(x, z));
     const town = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
     this.lifeObstacleSources.push({body:this.cart.body,radius:1.55,height:1.35});
     for (const [id, body] of colliders.bodies) {
@@ -965,6 +972,8 @@ export class Game {
 
   private beforeTick(dt: number): void {
     this.winterlight.syncColliders(this.physics, this.winterlight.active && !this.party.match);
+    this.wonders.active = this.winterlight.active;
+    this.wonders.syncColliders(this.physics, !this.party.match);
     this.cart.setAvailable(!this.party.match && this.gigs.active?.status !== 'running');
     const ambientEnabled = this.ambientLifeEnabled;
     this.townFixtures.setEnabled(ambientEnabled);
@@ -1482,6 +1491,11 @@ export class Game {
     } else g.interactions.setReel(0);
     if (commands.bleat) {
       this.sendVisualCue(g, 'bleat');
+      if (player && this.wonders.interact(this.happeningPosition(), g.locomotion.grounded, g.size, this.physics.time,
+        this.winterlightAvailable && !g.isRagdoll)) {
+        g.interactions.bleat();
+        return;
+      }
       if (player && this.winterlight.interact(this.happeningPosition(), this.physics.time,
         this.winterlightAvailable && !g.isRagdoll)) {
         g.interactions.bleat();
@@ -1572,6 +1586,44 @@ export class Game {
     this.playgrounds?.tick(this.happeningPosition());
     if (!rescued) this.winterlight.tick(this.happeningPosition(), g.size, this.physics.time,
       this.winterlightAvailable && !g.isRagdoll);
+    this.wonders.tick(this.happeningPosition(), g.locomotion.grounded, g.size, this.physics.time, this.wonderWish(),
+      !rescued && this.winterlightAvailable && !g.isRagdoll);
+  }
+
+  /** The player's camera-relative movement wish in world space, for wonders that read steering. */
+  private wonderWish(): { x: number; z: number } {
+    const yaw = this.intent.cameraYaw ?? this.goat.locomotion.heading;
+    const mx = Math.max(-1, Math.min(1, this.intent.moveX ?? 0)), mz = Math.max(-1, Math.min(1, this.intent.moveZ ?? 0));
+    const x = Math.sin(yaw) * mz + Math.cos(yaw) * mx, z = -Math.cos(yaw) * mz + Math.sin(yaw) * mx;
+    const length = Math.hypot(x, z);
+    return length > 1 ? { x: x / length, z: z / length } : { x, z };
+  }
+
+  /** The bleat prompt when a Winterlight Wonder would answer it here. */
+  get wonderPrompt(): string | undefined {
+    return this.wonders.prompt(this.happeningPosition(), this.physics.time, this.winterlightAvailable && !this.goat.isRagdoll);
+  }
+
+  /** The Frost Oracle's riddle card, while a riddle is being asked nearby. */
+  get wonderRiddle(): RiddleView | undefined {
+    return this.wonders.riddleCard(this.happeningPosition(), this.physics.time, this.winterlightAvailable && !this.goat.isRagdoll);
+  }
+
+  /** Keep one of a solved wonder's two gifts. The other is gone for good. */
+  keepWonderGift(wonder: WonderId, reward: WonderRewardId): boolean {
+    return this.wonders.choose(wonder, reward, this.physics.time, this.happeningPosition());
+  }
+
+  /** Unwrap a rare treat from the Wonder Pouch: only out on the island while the festival runs. */
+  unwrapWonderTreat(treat: TreatId): boolean {
+    return this.winterlightAvailable && !this.goat.isRagdoll && this.wonders.useTreat(treat, this.physics.time, this.happeningPosition());
+  }
+
+  /** Metres from the goat to each wonder, for the Wonder Pouch. */
+  wonderDistances(): Partial<Record<WonderId, number>> {
+    const feet = this.happeningPosition(), distances: Partial<Record<WonderId, number>> = {};
+    for (const site of this.wonders.layout.sites) distances[site.id] = Math.hypot(site.position.x - feet.x, site.position.z - feet.z);
+    return distances;
   }
 
   get winterlightAvailable(): boolean {
@@ -2025,9 +2077,12 @@ export class Game {
     const feet = this.happeningPosition(), time = this.physics.time;
     // Nearby stations use the interaction footer. Explicit field-guide routes
     // keep the objective card, including while a festive receipt is still live.
+    const wonder = this.winterlightAvailable ? this.wonders.message(feet, time, true) : undefined;
+    if (wonder && this.wonders.engaged(time)) return wonder;
     const festival = this.winterlightAvailable && !this.exploration.destination &&
       this.winterlight.message(feet, time, false);
     if (festival) return festival;
+    if (wonder) return wonder;
     const streetNotice = this.townActivities.notice(time);
     if (streetNotice) return streetNotice;
     const prize=this.ambientLifeEnabled && this.prizes.message;
@@ -2051,6 +2106,7 @@ export class Game {
       gigBodies: this.gigs.saveBodies(), acknowledgedGigAttempt: this.acknowledgedGigAttempt,
       exploration: this.exploration.toJSON(),
       winterlight: this.winterlight.event.toJSON(),
+      wonders: this.wonders.ledger.toJSON(),
       townActivities: this.townActivities.snapshot(),
       keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
     if (this.playgrounds) progress.playgroundBests = this.playgrounds.snapshot();
@@ -2094,6 +2150,7 @@ export class Game {
     this.vfxCueListeners.clear();
     this.materialAudioListeners.clear();
     this.winterlight.dispose(this.physics);
+    this.wonders.dispose(this.physics);
     this.life.dispose();
     this.residentCapsules.dispose();
     this.traffic.dispose();

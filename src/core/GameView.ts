@@ -86,6 +86,7 @@ function protectsWorldShadow(mesh: THREE.Mesh): boolean {
 
 /** All graphics, time sampling, DOM and input live outside the headless Game. */
 import { ToyEffects } from './ToyEffects';
+import { buildWonderVisuals, type WonderVisuals } from './WonderVisuals';
 
 /** Soft additive light column marking a gig objective from a distance. */
 function gigBeaconBeam(color: number): THREE.Mesh {
@@ -101,6 +102,8 @@ export class GameView {
   private readonly winter: WinterVisuals;
   private festivalVisuals?: ReturnType<typeof buildWinterlightVisuals>;
   private readonly stopFestival: () => void;
+  private wonderVisuals?: WonderVisuals;
+  private readonly stopWonders: () => void;
   private readonly reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly atmosphere: IslandAtmosphere;
   private clearFogDensity = .0016;
@@ -253,6 +256,13 @@ export class GameView {
     };
     game.winterlight.listeners.add(celebrate);
     this.stopFestival = () => game.winterlight.listeners.delete(celebrate);
+    const wonderCue = (cue: import('./WinterlightWonders').WonderCue): void => this.wonderVisuals?.cue(cue);
+    game.wonders.listeners.add(wonderCue);
+    // Frost Breath turns the player's own bleats into glittering clouds.
+    const stopBleats = game.onVisualCue(cue => {
+      if (cue.action === 'bleat' && cue.goatId === game.goat.id) this.wonderVisuals?.bleat();
+    });
+    this.stopWonders = () => { game.wonders.listeners.delete(wonderCue); stopBleats(); };
     this.atmosphere = new IslandAtmosphere(game);
     this.scene.add(this.world.group, this.atmosphere.group, this.shadowSilhouettes);
     // The ground stays whole; the lens rides above it instead.
@@ -875,6 +885,7 @@ export class GameView {
   applySettings(settings: GameSettings): void {
     this.nextPausedRender = 0;
     this.game.winterlight.active = isWinterlightActive(new Date(), settings.winterlight ?? 'auto');
+    this.game.wonders.active = this.game.winterlight.active;
     this.game.season = this.game.winterlight.active ? 'winter' : settings.season;
     this.currentSettings = { ...settings };
     this.input.sensitivity = settings.mouseSensitivity;
@@ -1352,6 +1363,15 @@ export class GameView {
     }
     this.festivalVisuals?.update(weather.time, this.game.winterlight.snapshot,
       this.camera.position, festivalActive, this.reducedMotion);
+    if (festivalActive && !this.wonderVisuals) {
+      // Fireworks, parades and passing sleighs voice their own moments through the island mix.
+      this.wonderVisuals = buildWonderVisuals(this.game.island, this.game.wonders, (sound, position, intensity, combo) =>
+        this.audio?.queueCue(combo === undefined ? { sound, position, intensity, size: 1 } : { sound, position, intensity, size: 1, combo }));
+      this.scene.add(this.wonderVisuals.group);
+    }
+    this.wonderVisuals?.update({ time: weather.time, phase: dayPhase, view: this.camera.position, player: playerPosition,
+      heading: goat.locomotion.heading, size: goat.size, grounded: goat.locomotion.grounded,
+      active: festivalActive, reducedMotion: this.reducedMotion });
     const snowfall = this.currentSettings.snowfall === 'off' ? 0 : this.currentSettings.snowfall === 'gentle' ? .3 : 1;
     this.atmosphere.update(weather, this.camera.position, playerPosition, this.currentSettings.graphics === 'low', snowfall);
     if ('isSoftwareRenderer' in this.renderer) {
@@ -1465,6 +1485,8 @@ export class GameView {
     this.winter.dispose();
     this.stopFestival();
     this.festivalVisuals?.dispose();
+    this.stopWonders();
+    this.wonderVisuals?.dispose();
     this.atmosphere.dispose();
     this.toyEffects.dispose();
     this.vehicles.dispose();

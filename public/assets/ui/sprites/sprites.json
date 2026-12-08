@@ -412,5 +412,137 @@
   "w": 311,
   "h": 320,
   "sheet": "standalone"
+ },
+ "wonders/gingerbread-cookie": {
+  "file": "assets/ui/sprites/wonders/gingerbread-cookie.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "04_wonders_treats"
+ },
+ "wonders/fireworks-crate": {
+  "file": "assets/ui/sprites/wonders/fireworks-crate.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "04_wonders_treats"
+ },
+ "wonders/snow-globe-shaker": {
+  "file": "assets/ui/sprites/wonders/snow-globe-shaker.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "04_wonders_treats"
+ },
+ "wonders/christmas-crackers": {
+  "file": "assets/ui/sprites/wonders/christmas-crackers.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "04_wonders_treats"
+ },
+ "wonders/sky-lanterns": {
+  "file": "assets/ui/sprites/wonders/sky-lanterns.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "04_wonders_treats"
+ },
+ "wonders/reindeer-whistle": {
+  "file": "assets/ui/sprites/wonders/reindeer-whistle.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "04_wonders_treats"
+ },
+ "wonders/wishing-star": {
+  "file": "assets/ui/sprites/wonders/wishing-star.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "04_wonders_treats"
+ },
+ "wonders/gift-box": {
+  "file": "assets/ui/sprites/wonders/gift-box.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "04_wonders_treats"
+ },
+ "wonders/aurora-ribbons": {
+  "file": "assets/ui/sprites/wonders/aurora-ribbons.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "05_wonders_auras"
+ },
+ "wonders/snowflake-halo": {
+  "file": "assets/ui/sprites/wonders/snowflake-halo.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "05_wonders_auras"
+ },
+ "wonders/candy-cane-sparks": {
+  "file": "assets/ui/sprites/wonders/candy-cane-sparks.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "05_wonders_auras"
+ },
+ "wonders/starlight-wake": {
+  "file": "assets/ui/sprites/wonders/starlight-wake.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "05_wonders_auras"
+ },
+ "wonders/jingle-collar": {
+  "file": "assets/ui/sprites/wonders/jingle-collar.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "05_wonders_auras"
+ },
+ "wonders/frost-breath": {
+  "file": "assets/ui/sprites/wonders/frost-breath.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "05_wonders_auras"
+ },
+ "wonders/giant-snow-globe": {
+  "file": "assets/ui/sprites/wonders/giant-snow-globe.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "06_wonders_decor"
+ },
+ "wonders/gingerbread-cottage": {
+  "file": "assets/ui/sprites/wonders/gingerbread-cottage.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "06_wonders_decor"
+ },
+ "wonders/nutcracker-guards": {
+  "file": "assets/ui/sprites/wonders/nutcracker-guards.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "06_wonders_decor"
+ },
+ "wonders/ice-reindeer": {
+  "file": "assets/ui/sprites/wonders/ice-reindeer.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "06_wonders_decor"
+ },
+ "wonders/music-box-carousel": {
+  "file": "assets/ui/sprites/wonders/music-box-carousel.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "06_wonders_decor"
+ },
+ "wonders/lantern-arch": {
+  "file": "assets/ui/sprites/wonders/lantern-arch.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "06_wonders_decor"
+ },
+ "wonders/north-star-beacon": {
+  "file": "assets/ui/sprites/wonders/north-star-beacon.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "06_wonders_decor"
+ },
+ "wonders/wonder-pouch": {
+  "file": "assets/ui/sprites/wonders/wonder-pouch.png",
+  "w": 256,
+  "h": 256,
+  "sheet": "06_wonders_decor"
  }
 }

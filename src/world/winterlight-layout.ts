@@ -15,7 +15,7 @@ export const WINTERLIGHT_SNOWGOAT_BALLS = [
 ] as const;
 export const WINTERLIGHT_TREE_TRUNK = { radius: .52, height: 2.5 } as const;
 
-function distanceFromBox(point: Vec2, transform: Transform, size: Vec3): number {
+export function distanceFromBox(point: Vec2, transform: Transform, size: Vec3): number {
   const dx = point.x - transform.position.x, dz = point.z - transform.position.z;
   const c = Math.cos(transform.rotationY), s = Math.sin(transform.rotationY);
   return Math.hypot(Math.max(0, Math.abs(c * dx - s * dz) - size.x / 2),

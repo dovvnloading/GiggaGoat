@@ -111,9 +111,13 @@
 }
 /* A party round offers one exit: span the row instead of leaving half the desk empty. */
 .gg-pause-round > .gg-choice { grid-column: 1/-1; }
-.gg-choice:nth-child(3) { grid-column: 1/-1; display: flex; align-items: center; justify-content: center; gap: 8px; padding-block: 0; border-block-width: 4px; }
-.gg-choice:nth-child(3) .gg-choice-sticker { width: 34px; height: 34px; }
-.gg-choice:nth-child(3)>span { display: flex; align-items: baseline; align-self: center; gap: 8px; }
+.gg-choice:nth-child(n+3) { grid-column: 1/-1; display: flex; align-items: center; justify-content: center; gap: 8px; padding-block: 0; border-block-width: 4px; }
+.gg-choice:nth-child(n+3) .gg-choice-sticker { width: 34px; height: 34px; }
+.gg-choice:nth-child(n+3)>span { display: flex; align-items: baseline; align-self: center; gap: 8px; min-width: 0; }
+/* A fourth choice shares the slim bottom row: two half bars, titles only. */
+.gg-choice:nth-child(3):not(:last-child), .gg-choice:nth-child(4) { grid-column: auto; }
+.gg-choice:nth-child(3):not(:last-child) small, .gg-choice:nth-child(4) small { display: none; }
+.gg-choice:nth-child(3):not(:last-child) strong, .gg-choice:nth-child(4) strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gg-choice>span { display: grid; align-content: start; align-self: start; min-width: 0; gap: 2px; }
 .gg-choice-sticker { --sticker-size: clamp(60px,9vh,84px); display: block; width: var(--sticker-size); height: var(--sticker-size); object-fit: contain; }
 .gg-choice i.gg-choice-sticker { background: var(--pause-icons) 0 0 / 200% 200% no-repeat; }

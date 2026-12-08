@@ -24,31 +24,31 @@ export interface WinterlightVisuals {
 }
 
 type P = readonly [number, number, number];
-const PALETTE = {
+export const PALETTE = {
   pine: 0x1f5b43, pineLight: 0x3f8b5d, pineDark: 0x163b2f, wire: 0x1b3326,
   red: 0xc0303f, redLight: 0xe8505b, gold: 0xf4c55c, goldDeep: 0xc58e2e, ivory: 0xfff1d8,
   snow: 0xf3f9ff, snowShade: 0xc2d8ea, ice: 0xe2f4ff, purple: 0x684394,
   timber: 0x7b4f37, bark: 0x5a3a29, iron: 0x2e3b40, coal: 0x2a2e35,
   horn: 0xeadbbb, hornRidge: 0xd3bd94, earPink: 0xf0b6ba,
 } as const;
-const WARM_BULBS = [0xffd38a, 0xffe6b8, 0xffc46e] as const;
-const MERRY_BULBS = [0xff5a64, 0xffd166, 0x63dd8f, 0x74c0ff, 0xff9f45, 0xc9a0ff] as const;
-const BAUBLES = [0xd8344a, 0xf2c14e, 0xa9d3f0, 0x8d5cc6, 0xf4f1ea] as const;
+export const WARM_BULBS = [0xffd38a, 0xffe6b8, 0xffc46e] as const;
+export const MERRY_BULBS = [0xff5a64, 0xffd166, 0x63dd8f, 0x74c0ff, 0xff9f45, 0xc9a0ff] as const;
+export const BAUBLES = [0xd8344a, 0xf2c14e, 0xa9d3f0, 0x8d5cc6, 0xf4f1ea] as const;
 const TOWNS = new Set<PoiId>(['hoofington', 'downtown-bleatsville', 'baa-ardwalk']);
 
-const hash01 = (n: number): number => {
+export const hash01 = (n: number): number => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
 const mixFrom = new THREE.Color(), mixTo = new THREE.Color();
-function mix(a: number, b: number, t: number): number {
+export function mix(a: number, b: number, t: number): number {
   return mixFrom.setHex(a).lerp(mixTo.setHex(b), THREE.MathUtils.clamp(t, 0, 1)).getHex();
 }
 
-type Shade = number | ((point: THREE.Vector3, index: number) => number);
+export type Shade = number | ((point: THREE.Vector3, index: number) => number);
 
 /** One merged, vertex-painted draw. Each primitive may carry night glow for bulbs and glass. */
-function kit() {
+export function kit() {
   const parts: THREE.BufferGeometry[] = [];
   const point = new THREE.Vector3(), colour = new THREE.Color();
   function paint(geometry: THREE.BufferGeometry, shade: Shade, glow = 0): void {
@@ -115,10 +115,10 @@ function kit() {
   }
   return { paint, add, box, oval, cylinder, rod, tube, adopt, merged, finish, count: () => parts.length };
 }
-type Kit = ReturnType<typeof kit>;
+export type Kit = ReturnType<typeof kit>;
 
 /** A polyline tube with parallel-transport frames, so wires never twist or pinch at corners. */
-function tubeGeometry(points: readonly THREE.Vector3[], radius: number | ((t: number) => number),
+export function tubeGeometry(points: readonly THREE.Vector3[], radius: number | ((t: number) => number),
   sides: number): THREE.BufferGeometry | null {
   const count = points.length;
   if (count < 2) return null;
@@ -163,11 +163,11 @@ function tubeGeometry(points: readonly THREE.Vector3[], radius: number | ((t: nu
 }
 
 /** A small, slightly elongated festoon bulb. */
-const bulbGeometry = (radius: number, fine = false): THREE.BufferGeometry =>
+export const bulbGeometry = (radius: number, fine = false): THREE.BufferGeometry =>
   new THREE.SphereGeometry(radius, fine ? 7 : 5, fine ? 5 : 4).scale(1, 1.3, 1);
 
 /** A faceted, double-pyramid star: crisp from the front and still solid edge-on. */
-function starGeometry(radius: number, depth: number, inner = .46): THREE.BufferGeometry {
+export function starGeometry(radius: number, depth: number, inner = .46): THREE.BufferGeometry {
   const rim: THREE.Vector3[] = [];
   for (let i = 0; i < 10; i++) {
     const angle = Math.PI / 2 + i * Math.PI / 5, r = radius * (i % 2 ? inner : 1);
@@ -184,7 +184,7 @@ function starGeometry(radius: number, depth: number, inner = .46): THREE.BufferG
   return geometry;
 }
 
-function bowParts(k: Kit, x: number, y: number, z: number, size: number, colour: number): void {
+export function bowParts(k: Kit, x: number, y: number, z: number, size: number, colour: number): void {
   for (const side of [-1, 1]) {
     k.add(new THREE.TorusGeometry(size * .27, size * .08, 3, 8).scale(1.35, .8, .6).rotateZ(side * .45),
       colour, x + side * size * .29, y + size * .06, z);
@@ -195,7 +195,7 @@ function bowParts(k: Kit, x: number, y: number, z: number, size: number, colour:
 }
 
 /** An evergreen door wreath facing +Z, with berries and a ribbon bow, centred on its ring. */
-function wreathGeometry(radius: number, seed: number): THREE.BufferGeometry {
+export function wreathGeometry(radius: number, seed: number): THREE.BufferGeometry {
   const k = kit(), body = new THREE.TorusGeometry(radius, radius * .3, 5, 16), p = body.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(y, x);
@@ -213,11 +213,11 @@ function wreathGeometry(radius: number, seed: number): THREE.BufferGeometry {
   return k.merged('wreath');
 }
 
-interface LightOptions {
+export interface LightOptions {
   palette?: readonly number[]; seed?: number; spacing?: number; sag?: number; bulb?: number; glow?: number;
 }
 /** Clip a light string to a real edge: short scallops between clips, a bulb under each one. */
-function lightString(k: Kit, path: readonly THREE.Vector3[], o: LightOptions = {}): void {
+export function lightString(k: Kit, path: readonly THREE.Vector3[], o: LightOptions = {}): void {
   const spacing = o.spacing ?? .55, sag = o.sag ?? .09, bulb = o.bulb ?? .062, palette = o.palette ?? MERRY_BULBS;
   const lengths = [0];
   for (let i = 1; i < path.length; i++) lengths.push(lengths[i - 1]! + path[i]!.distanceTo(path[i - 1]!));
@@ -245,7 +245,7 @@ function lightString(k: Kit, path: readonly THREE.Vector3[], o: LightOptions = {
 }
 
 /** Uneven icicles hanging from just under a level eave. */
-function icicles(k: Kit, path: readonly THREE.Vector3[], seed: number, spacing = .3): void {
+export function icicles(k: Kit, path: readonly THREE.Vector3[], seed: number, spacing = .3): void {
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1]!, b = path[i]!, count = Math.max(1, Math.floor(a.distanceTo(b) / spacing));
     for (let j = 0; j < count; j++) {
@@ -257,7 +257,7 @@ function icicles(k: Kit, path: readonly THREE.Vector3[], seed: number, spacing =
   }
 }
 
-function gift(k: Kit, x: number, y: number, z: number, w: number, h: number, d: number,
+export function gift(k: Kit, x: number, y: number, z: number, w: number, h: number, d: number,
   colour: number, ribbon: number, yaw: number): void {
   const g = kit();
   g.box(0, h * .43, 0, w, h * .86, d, colour);
@@ -269,7 +269,7 @@ function gift(k: Kit, x: number, y: number, z: number, w: number, h: number, d: 
 }
 
 /** A candy cane with true helical stripes; the hook turns toward local +X before yaw. */
-function candyCane(k: Kit, x: number, y: number, z: number, height: number, yaw: number): void {
+export function candyCane(k: Kit, x: number, y: number, z: number, height: number, yaw: number): void {
   const radius = height * .042, hook = height * .16, stem = height - hook, points: THREE.Vector3[] = [];
   for (let i = 0; i <= 8; i++) points.push(new THREE.Vector3(0, stem * i / 8, 0));
   for (let i = 1; i <= 10; i++) {
@@ -286,7 +286,7 @@ function candyCane(k: Kit, x: number, y: number, z: number, height: number, yaw:
   k.add(new THREE.SphereGeometry(radius, 8, 5), PALETTE.ivory, x + end.x, y + end.y, z + end.z);
 }
 
-function lantern(k: Kit, x: number, y: number, z: number, size = 1): void {
+export function lantern(k: Kit, x: number, y: number, z: number, size = 1): void {
   const s = size;
   k.cylinder(x, y + .05 * s, z, .2 * s, .24 * s, .1 * s, PALETTE.iron, 6);
   k.cylinder(x, y + .37 * s, z, .17 * s, .17 * s, .54 * s, 0xffd58b, 6, .9);
@@ -299,7 +299,7 @@ function lantern(k: Kit, x: number, y: number, z: number, size = 1): void {
   k.oval(x, y + .8 * s, z, .42 * s, .07 * s, .42 * s, PALETTE.snow);
 }
 
-function snowBall(k: Kit, x: number, y: number, z: number, radius: number, squash = 1, seed = 0,
+export function snowBall(k: Kit, x: number, y: number, z: number, radius: number, squash = 1, seed = 0,
   width = 30, height = 20): void {
   const geometry = new THREE.SphereGeometry(radius, width, height), p = geometry.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
@@ -313,7 +313,7 @@ function snowBall(k: Kit, x: number, y: number, z: number, radius: number, squas
 }
 
 /** A soft snow drift: a wobbly ring mound, or a full patch when inner is zero. */
-function snowDrift(k: Kit, inner: number, outer: number, height: number, seed: number, segments = 44): void {
+export function snowDrift(k: Kit, inner: number, outer: number, height: number, seed: number, segments = 44): void {
   const rows = 4, positions: number[] = [], index: number[] = [];
   for (let r = 0; r <= rows; r++) for (let j = 0; j <= segments; j++) {
     const u = r / rows, a = j / segments * Math.PI * 2;
@@ -333,7 +333,7 @@ function snowDrift(k: Kit, inner: number, outer: number, height: number, seed: n
   k.paint(geometry, q => mix(PALETTE.snowShade, PALETTE.snow, .35 + q.y / Math.max(.01, height) * .9));
 }
 
-interface TreeStyle {
+export interface TreeStyle {
   height: number; radius: number; base: number; tips: readonly number[]; seed: number;
   bulb: number; bauble: number; sag: number; palette: readonly number[]; topper?: number;
 }
@@ -344,7 +344,7 @@ const BOUGH_RINGS = [0, .25, .5, .75, .9, 1] as const;
 /** Evergreen tiers whose boughs end in sharp, drooping points, so each hem reads as a
  * serrated star rather than pleated cloth. Snow caps only the bough points; lights drape
  * from point to point and baubles hang beneath alternate points. */
-function evergreen(k: Kit, o: TreeStyle): void {
+export function evergreen(k: Kit, o: TreeStyle): void {
   const tiers = o.tips.length, rows = BOUGH_RINGS.length - 1, span = o.height - o.base;
   for (let tier = 0; tier < tiers; tier++) {
     const f = tier / tiers, tips = o.tips[tier]!, columns = tips * 4, twist = tier * .55 + o.seed % 7;
@@ -410,13 +410,13 @@ function evergreen(k: Kit, o: TreeStyle): void {
   }
 }
 
-function signBoard(k: Kit, width: number, y: number, z: number): void {
+export function signBoard(k: Kit, width: number, y: number, z: number): void {
   for (const x of [-width * .4, width * .4]) k.box(x, (y + .1) / 2 - .05, z - .04, .12, y + .1, .12, PALETTE.timber);
   k.box(0, y, z, width + .14, .7, .12, PALETTE.goldDeep);
   k.box(0, y, z + .065, width, .58, .04, PALETTE.purple);
   k.oval(0, y + .37, z, width + .3, .14, .26, PALETTE.snow, 0, true);
 }
-function signLabel(text: string, width: number, y: number, z: number,
+export function signLabel(text: string, width: number, y: number, z: number,
   resources: Set<THREE.Texture | THREE.Material>, geometries: Set<THREE.BufferGeometry>): THREE.Mesh | undefined {
   if (typeof document === 'undefined') return;
   // The canvas keeps the panel's own proportions, so the lettering is never stretched.
@@ -819,7 +819,7 @@ function snowWorkshop(material: THREE.Material): THREE.Mesh {
   return k.finish('winterlight-empty-snow-workshop', material);
 }
 
-function paintedMaterial(clock: { value: number }, light: { value: number }): THREE.MeshLambertMaterial {
+export function paintedMaterial(clock: { value: number }, light: { value: number }): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   material.customProgramCacheKey = () => 'winterlight-painted-lanterns-v1';
   material.onBeforeCompile = shader => {
