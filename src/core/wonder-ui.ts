@@ -314,7 +314,8 @@ export class WonderUI {
       this.lastPadBack = back;
       this.lastPadDirection = direction;
     }
-    if (this.mode !== 'closed') this.padFrame = requestAnimationFrame(this.pollPad);
+    // A press above may have closed the dialog.
+    if (this.isOpen) this.padFrame = requestAnimationFrame(this.pollPad);
   };
 
   dispose(): void {

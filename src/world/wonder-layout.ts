@@ -1,6 +1,6 @@
 import { WONDERS, generateHollyMaze, SLALOM, CATCH, CHASE, HERD, DOCK_SIZE, BEAM_SIZE,
   type HollyMaze, type WonderDefinition, type WonderId } from '../gameplay/winterlight-wonders';
-import { biomeAt, riverAt, terrainFaceHeight } from './terrain';
+import { biomeAt, riverAt, segmentProjection, terrainFaceHeight } from './terrain';
 import { gigBoardPosition } from './gig-board-sites';
 import { hashString } from './random';
 import { distanceFromBox, winterlightGround, type WinterlightLayout } from './winterlight-layout';
@@ -42,7 +42,7 @@ export function wonderBlockers(island: IslandData, centre: Vec2, reach: number):
     Math.abs(t.position.x - centre.x) < reach + Math.hypot(s.x, s.z) && Math.abs(t.position.z - centre.z) < reach + Math.hypot(s.x, s.z);
   return [
     ...island.props.filter(p => !SOFT.has(p.kind) && near(p.transform, p.size)).map(p => ({ transform: p.transform, size: p.size })),
-    ...island.colliders.filter(c => c.shape !== 'heightfield' && near(c.transform, c.size)).map(c => ({ transform: c.transform, size: c.size })),
+    ...island.colliders.flatMap(c => c.shape !== 'heightfield' && near(c.transform, c.size) ? [{ transform: c.transform, size: c.size }] : []),
   ];
 }
 
@@ -89,47 +89,99 @@ function flatness(island: IslandData, centre: Vec2, yaw: number, half: number): 
   return high - low;
 }
 
-/** Lay a gate course straight down the mountain from the start hut. */
-export function slalomCourse(island: IslandData, start: Vec3): { gates: SlalomGate[]; length: number; yaw: number } | undefined {
+/** A strip of road, street or pavement, widened by the clearance a gate pole keeps from it. */
+interface Lane { a: Vec2; b: Vec2; half: number }
+function routeLanes(island: IslandData, centre: Vec2, reach: number): Lane[] {
+  const scale = island.size / 600, lanes: Lane[] = [];
+  const add = (a: Vec2, b: Vec2, half: number): void => {
+    if (Math.min(a.x, b.x) - half > centre.x + reach || Math.max(a.x, b.x) + half < centre.x - reach ||
+      Math.min(a.z, b.z) - half > centre.z + reach || Math.max(a.z, b.z) + half < centre.z - reach) return;
+    lanes.push({ a, b, half });
+  };
+  for (const road of [...island.roads, ...(island.localStreets ?? []), ...(island.streets ?? [])]) {
+    for (let i = 1; i < road.points.length; i++) add(road.points[i - 1]!, road.points[i]!, road.width / 2 + .5 * scale);
+  }
+  for (const street of island.streets ?? []) for (const walk of street.walks) add(walk.from, walk.to, walk.width / 2 + .3 * scale);
+  return lanes;
+}
+
+/** A gate stands on the slope itself: both poles on open, dry ground and level with each
+ * other, clear of every road and pavement, and the run through it no steeper than a goat can take at speed. */
+function gateGround(island: IslandData, blockers: readonly Blocker[], lanes: readonly Lane[], x: number, z: number,
+  heading: number): number | undefined {
+  const scale = island.size / 600, half = SLALOM.width / 2 * scale;
+  const lx = Math.cos(heading), lz = -Math.sin(heading), heights: number[] = [];
+  for (const side of [-1, 0, 1]) {
+    const px = x + lx * half * side, pz = z + lz * half * side;
+    if (!wonderOpenGround(island, blockers, px, pz, .55)) return;
+    heights.push(terrainFaceHeight(island, px, pz));
+  }
+  if (Math.abs(heights[0]! - heights[2]!) > .8 * scale) return;
+  const fx = Math.sin(heading) * 2 * scale, fz = Math.cos(heading) * 2 * scale;
+  if (Math.abs(terrainFaceHeight(island, x + fx, z + fz) - terrainFaceHeight(island, x - fx, z - fz)) > 2.6 * scale) return;
+  // Candy canes never stand in a road, a street or on a pavement.
+  for (const side of [-1, 1]) {
+    const pole = { x: x + lx * half * side, z: z + lz * half * side };
+    if (lanes.some(lane => segmentProjection(pole, lane.a, lane.b).distance < lane.half)) return;
+  }
+  // The rigid gate sits on its lower pole, so neither candy cane floats.
+  return Math.min(...heights);
+}
+
+const angleBetween = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+/** Course turns tried at each gate (radians), straight on first. */
+const SLALOM_TURNS = [0, -.25, .25, -.5, .5, -.8, .8] as const;
+
+/** Lay a gate course down the hill from the start hut. Each gate takes the most downhill open
+ * spot ahead, turning to skirt trees, rocks and water, but the run never doubles back. */
+export function slalomCourse(island: IslandData, start: Vec3,
+  blockers: readonly Blocker[] = wonderBlockers(island, start, (SLALOM.gates + 1) * SLALOM.spacing * island.size / 600)):
+  { gates: SlalomGate[]; length: number; yaw: number } | undefined {
   const scale = island.size / 600;
-  let best = 0, bestDrop = -Infinity;
+  const lanes = routeLanes(island, start, ((SLALOM.gates + 1) * SLALOM.spacing + SLALOM.width) * scale);
+  let fallLine = 0, bestDrop = -Infinity;
   for (let i = 0; i < 24; i++) {
     const a = i / 24 * Math.PI * 2;
-    const drop = start.y - terrainFaceHeight(island, start.x + Math.sin(a) * 10 * scale, start.z + Math.cos(a) * 10 * scale);
-    if (drop > bestDrop) { bestDrop = drop; best = a; }
+    const drop = start.y - terrainFaceHeight(island, start.x + Math.sin(a) * 24 * scale, start.z + Math.cos(a) * 24 * scale);
+    if (drop > bestDrop) { bestDrop = drop; fallLine = a; }
   }
-  if (bestDrop < 1.2 * scale) return;
-  let heading = best, previous: Vec3 = start, length = 0;
+  if (bestDrop < .6 * scale) return;
+  let heading = fallLine, previous: Vec3 = start, length = 0;
   const gates: SlalomGate[] = [];
   for (let g = 0; g < SLALOM.gates; g++) {
-    // Re-aim at the local fall line, but never swing more than a quarter turn from the course.
-    let fall = heading, fallDrop = -Infinity;
-    for (let i = -4; i <= 4; i++) {
-      const a = heading + i * .14;
-      const drop = previous.y - terrainFaceHeight(island, previous.x + Math.sin(a) * 8 * scale, previous.z + Math.cos(a) * 8 * scale);
-      if (drop > fallDrop) { fallDrop = drop; fall = a; }
-    }
-    heading = heading * .5 + fall * .5;
     const sway = (g % 2 ? 1 : -1) * SLALOM.sway * scale;
-    let placed: Vec3 | undefined;
-    for (const nudge of [0, -1.6, 1.6, -3.2, 3.2]) {
-      const x = previous.x + Math.sin(heading) * SLALOM.spacing * scale + Math.cos(heading) * (sway + nudge * scale);
-      const z = previous.z + Math.cos(heading) * SLALOM.spacing * scale - Math.sin(heading) * (sway + nudge * scale);
-      const y = winterlightGround(island, { x, z }, SLALOM.width / 2 * scale);
-      if (y !== undefined) { placed = { x, y, z }; break; }
+    let pick: { position: Vec3; yaw: number; score: number } | undefined;
+    for (const turn of SLALOM_TURNS) {
+      const yaw = heading + turn;
+      if (Math.abs(angleBetween(yaw, fallLine)) > 1.9) continue;
+      for (const nudge of [0, -1.6, 1.6, -3.2, 3.2]) {
+        const x = previous.x + Math.sin(yaw) * SLALOM.spacing * scale + Math.cos(yaw) * (sway + nudge * scale);
+        const z = previous.z + Math.cos(yaw) * SLALOM.spacing * scale - Math.sin(yaw) * (sway + nudge * scale);
+        // Keep the run clear of its own start hut and earlier gates.
+        if ([start, ...gates.map(gate => gate.position)].some(p => Math.hypot(p.x - x, p.z - z) < 7 * scale)) continue;
+        const y = gateGround(island, blockers, lanes, x, z, yaw);
+        if (y === undefined) continue;
+        const score = (previous.y - y) / scale - Math.abs(turn) * 1.5 - Math.abs(nudge) * .2;
+        if (!pick || score > pick.score) pick = { position: { x, y, z }, yaw, score };
+      }
     }
-    if (!placed) break;
-    length += Math.hypot(placed.x - previous.x, placed.z - previous.z);
-    gates.push({ position: placed, yaw: heading });
-    previous = placed;
+    if (!pick) break;
+    length += Math.hypot(pick.position.x - previous.x, pick.position.z - previous.z);
+    gates.push({ position: pick.position, yaw: pick.yaw });
+    heading = pick.yaw; previous = pick.position;
   }
-  if (gates.length < 6) return;
-  return { gates, length: length / scale, yaw: best };
+  // A real run: most of the gates, and the finish clearly below the start hut.
+  if (gates.length < 7 || start.y - gates[gates.length - 1]!.position.y < 1.5 * scale) return;
+  return { gates, length: length / scale, yaw: fallLine };
 }
 
 const FOOTPRINT: Record<WonderDefinition['kind'], number> = {
   maze: 0, bells: 6.1, chase: 3.7, herd: 7.4, catch: 2.4, sokoban: 0, slalom: 2.8, lights: 5.7, riddle: 6.1, mirrors: 7.2,
 };
+const UNBUILDABLE: readonly string[] = ['ocean', 'freshwater', 'cliff'];
+/** How far past its district's edge each kind may look for room (local metres). The maze is
+ * big, and the lighthouse headland is steep rock, so the mirror floor walks inland to the meadow. */
+const SEARCH_REACH: Partial<Record<WonderDefinition['kind'], number>> = { maze: 110, mirrors: 100 };
 const ARENA: Partial<Record<WonderDefinition['kind'], number>> = { chase: CHASE.arena, herd: HERD.arena, catch: CATCH.radius + 1.2 };
 /** How far from the district centre each wonder hopes to stand (local metres, rotated by its hash). */
 const REACH: Record<WonderId, number> = {
@@ -175,7 +227,7 @@ function placeOne(island: IslandData, definition: WonderDefinition, reserved: Re
     : definition.kind === 'sokoban'
       ? WONDER_GEOMETRY.dockCells.map(c => ({ dockCell: c, radius: Math.hypot(DOCK_SIZE * c / 2 + 1.3, DOCK_SIZE * c / 2 - .2) + .9 }))
       : [{ radius: FOOTPRINT[definition.kind] }];
-  const limit = poi.radius / scale + (definition.kind === 'maze' ? 110 : 70);
+  const limit = poi.radius / scale + (SEARCH_REACH[definition.kind] ?? 70);
   const candidates: Array<Vec2 & { score: number }> = [];
   for (let r = 0; r <= limit; r += 2.5) {
     const count = Math.max(1, Math.ceil(r * 1.6));
@@ -193,8 +245,14 @@ function placeOne(island: IslandData, definition: WonderDefinition, reserved: Re
     let checked = 0;
     for (const point of candidates) {
       if (reserved.some(p => Math.hypot(p.x - point.x, p.z - point.z) < p.radius + radius + 2 * scale)) continue;
-      // Bound the work on hilly, crowded districts: the best few hundred safe spots are plenty.
-      if (++checked > 900) break;
+      // Sea, water and cliff are never a site, so they do not use up the search budget below.
+      if (terrainFaceHeight(island, point.x, point.z) < island.seaLevel + .8 * scale ||
+        UNBUILDABLE.includes(biomeAt(island, point.x, point.z))) continue;
+      // A wonder belongs to its own district: never nearer another district's edge.
+      const own = Math.hypot(poi.center.x - point.x, poi.center.z - point.z) - poi.radius;
+      if (island.pois.some(p => p !== poi && Math.hypot(p.center.x - point.x, p.center.z - point.z) - p.radius < own)) continue;
+      // Bound the work on hilly, crowded districts: the best thousand or so dry spots are plenty.
+      if (++checked > 1500) break;
       const y = winterlightGround(island, point, radius);
       if (y === undefined) continue;
       const position = { x: point.x, y, z: point.z };

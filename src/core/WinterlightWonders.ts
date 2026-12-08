@@ -183,7 +183,7 @@ export class MazeGame extends WonderGame {
     }
     if (this.near(input.feet, 4)) return this.message0('Walk in through the wreath', this.site.goal);
   }
-  solids(): SolidSpec[] {
+  override solids(): SolidSpec[] {
     const half = this.maze.size / 2, t = .5;
     return this.maze.walls.map((w, i) => {
       const x0 = (w.x0 - half) * this.cell, z0 = (w.y0 - half) * this.cell, x1 = (w.x1 - half) * this.cell, z1 = (w.y1 - half) * this.cell;
