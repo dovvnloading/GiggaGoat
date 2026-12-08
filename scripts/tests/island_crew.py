@@ -96,7 +96,7 @@ def visit_crew(page, evidence):
                   const forecast=measure(), parts=[];
                   // Diagnose the real loaded scene without drawing a different
                   // frame or changing the production gate. Restore every root.
-                  for(const root of [...v.world.group.children,v.festivalVisuals?.group]) {
+                  for(const root of [...v.world.group.children,v.festivalVisuals?.group,v.wonderVisuals?.group]) {
                     if(!root?.visible || root.isLight) continue;
                     root.visible=false;
                     try {

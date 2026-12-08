@@ -36,6 +36,8 @@ export interface WonderFrame {
 export interface WonderVisuals {
   group: THREE.Group;
   update(frame: WonderFrame): void;
+  /** Fit the sets to the frame's scenery allowance (1 = full reach, .5 = the tightest step). */
+  updateCulling(view: Vec3, detailScale?: number): void;
   cue(cue: WonderCue): void;
   bleat(): void;
   dispose(): void;
@@ -1083,7 +1085,7 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
   };
 
   /* ───────────── The frame ───────────── */
-  let lastTime = -1, darkness = 0, visibleDecor = '';
+  let lastTime = -1, darkness = 0, visibleDecor = '', allowance = 1;
   function update(frame: WonderFrame): void {
     group.visible = frame.active;
     if (!frame.active) { if (lastTime >= 0) effects.clear(); lastTime = -1; return; }
@@ -1094,11 +1096,8 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     glow.value = .25 + .8 * darkness; litGlow.value = 1.15 + .9 * darkness;
     shaft.opacity = .35 + .5 * darkness; iceShaft.opacity = .3 + .55 * darkness;
     group.updateMatrixWorld();
-    for (const rig of rigs) {
-      const d = Math.hypot(frame.view.x - rig.site.position.x, frame.view.z - rig.site.position.z);
-      rig.root.visible = d < rig.site.radius + rig.site.arena + rig.reach * scale;
-      if (rig.root.visible) rig.tick(time, dt, frame);
-    }
+    cull(frame.view);
+    for (const rig of rigs) if (rig.root.visible) rig.tick(time, dt, frame);
     // Pedestals glow while a gift waits; the two parcels float and turn.
     for (const game of wonders.games) {
       const waiting = wonders.ledger.waiting.includes(game.id);
@@ -1179,6 +1178,21 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     group.clear();
   }
 
-  return { group, update, cue, bleat, dispose };
+  /** Under budget pressure distant sets step in, as the festival decor does. A set in play
+   * and everything within 30 m of the camera always stays. */
+  function cull(view: Vec3): void {
+    const k = allowance >= .8 ? 1 - 2.4 * (1 - allowance) : .52 - 1.2 * (.8 - allowance);
+    for (const rig of rigs) {
+      const d = Math.hypot(view.x - rig.site.position.x, view.z - rig.site.position.z);
+      const reach = Math.max(30, rig.reach * k);
+      rig.root.visible = wonders.game(rig.site.id)?.status === 'running' || d < rig.site.radius + rig.site.arena + reach * scale;
+    }
+  }
+  function updateCulling(view: Vec3, detailScale = 1): void {
+    allowance = Number.isFinite(detailScale) ? THREE.MathUtils.clamp(detailScale, .5, 1) : 1;
+    if (group.visible) cull(view);
+  }
+
+  return { group, update, updateCulling, cue, bleat, dispose };
 }
 
