@@ -184,19 +184,79 @@ describe('library model loader', () => {
     f.dispose();
   });
 
-  it('caches failures and retains a usable toon fallback', async () => {
-    const fetch = vi.fn(async (_url: string): Promise<THREE.Object3D> => {
-      throw new Error('not found');
-    });
+  it('retries failed models after a cooldown and shares the recovered prototype', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const fetch = load().mockRejectedValueOnce(new Error('temporary failure'));
     const f = new PropFactory({ loadModel: fetch, assetBaseUrl: base });
-    const a = f.createCrate();
-    await f.whenReady();
-    expect(a.userData.assetStatus).toBe('fallback');
-    expect(boundingSize(a).x).toBeGreaterThan(1);
-    f.createCrate();
-    await f.whenReady();
-    expect(fetch).toHaveBeenCalledTimes(1);
-    f.dispose();
+    try {
+      const a = f.createCrate();
+      const b = f.createCrate();
+      await f.whenReady();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(a.userData.assetStatus).toBe('fallback');
+      expect(b.userData.assetStatus).toBe('fallback');
+      expect(boundingSize(a).x).toBeGreaterThan(1);
+
+      vi.advanceTimersByTime(29_999);
+      const beforeRetry = f.createCrate();
+      await f.whenReady();
+      expect(beforeRetry.userData.assetStatus).toBe('fallback');
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(1);
+      const recovered = f.createCrate();
+      const concurrent = f.createCrate();
+      expect(recovered.userData.assetStatus).toBe('loading');
+      await f.whenReady();
+      expect(fetch).toHaveBeenCalledTimes(2);
+      for (const prop of [recovered, concurrent]) {
+        expect(prop.userData.assetStatus).toBe('ready');
+        expect(prop.userData.assetRevision).toBe(1);
+        expect(prop.getObjectByName('mock-library-model')).toBeInstanceOf(THREE.Mesh);
+      }
+      expect(recovered.getObjectByName('mock-library-model'))
+        .not.toBe(concurrent.getObjectByName('mock-library-model'));
+      expect(a.userData.assetStatus).toBe('fallback');
+      expect(boundingSize(a).x).toBeGreaterThan(1);
+
+      vi.advanceTimersByTime(60_000);
+      const cached = f.createCrate();
+      await f.whenReady();
+      expect(cached.userData.assetStatus).toBe('ready');
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      f.dispose();
+      vi.useRealTimers();
+    }
     expect(() => f.createCrate()).toThrow('disposed');
+  });
+
+  it('starts a new cooldown after a retry also fails', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const fetch = load().mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('still offline'));
+    const f = new PropFactory({ loadModel: fetch, assetBaseUrl: base });
+    try {
+      f.createCrate();
+      await f.whenReady();
+      vi.advanceTimersByTime(30_000);
+      const second = f.createCrate();
+      await f.whenReady();
+      expect(second.userData.assetStatus).toBe('fallback');
+      expect(fetch).toHaveBeenCalledTimes(2);
+
+      vi.advanceTimersByTime(29_999);
+      f.createCrate();
+      await f.whenReady();
+      expect(fetch).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(1);
+      const recovered = f.createCrate();
+      await f.whenReady();
+      expect(recovered.userData.assetStatus).toBe('ready');
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      f.dispose();
+      vi.useRealTimers();
+    }
   });
 });
