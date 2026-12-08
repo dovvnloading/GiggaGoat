@@ -27,6 +27,8 @@ export interface GameProgress {
   snowGoats?: import('./SnowGoats').SnowSculpture[];
   /** Optional for saves created before the Winterlight Festival. */
   winterlight?: import('../gameplay/winterlight').WinterlightSave;
+  /** Winterlight Wonders: one kept gift per solved puzzle. Absent in older saves. */
+  wonders?: import('../gameplay/winterlight-wonders').WonderSave;
   trialBests?: import('./TravelTrials').TrialBests;
   playgroundBests?: import('./FreeRoamPlaygrounds').PlaygroundBests;
   /** Stable IDs of discovered town rumours; absent in older saves. */

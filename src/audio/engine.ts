@@ -104,11 +104,14 @@ interface Voice {
   remaining: number;
   disposed: boolean;
 }
+/** Small Winterlight foley stays near its source; bells and fireworks carry. */
+const CLOSE_WONDER_SOUNDS = new Set<SoundId>(['wonder-giggle', 'wonder-scrape', 'wonder-knock', 'wonder-snort', 'wonder-poof',
+  'wonder-lantern-flip', 'wonder-ice-turn', 'wonder-sleighbells', 'wonder-crunch', 'wonder-wrong', 'wonder-ice-crack']);
 function audibleDistance(sound: SoundId, metres: number, effect?: RecordedEffect): number {
   // Close Foley falls away rapidly after the third-person camera's normal follow distance.
   const scale = sound.startsWith('footstep-') || sound === 'climb' || sound === 'domino' ||
     (effect && sound.startsWith('ambient-')) || sound === 'ambient-resident' || sound === 'ambient-fountain' || sound === 'market-rustle' ? 7 :
-    sound === 'splash' || sound === 'landing' || sound.startsWith('tongue-') ? 4 : 1;
+    sound === 'splash' || sound === 'landing' || sound.startsWith('tongue-') || CLOSE_WONDER_SOUNDS.has(sound) ? 4 : 1;
   return metres + Math.max(0, metres - 8) * (scale - 1);
 }
 

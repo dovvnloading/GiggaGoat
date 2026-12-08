@@ -103,6 +103,30 @@ export class ProceduralSynth {
         t(i * beat, f * 2, beat * .9, gain * .19, 'sine');
       });
     };
+    /** An English handbell: struck fundamental, its tuned twelfth, a slow beating
+     * shimmer and a few short inharmonic partials over a soft clapper tick. */
+    const handbell = (offset: number, hz: number, duration: number, gain: number): void => {
+      n(offset, .022, gain * .22, 5600, 'highpass');
+      t(offset, hz, duration, gain, 'sine', hz * .9993, .002);
+      t(offset, hz * 1.0032, duration * .85, gain * .32, 'sine', hz * 1.0032, .002);
+      t(offset, hz * 3.002, duration * .42, gain * .3, 'sine', hz * 3, .002);
+      t(offset, hz * 2.37, duration * .16, gain * .09, 'sine');
+      t(offset, hz * 4.18, duration * .11, gain * .06, 'sine');
+      t(offset, hz * .5, duration * .7, gain * .05, 'sine');
+    };
+    /** Sleigh bells shaken in rhythm: each shake rings a few tiny crotal bells at once. */
+    const jingle = (offset: number, duration: number, gain: number, rate = .118): void => {
+      for (let shake = 0; offset + shake * rate < offset + duration; shake++) {
+        const at = offset + shake * rate + rng.range(-.012, .012), accent = shake % 2 ? .7 : 1;
+        n(at, .05, gain * .55 * accent, 7600, 'highpass');
+        for (let b = 0; b < 3; b++) {
+          const f = rng.range(2700, 5200);
+          t(at + rng.range(0, .018), f, rng.range(.07, .13), gain * .26 * accent, 'sine', f * .995, .001);
+        }
+      }
+    };
+    const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24] as const;
+    const degree = (index: number): number => PENTATONIC[Math.max(0, Math.min(PENTATONIC.length - 1, Math.round(index)))]!;
     switch (id) {
       case 'bleat': {
         const character = options.voice ?? rng.pick(['hero', 'raspy', 'goofy', 'robot'] as const);
@@ -392,6 +416,229 @@ export class ProceduralSynth {
         break;
       case 'ambient-dam':
         n(0, 1.3, .19, 230, 'lowpass');
+        break;
+      /* ───── Winterlight Wonders ───── */
+      case 'wonder-handbell': {
+        // combo carries semitones above C5, so one patch rings every tuned bell.
+        handbell(0, 523.25 * 2 ** ((options.combo ?? 0) / 12), 2.3, .2);
+        break;
+      }
+      case 'wonder-sparkle': {
+        // A quick glockenspiel run, rising, with a wash of frost on top.
+        const root = 1046.5 * 2 ** ((options.combo ?? 0) / 12);
+        [0, 4, 7, 12, 16, 19].forEach((step, i) => {
+          const f = root * 2 ** (step / 12);
+          t(i * .048, f, .55, .07 * (1 - i * .07), 'sine', f, .001);
+          t(i * .048, f * 2.76, .12, .016, 'sine');
+        });
+        n(0, .4, .018, 7800, 'highpass');
+        break;
+      }
+      case 'wonder-fanfare': {
+        // A peal of handbells tumbling down, a rising answer, then a warm chord
+        // with sleigh bells: the sound of a wonder solved.
+        jingle(0, 1.3, .16);
+        [24, 21, 19, 16, 14, 12].forEach((step, i) => handbell(i * .085, 523.25 * 2 ** (step / 12), 1.1, .085));
+        [0, 4, 7, 12].forEach((step, i) => handbell(.62 + i * .13, 523.25 * 2 ** (step / 12), 1.6, .1));
+        for (const step of [0, 4, 7, 12]) {
+          const f = 261.63 * 2 ** (step / 12);
+          t(1.15, f, 1.7, .05, 'triangle', f, .08);
+          t(1.15, f * 2, 1.3, .018, 'sine', f * 2, .1);
+        }
+        t(1.12, 65.4, 1.5, .16, 'sine', 62, .01);
+        n(1.12, .5, .05, 260, 'lowpass');
+        length = 2.9;
+        break;
+      }
+      case 'wonder-gift': {
+        // A ribbon pulled loose, paper folding open, and something lovely inside.
+        for (let i = 0; i < 6; i++) n(i * .032, .06, .045, 900 + i * 650, 'bandpass', 2.2);
+        n(.2, .28, .055, 3100, 'bandpass', .8);
+        n(.3, .18, .035, 1700, 'bandpass', 1);
+        [7, 12, 16, 19, 24, 28].forEach((step, i) => {
+          const f = 392 * 2 ** (step / 12);
+          t(.38 + i * .06, f, .8, .06 * (1 - i * .05), 'sine', f, .002);
+          t(.38 + i * .06, f * 3, .2, .012, 'sine');
+        });
+        for (const step of [0, 4, 7, 11]) t(.5, 523.25 * 2 ** (step / 12), 1.2, .032, 'triangle', 523.25 * 2 ** (step / 12), .12);
+        n(.45, .9, .016, 8200, 'highpass');
+        length = 1.7;
+        break;
+      }
+      case 'wonder-wrong':
+        // A kind "not quite": two soft wooden notes falling a semitone.
+        t(0, 392, .16, .1, 'triangle', 380); t(0, 784, .06, .02, 'sine');
+        t(.15, 370, .3, .1, 'triangle', 340); t(.15, 740, .08, .018, 'sine');
+        n(0, .04, .035, 900, 'lowpass');
+        break;
+      case 'wonder-giggle': {
+        // Tiny gingerbread giggles: a few squeaky hee-hees and a crumb of crunch.
+        const base = rng.range(1250, 1650), count = 3 + rng.integer(2);
+        for (let i = 0; i < count; i++) {
+          const at = i * rng.range(.075, .095), f = base * (1 + .07 * Math.sin(i * 1.9)) * (1 - i * .035);
+          t(at, f, .062, .055, 'triangle', f * 1.22, .004);
+          t(at, f * 2, .04, .012, 'sine', f * 2.3);
+        }
+        n(0, .035, .025, 3900, 'bandpass', 1.2);
+        length = .45;
+        break;
+      }
+      case 'wonder-catch': {
+        // A cookie-tin pop, then a bell that climbs with every catch.
+        t(0, 1150, .07, .11, 'sine', 260);
+        n(0, .03, .07, 2700, 'bandpass', 1.3);
+        handbell(.055, 523.25 * 2 ** (degree((options.combo ?? 1) - 1) / 12), 1.2, .12);
+        break;
+      }
+      case 'wonder-whoosh':
+        n(0, .75, .075, 650, 'bandpass', .5);
+        n(.08, .55, .05, 1500, 'bandpass', .6);
+        jingle(.12, .45, .08);
+        break;
+      case 'wonder-sleighbells':
+        jingle(0, .35 + intensity * .75, .15);
+        break;
+      case 'wonder-poof':
+        // A soft fwump of powder snow.
+        n(0, .32, .13, 480, 'lowpass');
+        t(0, 140, .2, .09, 'sine', 62);
+        n(.015, .16, .035, 2600, 'bandpass', .7);
+        break;
+      case 'wonder-scrape':
+        // A heavy parcel shoved across frosty concrete, settling with a thunk.
+        n(0, .27, .1, 950, 'bandpass', 2.4);
+        n(.02, .22, .045, 2300, 'bandpass', 1.6);
+        n(.05, .18, .03, 420, 'lowpass');
+        t(.25, 96, .16, .12, 'sine', 68);
+        n(.25, .05, .05, 700, 'lowpass');
+        length = .45;
+        break;
+      case 'wonder-knock':
+        t(0, 190, .14, .15, 'triangle', 118);
+        t(0, 95, .2, .11, 'sine', 66);
+        n(0, .05, .07, 700, 'lowpass');
+        break;
+      case 'wonder-lantern-flip': {
+        // A paper lantern turning, and a warm tone that climbs as the glade lights up.
+        n(0, .14, .05, 1300, 'bandpass', .9);
+        const f = 392 * 2 ** (degree(options.combo ?? 0) / 12);
+        t(.03, f, .75, .07, 'sine', f, .02);
+        t(.03, f * 2, .38, .022, 'sine', f * 2, .02);
+        t(.03, f * 1.5, .5, .016, 'triangle', f * 1.5, .03);
+        break;
+      }
+      case 'wonder-ice-turn': {
+        // Ice grinding on its pivot, then a crystal ping.
+        n(0, .2, .045, 680, 'bandpass', 3);
+        n(0, .1, .05, 4300, 'highpass');
+        const f = 1568 * 2 ** (degree(options.combo ?? 0) / 12);
+        t(.06, f, .95, .055, 'sine', f, .001);
+        t(.06, f * 2.71, .32, .018, 'sine');
+        t(.06, f * 5.13, .14, .009, 'sine');
+        break;
+      }
+      case 'wonder-snort':
+        n(0, .09, .12, 520, 'bandpass', 1.4);
+        n(.11, .15, .1, 450, 'bandpass', 1.2);
+        t(.1, 118, .15, .05, 'triangle', 84);
+        break;
+      case 'wonder-rocket':
+        // Ignition, then a rising whistle as the shell climbs.
+        n(0, .3, .11, 1500, 'bandpass', .6);
+        n(0, .08, .06, 5200, 'highpass');
+        t(.05, 720, 1.25, .032, 'sine', 2550, .06);
+        n(.1, 1.05, .03, 3100, 'bandpass', 1);
+        length = 1.4;
+        break;
+      case 'wonder-boom':
+        // A deep, round shell burst with a long rumbling tail.
+        t(0, 84, 1.15, .4, 'sine', 31);
+        t(0, 165, .3, .14, 'triangle', 58);
+        n(0, .9, .3, 360, 'lowpass');
+        n(.02, .24, .12, 1800, 'bandpass', .5);
+        n(.16, 1.4, .08, 190, 'lowpass');
+        length = 1.6;
+        break;
+      case 'wonder-crackle':
+        // Glittering crackle: a scatter of tiny bright pops.
+        for (let i = 0; i < 26; i++) n(rng.range(0, 1.35), .012, rng.range(.03, .085), rng.range(3400, 7200), 'highpass');
+        length = 1.4;
+        break;
+      case 'wonder-cracker':
+        // BANG! A paper snap, a rustle of confetti and a cheeky ta-da.
+        n(0, .05, .38, 2300, 'highpass');
+        n(0, .15, .22, 900, 'bandpass', .7);
+        t(0, 320, .08, .16, 'triangle', 90);
+        n(.09, .32, .05, 3000, 'bandpass', .7);
+        t(.32, 784, .13, .08, 'triangle'); t(.32, 1568, .06, .015, 'sine');
+        t(.46, 1046.5, .5, .09, 'triangle'); t(.46, 2093, .2, .02, 'sine');
+        length = 1;
+        break;
+      case 'wonder-unwrap': {
+        // Opening a treat: a shimmering scatter of glockenspiel notes.
+        for (let i = 0; i < 10; i++) {
+          const f = 1046.5 * 2 ** (degree(i % 6 + (i >= 6 ? 3 : 0)) / 12);
+          t(i * .052, f, .4, .045 * (1 - i * .05), 'sine', f, .001);
+        }
+        n(0, .55, .025, 8000, 'highpass');
+        break;
+      }
+      case 'wonder-sky-lantern':
+        // A soft breath of flame and a warm chord rising with the lanterns.
+        n(0, .8, .06, 600, 'bandpass', .5);
+        t(.1, 392, 1.7, .05, 'sine', 392, .35);
+        t(.1, 587.33, 1.7, .035, 'sine', 587.33, .4);
+        t(.2, 783.99, 1.5, .025, 'sine', 783.99, .45);
+        t(.35, 1174.66, 1.2, .012, 'sine', 1174.66, .5);
+        length = 2;
+        break;
+      case 'wonder-shooting-star':
+        t(0, 3400, 1.1, .034, 'sine', 1100, .02);
+        t(.05, 2550, 1.0, .02, 'sine', 900, .03);
+        n(0, .9, .03, 5200, 'highpass');
+        for (let i = 0; i < 4; i++) { const f = 2093 * 2 ** (degree(8 - i * 2) / 12) / 2; t(.25 + i * .09, f, .3, .016, 'sine', f, .001); }
+        length = 1.2;
+        break;
+      case 'wonder-music-box': {
+        // An original little music-box phrase: steel tines with a bright overtone.
+        const phrase = [[0, 12], [.3, 16], [.6, 19], [.9, 24], [1.35, 21], [1.65, 19], [1.95, 16], [2.25, 19], [2.7, 12]] as const;
+        for (const [at, step] of phrase) {
+          const f = 523.25 * 2 ** (step / 12);
+          t(at, f, 1.25, .05, 'sine', f, .001);
+          t(at, f * 3.93, .14, .011, 'sine');
+          t(at, f * 2, .5, .01, 'sine');
+        }
+        n(0, .02, .015, 6000, 'highpass');
+        length = 3.9;
+        break;
+      }
+      case 'wonder-oracle':
+        // The oracle wakes: a slow crystalline swell over a breath of icy air.
+        [196, 293.66, 392, 587.33, 880].forEach((f, i) => t(i * .06, f, 2.5, .05 * (1 - i * .13), 'sine', f * 1.002, .5));
+        n(0, 1.6, .03, 2400, 'bandpass', .4);
+        t(.7, 1760, 1.2, .02, 'sine', 1760, .002); t(.84, 2637, 1, .012, 'sine', 2637, .002);
+        length = 2.6;
+        break;
+      case 'wonder-ice-crack':
+        // Ice that does not agree: a sharp crack and a creak.
+        n(0, .04, .2, 3000, 'highpass');
+        n(.05, .07, .12, 1800, 'bandpass', 1);
+        n(.13, .03, .1, 4200, 'highpass');
+        t(0, 900, .32, .045, 'sine', 240);
+        break;
+      case 'wonder-whistle':
+        // A tin reindeer whistle: two breathy toots, the second higher.
+        t(0, 1568, .22, .07, 'sine', 1560, .02); n(0, .2, .03, 1600, 'bandpass', 4);
+        t(.27, 2093, .38, .075, 'sine', 2080, .02); n(.27, .36, .03, 2100, 'bandpass', 4);
+        t(.27, 2093 * 1.01, .38, .01, 'sine', 2093 * .99, .03);
+        break;
+      case 'wonder-crunch':
+        // Three bites of gingerbread.
+        for (let i = 0; i < 3; i++) {
+          n(i * .17, .07, .14, rng.range(1800, 2700), 'bandpass', 1);
+          n(i * .17 + .01, .04, .06, 5200, 'highpass');
+        }
+        length = .55;
         break;
       default: {
         const impossible: never = id;

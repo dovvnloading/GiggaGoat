@@ -13,6 +13,7 @@ import type { GameSettings } from './Persistence';
 import type { HappeningSite } from './IslandHappenings';
 import { LocationFoley, locationCue } from './LocationFoley';
 import { IslandLifeAudio } from './IslandLifeAudio';
+import { wonderSounds } from './wonder-audio';
 
 /** The narrow audio interface allows a fake AudioEngine in headless core tests. */
 export type AudioSink = Pick<AudioEngine, 'updateFrame' | 'setSettings' | 'audioContext' |
@@ -157,6 +158,13 @@ export class GameAudio {
       };
       game.winterlight.listeners.add(festiveSound);
       this.off.push(() => game.winterlight.listeners.delete(festiveSound));
+    }
+    if (game.wonders) {
+      const wonderSound = (cue: import('./WinterlightWonders').WonderCue): void => {
+        for (const sound of wonderSounds(cue)) this.queueCue(sound);
+      };
+      game.wonders.listeners.add(wonderSound);
+      this.off.push(() => game.wonders.listeners.delete(wonderSound));
     }
     for (const type of GAMEPLAY_EVENT_TYPES) {
       this.off.push(game.rules.events.on(type, data => {

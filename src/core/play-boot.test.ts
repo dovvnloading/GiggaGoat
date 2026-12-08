@@ -64,6 +64,16 @@ vi.mock('./winterlight-ui', () => ({
     dispose(): void {}
   },
 }));
+vi.mock('./wonder-ui', () => ({
+  WonderUI: class {
+    readonly isOpen = false;
+    update(_state: unknown): void {}
+    setHud(_hud: unknown): void {}
+    offerGift(_wonder: string): void {}
+    openPouch(): void {}
+    dispose(): void {}
+  },
+}));
 
 vi.mock('./GameView', async () => {
   const { GameInput } = await import('./GameInput');

@@ -29,6 +29,12 @@ export const SOUND_IDS = [
   'victory', 'ui-click', 'ui-back', 'ui-confirm', 'ambient-bird',
   'ambient-gull', 'ambient-stream', 'ambient-wind', 'ambient-town',
   'ambient-dam',
+  'wonder-handbell', 'wonder-sparkle', 'wonder-fanfare', 'wonder-gift', 'wonder-wrong',
+  'wonder-giggle', 'wonder-catch', 'wonder-whoosh', 'wonder-sleighbells', 'wonder-poof',
+  'wonder-scrape', 'wonder-knock', 'wonder-lantern-flip', 'wonder-ice-turn', 'wonder-snort',
+  'wonder-rocket', 'wonder-boom', 'wonder-crackle', 'wonder-cracker', 'wonder-unwrap',
+  'wonder-sky-lantern', 'wonder-shooting-star', 'wonder-music-box', 'wonder-oracle',
+  'wonder-ice-crack', 'wonder-whistle', 'wonder-crunch',
 ] as const;
 export type SoundId = (typeof SOUND_IDS)[number];
 export const SURFACES: readonly Surface[] = ['grass', 'sand', 'wood', 'rock', 'metal', 'water'];
@@ -108,7 +114,10 @@ export type VoiceDecision = { allowed: true; steal: number | null } |
   { allowed: false; reason: 'culled' | 'priority' };
 export function soundPriority(sound: SoundId): number {
   if (sound === 'tide-warning' || sound === 'victory' || sound === 'elimination' ||
-      sound === 'gigga-grow' || sound === 'gigga-shrink' || sound === 'winterlight-finale') return 100;
+      sound === 'gigga-grow' || sound === 'gigga-shrink' || sound === 'winterlight-finale' ||
+      sound === 'wonder-fanfare') return 100;
+  if (sound === 'wonder-gift' || sound === 'wonder-cracker') return 86;
+  if (sound === 'wonder-boom' || sound === 'wonder-handbell') return 60;
   if (sound === 'headbutt-impact' || sound === 'gig-success' ||
       sound === 'gig-fail' || sound.startsWith('rating-')) return 86;
   if (sound === 'splash' || sound === 'crate-break' || sound === 'prop-break' ||
@@ -120,7 +129,11 @@ export function soundPriority(sound: SoundId): number {
 }
 export function soundLimit(sound: SoundId): number {
   if (sound.startsWith('footstep-')) return 4;
-  if (sound.startsWith('ambient-') || sound === 'winterlight-chimes') return 2;
+  if (sound.startsWith('ambient-') || sound === 'winterlight-chimes' || sound === 'wonder-crackle' ||
+      sound === 'wonder-giggle') return 2;
+  if (sound === 'wonder-handbell') return 7;
+  if (sound === 'wonder-fanfare' || sound === 'wonder-gift' || sound === 'wonder-music-box' ||
+      sound === 'wonder-oracle') return 1;
   if (sound.startsWith('rating-') || sound === 'victory' ||
       sound === 'gig-success' || sound === 'gig-fail' ||
       sound === 'gigga-grow' || sound === 'gigga-shrink' ||

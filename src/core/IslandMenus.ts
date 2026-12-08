@@ -10,6 +10,7 @@ import { isMidway, midwayIds } from './MidwayRides';
 import { TRAVEL_TRIALS } from './TravelTrials';
 import { ARTIFACTS, WEARABLES, type ItemId, type Slot } from './Keepsakes';
 import { TOYS } from './Toybox';
+import { giftBox, pouchIcon } from './wonder-icons';
 import toyIcons from './assets/toybox.webp?url';
 import pauseBilly from './assets/menu/billy-on-break.webp?url';
 import pauseIcons from './assets/menu/pause-objects.webp?url';
@@ -50,6 +51,15 @@ function choice(action: string, title: string, detail: string, icon?: HudSpriteN
   const art = icon ? hudSpriteImage(icon, 'gg-choice-sticker') : '<i class="gg-choice-sticker" aria-hidden="true"></i>';
   return `<button type="button" class="gg-choice" data-action="${esc(action)}" ${menuSkin(MENU_SPRITES.stat)}>${art}
     <span><strong>${esc(title)}</strong><small>${esc(detail)}</small></span></button>`;
+}
+
+/** The Wonder Pouch card wears its own painted pouch rather than a HUD sticker. */
+function wonderChoice(game: Game): string {
+  const snapshot = game.wonders.ledger.snapshot();
+  const waiting = snapshot.wonders.filter(wonder => wonder.status === 'waiting').length;
+  const detail = waiting ? `${waiting} ${waiting === 1 ? 'gift' : 'gifts'} waiting · Z to open` : `${snapshot.solved} / ${snapshot.wonders.length} wonders solved · Z`;
+  return `<button type="button" class="gg-choice" data-action="wonders" ${menuSkin(MENU_SPRITES.stat)}>${waiting ? giftBox('gg-choice-sticker') : pouchIcon('gg-choice-sticker')}
+    <span><strong>Wonder Pouch</strong><small>${esc(detail)}</small></span></button>`;
 }
 
 export function pager(prefix: string, page: number, count: number): string {
@@ -94,6 +104,7 @@ export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gam
     cards = choice('guide', 'Field guide', game.exploration.collected.size + ' / ' + game.island.relics.length + ' relics') +
       (game.winterlight && !gig && !ride ? choice('winterlight', 'Winterlight Festival',
         game.winterlight.active ? 'Christmas quests · N to open' : 'Visit the Christmas event', HUD_SPRITES.markerTreePine) : '') +
+      (game.wonders && game.winterlight?.active && !gig && !ride ? wonderChoice(game) : '') +
       (canTravel ? choice('travel', 'Island travel', rideIds.length + ' departures') : '') +
       (ride ? choice('return-station', 'Return to station', RIDES[ride].port, HUD_SPRITES.mapPin) : '') +
       (gig ? choice('abandon-gig', 'Abandon gig', gig.setup.info.title, HUD_SPRITES.gigCard) : '');
