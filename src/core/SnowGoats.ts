@@ -9,6 +9,27 @@ export interface Hoofprint extends Vec3 { yaw: number; size: number; side: numbe
 const PACK_DISTANCE = 16;
 export const PRINT_LIMIT = 44;
 const MAX_SCULPTURES = 8;
+// Use the collider centres for both collision and placement. The larger
+// horizontal clearance circles also enclose the elongated snow body,
+// tail, muzzle and ears, with a little room around the artwork.
+const SCULPTURE_PARTS = [
+  { offset: .12, height: .62, radius: .52, clearance: .80 },
+  { offset: -.42, height: 1.27, radius: .34, clearance: .62 },
+] as const;
+
+function sculptureFootprint(sculpture: SnowSculpture) {
+  const sn = Math.sin(sculpture.yaw), cs = Math.cos(sculpture.yaw);
+  return SCULPTURE_PARTS.map(part => ({
+    ...part, x: sculpture.x + part.offset * sn, z: sculpture.z + part.offset * cs,
+  }));
+}
+
+function sculpturesOverlap(a: SnowSculpture, b: SnowSculpture): boolean {
+  const other = sculptureFootprint(b);
+  return sculptureFootprint(a).some(part => other.some(existing =>
+    Math.hypot(part.x - existing.x, part.z - existing.z) < part.clearance + existing.clearance));
+}
+
 const CELL = 16;
 type RoadSegment = { a: Vec2; b: Vec2; width: number };
 
@@ -66,11 +87,10 @@ export class SnowGoats {
     if (!winter) return;
     for (let i = this.solids.length/2; i < this.sculptures.length; i++) {
       const s = this.sculptures[i]!, y = terrainFaceHeight(this.island,s.x,s.z);
-      const sn=Math.sin(s.yaw), cs=Math.cos(s.yaw);
-      this.solids.push(physics.raw.createCollider(RAPIER.ColliderDesc.ball(.52)
-        .setTranslation(s.x+.12*sn,y+.62,s.z+.12*cs).setFriction(.64)));
-      this.solids.push(physics.raw.createCollider(RAPIER.ColliderDesc.ball(.34)
-        .setTranslation(s.x-.42*sn,y+1.27,s.z-.42*cs).setFriction(.64)));
+      for (const part of sculptureFootprint(s)) {
+        this.solids.push(physics.raw.createCollider(RAPIER.ColliderDesc.ball(part.radius)
+          .setTranslation(part.x, y + part.height, part.z).setFriction(.64)));
+      }
     }
   }
 
@@ -104,13 +124,15 @@ export class SnowGoats {
     }
     if (this.packed < PACK_DISTANCE || this.sculptures.length >= MAX_SCULPTURES) return 0;
     const reach = 1.45 + .8*size, x = feet.x + Math.sin(yaw)*reach, z = feet.z - Math.cos(yaw)*reach;
+    const candidate = { x, z, yaw: Math.PI-yaw };
     const y = happeningGround(this.island, {x,z});
     this.noteUntil = time + 5;
-    if (y === undefined || Math.abs(y-feet.y) > .8 + .2*size || !exposed({x,y,z})) {
+    if (y === undefined || Math.abs(y-feet.y) > .8 + .2*size ||
+        this.sculptures.some(s => sculpturesOverlap(candidate, s)) || !exposed({x,y,z})) {
       this.note = 'Find a clear, level patch of snow';
       return 0;
     }
-    this.sculptures.push({ x, z, yaw: Math.PI-yaw });
+    this.sculptures.push(candidate);
     this.celebrated = this.sculptures.length-1; this.celebratedAt = time;
     this.packed = 0;
     this.note = this.sculptures.length === 1 ? 'First snow goat · +25 Cud Coins' : 'Snow goat sculpted';
