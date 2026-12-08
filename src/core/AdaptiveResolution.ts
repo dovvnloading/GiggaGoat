@@ -17,7 +17,7 @@ export class AdaptiveResolution {
   private cooldownSeconds = 0;
   private frameBudget = 1;
 
-  constructor(quality: GraphicsQuality, dpr: number) {
+  constructor(private quality: GraphicsQuality, dpr: number) {
     this.maxRatio = qualityPixelRatio(quality, dpr);
     this.minRatio = Math.min(this.maxRatio, GRAPHICS_PRESETS[quality].minPixelRatio);
     this.ratioValue = this.maxRatio;
@@ -28,13 +28,24 @@ export class AdaptiveResolution {
   get minimum(): number { return this.minRatio; }
 
   configure(quality: GraphicsQuality, dpr: number, targetHz: 30 | 60 = 60): number {
-    this.maxRatio = qualityPixelRatio(quality, dpr);
+    this.quality = quality;
     this.frameBudget = 60 / targetHz;
-    const floor = targetHz === 30 ? .6 : GRAPHICS_PRESETS[quality].minPixelRatio;
-    this.minRatio = Math.min(this.maxRatio, floor);
+    this.updateDpr(dpr);
     this.ratioValue = this.maxRatio;
     this.slowSeconds = this.fastSeconds = this.warmupSeconds = this.cooldownSeconds = 0;
     return this.ratioValue;
+  }
+
+  /** Update display limits without resetting the adaptive ratio to the preset maximum. */
+  updateDpr(dpr: number): number | null {
+    this.maxRatio = qualityPixelRatio(this.quality, dpr);
+    const floor = this.frameBudget === 2 ? .6 : GRAPHICS_PRESETS[this.quality].minPixelRatio;
+    this.minRatio = Math.min(this.maxRatio, floor);
+    const next = Math.min(this.maxRatio, Math.max(this.minRatio, this.ratioValue));
+    if (next === this.ratioValue) return null;
+    this.ratioValue = next;
+    this.slowSeconds = this.fastSeconds = 0;
+    return next;
   }
 
   /** Paused/hidden frames and huge tab-resume deltas must not drive adaptation. */

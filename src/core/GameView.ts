@@ -179,6 +179,7 @@ export class GameView {
   private readonly shadowDefaults = new WeakMap<THREE.Mesh, boolean>();
   private readonly resolution = new AdaptiveResolution('high', 1);
   private appliedGraphics: GraphicsQuality | null = null;
+  private appliedDpr = 1;
   private shadowTimer = 1;
   private hudTimer = 1;
   private lastTide = Number.NaN;
@@ -347,6 +348,12 @@ export class GameView {
     this.camera.lookAt(this.cameraTarget.clone().add(vec(
       goatCameraLookAhead(size, this.input.yaw))));
     this.onResize = () => {
+      const dpr = window.devicePixelRatio || 1;
+      if (this.appliedGraphics !== null && dpr !== this.appliedDpr) {
+        this.appliedDpr = dpr;
+        const ratio = this.resolution.updateDpr(dpr);
+        if (ratio !== null) this.renderer.setPixelRatio(ratio);
+      }
       const width = Math.max(1, host.clientWidth), height = Math.max(1, host.clientHeight);
       if (width !== this.cameraViewport.x || height !== this.cameraViewport.y) {
         this.cameraViewport.set(width, height);
@@ -890,13 +897,17 @@ export class GameView {
     this.currentSettings = { ...settings };
     this.input.sensitivity = settings.mouseSensitivity;
     this.input.invertY = settings.invertY;
-    if (this.appliedGraphics === settings.graphics) return;
+    if (this.appliedGraphics === settings.graphics) {
+      if ((window.devicePixelRatio || 1) !== this.appliedDpr) this.onResize();
+      return;
+    }
     this.appliedGraphics = settings.graphics;
+    this.appliedDpr = window.devicePixelRatio || 1;
     this.skylineBudgetOrigin = null;
     this.sceneryBudgetBoost = Infinity;
     this.sceneryShadowLimit = Infinity;
     const preset = GRAPHICS_PRESETS[settings.graphics];
-    const ratio = this.resolution.configure(settings.graphics, window.devicePixelRatio || 1,
+    const ratio = this.resolution.configure(settings.graphics, this.appliedDpr,
       'isSoftwareRenderer' in this.renderer ? 30 : 60);
     this.renderer.setPixelRatio(ratio);
     this.renderer.shadowMap.enabled = preset.shadowMapSize > 0 && !('isSoftwareRenderer' in this.renderer);
@@ -1231,6 +1242,8 @@ export class GameView {
 
   private frame(timestamp: number): void {
     if (this.disposed || document.hidden) return;
+    // A monitor change can update DPR without changing the CSS viewport size.
+    if (this.appliedGraphics !== null && (window.devicePixelRatio || 1) !== this.appliedDpr) this.onResize();
     const elapsed = this.lastTimestamp ?
       Math.max(0, (timestamp - this.lastTimestamp) / 1000) : 1 / 60;
     const dt = Math.min(.07, elapsed);

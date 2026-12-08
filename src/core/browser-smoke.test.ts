@@ -789,7 +789,19 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           return style.borderImageSource === 'none' && style.backgroundImage.includes('.webp') && style.backgroundOrigin === 'border-box';
         });
       })()`, 'settings panel, tabs and graphics field draw whole textures at fractional desktop scale');
+      // Change only the display scale while the current graphics preset remains selected.
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: .5, mobile: false });
+      await page.waitFor(`(() => {
+        const canvas = document.querySelector('#app > canvas');
+        return devicePixelRatio === .5 && canvas?.clientWidth > 0 &&
+          Math.abs(canvas.width - canvas.clientWidth * .5) <= 1;
+      })()`, 'backing buffer clamps to the new DPR without changing graphics preset');
       await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+      await page.waitFor(`(() => {
+        const canvas = document.querySelector('#app > canvas');
+        return devicePixelRatio === 1 && canvas?.clientWidth > 0 &&
+          canvas.width > canvas.clientWidth * .55;
+      })()`, 'backing buffer recovers the preset floor on the original display');
       const graphics = await page.evaluate<string>(`(() => {
         const select = document.querySelector('#gg-setting-graphics');
         select.value = 'low';

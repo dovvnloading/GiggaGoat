@@ -67,6 +67,39 @@ describe('adaptive resolution', () => {
     expect(controller.ratio).toBe(1);
   });
 
+  it('updates the High cap on a same-preset display change and preserves adaptation', () => {
+    const controller = new AdaptiveResolution('high', 1);
+    expect(controller.updateDpr(2)).toBeNull();
+    expect(controller.maximum).toBe(1.25);
+    expect(controller.ratio).toBe(1);
+    for (let i = 0; i < 1500; i++) controller.sample(12, 4, 1 / 60);
+    expect(controller.ratio).toBe(1.25);
+    expect(controller.updateDpr(1)).toBe(1);
+    expect(controller.maximum).toBe(1);
+    for (let i = 0; i < 200; i++) controller.sample(32, 20, 1 / 30);
+    const reduced = controller.ratio;
+    expect(reduced).toBeLessThan(1);
+    expect(controller.updateDpr(2)).toBeNull();
+    expect(controller.ratio).toBe(reduced);
+    expect(controller.updateDpr(2)).toBeNull();
+    expect(controller.maximum).toBe(1.25);
+  });
+
+  it('clamps display changes to the correct software floor and retains its 30 Hz budget', () => {
+    const controller = new AdaptiveResolution('high', 1);
+    controller.configure('high', 1, 30);
+    expect(controller.updateDpr(.5)).toBe(.5);
+    expect(controller.maximum).toBe(.5);
+    expect(controller.minimum).toBe(.5);
+    expect(controller.updateDpr(2)).toBe(.6);
+    expect(controller.minimum).toBe(.6);
+    expect(controller.maximum).toBe(1.25);
+    for (let i = 0; i < 180; i++) controller.sample(1000 / 30, 23, 1 / 30);
+    expect(controller.ratio).toBe(.6);
+    for (let i = 0; i < 1500; i++) controller.sample(1000 / 30, 8, 1 / 30);
+    expect(controller.ratio).toBe(1.25);
+  });
+
   it('resets budgets when the preset changes', () => {
     const controller = new AdaptiveResolution('high', 2);
     for (let i = 0; i < 200; i++) controller.sample(32, 20, 1 / 30);
