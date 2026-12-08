@@ -129,15 +129,19 @@ function scaled(size: Size3, fraction: number): Size3 {
   return { x: size.x * fraction, y: size.y * fraction, z: size.z * fraction };
 }
 
+const MODEL_RETRY_DELAY_MS = 30_000;
+
 /**
- * The root is usable immediately (a shaped toon fallback). One load per URL
- * populates a cached prototype; each consumer receives an independent clone.
+ * The root is usable immediately (a shaped toon fallback). Concurrent loads
+ * share a cached prototype; each consumer receives an independent clone.
+ * Failed loads are retried on demand after a cooldown.
  * The decorative trim stays in place when the model replaces the fallback.
  */
 export class PropFactory {
   private readonly loadModel: (url: string) => Promise<THREE.Object3D>;
   private readonly assetBaseUrl?: string;
   private readonly cache = new Map<string, Promise<THREE.Object3D | null>>();
+  private readonly retryAfter = new Map<string, number>();
   private readonly prototypes = new Set<THREE.Object3D>();
   private readonly instances = new Set<THREE.Group>();
   private readonly geometries = new Set<THREE.BufferGeometry>();
@@ -215,6 +219,11 @@ export class PropFactory {
   }
 
   private request(path: string): Promise<THREE.Object3D | null> {
+    const retryAt = this.retryAfter.get(path);
+    if (retryAt !== undefined && performance.now() >= retryAt) {
+      this.cache.delete(path);
+      this.retryAfter.delete(path);
+    }
     let pending = this.cache.get(path);
     if (!pending) {
       pending = Promise.resolve()
@@ -224,7 +233,10 @@ export class PropFactory {
           this.prototypes.add(object);
           return object;
         })
-        .catch(() => null);
+        .catch(() => {
+          if (!this.disposed) this.retryAfter.set(path, performance.now() + MODEL_RETRY_DELAY_MS);
+          return null;
+        });
       this.cache.set(path, pending);
     }
     return pending;
@@ -704,6 +716,7 @@ export class PropFactory {
     for (const geo of this.geometries) geo.dispose();
     for (const mat of this.materials) mat.dispose();
     this.cache.clear();
+    this.retryAfter.clear();
     this.geometryCache.clear();
     this.lanternSections.clear();
     this.worldGeometries.clear();
