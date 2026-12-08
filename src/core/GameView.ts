@@ -922,6 +922,8 @@ export class GameView {
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.clearFogDensity = settings.graphics === 'low' ? .0032 :
         settings.graphics === 'medium' ? .0023 : .0016;
+      // Preset changes must take effect on the very next software frame, even paused.
+      if ('isSoftwareRenderer' in this.renderer) this.renderer.invalidateAtmosphereGrade();
     }
     this.shadowTimer = 1;
     this.renderer.shadowMap.needsUpdate = true;

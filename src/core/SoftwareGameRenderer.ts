@@ -95,6 +95,7 @@ export class SoftwareGameRenderer {
     putImageData(image: ImageData, x: number, y: number): void;
   }, private readonly raster?: SoftwareRaster) {}
 
+  invalidateAtmosphereGrade(): void { this.air.invalidateGrade(); }
   setClearColor(colour: THREE.Color): void { this.clearColour.copy(colour); }
   setPixelRatio(ratio: number): void { this.ratio = Math.min(1.25, Math.max(.4, ratio)); }
   getPixelRatio(): number { return this.actualRatio; }

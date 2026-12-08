@@ -18,6 +18,9 @@ export class SoftwareAtmosphere {
   private palette = new Uint8Array(64 * 3 * 256);
   private skySamples = new Uint32Array(0);
   private lastGrade = -Infinity;
+  private lastFrameTime = -Infinity;
+  private lastGradeDensity?: number;
+  private lastGradeHorizon?: number;
   private readonly start = new THREE.Vector3();
   private readonly end = new THREE.Vector3();
 
@@ -77,9 +80,18 @@ export class SoftwareAtmosphere {
     }
   }
 
+  invalidateGrade(): void { this.lastGrade = -Infinity; }
+
   grade(frame: SoftwareFrame, weather: IslandWeather, horizon: number, density: number): void {
-    if (Math.abs(weather.time - this.lastGrade) >= .9) {
+    // Keep the weather throttle while time advances, but refresh a frozen scene
+    // when its fog inputs differ from those used to build the palette.
+    const frozen = weather.time === this.lastFrameTime;
+    this.lastFrameTime = weather.time;
+    if (Math.abs(weather.time - this.lastGrade) >= .9 || (frozen &&
+        (density !== this.lastGradeDensity || horizon !== this.lastGradeHorizon))) {
       this.lastGrade = weather.time;
+      this.lastGradeDensity = density;
+      this.lastGradeHorizon = horizon;
       const altitude = -Math.cos(weather.phase*2*Math.PI), daylight = ease(altitude,-.18,.50);
       const gold = 1-ease(Math.abs(altitude-.12),.04,.38), storm = ease(weather.cloud,.46,.96);
       const levels = [.56+.44*daylight+.05*gold-.15*storm, .63+.37*daylight-.045*gold-.10*storm,
