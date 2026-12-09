@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createGoatCharacter, type GoatCharacter } from '../character';
+import { createGoatCharacter, type GoatCharacter, type GoatVariant } from '../character';
 import type { Game, GoatVisualCue } from './Game';
 import { borrowedBook, releaseBook } from '../world/visual-town-activities';
 
@@ -42,8 +42,8 @@ export class GameCharacters {
   private book?: THREE.Group;
   private bookId?: string;
 
-  constructor(private readonly scene: THREE.Scene, private readonly game: Game) {
-    this.player = createGoatCharacter(game.goat);
+  constructor(private readonly scene: THREE.Scene, private readonly game: Game, variant: GoatVariant = 'hero') {
+    this.player = createGoatCharacter(game.goat, { variant });
     this.contacts.name = 'player hoof contacts';
     this.contacts.frustumCulled = false;
     this.contacts.count = 0;

@@ -43,7 +43,7 @@ import { TrafficVisuals } from '../world/visual-traffic';
 import { IslandCrewVisual } from '../world/visual-island-crew';
 import { PostmasterVisual } from '../world/visual-postmaster';
 import { GameHud, type FramePerformance } from './GameHud';
-import { GOAT_GLB_FILES } from '../character/rigged';
+import { GOAT_GLB_FILES, type GoatVariant } from '../character/rigged';
 import { buildShortfall } from './GameHudState';
 import { createSplashDiveMarkers, createSummitTrailMarker, hayHaulGuidance, type HayHaulGuidance } from './GigPresentation';
 import { MowDownPresentation } from './MowDownPresentation';
@@ -223,7 +223,7 @@ export class GameView {
   private travelShadersPrepared = false;
 
   constructor(private readonly host: HTMLElement, readonly game: Game,
-    readonly renderer: GameRenderer, private readonly audio?: GameAudio) {
+    readonly renderer: GameRenderer, private readonly audio?: GameAudio, variant?: GoatVariant) {
     // Before any material compiles: blocking scenery dissolves, the camera never dodges it.
     installSightCutout();
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -319,7 +319,7 @@ export class GameView {
     this.residents = buildAmbientLifeVisuals(game.life.residents, { surfaceAt: game.life.plan.navigation.surfaceAt });
     this.marketVisuals = buildMarketFruitVisuals(game.market.items);
     this.scene.add(this.residents.root, this.marketVisuals.root);
-    this.characters = new GameCharacters(this.scene, game);
+    this.characters = new GameCharacters(this.scene, game, variant);
     this.keepsakeVisuals = new KeepsakeVisuals(game.keepsakes, this.characters.player, game.island.size/600,game);
     if (game.prankCounter) {
       this.snotCounter = buildSnotCounter(game.prankCounter,this.keepsakeVisuals);

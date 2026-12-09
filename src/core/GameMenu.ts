@@ -3,7 +3,10 @@ import { HOUSE_MENU } from '../world/copper-claw';
 import type { Game } from './Game';
 import type { GameView } from './GameView';
 import type { GameAudio } from './GameAudio';
-import { saveGame, type GameSettings } from './Persistence';
+import { saveGame, CharacterSaveSession, characterSaveKey, type GameSettings } from './Persistence';
+import { goatPublicAssetUrl } from '../character/rigged';
+import { CHARACTER_LOOKS, CHARACTER_NAME_LIMIT, DEFAULT_CHARACTER, MAX_CHARACTERS,
+  createCharacter, inspectCharacters, selectCharacter, suggestCharacterName, validateCharacterDraft, type CharacterSlot } from './CharacterSlots';
 import { hudObjectiveParts } from './GameHudState';
 import { MODE_DEFAULTS, TICKS_PER_SECOND, type ModeId, type Difficulty as BotDifficulty } from '../modes';
 import type { PoiId } from '../world';
@@ -34,7 +37,7 @@ import { WinterlightUI } from './winterlight-ui';
 import { WonderUI } from './wonder-ui';
 
 type Screen = 'winterlight' | 'wonders' | 'town-book' | 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
-  'board' | 'gig-results' | 'party-results' | 'exit-confirm' | 'bindings';
+  'board' | 'gig-results' | 'party-results' | 'exit-confirm' | 'bindings' | 'characters' | 'new-character';
 const CSS = `
 /* Paint each frame as one texture. Fractional desktop scales reveal gaps between CSS border-image tiles. */
 .gg-shell{position:absolute;inset:0;z-index:15;display:grid;place-items:center;
@@ -49,6 +52,28 @@ const CSS = `
   color:#fff4d6;text-shadow:1px 2px 1px #42304a,0 3px 3px #2c2148ad;
   -webkit-font-smoothing:antialiased}
 .gg-shell *{box-sizing:border-box}
+.gg-shell .gg-island-panel.gg-character-panel{width:min(700px,100%);padding:12px 20px 16px}
+.gg-shell .gg-character-form{display:grid;gap:12px;margin:10px 0 0}
+.gg-shell .gg-character-form input{width:100%;min-height:46px;padding:10px 13px;
+  color:#fff4d6;background:#302250;border:2px solid #a37abb;border-radius:8px}
+.gg-shell .gg-character-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.gg-shell .gg-character-list .gg-art-button>span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.gg-shell .gg-character-list small{font-weight:600;font-size:13px}
+.gg-shell .gg-character-name{max-width:100%;overflow-wrap:anywhere}
+.gg-shell .gg-character-list .gg-art-button{justify-content:flex-start;min-height:63px}
+.gg-shell .gg-character-list [aria-current="true"]{outline:2px solid #ffd36c;outline-offset:-2px}
+.gg-shell .gg-character-cta{margin:10px 0 12px}
+.gg-shell .gg-character-lineup{display:block;width:100%;max-height:218px;object-fit:contain;
+  background:#221634;border:2px solid #a37abb;border-radius:10px}
+.gg-shell .gg-character-caption{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;
+  font-size:13px;text-align:center;margin:5px 0 0;color:#f6e5ff}
+.gg-shell .gg-character-alert{color:#ffe3a2;background:#47223d;border-left:3px solid #ffd36c;
+  margin:8px 0;padding:8px 12px;line-height:1.35}
+.gg-shell .gg-character-form [aria-invalid="true"]{border-color:#ffb18d}
+.gg-shell .gg-title-tools [data-action="characters"]{background:var(--gg-sprite) center/100% 100% no-repeat;
+  padding:6px 18px;color:#fff4d6;font-weight:900;min-height:44px}
+.gg-shell .gg-title-panel button:disabled{opacity:.42;cursor:default;transform:none}
+.gg-shell .gg-character-caption strong{color:#ffdb75}
 .gg-shell [hidden]{display:none!important}
 .gg-post-head,.gg-post-actions{display:flex;gap:12px;align-items:center;justify-content:center}
 .gg-post-actions{flex-wrap:wrap}
@@ -340,6 +365,7 @@ export class GameMenu {
   readonly root = document.createElement('div');
   private readonly style = document.createElement('style');
   private screen: Screen = 'title';
+  private characterSwitching = false;
   private settingsReturn: Screen = 'title';
   private settingsTab: SettingsTab = 'controls';
   private pauseTab: PauseTab = 'Island';
@@ -392,11 +418,13 @@ export class GameMenu {
 
   constructor(private readonly host: HTMLElement, private readonly game: Game,
     private readonly view: GameView, public settings: GameSettings,
-    private readonly audio?: GameAudio) {
+    private readonly audio?: GameAudio, private readonly character: CharacterSlot = DEFAULT_CHARACTER,
+    private readonly characterSave?: CharacterSaveSession) {
     this.style.textContent = CSS + guideStyles + menuStyles;
     this.savedExplorationRevision = game.exploration.revision;
     document.head.appendChild(this.style);
     this.root.className = 'gg-shell';
+    this.root.dataset.characterId = character.id;
     this.root.setAttribute('aria-label', 'Gigga-Goat menus');
     host.appendChild(this.root);
     if (game.winterlight) this.winterlightUI = new WinterlightUI(host, {
@@ -589,11 +617,13 @@ export class GameMenu {
     this.setScreen('title');
   }
 
-  private save(): void {
+  private save(): boolean {
     this.savedExplorationRevision = this.game.exploration.revision;
     this.savedWinterlightRevision = this.game.winterlight?.revision ?? 0;
     this.savedWonderRevision = this.game.wonders?.revision ?? 0;
-    saveGame(this.game, this.settings);
+    // Bind every save (including pagehide) to the slot that booted this game.
+    return this.characterSave ? this.characterSave.save(this.game, this.settings) :
+      saveGame(this.game, this.settings, undefined, characterSaveKey(this.character.id));
   }
 
   /** Latch the closing press so holding B / Start cannot activate the
@@ -666,7 +696,7 @@ export class GameMenu {
       }
     }
     this.view.paused = next !== 'playing';
-    this.view.menuCoversScene = next === 'title';
+    this.view.menuCoversScene = next === 'title' || next === 'characters' || next === 'new-character';
     if (!document.hidden && (next === 'gig-results' || next === 'party-results')) {
       this.audio?.playResultAudio(next === 'gig-results' ? 'gig' : 'party');
     } else {
@@ -696,6 +726,43 @@ export class GameMenu {
   private travelReturn: 'title' | 'pause' = 'title';
   private postReturn: 'travel' | 'playing' = 'travel';
   private action(key: string, mouseClick = false): void {
+    if (this.characterSwitching) return;
+    if (this.screen === 'title' && this.characterSave?.damaged && key !== 'characters' && key !== 'settings') return;
+    if (key === 'characters' && this.screen === 'title') {
+      this.setScreen('characters', '[data-action="new-character"]'); return;
+    }
+    if (key === 'new-character' && this.screen === 'characters') {
+      const { roster, warning } = inspectCharacters();
+      if (warning || roster.characters.length >= MAX_CHARACTERS) return;
+      this.setScreen('new-character', '#gg-character-name'); return;
+    }
+    if (this.screen === 'characters' && key.startsWith('character:')) {
+      const id = key.slice('character:'.length);
+      if (id === this.character.id) { this.setScreen('title'); return; }
+      this.changeCharacter(() => {
+        const target = new CharacterSaveSession(characterSaveKey(id));
+        if (target.warning) throw new Error(target.warning);
+        selectCharacter(id);
+      });
+      return;
+    }
+    if (key === 'create-character' && this.screen === 'new-character') {
+      const name = this.root.querySelector<HTMLInputElement>('#gg-character-name')?.value ?? '';
+      const look = this.root.querySelector<HTMLSelectElement>('#gg-character-look')?.value;
+      try {
+        const { roster, warning } = inspectCharacters();
+        if (warning) throw new Error(warning);
+        const draft = validateCharacterDraft(name, look, roster);
+        this.root.querySelector('#gg-character-name')?.removeAttribute('aria-invalid');
+        this.changeCharacter(() => { createCharacter(draft.name, draft.variant); });
+      } catch (error) {
+        const input = this.root.querySelector<HTMLInputElement>('#gg-character-name');
+        input?.setAttribute('aria-invalid', 'true');
+        this.characterError(error);
+        input?.focus();
+      }
+      return;
+    }
     if (key === 'wonders') {
       if (this.wondersOpenable) { this.updateWonderUI(true); this.wonderUI!.openPouch(); }
       return;
@@ -931,6 +998,35 @@ export class GameMenu {
       this.resume(mouseClick);
     }
   }
+  /** A full boot gives the chosen goat its own simulation, rig, and saved state. */
+  private changeCharacter(select: () => void): void {
+    try {
+      // A damaged active slot is intentionally read-only. Leave it untouched
+      // so its owner can recover the saved bytes while using a healthy goat.
+      if (!this.characterSave?.damaged && !this.save()) {
+        throw new Error(this.characterSave?.warning ?? 'Could not save the current character. No character was switched.');
+      }
+      select();
+    } catch (error) {
+      this.characterError(error);
+      return;
+    }
+    this.characterSwitching = true;
+    this.audio?.playMenuCue('ui-confirm');
+    const status = this.root.querySelector<HTMLElement>('[data-character-status]');
+    if (status) { status.hidden = false; status.textContent = 'Loading your character…'; }
+    try { window.location.reload(); }
+    catch {
+      this.characterSwitching = false;
+      this.characterError(new Error('Character selected. Reload the page to open it.'));
+    }
+  }
+  private characterError(error: unknown): void {
+    const status = this.root.querySelector<HTMLElement>('[data-character-status]');
+    if (!status) { this.error(error); return; }
+    status.hidden = false;
+    status.textContent = error instanceof Error ? error.message : 'Character change unavailable.';
+  }
   private error(error: unknown): void {
     const message = document.createElement('p');
     message.setAttribute('role', 'alert');
@@ -938,6 +1034,7 @@ export class GameMenu {
     this.root.querySelector('.gg-shell-panel')?.prepend(message);
   }
   private back(mouseClick = false): void {
+    if (this.characterSwitching) return;
     if (this.screen === 'title') {
       const quickStart = this.root.querySelector<HTMLDetailsElement>('.gg-quick-start[open]');
       if (quickStart) {
@@ -948,6 +1045,8 @@ export class GameMenu {
     }
     this.audio?.playMenuCue('ui-back');
     if (this.screen === 'exit-confirm') { this.setScreen('pause', `[data-action="${this.exitAction}"]`); return; }
+    if (this.screen === 'characters') { this.setScreen('title', '[data-action="characters"]'); return; }
+    if (this.screen === 'new-character') { this.setScreen('characters', '[data-action="new-character"]'); return; }
     if (this.screen === 'bindings') { this.setScreen('settings', '[data-action="gameplay-controls"]'); return; }
     if (this.screen === 'toybox' && this.toyReturn === 'pause') { this.setScreen('pause', '[data-action="toybox"]'); return; }
     if (this.screen === 'town-book') { this.setScreen('keepsakes', '[data-action="town-book"]'); return; }
@@ -975,7 +1074,12 @@ export class GameMenu {
     else this.setScreen('title');
   }
   private onKey(event: KeyboardEvent): void {
-    if (this.winterlightUI?.isOpen || this.wonderUI?.isOpen) return;
+    if (this.characterSwitching || this.winterlightUI?.isOpen || this.wonderUI?.isOpen) return;
+    if (this.screen === 'new-character' && event.isComposing) return;
+    if (this.screen === 'new-character' && event.code === 'Enter' && !event.repeat &&
+      document.activeElement?.id === 'gg-character-name') {
+      event.preventDefault(); event.stopPropagation(); this.action('create-character'); return;
+    }
     if (event.code === 'KeyZ' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey &&
       (this.screen === 'playing' || this.screen === 'pause') && this.wondersOpenable) {
       event.preventDefault(); event.stopPropagation(); this.action('wonders'); return;
@@ -1274,6 +1378,7 @@ export class GameMenu {
     }
     if (this.screen === 'guide') return this.root.querySelector('.gg-guide-body');
     if (this.screen === 'settings') return this.root.querySelector('.gg-settings-content');
+    if (this.screen === 'characters' || this.screen === 'new-character') return this.root.querySelector('.gg-shell-panel');
     return this.root.querySelector('.gg-catalog-body');
   }
 
@@ -1286,7 +1391,7 @@ export class GameMenu {
     }
     if (festivalRevision !== this.savedWinterlightRevision) this.save();
     if (this.wonderUI) this.wonderFrame();
-    if (this.winterlightUI?.isOpen || this.wonderUI?.isOpen) return;
+    if (this.characterSwitching || this.winterlightUI?.isOpen || this.wonderUI?.isOpen) return;
     const pad = navigator.getGamepads?.().find(p => p?.connected);
     if (pad) {
       const buttons = pad.buttons;
@@ -1365,13 +1470,15 @@ export class GameMenu {
       gear > 0 && gear + (gear === 1 ? ' GEAR REWARD' : ' GEAR REWARDS')].filter(Boolean);
     const relicCount = this.game.exploration.collected.size;
     const playingGig = this.game.gigs.active?.status === 'running';
+    const warning = this.characterSave?.warning ?? (this.characterSave ? inspectCharacters().warning : null);
     return `<h1 class="gg-title-art"><picture><source srcset="${guideArt('cover')}" type="image/webp">
       <img src="${titleArt}" alt="Gigga-Goat" width="1672" height="941" fetchpriority="high"></picture></h1>
       <div class="gg-title-deck">
         <div class="gg-title-lead"><h2>Billy Isle</h2></div>
+        ${warning ? '<p class="gg-character-alert" role="status">' + esc(warning) + '</p>' : ''}
         <div class="gg-title-options">
           ${menuButton('play', hudSpriteImage(HUD_SPRITES.goatBilly, 'gg-launch-photo') + '<span class="gg-launch-name"><b>' +
-            (playingGig ? 'Resume gig' : this.game.winterlight?.active ? 'Christmas free roam' : this.game.season === 'winter' ? 'Winter free roam' : 'Free roam') + '</b><small>Play on Billy Isle</small></span>', true)}
+            (playingGig ? 'Resume gig' : this.game.winterlight?.active ? 'Christmas free roam' : this.game.season === 'winter' ? 'Winter free roam' : 'Free roam') + '</b><small class="gg-character-name">Play as ' + esc(this.character.name) + '</small></span>', true)}
           ${menuButton('party', hudSpriteImage(HUD_SPRITES.goatGigga, 'gg-launch-photo') +
             '<span class="gg-launch-name"><b>Party modes</b><small>Challenge the bot herd</small></span>')}
           ${menuButton('guide', `<i class="gg-launch-photo gg-launch-map" aria-hidden="true" style="background-image:url('${pauseObjects}')"></i>` +
@@ -1382,6 +1489,7 @@ export class GameMenu {
         ${this.game.winterlight && !playingGig ? menuButton('winterlight', this.game.winterlight.active ? '❄ WINTERLIGHT FESTIVAL · CHRISTMAS EVENT' : 'WINTERLIGHT FESTIVAL') : ''}
         ${menuButton('season',this.game.season === 'winter' ? 'SUMMER FREE ROAM' : 'WINTER FREE ROAM')}
         ${this.game.travelAvailable ? menuButton('travel','ISLAND TRAVEL') : ''}
+        ${menuButton('characters','＋ CHARACTERS')}
         <details class="gg-quick-start"><summary>QUICK START</summary>
           <dl>${GAMEPLAY_BINDINGS.filter(binding => binding.quick).map(binding =>
             `<div><dt>${binding.action}</dt><dd>${binding.keyboard} · ${binding.gamepad}</dd></div>`).join('')}</dl>
@@ -1390,6 +1498,40 @@ export class GameMenu {
           ${coins > 0 ? hudSpriteImage(HUD_SPRITES.cudCoin, '') : ''}${progress.join(' · ')}</p>` : ''}
         ${menuButton('settings','SETTINGS')}
       </div></div>`;
+  }
+  private charactersBody(): string {
+    const { roster, warning } = inspectCharacters();
+    const notice = warning ?? this.characterSave?.warning;
+    return panelHead('Characters', 'Back to title') +
+      '<p>Each goat has its own coins, unlocks, relics and island progress. Controls, graphics and sound preferences are shared.</p>' +
+      '<p class="gg-character-alert" data-character-status role="status"' + (notice ? '' : ' hidden') + '>' + esc(notice ?? '') + '</p>' +
+      '<div class="gg-character-cta">' +
+      (!warning && roster.characters.length < MAX_CHARACTERS
+        ? menuButton('new-character', '＋ CREATE NEW CHARACTER', true)
+        : !warning ? '<p>All ' + MAX_CHARACTERS + ' character slots are full.</p>' : '') +
+      '</div><div class="gg-character-list" data-nav-grid>' +
+      roster.characters.map(slot => menuButton('character:' + slot.id,
+        '<strong>' + esc(slot.name) + (slot.id === this.character.id ? ' · Current' : '') +
+        '</strong><small>' + esc(CHARACTER_LOOKS[slot.variant]) + '</small>')
+        .replace('<button ', '<button ' + (slot.id === this.character.id ? 'aria-current="true" ' : '') +
+          (warning ? 'disabled ' : ''))).join('') +
+      '</div><p>' + roster.characters.length + ' / ' + MAX_CHARACTERS + ' character slots · saved in this browser</p>';
+  }
+  private newCharacterBody(): string {
+    const name = suggestCharacterName();
+    return panelHead('Create a character', 'Back to characters') +
+      '<p>Begin at KID size with fresh progress. Your other goats keep their adventures.</p>' +
+      '<img class="gg-character-lineup" src="' + esc(goatPublicAssetUrl('_preview.jpg')) +
+      '" alt="Three goat appearances: charcoal with a bell, cream with an orange scarf, and brown patches with a blue bandana.">' +
+      '<div class="gg-character-caption" aria-hidden="true"><strong>Charcoal bell</strong><strong>Cream scarf</strong><strong>Blue bandana</strong></div>' +
+      '<div class="gg-character-form">' +
+      '<label>GOAT NAME<input id="gg-character-name" type="text" maxlength="' + CHARACTER_NAME_LIMIT +
+      '" value="' + esc(name) + '" autocomplete="off" spellcheck="false" aria-describedby="gg-character-status"></label>' +
+      '<label class="gg-select-label">APPEARANCE<select id="gg-character-look" ' + menuSkin(MENU_SPRITES.stat) + '>' +
+      Object.entries(CHARACTER_LOOKS).map(([id, label]) => '<option value="' + id + '">' + esc(label) + '</option>').join('') +
+      '</select></label><p id="gg-character-status" class="gg-character-alert" role="status" data-character-status hidden></p>' +
+      menuButton('create-character', 'CREATE CHARACTER', true) +
+      '</div>';
   }
   private selectPartyMode(value: string): void {
     if (!Object.hasOwn(PARTY_ROUNDS, value)) return;
@@ -1733,6 +1875,8 @@ export class GameMenu {
     switch (this.screen) {
       case 'winterlight': case 'wonders': return '';
       case 'title': return this.titleBody();
+      case 'characters': return this.charactersBody();
+      case 'new-character': return this.newCharacterBody();
       case 'pause': return pauseBody(this.game, this.settings, this.pauseTab, this.root.dataset.padFocus !== undefined);
       case 'guide': return fieldGuideBody(this.game, this.guideDistrict);
       case 'travel': return travelBody(this.game, this.travelTab, this.travelPage, this.travelReturn);
@@ -1768,7 +1912,7 @@ export class GameMenu {
     this.root.hidden = false; this.root.style.display = 'grid';
     const body = this.screenBody();
     const partyResults = this.screen === 'party-results';
-    const special = { title: 'gg-title-panel', guide: 'gg-guide-panel', keepsakes: 'gg-keepsake-panel',
+    const special = { title: 'gg-title-panel', characters: 'gg-character-panel', 'new-character': 'gg-character-panel', guide: 'gg-guide-panel', keepsakes: 'gg-keepsake-panel',
       shop: 'gg-keepsake-panel', 'town-book': 'gg-keepsake-panel', pause: 'gg-pause-panel', toybox: 'gg-toy-panel', 'party-results': 'gg-party-results-panel' };
     const shell = this.screen === 'title' || this.screen === 'guide' ? '' : ' gg-island-panel';
     const panel = 'gg-shell-panel ' + (special[this.screen as keyof typeof special] ?? '') + shell;
@@ -1779,6 +1923,13 @@ export class GameMenu {
     const description = this.screen === 'party-confirm' ? ' aria-describedby="gg-party-confirm-detail"' : '';
     const footer = partyResults ? '<footer><span data-results-scroll-hint hidden>PgUp/PgDn or right stick scroll · </span>Esc or B back</footer>' : '';
     this.root.innerHTML = `<section class="${panel}" role="dialog" aria-modal="true" ${label}${description} ${menuSkin(MENU_SPRITES.panel)}>${body}${footer}</section>`;
+    if (this.screen === 'title' && this.characterSave?.damaged) {
+      // A failed restoration must never masquerade as a playable fresh slot.
+      for (const button of this.root.querySelectorAll<HTMLButtonElement>('button[data-action]')) {
+        if (button.dataset.action !== 'characters' && button.dataset.action !== 'settings') button.disabled = true;
+      }
+      if (focus === 'button') focus = '[data-action="characters"]';
+    }
     if (this.screen === 'guide') {
       const map = this.root.querySelector<HTMLCanvasElement>('[data-guide-map]');
       if (map) drawGuideMap(map, this.game);

@@ -27,6 +27,14 @@ function expectApprovedSculpt(character: GoatCharacter): void {
 }
 
 describe('Game scene uses the approved src/character goat, not proxy primitives', () => {
+  it('uses the selected animated look for the player without changing the physical goat', async () => {
+    const game = await create();
+    const characters = new GameCharacters(new THREE.Scene(), game, 'bell');
+    try {
+      expect(characters.player.variant).toBe('bell');
+      expect(characters.player.physics).toBe(game.goat);
+    } finally { characters.dispose(); game.dispose(); }
+  });
   it('grounds four idle hoof marks and clears them when the goat jumps', async () => {
     const game = await create();
     const scene = new THREE.Scene();

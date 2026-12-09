@@ -5,6 +5,7 @@ import type { GigBodySave } from './GigSession';
 import type { Game } from './Game';
 import type { Vec3 } from '../physics';
 import type { ExplorationSave } from './IslandExploration';
+import { DEFAULT_CHARACTER } from './CharacterSlots';
 
 export interface RooftopPose {
   position: Vec3;
@@ -58,6 +59,8 @@ export interface GameSave {
   settings: GameSettings;
 }
 export const SAVE_KEY = 'gigga-goat/save/v1';
+/** Keep the original save key for Billy, including all pre-character progress. */
+export const characterSaveKey = (id: string): string => id === DEFAULT_CHARACTER.id ? SAVE_KEY : SAVE_KEY + '/' + id;
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = Object.freeze({
   mouseSensitivity: 1, invertY: false, fov: DEFAULT_FIELD_OF_VIEW, graphics: 'high',
   season: 'summer', winterlight: 'auto', snowfall: 'full', volume: .8, musicVolume: .52, effectsVolume: .88,
@@ -86,29 +89,102 @@ const storageOrNull = (): Storage | null => {
   try { return typeof localStorage === 'undefined' ? null : localStorage; }
   catch { return null; }
 };
-/** Malformed, old and blocked localStorage must never prevent boot. */
-export function loadSave(storage: Pick<Storage, 'getItem'> | null = storageOrNull()): GameSave | null {
+function decodeSave(raw: string): GameSave {
+  const data: unknown = JSON.parse(raw);
+  if (!data || typeof data !== 'object' || (data as { version?: unknown }).version !== 1)
+    throw new Error('Unsupported save version');
+  const value = data as GameSave;
+  if (!value.progress || !Array.isArray(value.progress.gigBodies) ||
+    !value.progress.gameplay || !value.progress.gigs || value.progress.gigs.version !== 1)
+    throw new Error('Incomplete save');
+  GameSimulation.fromJSON(value.progress.gameplay);
+  return { version: 1, progress: value.progress, settings: validateSettings(value.settings) };
+}
+
+/** Existing callers can still read legacy, absent or blocked saves safely. */
+export function loadSave(storage: Pick<Storage, 'getItem'> | null = storageOrNull(),
+  key = SAVE_KEY): GameSave | null {
   try {
-    if (!storage) return null;
-    const raw = storage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    const data: unknown = JSON.parse(raw);
-    if (!data || typeof data !== 'object' || (data as { version?: unknown }).version !== 1) return null;
-    const value = data as GameSave;
-    if (!value.progress || !Array.isArray(value.progress.gigBodies) ||
-      !value.progress.gameplay || !value.progress.gigs || value.progress.gigs.version !== 1) return null;
-    // Validate the gameplay snapshot before it can restore any wallet/unlocks.
-    GameSimulation.fromJSON(value.progress.gameplay);
-    return { version: 1, progress: value.progress, settings: validateSettings(value.settings) };
+    const raw = storage?.getItem(key);
+    return raw == null ? null : decodeSave(raw);
   } catch { return null; }
 }
+
+/** Device preferences follow the player, not the selected goat's island state. */
+const DEVICE_SETTINGS_KEY = 'gigga-goat/device-settings/v1';
+const deviceSettings = (settings: GameSettings) => {
+  const { season: _season, winterlight: _winterlight, ...device } = validateSettings(settings);
+  return device;
+};
+export function loadDeviceSettings(storage: Pick<Storage, 'getItem'> | null = storageOrNull()):
+  Partial<GameSettings> {
+  try {
+    const raw = storage?.getItem(DEVICE_SETTINGS_KEY);
+    return raw ? deviceSettings(validateSettings(JSON.parse(raw))) : {};
+  } catch { return {}; }
+}
+
+type SaveStorage = Pick<Storage, 'getItem' | 'setItem'>;
+const DAMAGED_SAVE = 'This character’s save could not be read and is protected from overwriting. Choose another character to play, or reload after restoring a backup.';
+/**
+ * A boot-bound writer remembers exactly which bytes were read. A damaged save is
+ * never replaced with a fresh world, and a stale tab cannot overwrite a newer
+ * save it did not load. Writes and their comparison are synchronous; this is a
+ * conflict check, not a cross-tab transaction or cloud sync.
+ */
+export class CharacterSaveSession {
+  readonly loaded: GameSave | null;
+  private expected: string | null = null;
+  private damagedValue = false;
+  private conflict = false;
+  private notice: string | null = null;
+  private previousDevice: string;
+  constructor(readonly key: string, private readonly storage: SaveStorage | null = storageOrNull()) {
+    this.loaded = null;
+    this.previousDevice = JSON.stringify(loadDeviceSettings(storage));
+    if (!storage) { this.notice = 'Browser storage is unavailable. Progress cannot be saved.'; return; }
+    try { this.expected = storage.getItem(key); }
+    catch { this.notice = 'Browser storage is unavailable. Progress cannot be saved.'; this.conflict = true; return; }
+    if (this.expected !== null) {
+      try { this.loaded = decodeSave(this.expected); }
+      catch { this.protectDamagedSave(); }
+    }
+  }
+  get damaged(): boolean { return this.damagedValue; }
+  get warning(): string | null { return this.notice; }
+  protectDamagedSave(): void { this.damagedValue = true; this.notice = DAMAGED_SAVE; }
+  save(game: Game, settings: GameSettings): boolean {
+    if (!this.storage || this.damagedValue || this.conflict) return false;
+    try {
+      if (this.storage.getItem(this.key) !== this.expected) {
+        this.conflict = true;
+        this.notice = 'This character’s save changed in another tab. Reload to avoid overwriting newer progress.';
+        return false;
+      }
+      const payload = JSON.stringify({ version: 1, progress: game.exportProgress(), settings: validateSettings(settings) } satisfies GameSave);
+      this.storage.setItem(this.key, payload);
+      this.expected = payload;
+      this.notice = null;
+    } catch {
+      this.notice = 'Progress could not be saved. Check available browser storage and try again.';
+      return false;
+    }
+    // A preference write failure must not misreport the successful progress save.
+    const device = JSON.stringify(deviceSettings(settings));
+    if (device !== this.previousDevice) {
+      try { this.storage.setItem(DEVICE_SETTINGS_KEY, device); this.previousDevice = device; }
+      catch { /* Keep the character save; retry preferences on the next save. */ }
+    }
+    return true;
+  }
+}
 export function saveGame(game: Game, settings: GameSettings,
-  storage: Pick<Storage, 'setItem'> | null = storageOrNull()): boolean {
+  storage: Pick<Storage, 'setItem'> | null = storageOrNull(), key = SAVE_KEY): boolean {
   try {
     if (!storage) return false;
     const payload: GameSave = { version: 1, progress: game.exportProgress(),
       settings: validateSettings(settings) };
-    storage.setItem(SAVE_KEY, JSON.stringify(payload));
+    storage.setItem(key, JSON.stringify(payload));
     return true;
   } catch { return false; }
 }
