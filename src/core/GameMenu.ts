@@ -52,7 +52,7 @@ const CSS = `
   color:#fff4d6;text-shadow:1px 2px 1px #42304a,0 3px 3px #2c2148ad;
   -webkit-font-smoothing:antialiased}
 .gg-shell *{box-sizing:border-box}
-.gg-shell .gg-character-panel{width:min(830px,100%);padding:12px 20px 16px}
+.gg-shell .gg-island-panel.gg-character-panel{width:min(700px,100%);padding:12px 20px 16px}
 .gg-shell .gg-character-form{display:grid;gap:12px;margin:10px 0 0}
 .gg-shell .gg-character-form input{width:100%;min-height:46px;padding:10px 13px;
   color:#fff4d6;background:#302250;border:2px solid #a37abb;border-radius:8px}
@@ -70,8 +70,9 @@ const CSS = `
 .gg-shell .gg-character-alert{color:#ffe3a2;background:#47223d;border-left:3px solid #ffd36c;
   margin:8px 0;padding:8px 12px;line-height:1.35}
 .gg-shell .gg-character-form [aria-invalid="true"]{border-color:#ffb18d}
-.gg-shell .gg-title-tools [data-action="characters"]{background:var(--gg-purple-art) center/100% 100% no-repeat;
+.gg-shell .gg-title-tools [data-action="characters"]{background:var(--gg-sprite) center/100% 100% no-repeat;
   padding:6px 18px;color:#fff4d6;font-weight:900;min-height:44px}
+.gg-shell .gg-title-panel button:disabled{opacity:.42;cursor:default;transform:none}
 .gg-shell .gg-character-caption strong{color:#ffdb75}
 .gg-shell [hidden]{display:none!important}
 .gg-post-head,.gg-post-actions{display:flex;gap:12px;align-items:center;justify-content:center}
@@ -726,6 +727,7 @@ export class GameMenu {
   private postReturn: 'travel' | 'playing' = 'travel';
   private action(key: string, mouseClick = false): void {
     if (this.characterSwitching) return;
+    if (this.screen === 'title' && this.characterSave?.damaged && key !== 'characters' && key !== 'settings') return;
     if (key === 'characters' && this.screen === 'title') {
       this.setScreen('characters', '[data-action="new-character"]'); return;
     }
@@ -1005,14 +1007,18 @@ export class GameMenu {
         throw new Error(this.characterSave?.warning ?? 'Could not save the current character. No character was switched.');
       }
       select();
-      this.characterSwitching = true;
-      this.audio?.playMenuCue('ui-confirm');
-      const status = this.root.querySelector<HTMLElement>('[data-character-status]');
-      if (status) { status.hidden = false; status.textContent = 'Loading your character…'; }
-      window.location.reload();
     } catch (error) {
-      this.characterSwitching = false;
       this.characterError(error);
+      return;
+    }
+    this.characterSwitching = true;
+    this.audio?.playMenuCue('ui-confirm');
+    const status = this.root.querySelector<HTMLElement>('[data-character-status]');
+    if (status) { status.hidden = false; status.textContent = 'Loading your character…'; }
+    try { window.location.reload(); }
+    catch {
+      this.characterSwitching = false;
+      this.characterError(new Error('Character selected. Reload the page to open it.'));
     }
   }
   private characterError(error: unknown): void {
@@ -1069,8 +1075,9 @@ export class GameMenu {
   }
   private onKey(event: KeyboardEvent): void {
     if (this.characterSwitching || this.winterlightUI?.isOpen || this.wonderUI?.isOpen) return;
+    if (this.screen === 'new-character' && event.isComposing) return;
     if (this.screen === 'new-character' && event.code === 'Enter' && !event.repeat &&
-      !event.isComposing && document.activeElement?.id === 'gg-character-name') {
+      document.activeElement?.id === 'gg-character-name') {
       event.preventDefault(); event.stopPropagation(); this.action('create-character'); return;
     }
     if (event.code === 'KeyZ' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey &&
@@ -1463,11 +1470,12 @@ export class GameMenu {
       gear > 0 && gear + (gear === 1 ? ' GEAR REWARD' : ' GEAR REWARDS')].filter(Boolean);
     const relicCount = this.game.exploration.collected.size;
     const playingGig = this.game.gigs.active?.status === 'running';
+    const warning = this.characterSave?.warning ?? (this.characterSave ? inspectCharacters().warning : null);
     return `<h1 class="gg-title-art"><picture><source srcset="${guideArt('cover')}" type="image/webp">
       <img src="${titleArt}" alt="Gigga-Goat" width="1672" height="941" fetchpriority="high"></picture></h1>
       <div class="gg-title-deck">
         <div class="gg-title-lead"><h2>Billy Isle</h2></div>
-        ${this.characterSave?.warning ? '<p class="gg-character-alert" role="status">' + esc(this.characterSave.warning) + '</p>' : ''}
+        ${warning ? '<p class="gg-character-alert" role="status">' + esc(warning) + '</p>' : ''}
         <div class="gg-title-options">
           ${menuButton('play', hudSpriteImage(HUD_SPRITES.goatBilly, 'gg-launch-photo') + '<span class="gg-launch-name"><b>' +
             (playingGig ? 'Resume gig' : this.game.winterlight?.active ? 'Christmas free roam' : this.game.season === 'winter' ? 'Winter free roam' : 'Free roam') + '</b><small class="gg-character-name">Play as ' + esc(this.character.name) + '</small></span>', true)}
@@ -1481,7 +1489,7 @@ export class GameMenu {
         ${this.game.winterlight && !playingGig ? menuButton('winterlight', this.game.winterlight.active ? '❄ WINTERLIGHT FESTIVAL · CHRISTMAS EVENT' : 'WINTERLIGHT FESTIVAL') : ''}
         ${menuButton('season',this.game.season === 'winter' ? 'SUMMER FREE ROAM' : 'WINTER FREE ROAM')}
         ${this.game.travelAvailable ? menuButton('travel','ISLAND TRAVEL') : ''}
-        ${menuButton('characters','CHARACTERS · CREATE / SWITCH')}
+        ${menuButton('characters','＋ CHARACTERS')}
         <details class="gg-quick-start"><summary>QUICK START</summary>
           <dl>${GAMEPLAY_BINDINGS.filter(binding => binding.quick).map(binding =>
             `<div><dt>${binding.action}</dt><dd>${binding.keyboard} · ${binding.gamepad}</dd></div>`).join('')}</dl>
@@ -1915,6 +1923,13 @@ export class GameMenu {
     const description = this.screen === 'party-confirm' ? ' aria-describedby="gg-party-confirm-detail"' : '';
     const footer = partyResults ? '<footer><span data-results-scroll-hint hidden>PgUp/PgDn or right stick scroll · </span>Esc or B back</footer>' : '';
     this.root.innerHTML = `<section class="${panel}" role="dialog" aria-modal="true" ${label}${description} ${menuSkin(MENU_SPRITES.panel)}>${body}${footer}</section>`;
+    if (this.screen === 'title' && this.characterSave?.damaged) {
+      // A failed restoration must never masquerade as a playable fresh slot.
+      for (const button of this.root.querySelectorAll<HTMLButtonElement>('button[data-action]')) {
+        if (button.dataset.action !== 'characters' && button.dataset.action !== 'settings') button.disabled = true;
+      }
+      if (focus === 'button') focus = '[data-action="characters"]';
+    }
     if (this.screen === 'guide') {
       const map = this.root.querySelector<HTMLCanvasElement>('[data-guide-map]');
       if (map) drawGuideMap(map, this.game);

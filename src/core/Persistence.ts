@@ -125,7 +125,7 @@ export function loadDeviceSettings(storage: Pick<Storage, 'getItem'> | null = st
 }
 
 type SaveStorage = Pick<Storage, 'getItem' | 'setItem'>;
-const DAMAGED_SAVE = 'This character’s save could not be read. It is protected from overwriting; switch characters or reload after restoring a backup.';
+const DAMAGED_SAVE = 'This character’s save could not be read and is protected from overwriting. Choose another character to play, or reload after restoring a backup.';
 /**
  * A boot-bound writer remembers exactly which bytes were read. A damaged save is
  * never replaced with a fresh world, and a stale tab cannot overwrite a newer

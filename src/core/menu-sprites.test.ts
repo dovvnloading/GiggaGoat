@@ -468,6 +468,7 @@ describe('sprite-backed menu DOM', () => {
       const play = root.querySelector('[data-action="play"]')!;
       const party = root.querySelector('[data-action="party"]')!;
       const settings = root.querySelector('[data-action="settings"]')!;
+      const characters = root.querySelector('[data-action="characters"]')!;
       const tab = (shiftKey = false, ctrlKey = false): boolean => {
         const preventDefault = vi.fn();
         win.dispatch('keydown', { code: 'Tab', shiftKey, ctrlKey, preventDefault });
@@ -493,9 +494,43 @@ describe('sprite-backed menu DOM', () => {
       settings.hidden = false;
       settings.visibility = 'hidden';
       expect(tab(true)).toBe(true);
+      expect(doc.activeElement).toBe(characters);
+      // The new launcher participates in the same visible-control focus trap.
+      characters.setAttribute('disabled', '');
+      play.focus();
+      expect(tab(true)).toBe(true);
       expect(doc.activeElement).toBe(play);
       setScreen('playing');
       expect(tab()).toBe(false);
+    } finally { menu.dispose(); }
+  });
+
+  it('opens the creator from the title, focuses its suggested name and restores focus on cancel', () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => { storage.set(key, value); },
+    });
+    const { menu, root, doc, win, view } = setup();
+    try {
+      root.querySelector<ButtonStub>('[data-action="characters"]')!.click();
+      expect(view.paused).toBe(true);
+      const create = root.querySelector<ButtonStub>('[data-action="new-character"]')!;
+      expect(doc.activeElement).toBe(create);
+      expect(root.innerHTML).toContain('Billy · Current');
+      create.click();
+      const name = root.querySelector<InputStub>('#gg-character-name')!;
+      expect(name.value).toBe('Goat 2');
+      expect(doc.activeElement).toBe(name);
+      expect(root.innerHTML).toContain('_preview.jpg');
+      expect(root.innerHTML).toContain('value="bandana"');
+      expect(root.innerHTML).toContain('value="bell"');
+      const escape = { code: 'Escape', preventDefault: vi.fn(), stopPropagation: vi.fn() };
+      win.dispatch('keydown', escape);
+      expect(doc.activeElement).toBe(root.querySelector('[data-action="new-character"]'));
+      win.dispatch('keydown', escape);
+      expect(doc.activeElement).toBe(root.querySelector('[data-action="characters"]'));
+      expect(storage.has('gigga-goat/characters/v1')).toBe(false);
     } finally { menu.dispose(); }
   });
 

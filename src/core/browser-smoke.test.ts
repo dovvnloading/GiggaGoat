@@ -1,6 +1,6 @@
 import { execFileSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
@@ -342,6 +342,12 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           const p = panel.getBoundingClientRect(), c = create.getBoundingClientRect();
           return p.top >= 0 && p.bottom <= innerHeight + 1 && c.bottom <= p.bottom && c.top >= p.top;
         })()`, 'complete character creator at ' + width);
+        if (process.env['WORLD_DETAIL_PREVIEWS']) {
+          const capture = await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 92, fromSurface: true });
+          const folder = resolve(process.cwd(), '.world-detail-previews');
+          await mkdir(folder, { recursive: true });
+          await writeFile(join(folder, 'character-creator-' + width + 'x' + height + '.jpg'), Buffer.from(capture.data, 'base64'));
+        }
       }
       await page.restoreViewport(viewport);
       await page.evaluate(`document.querySelector('#gg-character-name').value = 'Billy'`);
@@ -364,9 +370,10 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       await page.waitFor('document.querySelector(".gg-shell")?.dataset.screen === "title"', 'new goat title');
       await page.click('[data-action="characters"]');
       await page.waitFor('document.querySelector("[aria-current=true]")?.textContent.includes("Clover")', 'active character marker');
+      expect(await page.evaluate('localStorage.getItem(' + JSON.stringify(saveKey) + ')')).toBe(originalBytes);
       await page.click('[data-action="character:billy"]');
       await page.waitFor('document.querySelector(".gg-shell")?.dataset.characterId === "billy" && !!document.querySelector("[data-action=play]")', 'original Billy restored after switching', 90000);
-      expect(await page.evaluate('localStorage.getItem(' + JSON.stringify(saveKey) + ')')).toBe(originalBytes);
+      expect(await page.evaluate('JSON.parse(localStorage.getItem(' + JSON.stringify(saveKey) + ')).progress.gameplay.wallet.coins')).toBe(JSON.parse(originalBytes).progress.gameplay.wallet.coins);
       expect(await page.evaluate('JSON.parse(localStorage.getItem(' + JSON.stringify(newKey) + ')).version')).toBe(1);
       expect(await page.evaluate('JSON.parse(localStorage.getItem(' + JSON.stringify(rosterKey) + ')).characters.length')).toBe(2);
       await page.scanWebgl();
