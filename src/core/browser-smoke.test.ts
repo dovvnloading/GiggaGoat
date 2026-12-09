@@ -162,6 +162,10 @@ class ChromePage {
         state = await this.evaluate<string>('JSON.stringify({' +
           'menu: document.querySelector(".gg-shell-panel")?.textContent?.slice(0, 200),' +
           'hidden: document.querySelector(".gg-shell")?.hidden,' +
+          'screen: document.querySelector(".gg-shell")?.dataset.screen,' +
+          'focus: document.activeElement?.id || document.activeElement?.getAttribute("data-action"),' +
+          'characterStatus: document.querySelector("[data-character-status]")?.textContent,' +
+          'characterNameInvalid: document.querySelector("#gg-character-name")?.getAttribute("aria-invalid"),' +
           'objectiveHeader: document.querySelector("[data-gig-header]")?.textContent,' +
           'objectiveTask: document.querySelector("[data-gig-task]")?.textContent,' +
           'objectiveDetail: document.querySelector("[data-gig-detail]")?.textContent,' +
@@ -187,8 +191,14 @@ class ChromePage {
       '(() => { const el = document.querySelector(' + JSON.stringify(selector) + ');' +
       'if (!el || !el.getClientRects().length) throw new Error(' +
       JSON.stringify('Missing visible button: ' + selector) +
-      '); const r = el.getBoundingClientRect();' +
-      'return { x: r.left + r.width/2, y: r.top + r.height/2 }; })()');
+      '); const center = () => { const r = el.getBoundingClientRect(); return { x: r.left + r.width/2, y: r.top + r.height/2 }; };' +
+      'let p = center();' +
+      'if (!el.contains(document.elementFromPoint(p.x, p.y))) {' +
+      '  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" }); p = center();' +
+      '}' +
+      'if (!el.contains(document.elementFromPoint(p.x, p.y))) throw new Error(' +
+      JSON.stringify('Click target is clipped or covered: ' + selector) + ' + " at " + JSON.stringify(p));' +
+      'return p; })()');
     for (const type of ['mousePressed', 'mouseReleased']) {
       await this.send('Input.dispatchMouseEvent',
         { type, x: point.x, y: point.y, button: 'left', clickCount: 1 });
@@ -200,7 +210,7 @@ class ChromePage {
       KeyW: ['w', 87], KeyA: ['a', 65], KeyS: ['s', 83], KeyD: ['d', 68],
       KeyB: ['b', 66], Digit3: ['3', 51],
       KeyI: ['i', 73], KeyK: ['k', 75],
-      KeyE: ['e', 69], KeyP: ['p', 80], KeyM: ['m', 77], Space: [' ', 32], Escape: ['Escape', 27], Tab: ['Tab', 9],
+      KeyE: ['e', 69], KeyP: ['p', 80], KeyM: ['m', 77], Space: [' ', 32], Escape: ['Escape', 27], Tab: ['Tab', 9], Enter: ['Enter', 13],
     };
     const [key, virtualKey] = keys[code] ?? [code, 0];
     await this.send('Input.dispatchKeyEvent', {
@@ -339,8 +349,14 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           const image = document.querySelector('.gg-character-lineup');
           const create = document.querySelector('[data-action="create-character"]');
           if (!panel || !image?.naturalWidth || !create) return false;
-          const p = panel.getBoundingClientRect(), c = create.getBoundingClientRect();
-          return p.top >= 0 && p.bottom <= innerHeight + 1 && c.bottom <= p.bottom && c.top >= p.top;
+          const p = panel.getBoundingClientRect();
+          const controls = [document.querySelector('#gg-character-name'), document.querySelector('#gg-character-look'), create];
+          return p.top >= 0 && p.bottom <= innerHeight + 1 && controls.every(control => {
+            if (!control) return false;
+            const c = control.getBoundingClientRect();
+            return c.top >= p.top && c.bottom <= p.bottom &&
+              control.contains(document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2));
+          });
         })()`, 'complete character creator at ' + width);
         if (process.env['WORLD_DETAIL_PREVIEWS']) {
           const capture = await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 92, fromSurface: true });
@@ -352,7 +368,16 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       await page.restoreViewport(viewport);
       await page.evaluate(`document.querySelector('#gg-character-name').value = 'Billy'`);
       await page.click('[data-action="create-character"]');
-      await page.waitFor('document.querySelector("[data-character-status]")?.textContent.includes("already has") && document.activeElement?.id === "gg-character-name"', 'duplicate name validation');
+      const nameRejected = (message: string) => '(() => { const status = document.querySelector("[data-character-status]"); ' +
+        'return status && !status.hidden && status.textContent.includes(' + JSON.stringify(message) + ') && ' +
+        'document.activeElement?.id === "gg-character-name" && ' +
+        'document.activeElement.getAttribute("aria-invalid") === "true"; })()';
+      await page.waitFor(nameRejected('already has'), 'duplicate name validation after mouse click');
+      expect(await page.evaluate('localStorage.getItem(' + JSON.stringify(rosterKey) + ')')).toBeNull();
+      // Enter on the focused name must reject an empty name with a new error.
+      await page.evaluate(`document.querySelector('#gg-character-name').value = ''`);
+      await page.tap('Enter');
+      await page.waitFor(nameRejected('Choose a name'), 'empty name validation after Enter');
       expect(await page.evaluate('localStorage.getItem(' + JSON.stringify(rosterKey) + ')')).toBeNull();
       await page.evaluate(`document.querySelector('#gg-character-name').value = 'Clover';
         document.querySelector('#gg-character-look').value = 'bell'`);
@@ -363,7 +388,11 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       expect(JSON.parse(originalBytes).version).toBe(1);
       const newKey = saveKey + '/' + slot;
       await page.click('[data-action="play"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.hidden === true', 'new goat free roam');
+      // GameView only publishes the animated rig diagnostic while F3 is enabled.
+      await page.tap('F3');
       await page.waitFor('document.querySelector("[data-debug]")?.textContent.includes("goat_alt_bell.glb")', 'selected animated charcoal goat', 30000);
+      await page.tap('F3');
       await page.tap('Escape');
       await page.waitFor('document.querySelector(".gg-shell")?.dataset.screen === "pause"', 'new goat pause');
       await page.click('[data-action="title"]');
