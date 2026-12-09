@@ -80,7 +80,10 @@ and select one of the three animated looks (cream scarf, brown bandana or charco
 Each of the eight local character slots has separate progress, coins, unlocks and collections.
 Choose an existing character from the same menu to switch; the island reloads with that goat.
 The original Billy slot keeps your existing save. Characters are stored in this browser, not
-synced across devices. Gamepad players can use the suggested name and select a look without typing.
+synced across devices. Controls, graphics and audio preferences are shared; season and festival
+choices are saved per character. Gamepad players can use the suggested name and select a look
+without typing. Unreadable saves are protected against overwriting; if another tab changes
+the same save, reload before continuing. Use one active game tab at a time.
 
 ## Develop
 

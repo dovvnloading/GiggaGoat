@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { activeCharacter, CHARACTER_ROSTER_KEY, createCharacter, DEFAULT_CHARACTER,
-  loadCharacters, MAX_CHARACTERS, selectCharacter, suggestCharacterName } from './CharacterSlots';
-import { characterSaveKey, DEFAULT_SETTINGS, loadSave, saveGame, SAVE_KEY } from './Persistence';
+  loadCharacters, inspectCharacters, MAX_CHARACTERS, selectCharacter, suggestCharacterName } from './CharacterSlots';
+import { CharacterSaveSession, characterSaveKey, DEFAULT_SETTINGS, loadDeviceSettings, loadSave, saveGame, SAVE_KEY } from './Persistence';
 import { Game } from './Game';
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
@@ -43,12 +43,43 @@ describe('local character slots', () => {
     const storage = memoryStorage();
     storage.setItem(CHARACTER_ROSTER_KEY, '{"version":1,"characters":[]}');
     expect(activeCharacter(loadCharacters(storage))).toEqual(DEFAULT_CHARACTER);
+    expect(inspectCharacters(storage).warning).toBeTruthy();
     expect(() => createCharacter('Clover', 'bell', storage)).toThrow();
     expect(storage.getItem(CHARACTER_ROSTER_KEY)).toBe('{"version":1,"characters":[]}');
     expect(() => createCharacter('Clover', 'hero', null)).toThrow();
     expect(() => createCharacter('Clover', 'hero', {
       getItem: () => null, setItem: () => { throw new Error('Quota exceeded'); },
     })).toThrow('Quota exceeded');
+  });
+
+  it('rejects equivalent Unicode names and unsafe direction controls', () => {
+    const storage = memoryStorage();
+    createCharacter('Café', 'hero', storage);
+    expect(() => createCharacter('CAFE\u0301', 'bell', storage)).toThrow('already has');
+    expect(() => createCharacter('Clover\u202e', 'hero', storage)).toThrow();
+  });
+
+  it('protects malformed or unsupported saves, including writes during unload', () => {
+    const storage = memoryStorage();
+    const game = { exportProgress: () => { throw new Error('must not serialize'); } } as unknown as Game;
+    for (const raw of ['', '{broken', '{"version":99}']) {
+      storage.setItem(SAVE_KEY, raw);
+      const session = new CharacterSaveSession(SAVE_KEY, storage);
+      expect(session.damaged).toBe(true);
+      expect(session.warning).toContain('protected');
+      expect(session.save(game, { ...DEFAULT_SETTINGS })).toBe(false);
+      expect(storage.getItem(SAVE_KEY)).toBe(raw);
+    }
+  });
+
+  it('detects changed bytes before saving, including saves made by another tab', () => {
+    const storage = memoryStorage();
+    const session = new CharacterSaveSession(SAVE_KEY, storage);
+    storage.setItem(SAVE_KEY, 'newer progress');
+    const game = { exportProgress: () => { throw new Error('must not serialize'); } } as unknown as Game;
+    expect(session.save(game, { ...DEFAULT_SETTINGS })).toBe(false);
+    expect(session.warning).toContain('another tab');
+    expect(storage.getItem(SAVE_KEY)).toBe('newer progress');
   });
 
   it('restores independent gameplay snapshots and keeps late saves in their original slot', async () => {
@@ -59,7 +90,11 @@ describe('local character slots', () => {
     try {
       const startingCoins = billy.rules.wallet.coins;
       billy.rules.wallet.credit(100);
-      expect(saveGame(billy, { ...DEFAULT_SETTINGS }, storage)).toBe(true);
+      const billySession = new CharacterSaveSession(SAVE_KEY, storage);
+      expect(billySession.save(billy, { ...DEFAULT_SETTINGS, graphics: 'low', invertY: true, season: 'winter' })).toBe(true);
+      expect(loadDeviceSettings(storage)).toMatchObject({ graphics: 'low', invertY: true });
+      expect(loadDeviceSettings(storage)).not.toHaveProperty('season');
+      expect(loadDeviceSettings(storage)).not.toHaveProperty('winterlight');
       const slot = createCharacter('Clover', 'bell', storage);
       const key = characterSaveKey(slot.id);
       expect(loadSave(storage, key)).toBeNull();
@@ -71,7 +106,7 @@ describe('local character slots', () => {
       const savedClover = storage.getItem(key);
       // An unloading tab still writes to its boot slot, not the new active one.
       billy.rules.wallet.credit(10);
-      expect(saveGame(billy, { ...DEFAULT_SETTINGS }, storage, SAVE_KEY)).toBe(true);
+      expect(billySession.save(billy, { ...DEFAULT_SETTINGS, graphics: 'low', invertY: true, season: 'winter' })).toBe(true);
       expect(storage.getItem(key)).toBe(savedClover);
       selectCharacter(DEFAULT_CHARACTER.id, storage);
       restored = await Game.create({ seed: 'character-slots-test', resolution: 97,

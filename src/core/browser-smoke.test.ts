@@ -325,6 +325,52 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       }
       await page.restoreViewport(viewport);
 
+      // Exercise the real creator, production asset path, reload and independent
+      // persistence before the rest of the playthrough returns to the hero.
+      page.phase = 'character creation and save isolation';
+      const saveKey = 'gigga-goat/save/v1';
+      const rosterKey = 'gigga-goat/characters/v1';
+      await page.click('[data-action="characters"]');
+      await page.click('[data-action="new-character"]');
+      for (const [width, height] of desktopViewports) {
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await page.waitFor(`innerWidth === ${width} && (() => {
+          const panel = document.querySelector('.gg-character-panel');
+          const image = document.querySelector('.gg-character-lineup');
+          const create = document.querySelector('[data-action="create-character"]');
+          if (!panel || !image?.naturalWidth || !create) return false;
+          const p = panel.getBoundingClientRect(), c = create.getBoundingClientRect();
+          return p.top >= 0 && p.bottom <= innerHeight + 1 && c.bottom <= p.bottom && c.top >= p.top;
+        })()`, 'complete character creator at ' + width);
+      }
+      await page.restoreViewport(viewport);
+      await page.evaluate(`document.querySelector('#gg-character-name').value = 'Billy'`);
+      await page.click('[data-action="create-character"]');
+      await page.waitFor('document.querySelector("[data-character-status]")?.textContent.includes("already has") && document.activeElement?.id === "gg-character-name"', 'duplicate name validation');
+      expect(await page.evaluate('localStorage.getItem(' + JSON.stringify(rosterKey) + ')')).toBeNull();
+      await page.evaluate(`document.querySelector('#gg-character-name').value = 'Clover';
+        document.querySelector('#gg-character-look').value = 'bell'`);
+      await page.click('[data-action="create-character"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.dataset.characterId?.startsWith("goat-") && document.querySelector("[data-action=play]")?.textContent.includes("Clover")', 'new character title after reload', 90000);
+      const slot = await page.evaluate<string>('document.querySelector(".gg-shell").dataset.characterId');
+      const originalBytes = await page.evaluate<string>('localStorage.getItem(' + JSON.stringify(saveKey) + ')');
+      expect(JSON.parse(originalBytes).version).toBe(1);
+      const newKey = saveKey + '/' + slot;
+      await page.click('[data-action="play"]');
+      await page.waitFor('document.querySelector("[data-debug]")?.textContent.includes("goat_alt_bell.glb")', 'selected animated charcoal goat', 30000);
+      await page.tap('Escape');
+      await page.waitFor('document.querySelector(".gg-shell")?.dataset.screen === "pause"', 'new goat pause');
+      await page.click('[data-action="title"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.dataset.screen === "title"', 'new goat title');
+      await page.click('[data-action="characters"]');
+      await page.waitFor('document.querySelector("[aria-current=true]")?.textContent.includes("Clover")', 'active character marker');
+      await page.click('[data-action="character:billy"]');
+      await page.waitFor('document.querySelector(".gg-shell")?.dataset.characterId === "billy" && !!document.querySelector("[data-action=play]")', 'original Billy restored after switching', 90000);
+      expect(await page.evaluate('localStorage.getItem(' + JSON.stringify(saveKey) + ')')).toBe(originalBytes);
+      expect(await page.evaluate('JSON.parse(localStorage.getItem(' + JSON.stringify(newKey) + ')).version')).toBe(1);
+      expect(await page.evaluate('JSON.parse(localStorage.getItem(' + JSON.stringify(rosterKey) + ')).characters.length')).toBe(2);
+      await page.scanWebgl();
+
       page.phase = 'desktop menu navigation';
       await page.click('.gg-quick-start summary');
       await page.waitFor('!!document.querySelector(".gg-quick-start[open]")', 'quick start to open');
@@ -1003,5 +1049,5 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       (failure ? 'Scenario failed: ' + String(failure) + '\n' : '') +
       (faults.length ? faults.length + ' browser runtime error(s):\n' +
         faults.join('\n') : ''));
-  }, 420000);
+  }, 540000);
 });

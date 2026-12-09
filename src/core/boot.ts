@@ -4,7 +4,7 @@ import { GameAudio } from './GameAudio';
 import { Game } from './Game';
 import { GameView } from './GameView';
 import { GameMenu } from './GameMenu';
-import { loadSave, DEFAULT_SETTINGS, characterSaveKey } from './Persistence';
+import { CharacterSaveSession, DEFAULT_SETTINGS, characterSaveKey, loadDeviceSettings } from './Persistence';
 import { activeCharacter } from './CharacterSlots';
 import { createGameRenderer } from './game-renderer';
 
@@ -24,8 +24,18 @@ export async function bootGame(host: HTMLElement): Promise<{
   }
   try {
     const character = activeCharacter();
-    const save = loadSave(undefined, characterSaveKey(character.id));
-    const game = await Game.create({ progress: save?.progress });
+    const session = new CharacterSaveSession(characterSaveKey(character.id));
+    const save = session.loaded;
+    let game: Game;
+    try {
+      game = await Game.create({ progress: save?.progress });
+    } catch (error) {
+      // A nested subsystem can reject a snapshot whose envelope was valid.
+      // Retain the original bytes and allow the player to choose another slot.
+      if (!save) throw error;
+      session.protectDamagedSave();
+      game = await Game.create();
+    }
     // Exactly one lazily-unlocked audio engine for the island's lifetime.
     // The game's versioned save owns the three exposed volume controls; on
     // first boot, initialize those controls from the audio lane's own store.
@@ -33,11 +43,14 @@ export async function bootGame(host: HTMLElement): Promise<{
       seed: game.island.seed, storage: localAudioSettings(), recordedAssets: BILLY_ISLE_RECORDINGS,
     });
     const gameAudio = new GameAudio(game, audio);
-    const settings = save?.settings ?? {
-      ...DEFAULT_SETTINGS,
-      volume: audio.settings.master,
-      musicVolume: audio.settings.music,
-      effectsVolume: audio.settings.sfx,
+    const settings = {
+      ...(save?.settings ?? {
+        ...DEFAULT_SETTINGS,
+        volume: audio.settings.master,
+        musicVolume: audio.settings.music,
+        effectsVolume: audio.settings.sfx,
+      }),
+      ...loadDeviceSettings(),
     };
     const onVisibility = (): void => gameAudio.setHidden(document.hidden);
     const unbindUnlock = audio.unlockOnFirstInput(window, onVisibility);
@@ -48,7 +61,7 @@ export async function bootGame(host: HTMLElement): Promise<{
       document.addEventListener('visibilitychange', onVisibility);
       onVisibility();
       try {
-        const menu = new GameMenu(host, game, view, settings, gameAudio, character);
+        const menu = new GameMenu(host, game, view, settings, gameAudio, character, session);
         return {
           game, view, menu, audio,
           dispose: () => {

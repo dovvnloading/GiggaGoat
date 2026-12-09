@@ -30,9 +30,10 @@ const initialRoster = (): CharacterRoster => ({ version: 1, activeId: DEFAULT_CH
   characters: [DEFAULT_CHARACTER] });
 const isVariant = (value: unknown): value is GoatVariant =>
   typeof value === 'string' && (GOAT_VARIANTS as readonly string[]).includes(value);
+const nameKey = (name: string): string => name.normalize('NFC').toLowerCase();
 const validName = (value: unknown): value is string => typeof value === 'string' &&
   value.length > 0 && value.length <= CHARACTER_NAME_LIMIT && value === value.trim() &&
-  !/[\x00-\x1f\x7f]/.test(value);
+  !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(value);
 const isSlot = (value: unknown): value is CharacterSlot => {
   if (!value || typeof value !== 'object') return false;
   const slot = value as Partial<CharacterSlot>;
@@ -49,6 +50,7 @@ function readRoster(storage: ReadStorage): CharacterRoster {
     !data.characters.length || data.characters.length > MAX_CHARACTERS ||
     !data.characters.every(isSlot) ||
     new Set(data.characters.map(slot => slot.id)).size !== data.characters.length ||
+    new Set(data.characters.map(slot => nameKey(slot.name))).size !== data.characters.length ||
     !data.characters.some(slot => slot.id === DEFAULT_CHARACTER.id && slot.variant === 'hero') ||
     !data.characters.some(slot => slot.id === data.activeId)) {
     throw new Error('Character list is damaged. Existing saves have not been changed.');
@@ -57,15 +59,21 @@ function readRoster(storage: ReadStorage): CharacterRoster {
 }
 
 /** Boot can still play the original save if browser storage is blocked or damaged. */
+export function inspectCharacters(storage: ReadStorage | null = storageOrNull()): {
+  roster: CharacterRoster; warning: string | null;
+} {
+  if (!storage) return { roster: initialRoster(), warning: 'Browser storage is unavailable. Character changes are disabled.' };
+  try { return { roster: readRoster(storage), warning: null }; }
+  catch { return { roster: initialRoster(), warning: 'The character list could not be read. Character changes are disabled to protect existing saves.' }; }
+}
 export function loadCharacters(storage: ReadStorage | null = storageOrNull()): CharacterRoster {
-  try { return storage ? readRoster(storage) : initialRoster(); }
-  catch { return initialRoster(); }
+  return inspectCharacters(storage).roster;
 }
 export function activeCharacter(roster: CharacterRoster = loadCharacters()): CharacterSlot {
   return roster.characters.find(slot => slot.id === roster.activeId) ?? DEFAULT_CHARACTER;
 }
 export function suggestCharacterName(roster: CharacterRoster = loadCharacters()): string {
-  const used = new Set(roster.characters.map(slot => slot.name.toLowerCase()));
+  const used = new Set(roster.characters.map(slot => nameKey(slot.name)));
   let index = 2;
   while (used.has('goat ' + index)) index++;
   return 'Goat ' + index;
@@ -78,22 +86,31 @@ function persist(storage: WriteStorage, roster: CharacterRoster): void {
   storage.setItem(CHARACTER_ROSTER_KEY, JSON.stringify(roster));
 }
 
+/** Validate before saving or changing the roster; normalize equivalent Unicode names. */
+export function validateCharacterDraft(name: string, variant: unknown, roster: CharacterRoster): {
+  name: string; variant: GoatVariant;
+} {
+  name = name.trim().normalize('NFC');
+  if (!validName(name)) throw new Error('Choose a name from 1 to ' + CHARACTER_NAME_LIMIT + ' characters.');
+  if (!isVariant(variant)) throw new Error('Choose a goat appearance.');
+  if (roster.characters.length >= MAX_CHARACTERS) throw new Error('All character slots are full.');
+  if (roster.characters.some(slot => nameKey(slot.name) === nameKey(name))) {
+    throw new Error('A character already has that name.');
+  }
+  return { name, variant };
+}
+
 /** Create a fresh slot, without writing or copying any existing progress. */
 export function createCharacter(name: string, variant: unknown,
   storage: WriteStorage | null = storageOrNull()): CharacterSlot {
   const target = requireStorage(storage);
   const roster = readRoster(target);
-  name = name.trim();
-  if (!validName(name)) throw new Error('Choose a name from 1 to ' + CHARACTER_NAME_LIMIT + ' characters.');
-  if (!isVariant(variant)) throw new Error('Choose a goat appearance.');
-  if (roster.characters.length >= MAX_CHARACTERS) throw new Error('All character slots are full.');
-  if (roster.characters.some(slot => slot.name.toLowerCase() === name.toLowerCase())) {
-    throw new Error('A character already has that name.');
-  }
+  const draft = validateCharacterDraft(name, variant, roster);
   // Random IDs avoid collisions with saves even if a roster has been restored from backup.
   const id = 'goat-' + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),
     byte => byte.toString(16).padStart(2, '0')).join('');
-  const slot: CharacterSlot = { id, name, variant };
+  if (roster.characters.some(slot => slot.id === id)) throw new Error('Could not allocate a character slot. Try again.');
+  const slot: CharacterSlot = { id, ...draft };
   persist(target, { version: 1, activeId: id, characters: [...roster.characters, slot] });
   return slot;
 }
