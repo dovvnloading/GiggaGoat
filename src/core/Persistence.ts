@@ -5,6 +5,7 @@ import type { GigBodySave } from './GigSession';
 import type { Game } from './Game';
 import type { Vec3 } from '../physics';
 import type { ExplorationSave } from './IslandExploration';
+import { DEFAULT_CHARACTER } from './CharacterSlots';
 
 export interface RooftopPose {
   position: Vec3;
@@ -58,6 +59,8 @@ export interface GameSave {
   settings: GameSettings;
 }
 export const SAVE_KEY = 'gigga-goat/save/v1';
+/** Keep the original save key for Billy, including all pre-character progress. */
+export const characterSaveKey = (id: string): string => id === DEFAULT_CHARACTER.id ? SAVE_KEY : SAVE_KEY + '/' + id;
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = Object.freeze({
   mouseSensitivity: 1, invertY: false, fov: DEFAULT_FIELD_OF_VIEW, graphics: 'high',
   season: 'summer', winterlight: 'auto', snowfall: 'full', volume: .8, musicVolume: .52, effectsVolume: .88,
@@ -87,10 +90,11 @@ const storageOrNull = (): Storage | null => {
   catch { return null; }
 };
 /** Malformed, old and blocked localStorage must never prevent boot. */
-export function loadSave(storage: Pick<Storage, 'getItem'> | null = storageOrNull()): GameSave | null {
+export function loadSave(storage: Pick<Storage, 'getItem'> | null = storageOrNull(),
+  key = SAVE_KEY): GameSave | null {
   try {
     if (!storage) return null;
-    const raw = storage.getItem(SAVE_KEY);
+    const raw = storage.getItem(key);
     if (!raw) return null;
     const data: unknown = JSON.parse(raw);
     if (!data || typeof data !== 'object' || (data as { version?: unknown }).version !== 1) return null;
@@ -103,12 +107,12 @@ export function loadSave(storage: Pick<Storage, 'getItem'> | null = storageOrNul
   } catch { return null; }
 }
 export function saveGame(game: Game, settings: GameSettings,
-  storage: Pick<Storage, 'setItem'> | null = storageOrNull()): boolean {
+  storage: Pick<Storage, 'setItem'> | null = storageOrNull(), key = SAVE_KEY): boolean {
   try {
     if (!storage) return false;
     const payload: GameSave = { version: 1, progress: game.exportProgress(),
       settings: validateSettings(settings) };
-    storage.setItem(SAVE_KEY, JSON.stringify(payload));
+    storage.setItem(key, JSON.stringify(payload));
     return true;
   } catch { return false; }
 }

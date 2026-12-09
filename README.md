@@ -73,6 +73,15 @@ Choose **Free roam** to play. Open the **Field guide** with **M** or the gamepad
 button. Pick a district on the map to pin it or track a Goat Relic. Follow the minimap diamond
 and the HUD bearing, then touch the golden goat to collect it. The guide remembers your visits
 and all 50 finds. Each relic earns 5 Cud Coins, with 20 extra for finishing a district.
+## Create a character
+
+From the title screen, choose **Characters → Create new character**. Give your goat a name
+and select one of the three animated looks (cream scarf, brown bandana or charcoal bell).
+Each of the eight local character slots has separate progress, coins, unlocks and collections.
+Choose an existing character from the same menu to switch; the island reloads with that goat.
+The original Billy slot keeps your existing save. Characters are stored in this browser, not
+synced across devices. Gamepad players can use the suggested name and select a look without typing.
+
 ## Develop
 
 ```bash

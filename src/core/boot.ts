@@ -4,7 +4,8 @@ import { GameAudio } from './GameAudio';
 import { Game } from './Game';
 import { GameView } from './GameView';
 import { GameMenu } from './GameMenu';
-import { loadSave, DEFAULT_SETTINGS } from './Persistence';
+import { loadSave, DEFAULT_SETTINGS, characterSaveKey } from './Persistence';
+import { activeCharacter } from './CharacterSlots';
 import { createGameRenderer } from './game-renderer';
 
 /** Browser entry; Game itself remains usable headlessly without this module. */
@@ -22,7 +23,8 @@ export async function bootGame(host: HTMLElement): Promise<{
     host.appendChild(loading);
   }
   try {
-    const save = loadSave();
+    const character = activeCharacter();
+    const save = loadSave(undefined, characterSaveKey(character.id));
     const game = await Game.create({ progress: save?.progress });
     // Exactly one lazily-unlocked audio engine for the island's lifetime.
     // The game's versioned save owns the three exposed volume controls; on
@@ -41,12 +43,12 @@ export async function bootGame(host: HTMLElement): Promise<{
     const unbindUnlock = audio.unlockOnFirstInput(window, onVisibility);
     loading.remove();
     try {
-      const view = new GameView(host, game, renderer, gameAudio);
+      const view = new GameView(host, game, renderer, gameAudio, character.variant);
       viewOwnsRenderer = true;
       document.addEventListener('visibilitychange', onVisibility);
       onVisibility();
       try {
-        const menu = new GameMenu(host, game, view, settings, gameAudio);
+        const menu = new GameMenu(host, game, view, settings, gameAudio, character);
         return {
           game, view, menu, audio,
           dispose: () => {
