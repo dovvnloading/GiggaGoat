@@ -170,7 +170,10 @@ function exerciseJournal(width: number, height: number): JournalReport {
       ui.open();
       if (!query('.wl-settings').hidden) errors.push('Settings should be tucked away');
       query('[data-wl-action="settings"]').click();
+      if (!fits(query('[data-wl-mode="on"]'))) errors.push('Festival switch is hidden');
+      query('[data-wl-mode="on"]').click();
       query('[data-wl-mode="off"]').click();
+      if (state.active || !fits(query('[data-wl-focus="close"]'))) errors.push('Cannot switch off and leave settings');
       const offTrackDisabled = query('[data-wl-action="track"]').disabled;
       const off = bounds();
       ui.close(); state = { ...state, active: true, mode: 'on', event: fixture.finished }; ui.update(state); ui.open();
