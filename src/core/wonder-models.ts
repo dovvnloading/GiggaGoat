@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BAUBLES, MERRY_BULBS, PALETTE, WARM_BULBS, bowParts, candyCane, evergreen, gift, hash01, kit, lantern, lightString,
-  mix, snowBall, snowDrift, starGeometry, tubeGeometry, wreathGeometry, type Kit } from '../world/winterlight-visuals';
+  loft, mix, sleighHull, snowBall, snowDrift, starGeometry, wreathGeometry, type Kit } from '../world/winterlight-visuals';
 
 /** Hand-built festive models for the Winterlight Wonders. Every model is one merged,
  * vertex-painted geometry in local metres (+Z forward, Y up), sharing the festival's
@@ -18,307 +18,480 @@ export const WONDER_PALETTE = {
 } as const;
 const W = WONDER_PALETTE;
 
-const flat = (g: THREE.BufferGeometry, z = .55): THREE.BufferGeometry => g.scale(1, 1, z);
-/** Crisp, flat-shaded facets for ice and crystal. */
-const faceted = (g: THREE.BufferGeometry): THREE.BufferGeometry => { const n = g.toNonIndexed(); n.deleteAttribute('normal'); g.dispose(); return n; };
-
-/** A plump little gingerbread runner, about 0.66 m tall, facing +Z. */
 export function gingerbreadGeometry(seed = 0): THREE.BufferGeometry {
-  const k = kit(), depth = .55;
-  const shade = (base: number) => (p: THREE.Vector3) => mix(base, W.gingerLight, THREE.MathUtils.clamp(p.z * 6 + .1, 0, .35));
-  k.add(new THREE.CylinderGeometry(.135, .135, .11, 20).rotateX(Math.PI / 2), shade(W.ginger), 0, .52, 0);
-  k.add(flat(new THREE.CapsuleGeometry(.118, .14, 4, 14), depth), shade(W.ginger), 0, .29, 0);
-  for (const side of [-1, 1]) {
-    k.add(flat(new THREE.CapsuleGeometry(.058, .17, 3, 10), depth).rotateZ(side * (Math.PI / 2 - .38)), shade(W.ginger), side * .16, .35, 0);
-    k.add(flat(new THREE.CapsuleGeometry(.064, .17, 3, 10), depth).rotateZ(side * .3), shade(W.ginger), side * .08, .1, 0);
-    // Piped icing cuffs at wrist and ankle.
-    const cuff = (x: number, y: number, turn: number) => {
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 8; i++) pts.push(new THREE.Vector3(Math.cos(turn) * (i / 8 - .5) * .12 - Math.sin(turn) * (i % 2 ? .012 : -.012),
-        Math.sin(turn) * (i / 8 - .5) * .12 + Math.cos(turn) * (i % 2 ? .012 : -.012), .045).add(new THREE.Vector3(x, y, 0)));
-      k.tube(pts, .011, W.icing, 4);
-    };
-    cuff(side * .245, .4 + .02, side * .38 + Math.PI / 2);
-    cuff(side * .115, .02, side * .3);
-    k.add(new THREE.SphereGeometry(.018, 6, 4), W.black, side * .045, .55, .058);
+  const k = kit(), dough = new THREE.Shape();
+  const ribbons = [W.mint, W.scarlet, 0x8f4fc6, W.navy, 0xe34175, 0x14a1ac, 0xe33b2e];
+  const ribbon = ribbons[seed % ribbons.length]!;
+  const laughing = seed === 2 || seed === 4;
+  dough.moveTo(0, .657);
+  dough.bezierCurveTo(.136, .657, .194, .519, .091, .433);
+  dough.lineTo(.23, .46); dough.bezierCurveTo(.322, .489, .354, .369, .269, .337);
+  dough.lineTo(.122, .293); dough.quadraticCurveTo(.1, .249, .129, .191); dough.lineTo(.189, .092);
+  dough.bezierCurveTo(.247, -.005, .099, -.039, .059, .041);
+  dough.quadraticCurveTo(0, .201, -.059, .041);
+  dough.bezierCurveTo(-.099, -.039, -.247, -.005, -.189, .092);
+  dough.lineTo(-.129, .191); dough.quadraticCurveTo(-.1, .249, -.122, .293); dough.lineTo(-.269, .337);
+  dough.bezierCurveTo(-.354, .369, -.322, .489, -.23, .46);
+  dough.lineTo(-.091, .433); dough.bezierCurveTo(-.194, .519, -.136, .657, 0, .657);
+  k.add(new THREE.ExtrudeGeometry(dough, { depth: .073, bevelThickness: .012, bevelSize: .011, bevelSegments: 1,
+    curveSegments: 6 }), p => mix(W.gingerDark, W.gingerLight, Math.abs(p.z) * 19), 0, 0, -.0365);
+  k.tube(dough.getPoints(4).map(p => new THREE.Vector3(p.x * .946, .323 + (p.y - .323) * .953, .052)),
+    .008, W.icing, 5);
+  for (const s of [-1, 1]) {
+    if (laughing || (seed === 0 && s > 0) || (seed === 6 && s < 0)) {
+      const lid = new THREE.QuadraticBezierCurve3(new THREE.Vector3(.052 * s - .023, .54, .056),
+        new THREE.Vector3(.052 * s, .581, .056), new THREE.Vector3(.052 * s + .023, .54, .056));
+      k.tube(lid.getPoints(8), .009, W.black, 6);
+    } else {
+      k.oval(.051 * s, .546, .054, .038, .047, .025, W.black);
+      k.oval(.051 * s - .004, .553, .068, .013, .013, .006, W.icing);
+    }
+    k.oval(.086 * s, .511, .051, .041, .026, .013, W.rose);
+    for (const [x, y, dx, dy] of [[.213, .39, .015, -.047], [.116, .098, .05, .024]] as const) {
+      const path: THREE.Vector3[] = [];
+      for (let i = -3; i <= 3; i++) {
+        path.push(new THREE.Vector3(s * (x + i / 3 * dx + (i % 2 ? -.006 : .006)), y + i / 3 * dy, .053));
+      }
+      k.tube(path, .009, W.icing, 4);
+    }
   }
-  // A crooked iced smile and three gumdrop buttons.
-  const smile: THREE.Vector3[] = [];
-  for (let i = 0; i <= 8; i++) { const a = Math.PI * (1.15 + i / 8 * .7); smile.push(new THREE.Vector3(Math.cos(a) * .065, .52 + Math.sin(a) * .05, .058)); }
-  k.tube(smile, .009, W.icing, 4);
-  const gum = [W.scarlet, W.mint, W.icing, 0xf2b632] as const;
-  for (let i = 0; i < 3; i++) k.add(new THREE.SphereGeometry(.026, 8, 5).scale(1, 1, .7), gum[(i + seed) % gum.length]!, 0, .36 - i * .075, .066);
-  // Icing zig-zag across the head brim.
-  const brim: THREE.Vector3[] = [];
-  for (let i = 0; i <= 10; i++) { const a = Math.PI * (.18 + i / 10 * .64); brim.push(new THREE.Vector3(Math.cos(a) * (.11 + (i % 2) * .016), .52 + Math.sin(a) * (.11 + (i % 2) * .016), .058)); }
-  k.tube(brim, .008, W.icing, 4);
+  if (laughing) {
+    k.oval(0, .487, .057, .088, .068, .022, W.black);
+    k.oval(0, .473, .068, .051, .023, .008, W.rose);
+  } else {
+    const smile = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.053, .496, .053),
+      new THREE.Vector3(.003, seed === 3 ? .453 : .431, .053), new THREE.Vector3(.056, .505, .053));
+    k.tube(smile.getPoints(9), .009, W.black, 5);
+  }
+  if (seed === 2 || seed === 6) {
+    bowParts(k, seed === 2 ? .099 : -.099, .616, .073, .123, ribbon, false);
+    for (let i = -2; i <= 2; i++) k.oval(i * .034, .394 + .006 * i * i, .055, .044, .044, .021, W.icing);
+  } else {
+    bowParts(k, 0, .404, .072, .164, ribbon);
+  }
+  if (seed === 3 || seed === 4) {
+    const frosting = Array.from({ length: 21 }, (_, j) => {
+      const x = (j - 10) / 10;
+      return new THREE.Vector3(.109 * x, .614 - .026 * x * x + .009 * Math.cos(3 * Math.PI * x), .055);
+    });
+    k.tube(frosting, .012, W.icing, 6);
+  }
+  const gum = [W.scarlet, W.mint, W.icing, 0xf2b632];
+  for (let i = 0; i < 3; i++) {
+    const colour = gum[(i + seed) % 4]!;
+    if (seed % 2) k.oval(0, .31 - i * .062, .057, .046, .046, .024, colour);
+    else k.add(starGeometry(.03, .015), colour, 0, .31 - i * .062, .057);
+  }
   const g = k.merged('gingerbread-runner'); g.computeBoundingSphere();
   return g;
 }
 
 export interface ReindeerParts { body: THREE.BufferGeometry; leg: THREE.BufferGeometry; hips: readonly THREE.Vector3[] }
-/** A reindeer about 1.9 m to the antler tips. Legs are separate so they can stride. */
+/** The stride pivots stay fixed. Sections along the spine shape the haunch,
+ * narrow flank and deep chest without a seam at the shoulder. */
 export function reindeerParts(ribbon: number = W.scarlet, ice = false): ReindeerParts {
-  const k = kit();
-  const fur = ice ? W.ice : W.fur, dark = ice ? W.iceDeep : W.furDark, belly = ice ? W.iceGlow : W.belly, glow = ice ? .45 : 0;
-  const body = new THREE.SphereGeometry(.5, 18, 12).scale(.92, 1.05, 2.05);
-  k.paint(body.translate(0, .98, 0), p => ice ? mix(W.iceDeep, W.iceGlow, (p.y - .6) * 1.2) : mix(belly, fur, THREE.MathUtils.clamp((p.y - .78) * 3.2, 0, 1)), glow);
-  k.rod([0, 1.08, .52], [0, 1.5, .82], .17, fur, 10);
-  k.add(new THREE.SphereGeometry(.5, 14, 10).scale(.42, .46, .62).rotateX(.35), fur, 0, 1.62, .95, glow);
-  k.add(new THREE.SphereGeometry(.5, 12, 8).scale(.3, .28, .32), dark, 0, 1.52, 1.2, glow);
-  k.add(new THREE.SphereGeometry(.055, 8, 6), ice ? W.iceGlow : W.black, 0, 1.55, 1.36, glow);
-  for (const side of [-1, 1]) {
-    k.add(new THREE.SphereGeometry(.5, 8, 6).scale(.08, .2, .12).rotateZ(side * .9), fur, side * .2, 1.74, .86, glow);
-    k.add(new THREE.SphereGeometry(.028, 6, 4), W.black, side * .13, 1.69, 1.1);
-    // Antlers: a swept main beam with three tines.
-    const beam: THREE.Vector3[] = [];
-    for (let i = 0; i <= 10; i++) {
-      const t = i / 10;
-      beam.push(new THREE.Vector3(side * (.09 + .34 * t), 1.78 + .5 * Math.sin(t * 1.4), .86 - .32 * t + .12 * t * t));
+  const k = kit(), torso = kit();
+  const fur = ice ? W.ice : 0xa7552b, dark = ice ? W.iceDeep : W.furDark;
+  const cream = ice ? W.iceGlow : W.cream, glow = ice ? .45 : 0;
+  loft(torso, [[-1, .01, .01, 0, -1.04], [-.92, .22, .28, 0, -1.04], [-.68, .39, .415, 0, -1.05],
+    [-.42, .38, .39, 0, -1.04], [-.08, .31, .34, 0, -1.04], [.26, .36, .414, 0, -1.015],
+    [.54, .4, .48, 0, -1.055], [.71, .33, .414, 0, -1.068], [.84, .18, .28, 0, -1.06], [.9, 0, 0, 0, -1.07]],
+    p => mix(cream, fur, (-p.z - .72) * 4), 16, glow);
+  k.adopt(torso.merged('chest').rotateX(Math.PI / 2));
+  loft(k, [[.93, .2, .23, 0, .59], [1.09, .349, .345, 0, .57], [1.29, .303, .294, 0, .648],
+    [1.52, .214, .224, 0, .793], [1.76, .18, .173, 0, .86]], p => mix(fur, cream, (p.z - .79) * 5.1), 16, glow);
+  loft(k, [[1.398, .04, .03, 0, 1.05], [1.46, .179, .265, 0, 1.05], [1.55, .258, .33, 0, .979],
+    [1.72, .286, .298, 0, .931], [1.85, .247, .244, 0, .89], [1.93, .14, .14, 0, .878], [1.96, 0, 0, 0, .873]],
+    p => mix(dark, fur, (p.y - 1.43) * 3.8), 18, glow);
+  k.oval(0, 1.54, 1.221, .421, .271, .34, cream);
+  k.add(new THREE.SphereGeometry(.105, 12, 8).scale(1, .78, .81), ice ? W.iceDeep : W.scarlet, 0, 1.61, 1.355, .34);
+  k.oval(-.033, 1.645, 1.418, .042, .027, .025, W.icing);
+  for (const s of [-1, 1]) {
+    const ear = kit();
+    loft(ear, [[0, .057, .047], [.17, .113, .066], [.278, .086, .047], [.395, 0, 0]], fur, 10, glow);
+    ear.oval(0, .19, .051, .152, .29, .057, ice ? W.iceDeep : 0xf59d83);
+    k.adopt(ear.merged('ear').rotateZ(-s * .99).translate(s * .186, 1.76, .842));
+    k.oval(s * .184, 1.703, 1.137, .117, .154, .085, W.black, s * .58);
+    k.oval(s * .19, 1.733, 1.174, .04, .042, .034, W.icing);
+    const beam = new THREE.CatmullRomCurve3([[.135, 1.85, .83], [.179, 2, .74], [.41, 2.13, .598],
+      [.56, 2.306, .551], [.5, 2.48, .63]].map(([x, y, z]) => new THREE.Vector3(s * x!, y!, z!)));
+    k.tube(beam.getPoints(14), t => .067 * (1 - t ** 2) + .003, cream, 7, glow);
+    for (const [t, dx, dy, dz] of [[.22, .056, .196, .18], [.49, -.045, .241, .09], [.65, .187, .174, -.116]] as const) {
+      const base = beam.getPoint(t), tip = base.clone().add(new THREE.Vector3(s * dx, dy, dz));
+      k.tube(new THREE.QuadraticBezierCurve3(base, base.clone().lerp(tip, .62).add(new THREE.Vector3(-s * .036, 0, 0)), tip)
+        .getPoints(5), u => .042 - .04 * u, cream, 6, glow);
     }
-    k.tube(beam, t => .045 - .025 * t, ice ? W.iceGlow : W.antler, 6, glow);
-    for (const [at, up, out] of [[.35, .3, .06], [.6, .26, -.02], [.85, .2, .05]] as const) {
-      const base = beam[Math.round(at * 10)]!, tip = base.clone().add(new THREE.Vector3(side * out, up, .1 - at * .1));
-      k.tube([base, base.clone().lerp(tip, .5).add(new THREE.Vector3(0, .03, .03)), tip], t => .028 - .018 * t, ice ? W.iceGlow : W.antler, 5, glow);
+    for (const [y, z] of [[1.24, -.68], [1.18, -.49], [1.29, -.53]] as const) {
+      k.oval(s * (y > 1.28 ? .306 : .35), y, z, .058, .076, .098, cream);
     }
   }
-  k.add(new THREE.SphereGeometry(.5, 10, 8).scale(.24, .26, .2), ice ? W.iceGlow : W.cream, 0, 1.08, -1.03, glow);
+  loft(k, [[1, .035, .024, 0, -.955], [1.164, .141, .168, 0, -1.023], [1.312, .084, .11, 0, -1.064],
+    [1.411, 0, 0, 0, -1.112]], cream, 10);
   if (!ice) {
-    // A ribbon collar with a little gold bell.
-    k.add(new THREE.TorusGeometry(.2, .045, 6, 18).rotateX(Math.PI / 2 - .55), ribbon, 0, 1.2, .64);
-    k.add(new THREE.SphereGeometry(.07, 10, 8), PALETTE.gold, 0, 1.06, .8, .2);
-    k.add(new THREE.SphereGeometry(.02, 6, 4), PALETTE.goldDeep, 0, 1.0, .82);
+    const collar = kit();
+    loft(collar, [[-.078, .28, .273], [-.05, .281, .285], [.051, .273, .28], [.079, .262, .27]],
+      (_, i) => i < 20 || i >= 60 ? PALETTE.gold : ribbon, 20);
+    k.adopt(collar.merged('collar').rotateX(.49).translate(0, 1.42, .714));
+    k.add(new THREE.IcosahedronGeometry(.097, 1), PALETTE.gold, 0, 1.22, .991, .22);
+    k.oval(0, 1.193, 1.08, .045, .052, .021, dark);
   }
-  const bodyGeometry = k.merged('reindeer-body');
-  const l = kit();
-  l.cylinder(0, -.36, 0, .085, .06, .72, fur, 8, glow);
-  l.cylinder(0, -.12, 0, .1, .085, .22, fur, 8, glow);
-  l.cylinder(0, -.78, 0, .068, .075, .14, ice ? W.iceDeep : W.hoof, 8, glow);
+  const body = k.merged('reindeer-body'), l = kit();
+  loft(l, [[-.745, .056, .07], [-.651, .062, .059, 0, -.041], [-.413, .072, .071, 0, -.064],
+    [-.318, .098, .104, 0, -.043], [-.14, .122, .149], [.053, .171, .187], [.23, .136, .129], [.302, 0, 0]],
+    p => p.y < -.53 ? dark : fur, 10, glow);
+  loft(l, [[-.852, 0, 0], [-.852, .085, .117, 0, .035], [-.801, .087, .113, 0, .036],
+    [-.713, .067, .072], [-.691, .038, .032]], ice ? W.iceDeep : W.hoof, 10, glow);
   const leg = l.merged('reindeer-leg');
-  bodyGeometry.computeBoundingSphere(); leg.computeBoundingSphere();
-  return { body: bodyGeometry, leg, hips: [new THREE.Vector3(-.22, .86, .62), new THREE.Vector3(.22, .86, .62), new THREE.Vector3(-.22, .86, -.62), new THREE.Vector3(.22, .86, -.62)] };
+  body.computeBoundingSphere(); leg.computeBoundingSphere();
+  return { body, leg, hips: [new THREE.Vector3(-.22, .86, .62), new THREE.Vector3(.22, .86, .62),
+    new THREE.Vector3(-.22, .86, -.62), new THREE.Vector3(.22, .86, -.62)] };
 }
 
 /** A bronze hand-bell on a pivot: the rim hangs 0.72 m below its crown at the origin. */
 export function bellGeometry(colour: number = W.bronze, size = 1): THREE.BufferGeometry {
-  const k = kit(), s = size;
-  const profile = ([[0, -.02], [.07, -.02], [.11, -.08], [.15, -.2], [.19, -.4], [.27, -.6], [.36, -.7], [.37, -.74], [.31, -.74], [.24, -.66]] as const)
-    .map(([x, y]) => new THREE.Vector2(x * s, y * s));
-  k.add(new THREE.LatheGeometry(profile, 22), p => mix(colour, 0xffe6a8, THREE.MathUtils.clamp(.3 - p.y / s * .25, 0, .5)), 0, 0, 0, .25);
-  k.add(new THREE.TorusGeometry(.355 * s, .02 * s, 5, 24).rotateX(Math.PI / 2), mix(colour, 0xffffff, .2), 0, -.71 * s, 0, .25);
-  k.add(new THREE.TorusGeometry(.06 * s, .022 * s, 5, 12), mix(colour, 0x000000, .25), 0, .03 * s, 0);
-  k.rod([0, -.08 * s, 0], [0, -.6 * s, 0], .018 * s, mix(colour, 0x000000, .35), 5);
-  k.add(new THREE.SphereGeometry(.07 * s, 10, 8), mix(colour, 0x000000, .3), 0, -.64 * s, 0);
-  const g = k.merged('wonder-bell'); g.computeBoundingSphere();
-  return g;
+  const k = kit(), edge = mix(colour, W.cream, .48), dark = mix(colour, W.black, .42);
+  // Turn the inside as well as the skirt. The moving clapper is visible from below.
+  const wall = [[0, -.02], [.095, -.02], [.16, -.062], [.19, -.12], [.2, -.25], [.225, -.39], [.28, -.53],
+  [.36, -.63], [.405, -.66], [.414, -.7], [.39, -.72], [.35, -.71], [.303, -.64], [.24, -.55], [.16, -.36], [.13, -.13], [0, -.09]];
+  k.add(new THREE.LatheGeometry(wall.map(([r, y]) => new THREE.Vector2(r, y)), 28), p =>
+    mix(colour, edge, .35 + .3 * Math.sin(p.y * 12 + p.x * 5)), 0, 0, 0, .17);
+  for (const [h, r] of [[-.135, .19], [-.19, .196], [-.56, .304], [-.67, .403]] as const) band(k, h, r, .015, edge);
+  k.add(new THREE.TorusGeometry(.068, .022, 7, 16), dark, 0, .032, 0);
+  k.rod([0, -.06, 0], [0, -.75, 0], .024, dark, 7);
+  k.oval(0, -.75, 0, .175, .18, .175, dark);
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3;
+    k.add(starGeometry(.07, .024).rotateX(-.28).rotateY(a), edge, .23 * Math.sin(a), -.39, .23 * Math.cos(a), .28);
+  }
+  return k.merged('wonder-bell').scale(size, size, size);
 }
 
-/** A gift-wrapped parcel under a striped parachute, ready to drift down. */
+const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
+const gold = PALETTE.gold, snow = PALETTE.snow;
+export function band(k: Kit, y: number, r: number, wire: number, colour: number, x = 0, z = 0): void {
+  k.add(new THREE.TorusGeometry(r, wire, 6, 24).rotateX(Math.PI / 2), colour, x, y, z, .16);
+}
+export function turned(k: Kit, rings: readonly (readonly [number, number])[], colour: number, x = 0, z = 0, sides = 16): void {
+  loft(k, rings.map(([h, r]) => [h, r, r, x, z] as const), colour, sides);
+  for (const end of [0, 1]) {
+    const [y, r] = rings[end ? rings.length - 1 : 0]!;
+    k.add(new THREE.CircleGeometry(r, sides).rotateX(end ? -Math.PI / 2 : Math.PI / 2).rotateY(Math.PI / 2), colour, x, y, z);
+  }
+}
+
+/** Airmail parcels hang from eight individually billowed silk gores. */
 export function parachuteGeometry(colour: number, ribbon: number): THREE.BufferGeometry {
   const k = kit();
   gift(k, 0, -.26, 0, .44, .4, .44, colour, ribbon, 0);
-  const canopy = new THREE.SphereGeometry(.62, 16, 7, 0, Math.PI * 2, 0, Math.PI * .45);
-  k.paint(canopy.translate(0, .62, 0), p => (Math.floor((Math.atan2(p.x, p.z) / (Math.PI * 2) + 1) * 8) % 2 ? W.cream : W.scarlet));
-  k.add(new THREE.SphereGeometry(.07, 8, 5), PALETTE.gold, 0, 1.25, 0, .4);
-  for (let i = 0; i < 4; i++) {
-    const a = i / 4 * Math.PI * 2 + Math.PI / 4;
-    k.rod([Math.sin(a) * .2, .16, Math.cos(a) * .2], [Math.sin(a) * .5, .82, Math.cos(a) * .5], .006, W.cream, 3);
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    const p: number[] = [], indices: number[] = [], seam: THREE.Vector3[] = [];
+    for (let row = 0; row <= 6; row++) for (let j = 0; j <= 4; j++) {
+      const t = row / 6, u = j / 4, theta = a + u * Math.PI / 4, fullness = Math.sin(u * Math.PI);
+      const r = (.595 + .052 * fullness) * Math.sin(t * 1.49);
+      const v = new THREE.Vector3(r * Math.sin(theta), .703 + .48 * Math.cos(t * 1.47)
+        + fullness * (.065 * Math.sin(t * Math.PI) - .081 * t ** 6), r * Math.cos(theta));
+      p.push(v.x, v.y, v.z);
+      if (row === 6) seam.push(v);
+      if (row && j) {
+        const q = row * 5 + j;
+        indices.push(q - 6, q - 5, q, q, q - 1, q - 6);
+      }
+    }
+    const silk = new THREE.BufferGeometry();
+    silk.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); silk.setIndex(indices);
+    k.add(silk, q => mix(i % 2 ? W.cream : colour, ribbon, Math.max(0, 1 - q.y) * .54));
+    k.tube(seam, .012, PALETTE.gold, 4);
+    k.rod([Math.sin(a) * .22, .147, Math.cos(a) * .22], [seam[0]!.x, seam[0]!.y, seam[0]!.z], .008, W.cream, 4);
   }
-  const g = k.merged('wonder-parachute-parcel'); g.computeBoundingSphere();
-  return g;
+  k.add(new THREE.IcosahedronGeometry(.073, 1), PALETTE.gold, 0, 1.2, 0, .4);
+  return k.merged('wonder-parachute-parcel');
 }
 
-/** A red mail sleigh with gold scrollwork and a sack of presents, 2.5 m long. */
 export function sleighGeometry(): THREE.BufferGeometry {
   const k = kit();
-  for (const side of [-1, 1]) {
-    const runner: THREE.Vector3[] = [];
-    for (let i = 0; i <= 18; i++) {
-      const t = i / 18;
-      runner.push(t < .78 ? new THREE.Vector3(side * .55, .06, -1.15 + t / .78 * 2.1)
-        : new THREE.Vector3(side * .55, .06 + Math.sin((t - .78) / .22 * Math.PI * .95) * .42, .95 + Math.sin((t - .78) / .22 * Math.PI * .5) * .3 - Math.max(0, (t - .9) * 2.2)));
-    }
-    k.tube(runner, .045, PALETTE.gold, 6, .2);
-    for (const z of [-.75, .1, .7]) k.rod([side * .55, .06, z], [side * .5, .42, z], .035, PALETTE.goldDeep, 5);
-    // Curved body sides with a scroll at the front.
-    k.box(side * .52, .72, -.2, .08, .62, 1.7, W.scarlet);
-    const scroll: THREE.Vector3[] = [];
-    for (let i = 0; i <= 20; i++) { const a = i / 20 * Math.PI * 2.2; const r = .3 - i * .011; scroll.push(new THREE.Vector3(side * .57, .82 + Math.sin(a) * r, .72 + Math.cos(a) * r * .8)); }
-    k.tube(scroll, .03, PALETTE.gold, 5, .3);
-    k.tube([new THREE.Vector3(side * .57, 1.04, -1.05), new THREE.Vector3(side * .57, 1.04, .62)], .025, PALETTE.gold, 4, .3);
+  k.adopt(sleighHull().scale(.64, 1.04, .71).rotateY(-Math.PI / 2));
+  loft(k, [[.54, .32, .29, 0, -.423], [.72, .46, .418, 0, -.42], [1.09, .49, .39, .028, -.45],
+  [1.36, .33, .28, .091, -.54], [1.424, .198, .19, .117, -.563], [1.526, .278, .262, .135, -.57]],
+    p => mix(0x4d1332, W.scarlet, p.y * .7), 14);
+  bowParts(k, .12, 1.382, -.286, .465, PALETTE.gold);
+  for (const s of [-1, 1]) {
+    gift(k, s * .213, .63, .291, .39, s > 0 ? .44 : .603, .433, s > 0 ? W.mint : W.navy, PALETTE.gold, s * .101);
+    gift(k, s * .129 + .122, 1.411, -.55, .235, s > 0 ? .27 : .37, .247, s > 0 ? PALETTE.pine : W.navy, PALETTE.ivory, s * .16);
+    lightString(k, [new THREE.Vector3(s * .57, 1.234, -1.013), new THREE.Vector3(s * .57, .855, .063),
+    new THREE.Vector3(s * .57, 1.069, .945)], { spacing: .26, sag: .039, bulb: .038, palette: WARM_BULBS });
   }
-  k.box(0, .48, -.2, 1.08, .16, 1.75, mix(W.scarlet, 0x000000, .2));
-  k.box(0, .95, -1.02, 1.08, .95, .12, W.scarlet);
-  k.oval(0, 1.28, -1.02, 1.12, .2, .2, PALETTE.snow, 0, true);
-  k.box(0, .72, .62, 1.08, .55, .1, W.scarlet);
-  k.oval(0, .98, -.45, .95, .78, .8, 0x6b4a2b, 0, true);
-  for (let i = 0; i < 4; i++) gift(k, -.32 + i * .21, 1.1 + (i % 2) * .08, -.35 + (i % 3) * .12, .2, .2, .2, BAUBLES[i]!, i % 2 ? PALETTE.gold : PALETTE.ivory, i * .5);
-  lightString(k, [new THREE.Vector3(-.58, 1.08, -1.08), new THREE.Vector3(-.58, 1.0, .6)], { spacing: .32, sag: .03, bulb: .035, palette: WARM_BULBS });
-  lightString(k, [new THREE.Vector3(.58, 1.08, -1.08), new THREE.Vector3(.58, 1.0, .6)], { spacing: .32, sag: .03, bulb: .035, palette: WARM_BULBS, seed: 1 });
+  k.adopt(wreathGeometry(.299, 19).translate(0, .766, .954));
   const g = k.merged('wonder-sleigh'); g.computeBoundingSphere();
   return g;
 }
 
 /** A holly hedge run of the given length (along X), 2.3 m tall with snow along its crown. */
 export function hedge(k: Kit, x: number, y: number, z: number, length: number, horizontal: boolean, seed: number): void {
-  const segs = Math.max(2, Math.ceil(length / .45)), h = 2.3, d = .95;
-  const geometry = new THREE.BoxGeometry(length, h, d, segs, 5, 2), p = geometry.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const px = p.getX(i), py = p.getY(i), pz = p.getZ(i);
-    const n = Math.sin(px * 4.1 + seed) * Math.cos(py * 3.3 + px) * .07 + Math.sin(px * 9.3 + py * 7.1 + seed * 2) * .035;
-    const top = py > h / 2 - .01 ? .12 * Math.sin(px * 2.3 + seed) : 0;
-    p.setXYZ(i, px, py + top, pz * (1 + n * 2.2) + Math.sign(pz) * n);
-  }
-  geometry.computeVertexNormals();
-  if (!horizontal) geometry.rotateY(Math.PI / 2);
-  k.paint(geometry.translate(x, y + h / 2, z), q => {
-    const v = hash01(Math.floor(q.x * 3.1) * 7.7 + Math.floor(q.y * 3.7) * 3.1 + Math.floor(q.z * 3.3) + seed);
-    return q.y - y > h - .1 ? mix(W.hollyLight, PALETTE.snow, .7) : mix(mix(W.hollyDark, W.holly, .4 + (q.y - y) / h * .6), W.hollyLight, v * .35);
-  });
-  // A soft snow cap along the crown.
-  const cap = new THREE.SphereGeometry(.5, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(length + .1, .26, d * 1.05);
-  if (!horizontal) cap.rotateY(Math.PI / 2);
-  k.paint(cap.translate(x, y + h - .02, z), q => mix(PALETTE.snowShade, PALETTE.snow, .5 + (q.y - y - h) * 4));
-  // Berry clusters on both faces.
-  const count = Math.max(1, Math.round(length * .9));
-  for (let i = 0; i < count; i++) for (const face of [-1, 1]) {
-    const u = (i + .5) / count - .5, hh = .5 + hash01(seed + i * 13 + face) * 1.45;
-    const lx = u * length, lz = face * (d / 2 + .05);
-    const bx = horizontal ? x + lx : x + lz, bz = horizontal ? z + lz : z - lx;
-    for (let b = 0; b < 3; b++) {
-      k.add(new THREE.SphereGeometry(.045, 5, 4), W.berry, bx + (b - 1) * .05 * (horizontal ? 1 : 0), y + hh + (b === 1 ? .05 : 0), bz + (b - 1) * .05 * (horizontal ? 0 : 1), .15);
+  const local = kit(), count = Math.ceil(length / .77);
+  // Continuous clipped boxwood under layers of folded, toothed leaves. Keep the deep
+  // green backing inside the maze wall even where two runs meet at right angles.
+  const leafPositions: number[] = [], leafIndices: number[] = [];
+  const leaf = (u: number, h: number, face: number, a: number, span: number, depth: number) => {
+    const base = leafPositions.length / 3;
+    for (const [t, width] of [[0,.009],[.21,.175],[.335,.316],[.395,.199],[.537,.19],
+      [.649,.31],[.69,.15],[.82,.131],[1,.002]] as const) {
+      const fold = Math.sin(t * Math.PI);
+      for (const j of [-1, 0, 1]) {
+        const lx = u + span * (Math.sin(a) * t + Math.cos(a) * width * j);
+        const ly = h + span * (Math.cos(a) * t - Math.sin(a) * width * j);
+        leafPositions.push(lx, Math.min(ly, crest(lx) - .087),
+          face * (depth + span * (.145 * fold + .095 * t - .089 * Math.abs(j) * fold)));
+        const n = leafPositions.length / 3 - 1;
+        if (j > -1 && n >= base + 3) leafIndices.push(n - 4, n - 1, n, n, n - 3, n - 4);
+      }
+    }
+  };
+  const crest = (u: number) => 2.18 + .068 * Math.sin(u * 3.2 + seed) + .041 * Math.sin(7 * u - seed);
+  for (let i = 0; i < count; i++) {
+    const w = length / count, u = (i + .5) * w - length / 2, h = crest(u);
+    loft(local, [[-.08, w * .67, .34, u], [.31, w * .77, .465, u], [1.16, w * .73, .447, u],
+      [1.83, w * .79, .461, u], [h, w * .69, .398, u], [h + .07, w * .35, .25, u]],
+      p => mix(W.hollyDark, W.holly, .22 + p.y * .22 + hash01(seed + p.x * 9 + p.z) * .22), 12);
+    for (const s of [-1, 1]) {
+      for (let row = 0; row < 7; row++) {
+        const t = i * 72 + seed + s * 18 + row * 3;
+        const cx = u + (hash01(t) - .5) * .34, cy = .145 + row * .274 + .094 * hash01(t + 1);
+        for (let b = -2; b <= 2; b++) {
+          leaf(cx, cy, s, b * .659 + .44 * Math.sin(t + b), .298 + hash01(t + b) * .177, .444 + .028 * hash01(t - b));
+        }
+      }
+      const v = .66 + hash01(seed + i * 41 + s) * 1.185;
+      for (let b = 0; b < 6; b++) leaf(u, v, s, b * Math.PI / 3 + .22, .343, .514);
+      for (const b of [-1, 0, 1]) {
+        const berryY = v + (b ? 0 : .095);
+        local.oval(u + b * .091, berryY, s * .596, .136, .145, .141, b === -1 ? W.scarlet : 0xe23949);
+        local.oval(u + b * .091 - .023, berryY + .034, s * .651, .028, .026, .023, W.cream);
+      }
     }
   }
+  const leaves = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(leafPositions, 3));
+  leaves.setIndex(leafIndices);
+  local.add(leaves, (p, i) => {
+    const tint = hash01(seed + Math.floor(i / 27) * 7) * .49 + .16 * p.y;
+    return mix(W.hollyDark, i % 3 === 1 ? 0x569f66 : 0x31784a, .21 + tint);
+  });
+  // A single wind-sculpted cap follows the entire run, with snow curling over either edge.
+  const cover: number[] = [], index: number[] = [], steps = count * 8;
+  for (let i = 0; i <= steps; i++) {
+    const u = (i / steps - .5) * length;
+    for (let j = 0; j <= 12; j++) {
+      const a = j * Math.PI / 12, edge = Math.abs(Math.cos(a));
+      const sag = Math.pow(.5 + .5 * Math.cos(8.3 * u + seed + Math.cos(a) * 2.26), 3);
+      cover.push(u, crest(u) + .226 * Math.sin(a) - edge ** 5 * (.057 + .174 * sag), .588 * Math.cos(a));
+      const n = i * 13 + j;
+      if (i && j) index.push(n - 14, n - 1, n, n, n - 13, n - 14);
+    }
+  }
+  const cap = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cover, 3));
+  cap.setIndex(index);
+  local.add(cap, p => mix(PALETTE.snowShade, snow, THREE.MathUtils.clamp(.68 + (p.y - crest(p.x)) * 2, 0, 1)));
+  for (const side of [-1, 1]) local.oval(side * length / 2, crest(side * length / 2), 0, .658, .436, 1.148, snow, 0, true);
+  k.adopt(local.merged('holly-wall').rotateY(horizontal ? 0 : Math.PI / 2).translate(x, y, z));
 }
 
-/** A floating faceted star on a stone plinth: the heart of the maze. */
 export function heartPlinth(k: Kit): void {
-  k.cylinder(0, .3, 0, .55, .7, .6, W.stone, 12);
-  k.cylinder(0, .64, 0, .62, .6, .08, W.stoneDark, 12);
-  k.oval(0, .7, 0, 1.1, .14, 1.1, PALETTE.snow, 0, true);
-  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.add(new THREE.SphereGeometry(.05, 5, 4), W.berry, Math.sin(a) * .66, .32, Math.cos(a) * .66, .2); }
+  turned(k, [[0, .74], [.09, .74], [.16, .61], [.23, .58], [.42, .46], [.53, .47], [.62, .66], [.71, .66]], W.navy);
+  for (const [y, r] of [[.12, .69], [.26, .56], [.62, .65], [.72, .64]] as const) band(k, y, r, .028, gold);
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5;
+    k.add(new THREE.OctahedronGeometry(.115).scale(.66, 1.24, .56).rotateY(a), i % 2 ? W.mint : W.rose, .51 * Math.sin(a), .414, .51 * Math.cos(a), .5);
+  }
+  k.oval(0, .71, 0, 1.22, .17, 1.22, snow);
+  band(k, .79, .4, .027, W.mint);
 }
+
 export function bigStarGeometry(radius = .55): THREE.BufferGeometry {
   const k = kit();
-  for (const turn of [0, Math.PI / 2]) k.add(starGeometry(radius, radius * .3).rotateY(turn), PALETTE.gold, 0, 0, 0, 1.4);
-  const g = k.merged('wonder-star'); g.computeBoundingSphere();
-  return g;
+  k.add(starGeometry(radius, .31 * radius, .48), PALETTE.goldDeep, 0, 0, 0, .55);
+  for (const s of [-1, 1]) {
+    k.add(starGeometry(radius * .87, .25 * radius, .45), gold, 0, 0, s * .1 * radius, .95);
+    k.add(new THREE.OctahedronGeometry(radius * .34).scale(1, 1, .64), W.cream, 0, 0, s * .19 * radius, 1.25);
+  }
+  return k.merged('wonder-star');
 }
 
-/** A shepherd's crook post for a small silver bell. */
 export function crookPost(k: Kit, x: number, y: number, z: number, yaw: number): void {
-  const pts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 6; i++) pts.push(new THREE.Vector3(0, i / 6 * 1.6, 0));
-  for (let i = 1; i <= 8; i++) { const a = i / 8 * Math.PI; pts.push(new THREE.Vector3(.18 - Math.cos(a) * .18, 1.6 + Math.sin(a) * .18, 0)); }
-  const g = tubeGeometry(pts, .035, 6)!;
-  k.paint(g.rotateY(yaw).translate(x, y, z), W.timberDark);
-  k.oval(x, y + .02, z, .5, .12, .5, PALETTE.snow);
+  const p = kit(), pts = [V(0, .08)];
+  for (let i = 0; i <= 14; i++) {
+    const a = i * Math.PI / 14; pts.push(V(.2 - .2 * Math.cos(a), 2.04 + .25 * Math.sin(a)));
+  }
+  p.tube(pts, .046, W.silverDeep, 9);
+  turned(p, [[0, .17], [.18, .15], [.22, .1], [.38, .065], [1.63, .052], [1.7, .09], [1.78, .07]], W.navy);
+  for (const h of [.22, 1.7, 1.77]) band(p, h, h < 1 ? .1 : .081, .02, gold);
+  bowParts(p, 0, 1.72, .068, .29, W.scarlet);
+  p.oval(0, .03, 0, .56, .16, .53, snow);
+  k.adopt(p.merged('maze-crook').rotateY(yaw).translate(x, y, z));
 }
 
-/** A timber frame for a big carol bell, over a round stepping pad of the given colour. */
 export function bellFrame(k: Kit, x: number, y: number, z: number, yaw: number, rim: number): void {
-  const c = Math.cos(yaw), s = Math.sin(yaw), at = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c];
-  for (const side of [-1, 1]) {
-    const [px, pz] = at(side * .95, 0);
-    k.box(px, y + 1.25, pz, .14, 2.5, .14, W.timber, yaw);
-    k.oval(px, y + 2.52, pz, .26, .14, .26, PALETTE.snow);
+  const p = kit();
+  for (const s of [-1, 1]) {
+    const u = s * .95;
+    turned(p, [[0, .146], [.28, .135], [.38, .082], [1.86, .068], [2.04, .1], [2.41, .095], [2.5, .14], [2.66, .07]], W.timber, u);
+    for (const h of [.32, 1.95, 2.5]) band(p, h, .112, .024, gold, u);
+    p.tube([V(u, 1.65), V(u * .91, 2.04), V(.65 * s, 2.3), V(.3 * s, 2.44)], .045, W.bronze, 7);
+    p.oval(u, 2.67, 0, .24, .18, .24, snow);
+    p.oval(u, .05, 0, .44, .17, .42, snow);
   }
-  k.box(x, y + 2.42, z, 2.1, .16, .16, W.timberDark, yaw);
-  k.box(x, y + 2.55, z, 2.15, .1, .26, PALETTE.snow, yaw);
-  k.cylinder(x, y + .04, z, .78, .82, .08, W.stone, 24);
-  k.add(new THREE.TorusGeometry(.74, .05, 5, 32).rotateX(Math.PI / 2), rim, x, y + .09, z, .55);
-  bowParts(k, x + Math.sin(yaw) * .1, y + 2.25, z + Math.cos(yaw) * .1, .34, rim);
+  const rail = [V(-1.1, 2.45), V(-.7, 2.49), V(0, 2.56), V(.7, 2.49), V(1.1, 2.45)];
+  p.tube(rail, .119, W.timberDark, 8);
+  p.tube(rail.map(v => v.clone().add(V(0, .094))), .092, snow, 8);
+  p.cylinder(0, 2.435, 0, .065, .04, .16, gold);
+  bowParts(p, 0, 2.54, .135, .5, rim);
+  p.cylinder(0, .034, 0, .8, .86, .076, W.navy, 32);
+  p.cylinder(0, .08, 0, .69, .72, .03, rim, 32, .38);
+  band(p, .09, .765, .038, gold);
+  p.add(starGeometry(.39, .017).rotateX(-Math.PI / 2), W.cream, 0, .099, 0, .22);
+  k.adopt(p.merged('carol-belfry').rotateY(yaw).translate(x, y, z));
 }
 
-/** The conductor's music stand with an open scroll of carols. */
 export function podium(k: Kit, x: number, y: number, z: number, yaw: number): void {
-  k.cylinder(x, y + .55, z, .04, .05, 1.1, PALETTE.iron, 6);
-  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; k.rod([x, y + .1, z], [x + Math.sin(a) * .35, y + .01, z + Math.cos(a) * .35], .025, PALETTE.iron, 4); }
-  k.box(x, y + 1.18, z, .7, .5, .05, PALETTE.goldDeep, yaw, -.5);
-  k.box(x + Math.sin(yaw) * .03, y + 1.19, z + Math.cos(yaw) * .03, .62, .42, .02, W.cream, yaw, -.5);
-  for (let r = 0; r < 4; r++) k.box(x + Math.sin(yaw) * .045, y + 1.32 - r * .085, z + Math.cos(yaw) * .045 - r * .04, .5, .008, .01, W.black, yaw, -.5);
+  const stand = kit(), book = kit();
+  turned(stand, [[0, .34], [.06, .34], [.12, .21], [.2, .105], [.32, .057], [.91, .05], [1, .11], [1.13, .12]], W.navy);
+  for (const h of [.1, .28, .95]) band(stand, h, h === .1 ? .26 : .08, .018, gold);
+  for (const s of [-1, 1]) {
+    const leaf = kit();
+    leaf.box(0, 0, 0, .49, .61, .045, W.scarlet);
+    leaf.box(0, 0, .035, .45, .56, .045, W.cream);
+    for (const line of [-1, 1]) {
+      const cy = line * .122;
+      for (let n = -2; n <= 2; n++) leaf.box(0, cy + n * .026, .061, .38, .006, .004, W.bronze);
+      for (let n = -2; n <= 2; n++) {
+        const h = cy + .039 * Math.sin(n * 2 + line + s);
+        leaf.oval(n * .074, h, .067, .046, .035, .014, W.navy);
+        leaf.box(n * .074 + .016, h + .041, .067, .01, .08, .009, W.navy);
+      }
+    }
+    book.adopt(leaf.merged('sheet').rotateY(-s * .24).translate(s * .236, 0, .056));
+  }
+  book.box(0, -.301, .064, 1.04, .041, .22, gold);
+  book.box(0, -.1, .072, .034, .58, .014, W.scarlet);
+  stand.adopt(book.merged('carols').rotateX(-.62).translate(0, 1.21, 0));
+  k.adopt(stand.merged('music-stand').rotateY(yaw).translate(x, y, z));
 }
 
-/** A little goat on a carousel pole, prancing (merged into the carousel's turning part). */
-function carouselGoat(k: Kit, x: number, z: number, yaw: number, body: number, saddle: number): void {
+/** Each rider is posed about the saddle, then mounted on its pole. */
+function carouselGoat(body: number, saddle: number): THREE.BufferGeometry {
   const g = kit();
-  g.oval(0, 0, 0, .34, .32, .62, body);
-  g.rod([0, .08, .22], [0, .32, .36], .08, body, 8);
-  g.oval(0, .38, .44, .2, .2, .3, body);
-  g.oval(0, .33, .58, .13, .12, .14, mix(body, 0x000000, .15));
-  for (const side of [-1, 1]) {
-    g.tube([new THREE.Vector3(side * .06, .45, .42), new THREE.Vector3(side * .13, .6, .36), new THREE.Vector3(side * .16, .66, .26)], .025, PALETTE.horn, 5);
-    g.rod([side * .1, -.1, .18], [side * .1, -.36, .32], .04, body, 6);
-    g.rod([side * .1, -.1, -.18], [side * .1, -.34, -.34], .04, body, 6);
+  g.oval(0, 0, 0, .45, .48, .86, body, 0, true);
+  loft(g, [[-.12, .16, .14, 0, .28], [.13, .19, .16, 0, .32], [.36, .12, .12, 0, .43], [.53, .11, .1, 0, .47]], body);
+  g.oval(0, .46, .5, .34, .32, .37, body);
+  g.oval(0, .405, .655, .24, .17, .18, W.belly);
+  g.oval(0, .435, .739, .105, .06, .043, W.hoof);
+  g.tube([V(0, .39, .65), V(0, .299, .62), V(0, .202, .58)], t => .075 * (1 - t) + .005, body, 7);
+  g.tube([V(0, .06, -.35), V(0, .15, -.51), V(0, .25, -.54)], t => .065 - .053 * t, body, 7);
+  g.oval(0, .14, -.04, .5, .27, .43, saddle);
+  g.oval(0, .233, -.04, .43, .12, .35, W.timberDark);
+  for (const s of [-1, 1]) {
+    g.oval(.132 * s, .49, .6, .054, .073, .059, W.black);
+    g.oval(.145 * s, .505, .623, .018, .021, .018, snow);
+    g.tube([V(.08 * s, .55, .45), V(.11 * s, .68, .37), V(.15 * s, .72, .23), V(.15 * s, .69, .14)], t => .052 - .047 * t, gold, 7);
+    g.tube([V(.1 * s, .52, .46), V(.235 * s, .565, .42), V(.31 * s, .59, .385)], t => .063 - .05 * t, body, 6);
+    g.tube([V(.18 * s, .18, .135), V(.252 * s, .016, -.04), V(.18 * s, .18, -.235)], .018, gold, 5);
+    for (const f of [-1, 1]) {
+      const knee = V(.138 * s, -.31 + .095 * f, .409 * f + .085 * s);
+      const foot = V(.146 * s, -.51 + .06 * f + .043 * s, .39 * f + .082 * s - .13);
+      g.tube([V(.13 * s, -.04, f * .264), knee, foot], t => .095 - .053 * t, body, 8);
+      g.oval(foot.x, foot.y, foot.z, .121, .125, .146, W.hoof);
+    }
   }
-  g.box(0, .17, -.02, .36, .06, .32, saddle);
-  g.oval(0, .02, -.33, .1, .14, .1, W.cream);
-  k.adopt(g.merged('carousel-goat').rotateY(yaw).translate(x, 0, z));
+  band(g, .26, .16, .026, saddle, 0, .39);
+  return g.merged('prancing-goat');
 }
+
 export interface CarouselParts { base: THREE.BufferGeometry; turning: THREE.BufferGeometry }
-/** A music-box carousel: a fixed base, and a canopy with six prancing goats that turns. */
 export function carouselParts(): CarouselParts {
-  const k = kit();
-  k.cylinder(0, .14, 0, 1.55, 1.62, .28, PALETTE.goldDeep, 32);
-  k.cylinder(0, .3, 0, 1.5, 1.5, .06, W.cream, 32);
-  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; k.add(new THREE.SphereGeometry(.05, 6, 4), WARM_BULBS[i % 3]!, Math.sin(a) * 1.58, .16, Math.cos(a) * 1.58, 1.1); }
-  const base = k.merged('carousel-base');
-  const t = kit();
-  t.cylinder(0, 1.6, 0, .09, .09, 2.6, p => (Math.floor(p.y * 6) % 2 ? W.scarlet : W.cream), 10);
-  t.cylinder(0, .4, 0, 1.4, 1.4, .05, PALETTE.purple, 28);
-  const canopy = new THREE.ConeGeometry(1.75, .9, 24, 1, true);
-  t.paint(canopy.translate(0, 3.25, 0), p => (Math.floor((Math.atan2(p.x, p.z) / (Math.PI * 2) + 1) * 12) % 2 ? W.scarlet : W.cream));
-  t.cylinder(0, 2.78, 0, 1.78, 1.78, .14, PALETTE.gold, 24, .2);
-  for (let i = 0; i < 24; i++) {
-    const a = i / 24 * Math.PI * 2;
-    t.add(new THREE.SphereGeometry(.12, 8, 5).scale(1, .7, .6), i % 2 ? W.scarlet : W.cream, Math.sin(a) * 1.78, 2.66, Math.cos(a) * 1.78);
-    t.add(new THREE.SphereGeometry(.045, 6, 4), MERRY_BULBS[i % MERRY_BULBS.length]!, Math.sin(a) * 1.8, 2.86, Math.cos(a) * 1.8, 1.2);
+  const k = kit(), t = kit();
+  turned(k, [[0, 1.6], [.08, 1.63], [.17, 1.56], [.28, 1.59], [.33, 1.5]], W.scarlet, 0, 0, 36);
+  for (const y of [.08, .27]) band(k, y, 1.6, .046, gold);
+  t.cylinder(0, .384, 0, 1.52, 1.5, .098, W.navy, 40);
+  band(t, .43, 1.45, .035, gold);
+  turned(t, [[.4, .48], [.53, .46], [.625, .34], [.9, .28], [1.8, .28], [2.37, .38], [2.79, .75]], W.scarlet);
+  for (const h of [.63, 1.93, 2.38]) band(t, h, h > 2 ? .39 : .32, .038, gold);
+  for (let i = 0; i < 5; i++) {
+    const a = i * Math.PI * 2 / 5, x = 1.067 * Math.sin(a), z = 1.067 * Math.cos(a);
+    t.cylinder(x, 1.59, z, .024, .024, 2.35, gold, 9, .24);
+    for (const h of [.52, 2.48]) t.oval(x, h, z, .115, .18, .115, gold);
+    const body = [W.cream, W.gingerLight, W.frost][i % 3]!;
+    t.adopt(carouselGoat(body, BAUBLES[i % BAUBLES.length]!).rotateY(a + Math.PI / 2).translate(x, 1.17 + .16 * (i % 2), z));
   }
-  for (const turn of [0, Math.PI / 2]) t.add(starGeometry(.26, .08).rotateY(turn), PALETTE.gold, 0, 3.92, 0, 1.4);
-  const bodies = [0xf5efe3, 0xc9a57a, 0x8a6a52, 0xf5efe3, 0xd9c3a0, 0x6f5a4c] as const;
-  for (let i = 0; i < 6; i++) {
-    const a = i / 6 * Math.PI * 2;
-    t.cylinder(Math.sin(a) * 1.05, 1.6, Math.cos(a) * 1.05, .025, .025, 2.4, PALETTE.gold, 6, .3);
-    carouselGoat(t, Math.sin(a) * 1.05, Math.cos(a) * 1.05, a + Math.PI / 2, bodies[i]!, BAUBLES[i % BAUBLES.length]!);
+  const canopy = [[1.76, 2.72], [1.76, 2.82], [1.49, 2.89], [1.17, 3.01], [.76, 3.19], [.36, 3.45], [.09, 3.71]] as const;
+  for (let i = 0; i < 16; i++) {
+    const a = Math.PI * i / 8, b = a + Math.PI / 16;
+    t.add(new THREE.LatheGeometry(canopy.map(([r, y]) => new THREE.Vector2(r, y)), 4, a, Math.PI / 8), i % 2 ? W.cream : W.scarlet);
+    t.tube(canopy.map(([r, y]) => V(r * Math.sin(a), y, r * Math.cos(a))), .022, gold, 5);
+    t.oval(1.68 * Math.sin(b), 2.7, 1.68 * Math.cos(b), .68, .4, .17, i % 2 ? W.scarlet : W.navy, b);
+    for (const [y, r] of [[.17, 1.58], [2.63, 1.775]] as const)
+      (y < 1 ? k : t).add(new THREE.IcosahedronGeometry(.057, 1), WARM_BULBS[i % 3]!, r * Math.sin(b), y, r * Math.cos(b), 1.05);
   }
-  const turning = t.merged('carousel-turning');
-  base.computeBoundingSphere(); turning.computeBoundingSphere();
-  return { base, turning };
+  t.cylinder(0, 2.755, 0, 1.74, 1.74, .083, W.navy, 48);
+  band(t, 2.79, 1.76, .043, gold);
+  t.adopt(bigStarGeometry(.25).translate(0, 3.88, 0));
+  return { base: k.merged('carousel-base'), turning: t.merged('carousel-turning') };
 }
 
 /** A walk-up gingerbread cottage, 2.4 × 2 m, door facing +Z. */
 export function cottageGeometry(): THREE.BufferGeometry {
-  const k = kit(), w = 2.2, d = 1.8, h = 1.55;
-  k.box(0, h / 2, 0, w, h, d, p => mix(W.ginger, W.gingerDark, hash01(Math.floor(p.x * 5) + Math.floor(p.y * 5) * 7) * .3));
-  // Icing roof slabs with candy tiles.
-  for (const side of [-1, 1]) {
-    k.box(side * w * .27, h + .52, 0, w * .62, .1, d + .35, W.icing, 0, 0, side * -.72);
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
-      k.add(new THREE.SphereGeometry(.07, 8, 5).scale(1, .5, 1), BAUBLES[(r + c) % BAUBLES.length]!,
-        side * (.2 + r * .22), h + .7 - r * .2, -d / 2 + .2 + c * .47, .25);
+  const k = kit();
+  const wall = new THREE.Shape();
+  wall.moveTo(-1.07, .01); wall.lineTo(1.07, .01); wall.lineTo(1.07, 1.56);
+  wall.lineTo(0, 2.39); wall.lineTo(-1.07, 1.56); wall.closePath();
+  k.add(new THREE.ExtrudeGeometry(wall, { depth: 1.76, bevelSize: .032, bevelThickness: .023, bevelSegments: 2 }),
+    p => mix(0x783315, W.gingerLight, .14 + p.y * .37), 0, 0, -.88);
+  for (const s of [-1, 1]) {
+    const roof = kit();
+    roof.box(.796, 0, 0, 1.65, .128, 2.137, W.gingerDark);
+    roof.box(.788, .077, 0, 1.64, .057, 2.16, W.icing);
+    // Piped scallops and candy buttons follow both roof planes.
+    for (let row = 0; row < 3; row++) {
+      const icing: THREE.Vector3[] = [];
+      for (let i = 0; i <= 40; i++) {
+        icing.push(new THREE.Vector3(.22 + row * .49 + .142 * Math.abs(Math.sin(i * Math.PI / 8)),
+          .119, -1.04 + i * .052));
+        if (i % 8 === 4) roof.add(new THREE.IcosahedronGeometry(.096), BAUBLES[(row + i / 8 - .5) % 5]!,
+          .22 + row * .49, .115, -1.04 + i * .052, .12);
+      }
+      roof.tube(icing, .027, W.rose, 4);
     }
-    // Dripping icing along the eave.
-    for (let i = 0; i < 10; i++) k.add(new THREE.SphereGeometry(.06, 6, 4).scale(1, 1.6, 1), W.icing, side * (w / 2 + .08), h + .06 - (i % 3) * .04, -d / 2 - .1 + i * .22);
+    for (const tip of [-1, 1]) roof.rod([0, .061, tip * 1.075], [1.61, .061, tip * 1.075], .067, W.icing, 7);
+    k.adopt(roof.merged('iced roof').rotateZ(-.657).rotateY(s < 0 ? Math.PI : 0).translate(0, 2.417, 0));
+    for (let i = 0; i < 12; i++) {
+      k.add(new THREE.SphereGeometry(.5, 6, 4).scale(.152, .192 + .29 * hash01(i), .196),
+        W.icing, s * 1.31, 1.433, -.974 + i * .177);
+    }
+    k.rod([s * 1.08, .08, .9], [s * 1.08, 1.55, .9], .076, W.icing, 8);
+    candyCane(k, s * 1.14, 0, 1.28, 1.28, s > 0 ? Math.PI : 0);
+    for (const depth of [-1, 1]) {
+      const win = kit();
+      win.add(new THREE.CylinderGeometry(.237, .237, .046, 18).rotateX(Math.PI / 2), 0xffad4b, 0, 0, 0, 1.18);
+      win.add(new THREE.TorusGeometry(.244, .047, 6, 18), W.icing);
+      win.box(0, 0, .04, .48, .035, .046, W.icing);
+      win.box(0, 0, .04, .035, .48, .046, W.icing);
+      const g = win.merged('candy window');
+      k.adopt(g.clone().rotateY(s * Math.PI / 2).translate(s * 1.11, .909, depth * .42));
+      k.adopt(g.rotateY(depth < 0 ? Math.PI : 0).translate(s * .726, .94, depth * .919));
+    }
   }
-  k.box(0, h + .14, 0, w + .1, .1, d + .1, W.icing);
-  k.box(.6, h + .95, -.3, .32, .6, .32, W.gingerDark);
-  k.oval(.6, h + 1.27, -.3, .42, .14, .42, W.icing);
-  // Door, candy-glass windows (they glow after dark) and a gumdrop path.
-  k.box(0, .52, d / 2 + .02, .55, 1.04, .05, W.gingerDark);
-  k.add(new THREE.SphereGeometry(.04, 6, 4), PALETTE.gold, .18, .52, d / 2 + .06);
-  for (const x of [-.72, .72]) {
-    k.add(new THREE.BoxGeometry(.45, .45, .04), (p: THREE.Vector3) => (p.x - x) * (p.y - .95) > 0 ? 0xff9a5a : 0xffd56e, x, .95, d / 2 + .03, 1.1);
-    k.box(x, .95, d / 2 + .05, .5, .05, .04, W.icing); k.box(x, .95, d / 2 + .05, .05, .5, .04, W.icing);
-    k.box(x, .7, d / 2 + .08, .6, .07, .12, W.icing);
-  }
-  for (const side of [-1, 1]) {
-    k.add(new THREE.BoxGeometry(.04, .45, .45), 0xff7a7a, side * (w / 2 + .02), .95, 0, 1.1);
-    candyCane(k, side * 1.0, 0, d / 2 + .45, 1.1, side > 0 ? Math.PI : 0);
-  }
-  for (let i = 0; i < 6; i++) k.add(new THREE.SphereGeometry(.11, 10, 6).scale(1, .75, 1), BAUBLES[i % BAUBLES.length]!, (i % 2 ? .25 : -.25), .06, d / 2 + .35 + i * .14, .15);
-  // A big lollipop at the corner.
-  k.cylinder(-1.25, .55, .8, .025, .025, 1.1, W.cream, 6);
-  k.add(new THREE.CylinderGeometry(.24, .24, .06, 20).rotateX(Math.PI / 2), (p: THREE.Vector3) => Math.sin(Math.atan2(p.y - 1.2, p.x + 1.25) * 2 + Math.hypot(p.y - 1.2, p.x + 1.25) * 30) > 0 ? W.rose : W.cream, -1.25, 1.2, .8, .2);
+  k.box(.627, 2.39, -.481, .344, .94, .34, W.gingerDark);
+  for (const y of [2.26, 2.44, 2.62, 2.8]) k.box(.627, y, -.481, .363, .036, .368, W.cream);
+  k.oval(.627, 2.857, -.481, .55, .213, .55, W.icing);
+  k.rod([0, 2.51, -1.09], [0, 2.51, 1.09], .114, W.icing, 9);
+  const door = new THREE.Shape();
+  door.moveTo(-.304, 0); door.lineTo(.304, 0); door.lineTo(.304, .855);
+  door.absarc(0, .855, .304, 0, Math.PI, false); door.lineTo(-.304, 0);
+  k.add(new THREE.ExtrudeGeometry(door, { depth: .06, bevelEnabled: false }), 0x671732, 0, 0, .9);
+  k.tube(door.getPoints(9).map(p => new THREE.Vector3(p.x, p.y, .964)), .043, W.icing, 7);
+  k.adopt(wreathGeometry(.162, 4).translate(0, .817, 1.013));
+  k.add(new THREE.IcosahedronGeometry(.051, 1), PALETTE.gold, .174, .479, .99);
+  k.add(starGeometry(.268, .071), PALETTE.gold, 0, 1.717, .965, 1.2);
+  for (let j = 0; j < 8; j++) k.oval(j % 2 ? .34 : -.34, .082, 1.07 + Math.floor(j / 2) * .242,
+    .244, .195, .243, BAUBLES[j % BAUBLES.length]!);
   snowDrift(k, 0, 1.6, .12, 3);
   const g = k.merged('wonder-gingerbread-cottage'); g.computeBoundingSphere();
   return g;
@@ -327,54 +500,61 @@ export function cottageGeometry(): THREE.BufferGeometry {
 export interface NutcrackerParts { body: THREE.BufferGeometry; arm: THREE.BufferGeometry; shoulder: THREE.Vector3 }
 /** A 3 m nutcracker soldier. The right arm is separate so he can salute. */
 export function nutcrackerParts(): NutcrackerParts {
-  const k = kit();
-  k.cylinder(0, .12, 0, .62, .66, .24, PALETTE.goldDeep, 16);
-  for (const side of [-1, 1]) {
-    k.cylinder(side * .17, .72, 0, .14, .15, .95, W.cream, 10);
-    k.cylinder(side * .17, .35, .04, .16, .17, .32, W.black, 10);
-    k.oval(side * .17, .25, .12, .3, .18, .4, W.black);
+  const k = kit(), a = kit(), skin = 0xf4bf90;
+  turned(k, [[0, .65], [.08, .67], [.2, .61], [.24, .61]], W.navy);
+  band(k, .18, .62, .035, gold);
+  for (const s of [-1, 1]) {
+    const x = .18 * s;
+    turned(k, [[.42, .118], [.91, .134], [1.08, .158], [1.25, .154]], W.cream, x);
+    turned(k, [[.23, .163], [.31, .163], [.44, .118], [.69, .143], [.75, .162]], W.black, x);
+    k.oval(x, .33, .139, .324, .194, .55, W.black);
+    band(k, .72, .151, .022, gold, x);
   }
-  k.cylinder(0, 1.65, 0, .4, .36, 1.05, W.scarlet, 16);
-  k.cylinder(0, 1.2, 0, .42, .42, .14, W.black, 16);
-  k.add(new THREE.TorusGeometry(.41, .03, 4, 20).rotateX(Math.PI / 2), PALETTE.gold, 0, 1.2, 0, .2);
-  for (let i = 0; i < 4; i++) k.add(new THREE.SphereGeometry(.035, 6, 4), PALETTE.gold, 0, 1.4 + i * .17, .39, .3);
-  k.box(.0, 1.7, .03, .9, .1, .82, PALETTE.gold, 0, 0, .7);
-  k.cylinder(-.48, 1.7, 0, .1, .1, .7, W.scarlet, 8);
-  k.add(new THREE.SphereGeometry(.11, 8, 6), W.cream, -.48, 1.32, .02);
-  k.cylinder(-.48, 1.15, .1, .03, .03, 1.5, PALETTE.iron, 6);
-  for (const side of [-1, 1]) k.add(new THREE.SphereGeometry(.16, 10, 6).scale(1.2, .5, 1), PALETTE.gold, side * .44, 2.15, 0, .2);
-  k.cylinder(0, 2.42, 0, .27, .3, .5, 0xf1c9a5, 16);
-  k.oval(0, 2.34, .22, .16, .12, .1, 0xf1c9a5);
-  k.add(new THREE.SphereGeometry(.05, 6, 4), 0xe07070, 0, 2.46, .3);
-  for (const side of [-1, 1]) {
-    k.add(new THREE.SphereGeometry(.035, 6, 4), W.black, side * .1, 2.55, .26);
-    k.add(new THREE.SphereGeometry(.06, 6, 4).scale(1, .6, .5), 0xe9a0a0, side * .17, 2.42, .24);
-    k.oval(side * .1, 2.34, .27, .16, .06, .06, W.cream);
+  turned(k, [[1, .445], [1.11, .43], [1.38, .329], [1.86, .403], [2, .437], [2.12, .294]], W.scarlet);
+  turned(k, [[1.235, .39], [1.36, .373]], W.black);
+  k.box(0, 1.296, .385, .18, .116, .041, gold);
+  for (let i = 0; i < 4; i++) {
+    const y = 1.455 + i * .15, r = .345 + i * .022;
+    k.tube([V(-.186, y, r - .046), V(0, y - .053, r + .01), V(.186, y, r - .046)], .014, gold, 5);
+    for (const s of [-1, 1]) k.oval(s * .186, y, r - .045, .07, .073, .074, gold);
   }
-  k.oval(0, 2.22, .2, .42, .3, .25, W.cream);
-  k.box(0, 2.27, .29, .2, .04, .02, W.black);
-  k.cylinder(0, 2.95, 0, .3, .29, .62, W.black, 16);
-  k.cylinder(0, 2.68, 0, .31, .31, .08, PALETTE.gold, 16);
-  k.add(new THREE.SphereGeometry(.13, 8, 6).scale(.6, 1.5, .6), W.cream, .2, 3.32, .08);
-  k.add(starGeometry(.08, .03), PALETTE.gold, 0, 2.95, .31, .6);
-  const body = k.merged('nutcracker-body');
-  const a = kit();
-  a.cylinder(0, -.32, 0, .1, .1, .68, W.scarlet, 8);
-  a.add(new THREE.SphereGeometry(.11, 8, 6), W.cream, 0, -.72, .02);
+  turned(k, [[2.04, .22], [2.14, .257], [2.24, .318], [2.58, .337], [2.78, .285]], skin);
+  k.oval(0, 2.36, .349, .105, .17, .122, skin);
+  k.box(0, 2.175, .304, .214, .114, .055, W.black);
+  for (let i = -2; i <= 2; i++)k.box(i * .036, 2.2, .334, .032, .047, .016, W.cream);
+  for (const s of [-1, 1]) {
+    k.oval(.128 * s, 2.455, .314, .078, .106, .045, W.navy);
+    k.oval(.117 * s, 2.472, .335, .023, .022, .019, snow);
+    k.oval(.216 * s, 2.341, .257, .107, .081, .043, 0xf18676, s * .65);
+    k.tube([V(.066 * s, 2.54, .331), V(.139 * s, 2.566, .313), V(.202 * s, 2.545, .271)], .019, W.timberDark, 6);
+    k.tube([V(0, 2.297, .37), V(.108 * s, 2.269, .35), V(.222 * s, 2.24, .281), V(.29 * s, 2.301, .233)], t => .062 * (1 - t) + .008, W.cream, 8);
+    for (let j = 0; j < 3; j++)k.oval(.31 * s, 2.23 + .127 * j, 0, .168, .177, .36, W.cream);
+    k.oval(.467 * s, 2.027, 0, .341, .152, .365, gold);
+  }
+  turned(k, [[2.604, .358], [2.67, .351], [3.19, .407], [3.27, .39], [3.3, .33]], W.navy);
+  for (const h of [2.632, 2.712, 3.237]) band(k, h, h > 3 ? .405 : .36, .026, gold);
+  k.add(starGeometry(.154, .044), gold, 0, 2.973, .391, .29);
+  k.tube([V(.19, 3.23), V(.27, 3.4), V(.395, 3.51), V(.51, 3.52)], t => .031 + .077 * Math.sin(t * Math.PI), W.scarlet, 9);
+  turned(a, [[-.68, .103], [-.55, .116], [-.31, .088], [-.08, .127], [0, .11]], W.scarlet);
+  for (const y of [-.652, -.571]) band(a, y, .116, .019, gold);
+  a.oval(0, -.764, .016, .218, .245, .216, W.cream);
+  a.oval(-.064, -.733, .087, .123, .134, .126, W.cream);
   const arm = a.merged('nutcracker-arm');
-  body.computeBoundingSphere(); arm.computeBoundingSphere();
-  return { body, arm, shoulder: new THREE.Vector3(.48, 2.04, 0) };
+  k.adopt(arm.clone().rotateY(Math.PI).translate(-.48, 2.04, 0));
+  return { body: k.merged('nutcracker'), arm, shoulder: V(.48, 2.04) };
 }
 
 /** A clear ice reindeer in mid-leap on a frozen plinth. */
 export function iceReindeerGeometry(): THREE.BufferGeometry {
   const k = kit(), parts = reindeerParts(W.ice, true);
-  k.cylinder(0, .25, 0, .85, .95, .5, W.iceDeep, 7, .2);
-  k.cylinder(0, .52, 0, .9, .85, .06, W.frost, 7, .3);
-  k.adopt(parts.body.clone().rotateX(-.25).translate(0, .62, .1));
-  const angles = [.65, .75, -.7, -.55];
+  loft(k, [[0, 1, 1], [.1, 1.03, 1.03], [.18, .93, .93], [.38, .86, .86], [.51, .97, .97],
+  [.56, .89, .89], [.56, 0, 0]], p => mix(W.iceDeep, W.iceGlow, p.y * 1.76), 12, .22);
+  const pitch = -.23, shift = new THREE.Vector3(0, .613, .08);
+  k.adopt(parts.body.clone().rotateX(pitch).translate(shift.x, shift.y, shift.z));
+  const angles = [-.72, -1.04, .14, .46];
   parts.hips.forEach((hip, i) => {
-    k.adopt(parts.leg.clone().rotateX(angles[i]!).translate(hip.x, hip.y + .62 + (i < 2 ? .15 : -.08), hip.z + .1));
+    const p = hip.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), pitch).add(shift);
+    k.adopt(parts.leg.clone().rotateX(angles[i]!).translate(p.x, p.y, p.z));
   });
   snowDrift(k, .9, 1.4, .1, 5);
   const g = k.merged('wonder-ice-reindeer'); g.computeBoundingSphere();
@@ -385,135 +565,175 @@ export function iceReindeerGeometry(): THREE.BufferGeometry {
 export interface SnowGlobeParts { base: THREE.BufferGeometry; glass: THREE.BufferGeometry; radius: number; centreY: number }
 /** A 3.4 m snow globe on a gilded base, with a tiny winter village inside. */
 export function snowGlobeParts(): SnowGlobeParts {
-  const k = kit(), R = 1.5, cy = 1.95;
-  k.cylinder(0, .3, 0, 1.25, 1.55, .6, W.timberDark, 28);
-  k.cylinder(0, .65, 0, 1.18, 1.26, .12, PALETTE.gold, 28, .25);
-  k.add(new THREE.TorusGeometry(1.4, .06, 5, 40).rotateX(Math.PI / 2), PALETTE.gold, 0, .1, 0, .2);
-  // Inside: a snowy mound, a little church, two cottages and a lit tree.
-  const v = kit();
-  v.add(new THREE.SphereGeometry(1.3, 24, 8, 0, Math.PI * 2, 0, Math.PI * .22).translate(0, -1.0, 0), PALETTE.snow);
-  const house = (x: number, z: number, w: number, h: number, wall: number, yaw: number) => {
-    v.box(x, .26 + h / 2, z, w, h, w * .9, wall, yaw);
-    v.add(new THREE.ConeGeometry(w * .78, h * .8, 4).rotateY(Math.PI / 4 + yaw), PALETTE.snow, x, .26 + h + h * .4, z);
-    v.add(new THREE.BoxGeometry(w * .3, h * .3, .02), 0xffd27a, x + Math.sin(yaw) * w * .46, .26 + h * .5, z + Math.cos(yaw) * w * .46, 1.4);
-  };
-  house(-.45, .2, .42, .38, 0xd8b58a, .4); house(.5, .25, .36, .3, 0xc77e6a, -.5);
-  house(.05, -.45, .36, .56, 0xe8e1d4, 0);
-  v.cylinder(.05, 1.05, -.45, .04, .1, .4, 0xe8e1d4, 6);
-  const tree = kit();
-  evergreen(tree, { height: .9, radius: .3, base: .1, tips: [7, 6, 5], seed: 9, bulb: .02, bauble: .028, sag: .02, palette: MERRY_BULBS, topper: .06 });
-  v.adopt(tree.merged('globe-tree').translate(-.1, .25, .45));
-  k.adopt(v.merged('globe-village').translate(0, .72, 0));
-  const base = k.merged('snow-globe-base');
-  const glass = new THREE.SphereGeometry(R, 40, 24);
-  base.computeBoundingSphere();
-  return { base, glass, radius: R, centreY: cy };
+  const k = kit(), v = kit(), tree = kit();
+  turned(k, [[0, 1.51], [.08, 1.55], [.17, 1.46], [.24, 1.31], [.48, 1.26], [.6, 1.34], [.69, 1.29]], W.navy, 0, 0, 36);
+  for (const [h, r] of [[.12, 1.51], [.22, 1.34], [.57, 1.34], [.69, 1.3]] as const) band(k, h, r, .036, gold);
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8;
+    k.add(starGeometry(.11, .036).rotateY(a), i % 2 ? W.rose : gold, 1.3 * Math.sin(a), .395, 1.3 * Math.cos(a), .5);
+  }
+  k.oval(0, .732, 0, 2.46, .41, 2.46, snow, 0, true);
+  function house(x: number, z: number, h: number, wall: number, yaw: number) {
+    const c = kit();
+    c.box(0, h / 2, 0, .45, h, .43, wall);
+    c.box(0, h - .02, 0, .311, .311, .42, wall, 0, 0, Math.PI / 4);
+    for (const s of [-1, 1]) {
+      c.box(.135 * s, h + .088, 0, .42, .062, .561, W.timberDark, 0, 0, -s * .72);
+      c.box(.135 * s, h + .136, 0, .436, .077, .574, snow, 0, 0, -s * .72);
+      c.box(.14 * s, h - .19, .221, .104, .143, .026, W.navy);
+      for (const d of [-1, 1]) c.add(new THREE.BoxGeometry(.034, .12, .02), W.paper, .14 * s + .021 * d, h - .19, .238, 1.4);
+    }
+    c.box(0, .148, .225, .11, .275, .026, W.timberDark);
+    c.box(.138, h + .216, -.1, .091, .258, .11, W.ginger);
+    c.oval(.138, h + .35, -.1, .127, .055, .147, snow);
+    c.add(new THREE.SphereGeometry(.052, 10, 6), gold, 0, h + .034, .207, 1);
+    v.adopt(c.merged('globe-cottage').rotateY(yaw).translate(x, .79, z));
+  }
+  house(-.56, .19, .51, W.scarlet, .37); house(.59, .14, .537, W.holly, -.31); house(.097, -.485, .896, 0x9965ad, 0);
+  evergreen(tree, { height: 1.08, radius: .35, base: .11, tips: [7, 6, 5], seed: 9, bulb: .025, bauble: .032, sag: .02, palette: MERRY_BULBS, topper: .087 });
+  v.adopt(tree.merged('globe-tree').translate(-.03, .88, .516));
+  k.adopt(v.merged('village'));
+  return { base: k.merged('snow-globe-base'), glass: new THREE.SphereGeometry(1.5, 40, 24), radius: 1.5, centreY: 1.95 };
 }
 
-/** A tunnel of paper lanterns on a bent-wood arch spanning 3.4 m. */
 export function lanternArchGeometry(): THREE.BufferGeometry {
-  const k = kit(), span = 1.7, rise = 3.1;
-  for (const z of [-.7, .7]) {
-    const arc: THREE.Vector3[] = [];
-    for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI; arc.push(new THREE.Vector3(-Math.cos(a) * span, Math.sin(a) * rise, z)); }
-    k.tube(arc, .06, W.timberDark, 6);
-    const garland = arc.map(p => p.clone().multiplyScalar(.97).add(new THREE.Vector3(0, 0, z * .05)));
-    k.tube(garland, .1, p => hash01(p.x * 13 + p.y * 7) > .5 ? PALETTE.pine : PALETTE.pineLight, 5);
-    for (let i = 2; i <= 22; i += 2) { const p = arc[i]!; k.add(new THREE.SphereGeometry(.05, 5, 4), MERRY_BULBS[i % MERRY_BULBS.length]!, p.x * .97, p.y * .97 - .1, z, 1.2); }
+  const k = kit();
+  const point = (i: number, z: number) => V(-1.68 * Math.cos(i * Math.PI / 24), 1.56 + 1.62 * Math.sin(i * Math.PI / 24), z);
+  for (const z of [-.68, .68]) {
+    for (const x of [-1.68, 1.68]) {
+      turned(k, [[0, .238], [.23, .22], [.38, .139], [1.34, .09], [1.47, .16], [1.61, .117]], W.scarlet, x, z);
+      for (const y of [.294, 1.455]) band(k, y, y < 1 ? .184 : .158, .026, gold, x, z);
+      k.oval(x, .052, z, .62, .22, .69, snow);
+    }
+    const arch = Array.from({ length: 25 }, (_, i) => point(i, z));
+    k.tube(arch, .113, W.holly, 9);
+    lightString(k, arch.map(v => v.clone().add(V(0, 0, z * .16))), { bulb: .053, spacing: .33, palette: WARM_BULBS });
+    bowParts(k, 0, 3.16, z + Math.sign(z) * .11, .48, W.scarlet);
   }
-  for (const x of [-span, span]) { k.box(x, .12, 0, .3, .24, 1.7, W.stone); k.oval(x, .26, 0, .4, .12, 1.8, PALETTE.snow); }
-  for (let i = 0; i < 7; i++) {
-    const a = (i + .5) / 7 * Math.PI, x = -Math.cos(a) * span * .78, y = Math.sin(a) * rise * .78 - .25;
-    k.rod([x, y + .5, 0], [x, y + .22, 0], .008, W.black, 3);
-    k.add(new THREE.SphereGeometry(.2, 12, 8).scale(1, 1.25, 1), i % 2 ? W.paper : 0xff9a6a, x, y, 0, 1.25);
-    k.cylinder(x, y + .24, 0, .08, .1, .05, W.scarlet, 8); k.cylinder(x, y - .24, 0, .1, .08, .05, W.scarlet, 8);
+  for (let i = 0; i <= 24; i += 4) {
+    const { x, y } = point(i, 0);
+    k.rod([x, y, -.76], [x, y, .76], .069, W.timberDark, 8);
+    const drop = i === 12 ? .32 : .51;
+    k.rod([x, y, 0], [x, y - drop, 0], .016, gold, 5);
+    k.adopt(glowLanternGeometry().scale(.81, .81, .81).translate(x, y - drop - .23, 0));
   }
-  const g = k.merged('wonder-lantern-arch'); g.computeBoundingSphere();
-  return g;
+  return k.merged('lantern-walk');
 }
 
-/** A great gold star on a 6 m mast. The star sits at y = 6.3. */
 export function beaconGeometry(): THREE.BufferGeometry {
   const k = kit();
-  k.cylinder(0, .2, 0, .55, .7, .4, W.stone, 10);
-  k.cylinder(0, 3.2, 0, .09, .14, 6, PALETTE.iron, 8);
-  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; k.rod([0, 2.2, 0], [Math.sin(a) * .5, .4, Math.cos(a) * .5], .04, PALETTE.iron, 5); }
-  const spiral: THREE.Vector3[] = [];
-  for (let i = 0; i <= 60; i++) { const a = i / 60 * Math.PI * 14; spiral.push(new THREE.Vector3(Math.sin(a) * .17, .6 + i / 60 * 5.4, Math.cos(a) * .17)); }
-  k.tube(spiral, .022, PALETTE.wire, 3);
-  for (let i = 0; i <= 60; i += 3) k.add(new THREE.SphereGeometry(.045, 5, 4), WARM_BULBS[i % 3]!, spiral[i]!.x * 1.15, spiral[i]!.y, spiral[i]!.z * 1.15, 1.2);
-  snowDrift(k, .5, 1.1, .12, 2);
-  const g = k.merged('wonder-beacon-mast'); g.computeBoundingSphere();
-  return g;
+  turned(k, [[0, .72], [.15, .72], [.23, .64], [.57, .58], [.7, .46], [1.23, .36], [3.9, .18], [4.36, .27], [4.53, .55], [4.68, .53]], W.navy);
+  for (const [y, r] of [[.14, .71], [.69, .49], [1.2, .39], [2.65, .282], [4.16, .24], [4.58, .55]] as const) band(k, y, r, .049, gold);
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3, pt = (r: number, y: number) => V(r * Math.sin(a), y, r * Math.cos(a));
+    k.tube([pt(.68, .18), pt(.655, .91), pt(.43, 1.77), pt(.28, 2.66), pt(.212, 3.93), pt(.49, 4.5)], .043, W.bronze, 7);
+    k.tube([pt(.49, 4.59), pt(.38, 5.02), pt(.19, 5.29), pt(.12, 5.57)], .051, gold, 7);
+    const v = pt(.448, 4.64);
+    k.add(new THREE.OctahedronGeometry(.154).scale(.7, 1.69, .7), W.mint, v.x, v.y, v.z, .78);
+  }
+  k.add(new THREE.OctahedronGeometry(.34).scale(1, 1.92, 1), W.paper, 0, 4.94, 0, 1.25);
+  lightString(k, Array.from({ length: 78 }, (_, i) => V((.516 - i * .0036) * Math.sin(i * .36), .81 + i * .042, (.516 - i * .0036) * Math.cos(i * .36))), { spacing: .37, bulb: .052, palette: WARM_BULBS });
+  snowDrift(k, .56, 1.12, .13, 2);
+  return k.merged('wonder-beacon-mast');
 }
 
-/** A crystal oracle: an ice goat's head on a frozen column. Eyes glow. */
+/** A carved, leaning prism with an opaque blue foot and a pale chisel cut. */
+function crystal(k: Kit, x: number, y: number, z: number, h: number, r: number, lean: number, angle: number): void {
+  const p: number[] = [];
+  const corner = (i: number, t: number, scale: number) => {
+    const a = i * Math.PI / 3 + angle;
+    return [r * scale * Math.cos(a) + Math.cos(angle) * lean * t, h * t, r * scale * Math.sin(a) + Math.sin(angle) * lean * t];
+  };
+  for (let i = 0; i < 6; i++) {
+    const foot = corner(i, 0, 1), next = corner(i + 1, 0, 1);
+    const cut = (n: number) => corner(n, .74 + .087 * Math.sin(n * Math.PI / 3), .76);
+    p.push(...foot, ...cut(i), ...next, ...next, ...cut(i), ...cut(i + 1), ...cut(i), ...corner(0, 1, 0), ...cut(i + 1));
+  }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  k.add(g, q => mix(0x4370b0, W.iceGlow, Math.min(1, .12 + (q.y - y) / h)), x, y, z, .19);
+}
+
 export function oracleGeometry(): THREE.BufferGeometry {
   const k = kit();
-  const facet = (geometry: THREE.BufferGeometry, x: number, y: number, z: number, glow = .35) => k.add(faceted(geometry), (p: THREE.Vector3) => mix(W.iceDeep, W.iceGlow, THREE.MathUtils.clamp(.4 + p.y * .12 + hash01(p.x * 9 + p.z * 5) * .3, 0, 1)), x, y, z, glow);
-  facet(new THREE.CylinderGeometry(.6, .85, 1.3, 7), 0, .65, 0);
-  facet(new THREE.CylinderGeometry(.75, .62, .2, 7), 0, 1.4, 0);
-  facet(new THREE.IcosahedronGeometry(.62, 1).scale(.95, 1.05, 1.2), 0, 2.15, .05, .45);
-  facet(new THREE.IcosahedronGeometry(.4, 1).scale(.8, .75, 1.1), 0, 1.98, .6, .45);
-  for (const side of [-1, 1]) {
-    const horn: THREE.Vector3[] = [];
-    for (let i = 0; i <= 14; i++) { const t = i / 14, a = t * Math.PI * 1.3; horn.push(new THREE.Vector3(side * (.25 + .35 * Math.sin(a) * (1 - t * .3)), 2.55 + .45 * Math.sin(a * .8), -.1 - .55 * (1 - Math.cos(a)) * .6)); }
-    k.tube(horn, t => .11 - .08 * t, W.iceGlow, 7, .5);
-    k.add(new THREE.SphereGeometry(.08, 10, 8), 0x9fe8ff, side * .26, 2.2, .52, 2.2);
-    facet(new THREE.IcosahedronGeometry(.18, 0).scale(.5, 1.3, .8), side * .58, 2.3, -.05, .4);
-  }
+  turned(k, [[0, .84], [.16, .91], [.3, .73], [.96, .47], [1.16, .52], [1.36, .76], [1.48, .68]], 0x4983b7, 0, 0, 10);
+  for (const y of [.23, 1.36]) band(k, y, y < 1 ? .803 : .748, .039, gold);
   for (let i = 0; i < 9; i++) {
-    const a = i / 9 * Math.PI * 2, r = .95 + hash01(i * 3.1) * .35, h = .35 + hash01(i * 7.7) * .55;
-    facet(new THREE.ConeGeometry(.12, h, 5), Math.sin(a) * r, h / 2, Math.cos(a) * r, .3);
+    const a = i * 2 * Math.PI / 9;
+    crystal(k, .74 * Math.cos(a), .04, .74 * Math.sin(a), .52 + hash01(i) * .5, .188, .32, a);
   }
-  snowDrift(k, .7, 1.6, .14, 6);
-  const g = k.merged('wonder-frost-oracle'); g.computeBoundingSphere();
-  return g;
+  snowDrift(k, .69, 1.42, .149, 6);
+  loft(k, [[1.35, .31, .35], [1.65, .46, .4], [1.95, .476, .51, 0, .13], [2.31, .61, .574, 0, .063], [2.55, .546, .49], [2.76, .317, .34], [2.81, .05, .07]],
+    p => mix(W.iceDeep, W.iceGlow, (p.y - 1.35) * .62), 18);
+  k.oval(0, 1.99, .55, .756, .526, .84, W.iceGlow, 0, true);
+  k.oval(0, 2.056, .941, .336, .18, .137, 0x305083);
+  k.tube([V(0, 1.99, .926), V(0, 1.8, .81), V(0, 1.525, .74), V(0, 1.286, .81)], t => .207 * (1 - t) + .006, W.ice, 9);
+  for (const s of [-1, 1]) {
+    k.tube([V(0, 1.951, .965), V(.105 * s, 1.919, .946), V(.205 * s, 1.954, .899)], .018, W.navy, 6);
+    k.oval(.31 * s, 2.329, .548, .205, .264, .149, W.navy, .43 * s, true);
+    k.oval(.323 * s, 2.351, .604, .101, .16, .062, 0x58dfef, .43 * s);
+    k.oval(.3 * s, 2.4, .634, .054, .054, .033, snow);
+    k.tube([V(.18 * s, 2.497, .545), V(.31 * s, 2.551, .469), V(.458 * s, 2.495, .322)], .046, 0x497bad, 7);
+    const horn = [V(.34 * s, 2.56), V(.499 * s, 2.883, -.035), V(.775 * s, 3.051, -.12), V(1.013 * s, 2.966, -.211), V(1.116 * s, 2.728, -.222), V(1.046 * s, 2.557, -.173), V(.911 * s, 2.558, -.052), V(.88 * s, 2.687, .014)];
+    k.tube(horn, t => .158 - .147 * t, p => mix(0x426eaa, W.ice, p.y - 2.28), 10);
+    k.tube([V(.44 * s, 2.737), V(.467 * s, 2.797, -.023)], .154, gold, 10);
+    k.tube([V(.45 * s, 2.366), V(.759 * s, 2.323, .105), V(1.017 * s, 2.41, .18)], t => .149 - .131 * t, W.iceDeep, 8);
+    k.oval(.714 * s, 2.34, .214, .313, .111, .079, W.rose, -.23 * s);
+  }
+  k.add(new THREE.OctahedronGeometry(.128).scale(.69, 1.47, .66), gold, 0, 2.596, .494, .5);
+  return k.merged('frost-oracle');
 }
-/** A hexagonal ice obelisk that holds an answer plaque at 1.45 m. */
+
 export function pillarGeometry(rim: number): THREE.BufferGeometry {
   const k = kit();
-  k.add(faceted(new THREE.CylinderGeometry(.3, .38, 1.6, 6)), (p: THREE.Vector3) => mix(W.iceDeep, W.iceGlow, .35 + p.y * .25), 0, .8, 0, .35);
-  k.add(faceted(new THREE.ConeGeometry(.3, .5, 6)), W.iceGlow, 0, 1.85, 0, .5);
-  k.add(new THREE.TorusGeometry(.36, .04, 5, 6).rotateX(Math.PI / 2), rim, 0, .1, 0, .6);
-  k.add(new THREE.TorusGeometry(.31, .03, 5, 6).rotateX(Math.PI / 2), rim, 0, 1.62, 0, .6);
-  snowDrift(k, .35, .8, .08, 4);
-  const g = k.merged('wonder-answer-pillar'); g.computeBoundingSphere();
-  return g;
-}
-
-/** An ice mirror in a silver frame, pivoting on a short post. The face is in the YZ plane. */
-export function mirrorParts(): { post: THREE.BufferGeometry; face: THREE.BufferGeometry } {
-  const k = kit();
-  k.cylinder(0, .3, 0, .09, .14, .6, W.silverDeep, 8);
-  k.cylinder(0, .05, 0, .32, .36, .1, W.stoneDark, 12);
-  const post = k.merged('mirror-post');
-  const f = kit();
-  f.add(new THREE.CylinderGeometry(.5, .5, .05, 24).rotateZ(Math.PI / 2).scale(1, 1.2, 1), (p: THREE.Vector3) => mix(W.iceGlow, 0xffffff, THREE.MathUtils.clamp(p.y + .3, 0, 1) * .6), 0, 0, 0, .9);
-  f.add(new THREE.TorusGeometry(.5, .045, 6, 28).rotateY(Math.PI / 2).scale(1, 1.2, 1), W.silver, 0, 0, 0, .2);
-  f.rod([0, -.62, 0], [0, -.35, 0], .05, W.silverDeep, 6);
-  for (const s of [-1, 1]) f.add(starGeometry(.08, .025).rotateY(Math.PI / 2), PALETTE.gold, 0, s * .62, 0, .8);
-  const face = f.merged('mirror-face');
-  post.computeBoundingSphere(); face.computeBoundingSphere();
-  return { post, face };
-}
-
-/** A frosted crystal cluster: the beam stops here. */
-export function iceRock(k: Kit, x: number, y: number, z: number, seed: number): void {
-  for (let i = 0; i < 6; i++) {
-    const a = i / 6 * Math.PI * 2 + seed, h = .45 + hash01(seed + i) * .65, lean = .25 + hash01(seed * 3 + i) * .35;
-    const g = faceted(new THREE.ConeGeometry(.16 + hash01(seed + i * 5) * .08, h, 5)).rotateZ(Math.cos(a) * lean).rotateX(Math.sin(a) * lean);
-    k.add(g, (p: THREE.Vector3) => mix(W.iceDeep, W.iceGlow, THREE.MathUtils.clamp(p.y * 1.2 + .2, 0, 1)), x + Math.sin(a) * .18, y + h * .42, z + Math.cos(a) * .18, .35);
+  turned(k, [[0, .414], [.18, .43], [.285, .325], [.43, .31], [.85, .239], [1.093, .353], [1.22, .307], [1.65, .261], [1.73, .341]], W.iceDeep, 0, 0, 8);
+  for (const [y, r] of [[.16, .413], [.347, .315], [1.085, .349], [1.702, .337]] as const) band(k, y, r, .041, rim);
+  for (const s of [-1, 1]) {
+    crystal(k, .225 * s, .14, .116, .704, .107, .22, s > 0 ? 0 : Math.PI);
+    k.rod([.398 * s, 1.11, .285], [.398 * s, 1.652, .285], .042, gold, 7);
   }
-  k.add(faceted(new THREE.IcosahedronGeometry(.32, 0)).scale(1, .7, 1), W.iceDeep, x, y + .15, z, .2);
+  k.box(0, 1.38, .28, .848, .552, .094, rim);
+  k.add(new THREE.OctahedronGeometry(.247).scale(.86, 1.39, .86), rim, 0, 1.948, 0, .38);
+  snowDrift(k, .315, .78, .107, 4);
+  return k.merged('answer-pillar');
 }
 
-/** A two-gift pedestal: the choice waiting for the goat. */
+/** Sculpt the glass in XY, then align the reflective normal to the puzzle's X axis. */
+export function mirrorParts(): { post: THREE.BufferGeometry; face: THREE.BufferGeometry } {
+  const k = kit(), f = kit();
+  turned(k, [[0, .402], [.105, .397], [.17, .257], [.218, .161], [.338, .081], [.47, .082]], W.navy);
+  band(k, .109, .359, .032, gold);
+  band(k, .283, .129, .027, W.silver);
+  f.add(new THREE.CylinderGeometry(.489, .489, .071, 32).rotateX(Math.PI / 2).scale(1, 1.13, 1),
+    p => mix(0x388bc3, W.iceGlow, .53 + .42 * Math.sin(p.x * 5 - p.y * 6)), 0, 0, 0, .4);
+  for (const [r, wire, c] of [[.511, .049, W.navy], [.46, .018, gold], [.555, .016, W.silver]] as const)
+    f.add(new THREE.TorusGeometry(r, wire, 7, 32).scale(1, 1.13, 1), c);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 2; i++) f.box(-.239 + i * .112, .119, .04 * s, .038, .35 + i * .147, .012, W.frost, 0, 0, -.603);
+    f.add(new THREE.OctahedronGeometry(.104).scale(.9, 1.3, .75), gold, .523 * s, 0, 0, .25);
+    f.tube([V(.506 * s, .13), V(.53 * s, .42), V(.39 * s, .554), V(.17 * s, .608)], .024, W.silver, 7);
+  }
+  f.add(starGeometry(.142, .074), gold, 0, .639, 0, .57);
+  return { post: k.merged('mirror-post'), face: f.merged('mirror-face').rotateY(Math.PI / 2) };
+}
+
+export function iceRock(k: Kit, x: number, y: number, z: number, seed: number): void {
+  crystal(k, x, y, z, 1.32, .268, .12, seed);
+  for (let i = 0; i < 6; i++) {
+    const a = seed + i * Math.PI / 3;
+    crystal(k, x + .192 * Math.cos(a), y, z + .192 * Math.sin(a), .36 + .62 * hash01(seed + i), .148 + .053 * hash01(seed + 23 * i), .29, a);
+  }
+  k.oval(x, y + .052, z, 1.14, .183, 1.117, snow);
+}
+
 export function giftPedestalGeometry(a: number, b: number): { dais: THREE.BufferGeometry; left: THREE.BufferGeometry; right: THREE.BufferGeometry } {
   const k = kit();
-  k.cylinder(0, .12, 0, .95, 1.05, .24, PALETTE.goldDeep, 24);
-  k.cylinder(0, .26, 0, .9, .9, .05, PALETTE.purple, 24, .2);
-  for (let i = 0; i < 12; i++) { const ang = i / 12 * Math.PI * 2; k.add(new THREE.SphereGeometry(.04, 6, 4), WARM_BULBS[i % 3]!, Math.sin(ang) * 1.0, .14, Math.cos(ang) * 1.0, 1.2); }
+  turned(k, [[0, 1], [.052, 1.045], [.14, .974], [.23, .982], [.27, .93]], W.scarlet, 0, 0, 32);
+  k.oval(0, .257, 0, 1.92, .156, 1.92, PALETTE.purple, 0, true);
+  band(k, .062, 1.037, .029, gold); band(k, .25, .964, .034, gold);
+  for (let i = 0; i < 16; i++) {
+    const t = i * Math.PI / 8;
+    k.add(new THREE.OctahedronGeometry(.068).rotateY(t), W.paper, .987 * Math.sin(t), .158, .987 * Math.cos(t), .64);
+  }
   const dais = k.merged('gift-dais');
   const box = (colour: number, ribbon: number) => { const g = kit(); gift(g, 0, 0, 0, .55, .5, .55, colour, ribbon, 0); return g.merged('gift-choice'); };
   return { dais, left: box(a, PALETTE.gold), right: box(b, PALETTE.ivory) };
@@ -521,103 +741,146 @@ export function giftPedestalGeometry(a: number, b: number): { dais: THREE.Buffer
 
 /** A small wooden start hut for the slalom, with a bell on its ridge. Faces +Z (downhill). */
 export function startHut(k: Kit, x: number, y: number, z: number): void {
-  k.box(x, y + 1.0, z, 2.2, 2.0, 1.5, p => mix(W.timber, W.timberDark, hash01(Math.floor(p.y * 6)) * .4));
-  for (const side of [-1, 1]) k.box(x + side * .62, y + 2.28, z, 1.35, .12, 1.8, PALETTE.snow, 0, 0, side * -.6);
-  k.box(x, y + 2.68, z, .14, .14, 1.8, W.timberDark);
-  k.box(x, y + .95, z + .76, .8, 1.5, .04, W.timberDark);
-  k.add(new THREE.BoxGeometry(.5, .4, .03), 0xffd27a, x - .62, y + 1.2, z + .77, 1);
-  k.adopt(bellGeometry(PALETTE.gold, .55).translate(x, y + 3.15, z));
-  k.rod([x - .3, y + 2.7, z], [x, y + 3.18, z], .03, W.timberDark, 4); k.rod([x + .3, y + 2.7, z], [x, y + 3.18, z], .03, W.timberDark, 4);
-  lightString(k, [new THREE.Vector3(x - 1.12, y + 1.95, z + .78), new THREE.Vector3(x + 1.12, y + 1.95, z + .78)], { spacing: .3, sag: .06 });
-  k.add(wreathGeometry(.28, 4), PALETTE.pine, x + .45, y + 1.35, z + .8);
-}
-
-/** A candy-cane slalom gate: two poles with a ribbon banner and a bell at its middle. */
-export function gateGeometry(width: number, finish = false): THREE.BufferGeometry {
-  const k = kit(), half = width / 2;
-  for (const side of [-1, 1]) {
-    candyCane(k, side * half, 0, 0, 2.5, side > 0 ? Math.PI : 0);
-    k.oval(side * half, .02, 0, .55, .14, .55, PALETTE.snow);
-  }
-  const banner: THREE.Vector3[] = [];
-  for (let i = 0; i <= 16; i++) { const t = i / 16; banner.push(new THREE.Vector3(-half + t * width, 2.3 - Math.sin(t * Math.PI) * .25, 0)); }
-  k.tube(banner, .05, finish ? PALETTE.gold : W.scarlet, 5, finish ? .4 : .1);
-  for (let i = 1; i < 16; i += 2) {
-    const p = banner[i]!;
-    k.add(new THREE.ConeGeometry(.11, .26, 3).rotateX(Math.PI).rotateY(Math.PI / 6), i % 4 === 1 ? PALETTE.gold : W.cream, p.x, p.y - .17, p.z, .15);
-  }
-  const g = k.merged(finish ? 'slalom-finish' : 'slalom-gate'); g.computeBoundingSphere();
-  return g;
-}
-
-/** A paper lantern hanging from a short crook. Lit or dark is a material choice. */
-export function glowLanternGeometry(): THREE.BufferGeometry {
-  const k = kit();
-  const paper = new THREE.SphereGeometry(.26, 14, 10).scale(1, 1.2, 1);
-  k.add(paper, (p: THREE.Vector3) => Math.abs(Math.sin(p.y * 22)) < .18 ? mix(W.paper, W.scarlet, .5) : W.paper, 0, 0, 0, 1.3);
-  k.cylinder(0, .31, 0, .1, .13, .06, W.scarlet, 10);
-  k.cylinder(0, -.31, 0, .13, .1, .06, W.scarlet, 10);
-  k.rod([0, -.34, 0], [0, -.48, 0], .01, PALETTE.gold, 3);
-  k.add(new THREE.SphereGeometry(.03, 5, 4), PALETTE.gold, 0, -.5, 0, .5);
-  const g = k.merged('glow-lantern'); g.computeBoundingSphere();
-  return g;
-}
-
-/** A sky lantern: a warm paper bag with a flame at the mouth. */
-export function skyLanternGeometry(): THREE.BufferGeometry {
-  const k = kit();
-  const bag = new THREE.CylinderGeometry(.3, .2, .62, 10, 3, true), p = bag.getAttribute('position');
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i); const f = 1 + .12 * Math.sin((y + .31) / .62 * Math.PI); p.setXYZ(i, p.getX(i) * f, y, p.getZ(i) * f); }
-  bag.computeVertexNormals();
-  k.add(bag, (q: THREE.Vector3) => mix(0xffb15a, 0xffe2a0, (q.y + .31) * 1.3), 0, 0, 0, 1.5);
-  k.add(new THREE.CircleGeometry(.3, 10).rotateX(-Math.PI / 2), 0xffd58a, 0, .31, 0, 1.2);
-  k.add(new THREE.SphereGeometry(.06, 6, 4).scale(1, 1.6, 1), 0xfff1b0, 0, -.28, 0, 2.5);
-  const g = k.merged('sky-lantern'); g.computeBoundingSphere();
-  return g;
-}
-
-/** A paper crown from a cracker, sized for the goat's head. */
-export function crownGeometry(colour: number): THREE.BufferGeometry {
-  const k = kit(), points = 8, positions: number[] = [];
-  for (let i = 0; i < points; i++) {
-    const a0 = i / points * Math.PI * 2, a1 = (i + .5) / points * Math.PI * 2, a2 = (i + 1) / points * Math.PI * 2, r = .2;
-    const P = (a: number, y: number) => [Math.sin(a) * r, y, Math.cos(a) * r];
-    positions.push(...P(a0, 0), ...P(a2, 0), ...P(a1, .17), ...P(a0, 0), ...P(a0, .1), ...P(a1, .17), ...P(a1, .17), ...P(a2, .1), ...P(a2, 0));
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  k.paint(geometry, colour, .1);
-  const g = k.merged('cracker-crown'); g.computeBoundingSphere();
-  return g;
-}
-
-/** A small collar of sleigh bells for the goat's neck. */
-export function collarGeometry(): THREE.BufferGeometry {
-  const k = kit();
-  k.add(new THREE.TorusGeometry(.2, .035, 6, 20).rotateX(Math.PI / 2), W.scarlet);
-  for (let i = 0; i < 5; i++) {
-    const a = Math.PI * (.6 + i * .2);
-    k.add(new THREE.SphereGeometry(.05, 10, 8), PALETTE.gold, Math.cos(a) * .22, -.05, -Math.sin(a) * .22, .35);
-    k.add(new THREE.SphereGeometry(.012, 5, 4), PALETTE.goldDeep, Math.cos(a) * .24, -.09, -Math.sin(a) * .24);
-  }
-  const g = k.merged('jingle-collar'); g.computeBoundingSphere();
-  return g;
-}
-
-/** A flat six-armed snowflake for halos and globe blizzards. */
-export function snowflakeGeometry(radius = .16): THREE.BufferGeometry {
-  const k = kit();
-  for (let i = 0; i < 6; i++) {
-    const a = i / 6 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-    k.add(new THREE.BoxGeometry(radius, radius * .13, radius * .05).translate(radius / 2, 0, 0).rotateZ(a), W.iceGlow, 0, 0, 0, 1);
-    for (const side of [-1, 1]) {
-      k.add(new THREE.BoxGeometry(radius * .35, radius * .1, radius * .05).translate(radius * .17, 0, 0).rotateZ(a + side * .7),
-        W.iceGlow, c * radius * .55, s * radius * .55, 0, 1);
+  const hut = kit();
+  for (let j = 0; j < 11; j++) {
+    const h = .092 + j * .169;
+    for (const s of [-1, 1]) {
+      hut.rod([-1.189, h, .682 * s], [1.189, h, .682 * s], .104, j % 2 ? W.timber : W.gingerDark, 10);
+      hut.rod([1.01 * s, h, -.793], [1.01 * s, h, .793], .103, W.timber, 10);
+      hut.oval(1.01 * s, h, .792, .17, .17, .036, W.gingerLight);
     }
   }
-  const g = k.merged('snowflake'); g.computeBoundingSphere();
-  return g;
+  for (const s of [-1, 1]) {
+    for (let row = 0; row < 5; row++)hut.box(0, 1.902 + row * .147, .667 * s, 2.1 - row * .437, .154, .121, W.timberDark);
+    hut.box(.64 * s, 2.195, 0, 1.65, .143, 1.95, W.timberDark, 0, 0, -s * .571);
+    hut.box(.64 * s, 2.294, 0, 1.68, .119, 2.019, snow, 0, 0, -s * .571);
+    hut.oval(1.287 * s, 1.885, 0, .215, .217, 2.04, snow);
+    hut.box(.348 + .375 * s, .803, .811, .094, 1.614, .145, W.cream);
+    hut.rod([.282 * s, 2.59, 0], [.282 * s, 3.264, 0], .047, W.timberDark);
+    hut.box(.174 * s, 3.295, 0, .471, .103, .577, W.scarlet, 0, 0, -s * .42);
+    hut.box(.174 * s, 3.369, 0, .49, .085, .596, snow, 0, 0, -s * .42);
+  }
+  hut.rod([0, 2.727, -1.006], [0, 2.727, 1.006], .087, snow, 9);
+  for (let j = 0; j < 5; j++)hut.box(.096 + j * .126, .782, .817, .119, 1.531, .068, W.holly);
+  hut.box(.348, 1.592, .815, .851, .11, .14, W.cream);
+  hut.oval(.566, .719, .892, .102, .102, .105, gold);
+  hut.box(-.549, 1.096, .811, .701, .77, .134, W.navy);
+  for (const u of [-.144, .144]) for (const v of [-.16, .16])
+    hut.add(new THREE.BoxGeometry(.246, .271, .024), W.paper, -.549 + u, 1.096 + v, .889, 1.05);
+  hut.oval(-.54, .709, .908, .832, .102, .231, snow);
+  hut.adopt(bellGeometry(gold, .49).translate(0, 3.218, 0));
+  hut.adopt(wreathGeometry(.227, 4).translate(.339, 1.159, .889));
+  lightString(hut, [V(-1.268, 1.762, .982), V(0, 2.587, .982), V(1.268, 1.762, .982)], { spacing: .28, sag: .059, bulb: .068 });
+  k.adopt(hut.merged('slalom-chalet').translate(x, y, z));
+}
+
+export function gateGeometry(width: number, finish = false): THREE.BufferGeometry {
+  const k = kit(), half = width / 2;
+  for (const s of [-1, 1]) {
+    const x = s * half;
+    candyCane(k, x, 0, 0, finish ? 3.17 : 2.56, s > 0 ? 0 : Math.PI);
+    turned(k, [[0, .235], [.11, .244], [.23, .158], [.437, .13]], W.navy, x);
+    band(k, .412, .14, .024, gold, x);
+    k.oval(x, .06, 0, .75, .21, .709, snow);
+    bowParts(k, x, 2.09, .118, .42, finish ? gold : W.holly);
+    if (finish) k.adopt(bigStarGeometry(.355).translate(x, 3.19, 0));
+  }
+  const at = (u: number) => V((u - .5) * width, (finish ? 2.827 : 2.444) - .254 * Math.sin(u * Math.PI), .069 * Math.sin(u * 2 * Math.PI));
+  const path = Array.from({ length: 25 }, (_, i) => at(i / 24));
+  k.tube(path, .046, gold, 7);
+  if (finish) {
+    for (let j = 0; j < 24; j++) {
+      const l = at(j / 24), r = at((j + 1) / 24), m = l.clone().lerp(r, .5);
+      for (let row = 0; row < 2; row++)k.box(m.x, m.y - .107 - .194 * row, m.z, width / 24 + .014, .201, .036, (j + row) % 2 ? W.navy : snow, 0, 0, Math.atan2(r.y - l.y, r.x - l.x));
+    }
+    lightString(k, path.map(p => p.clone().add(V(0, -.411, .068))), { spacing: .29, bulb: .052, palette: WARM_BULBS });
+  } else {
+    for (let i = 1; i < 12; i++) {
+      const p = at(i / 12);
+      k.add(new THREE.ConeGeometry(.183, .319, 4).rotateY(.785).rotateX(Math.PI).scale(1, .98, .169), i % 2 ? W.scarlet : gold, p.x, p.y - .158, p.z, .12);
+    }
+  }
+  return k.merged(finish ? 'chequered-finish' : 'slalom-gate');
+}
+
+/** Pleated warm paper alternating with narrow bamboo ribs. */
+export function glowLanternGeometry(): THREE.BufferGeometry {
+  const k = kit();
+  const ribs = [[-.286, .121], [-.247, .191], [-.171, .237], [-.088, .265], [0, .27], [.088, .265], [.171, .237], [.247, .191], [.286, .121]] as const;
+  loft(k, ribs.map(([h, r]) => [h, r, r]), p => mix(0xffaa52, 0xffedab, 1 - Math.abs(p.y) * 3), 18, 1.09);
+  for (const [y, r] of ribs) band(k, y, r, .007, 0xb65b34);
+  for (const s of [-1, 1]) {
+    k.cylinder(0, s * .298, 0, .139, .139, .054, W.scarlet, 14);
+    band(k, s * .322, .128, .01, gold);
+  }
+  k.add(new THREE.TorusGeometry(.053, .012, 5, 14), gold, 0, .346, 0);
+  k.oval(0, -.36, 0, .084, .084, .084, gold);
+  turned(k, [[-.522, .048], [-.489, .041], [-.399, .018]], W.scarlet, 0, 0, 8);
+  return k.merged('glow-lantern');
+}
+
+export function skyLanternGeometry(): THREE.BufferGeometry {
+  const k = kit();
+  const ribs = [[-.317, .14], [-.261, .189], [-.059, .271], [.173, .294], [.289, .261], [.343, .197], [.366, .017]] as const;
+  loft(k, ribs.map(([y, r]) => [y, r, r]), p => mix(0xffe87c, 0xec5637, (p.y + .33) * 1.36), 12, 1.25);
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3;
+    k.tube(ribs.map(([y, r]) => V(Math.sin(a) * r, y, Math.cos(a) * r)), .007, 0xffcf71, 4, .56);
+    k.add(starGeometry(.065, .02).rotateY(a + .524), W.cream, .293 * Math.sin(a + .524), .067, .293 * Math.cos(a + .524), 1.32);
+  }
+  band(k, -.317, .143, .014, W.bronzeDeep);
+  band(k, .297, .257, .009, gold);
+  k.rod([-.14, -.317, 0], [.14, -.317, 0], .009, W.timberDark);
+  k.add(new THREE.SphereGeometry(.061, 8, 6).scale(1, 1.78, 1), W.cream, 0, -.28, 0, 2);
+  return k.merged('sky-lantern');
+}
+
+export function crownGeometry(colour: number): THREE.BufferGeometry {
+  const k = kit();
+  k.cylinder(0, .037, 0, .207, .198, .073, colour, 32, .12, true);
+  for (const y of [.006, .068]) band(k, y, .202, .009, gold);
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    const gem = i % 2 ? W.mint : W.scarlet;
+    const leaf = new THREE.Shape();
+    leaf.moveTo(-.085, .064); leaf.quadraticCurveTo(-.026, .106, 0, .189);
+    leaf.quadraticCurveTo(.026, .106, .085, .064); leaf.closePath();
+    k.add(new THREE.ExtrudeGeometry(leaf, { depth: .007, bevelSize: .004, bevelThickness: .003, bevelSegments: 1, curveSegments: 5 }).rotateX(.126).translate(0, 0, .185).rotateY(a), colour);
+    k.add(new THREE.OctahedronGeometry(.032).scale(.8, 1.27, .54).rotateY(a), gem, .211 * Math.sin(a), .083, .211 * Math.cos(a), .18);
+    k.oval(.211 * Math.sin(a), .187, .211 * Math.cos(a), .037, .039, .037, W.cream);
+  }
+  return k.merged('cracker-crown');
+}
+
+export function collarGeometry(): THREE.BufferGeometry {
+  const k = kit();
+  k.cylinder(0, 0, 0, .19, .211, .074, W.scarlet, 32, 0, true);
+  for (const s of [-1, 1]) band(k, .033 * s, .202 - .01 * s, .007, gold);
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4, x = .228 * Math.sin(a), z = .228 * Math.cos(a);
+    k.add(new THREE.TorusGeometry(.022, .006, 5, 10).rotateY(a), W.bronzeDeep, x, -.028, z);
+    k.oval(x, -.086, z, .106, .116, .106, gold, 0, true);
+    band(k, -.082, .053, .005, W.bronze, x, z);
+    for (const s of [-1, 1]) {
+      const angle = a + s * .37;
+      k.oval(x + .049 * Math.sin(angle), -.103, z + .049 * Math.cos(angle), .018, .02, .017, W.timberDark);
+    }
+    k.box(x + .049 * Math.sin(a), -.103, z + .049 * Math.cos(a), .041, .007, .007, W.timberDark, a);
+  }
+  return k.merged('jingle-collar');
+}
+
+/** Each branch is cut from one sheet so the halo stays light enough for snowfall. */
+export function snowflakeGeometry(radius = .16): THREE.BufferGeometry {
+  const k = kit(), arm = new THREE.Shape();
+  arm.moveTo(-.05, 0);
+  const edge = [[.05, 0], [.05, .232], [.188, .32], [.16, .396], [.05, .337], [.05, .523], [.24, .686], [.19, .751], [.05, .659], [.05, .806], [.105, .876], [0, 1]] as const;
+  for (const [x, y] of edge) arm.lineTo(x, y);
+  for (const [x, y] of [...edge].reverse().slice(1)) arm.lineTo(-x, y);
+  for (let i = 0; i < 6; i++)k.add(new THREE.ExtrudeGeometry(arm, { depth: .052, bevelEnabled: false }).translate(0, 0, -.026).rotateZ(i * Math.PI / 3),
+    p => mix(W.iceDeep, W.iceGlow, .34 + .64 * Math.hypot(p.x, p.y)), 0, 0, 0, .79);
+  k.add(new THREE.OctahedronGeometry(.19), 0x65cff7, 0, 0, 0, .61);
+  return k.merged('snowflake').scale(radius, radius, radius);
 }
 
 export { snowBall, lantern, candyCane, gift, starGeometry, snowDrift, lightString, wreathGeometry, evergreen, bowParts };

@@ -14,6 +14,7 @@ import { aimSightCutout, installSightCutout, keepSolid, type SightLine } from '.
 import { WinterVisuals } from './WinterVisuals';
 import { isWinterlightActive } from '../gameplay/winterlight';
 import { buildWinterlightVisuals } from '../world/winterlight-visuals';
+import { SnowParcelVisuals } from './SnowParcelVisuals';
 import { IslandAtmosphere } from './IslandAtmosphere';
 import { SKY_HORIZON_COLOR } from '../world/visual-sky';
 import { DEFAULT_SETTINGS, type GameSettings } from './Persistence';
@@ -101,6 +102,7 @@ function gigBeaconBeam(color: number): THREE.Mesh {
 export class GameView {
   private readonly winter: WinterVisuals;
   private festivalVisuals?: ReturnType<typeof buildWinterlightVisuals>;
+  private snowParcels?: SnowParcelVisuals;
   private readonly stopFestival: () => void;
   private wonderVisuals?: WonderVisuals;
   private readonly stopWonders: () => void;
@@ -1392,6 +1394,12 @@ export class GameView {
     }
     this.festivalVisuals?.update(weather.time, this.game.winterlight.snapshot,
       this.camera.position, festivalActive, this.reducedMotion);
+    if (!this.snowParcels && (festivalActive || this.game.winterlight.event.equippedPal)) {
+      this.snowParcels = new SnowParcelVisuals(this.game.winterlight, this.game.island.size / 600);
+      this.scene.add(this.snowParcels.root);
+    }
+    this.snowParcels?.update(this.game.physics.time, this.camera.position, playerPosition,
+      goat.locomotion.heading, goat.size, this.game.winterlightAvailable, !match && this.game.ambientLifeEnabled, this.reducedMotion);
     if (festivalActive && !this.wonderVisuals) {
       // Fireworks, parades and passing sleighs voice their own moments through the island mix.
       this.wonderVisuals = buildWonderVisuals(this.game.island, this.game.wonders, (sound, position, intensity, combo) =>
@@ -1517,6 +1525,7 @@ export class GameView {
     this.stopFestival();
     this.festivalVisuals?.dispose();
     this.stopWonders();
+    this.snowParcels?.dispose();
     this.wonderVisuals?.dispose();
     this.atmosphere.dispose();
     this.toyEffects.dispose();

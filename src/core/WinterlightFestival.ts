@@ -5,8 +5,12 @@ import { RAPIER, type PhysicsWorld, type Vec3 } from '../physics';
 import type { Collider } from '@dimforge/rapier3d-compat';
 import type { IslandData, Vec2 } from '../world/types';
 import type { HappeningMessage } from './IslandHappenings';
+import type { ParcelPrize } from '../gameplay/snow-pals';
+import { placeSnowParcels, parcelInReach, type ParcelSite } from '../world/snow-parcels';
+import type { WonderLayout } from '../world/wonder-layout';
 
 export interface WinterlightCue { change: WinterlightChange; position: Vec3; time: number }
+export interface ParcelCue extends ParcelPrize { site: ParcelSite; time: number }
 export interface WinterlightDestination {
   id: string;
   label: string;
@@ -21,6 +25,8 @@ export interface WinterlightDestination {
 export class WinterlightFestival {
   readonly event: WinterlightEvent;
   readonly listeners = new Set<(cue: WinterlightCue) => void>();
+  readonly parcelListeners = new Set<(cue: ParcelCue) => void>();
+  private parcels?: ParcelSite[];
   active = false;
   private placed?: WinterlightLayout;
   private snapshotRevision = -1;
@@ -31,11 +37,26 @@ export class WinterlightFestival {
   private solidsState = '';
 
   constructor(private readonly island: IslandData, saved: unknown,
-    private readonly credit: (amount: number) => void, private readonly excluded: readonly Vec2[] = []) {
+    private readonly credit: (amount: number) => void, private readonly excluded: readonly Vec2[] = [],
+    private readonly wonderLayout: () => WonderLayout = () => ({ sites: [] })) {
     this.event = new WinterlightEvent(saved);
   }
 
   get layout(): WinterlightLayout { return this.placed ??= placeWinterlightSites(this.island, this.excluded); }
+  get parcelSites(): ParcelSite[] {
+    return this.parcels ??= placeSnowParcels(this.island, this.layout, this.wonderLayout(), this.excluded);
+  }
+
+  headbutt(feet: Vec3, facing: Vec2, size: number, reach: number, time: number, clear: (target: Vec3) => boolean): boolean {
+    if (!this.active) return false;
+    const site = parcelInReach(this.parcelSites, id => this.event.hasOpened(id), feet, facing, size, reach, this.island.size / 600);
+    if (!site || !clear(site.position)) return false;
+    const prize = this.event.openParcel(site.id);
+    if (!prize) return false;
+    if (prize.coins) this.credit(prize.coins);
+    for (const listener of this.parcelListeners) listener({ ...prize, site, time });
+    return true;
+  }
   get revision(): number { return this.event.revision; }
   get snapshot(): WinterlightSnapshot {
     if (!this.cachedSnapshot || this.snapshotRevision !== this.revision) {
@@ -94,6 +115,11 @@ export class WinterlightFestival {
   message(feet: Vec3, time: number, includeStation = true): HappeningMessage | undefined {
     if (!this.active) return;
     if (this.receipt && time < this.receipt.until) return this.receipt.message;
+    if (this.parcelSites.some(p => Math.abs(p.position.y - feet.y) < 2 &&
+        Math.hypot(p.position.x - feet.x, p.position.z - feet.z) < 4.5 && !this.event.hasOpened(p.id))) {
+      return { source: 'winterlight', title: 'A surprise!', task: 'Headbutt the present!',
+        detail: 'Face it and tap left click or RT.' };
+    }
     if (!includeStation) return;
     const site = this.near(feet);
     if (site) return { source: 'winterlight', title: site.title, task: 'E / gamepad X · Give a festive baa',
@@ -149,6 +175,7 @@ export class WinterlightFestival {
 
   dispose(physics: PhysicsWorld): void {
     this.listeners.clear();
+    this.parcelListeners.clear();
     for (const { collider } of this.solids) if (physics.raw.getCollider(collider.handle)) physics.raw.removeCollider(collider, false);
     this.solids.length = 0;
   }

@@ -51,7 +51,7 @@ describe('Winterlight Wonders sound design', () => {
 describe('the gift choice', () => {
   it('shows both gifts and says only one can be kept, with Keep locked until one is picked', () => {
     for (const wonder of WONDERS) {
-      const html = giftMarkup({ wonder: wonder.id, solved: 1 });
+      const html = giftMarkup({ wonder: wonder.id });
       for (const reward of wonder.rewards) {
         expect(html).toContain(`data-wd-reward="${reward}"`);
         expect(html).toContain(escapeHtml(WONDER_REWARDS[reward].name));
@@ -63,15 +63,15 @@ describe('the gift choice', () => {
     }
   });
 
-  it('warns which gift will be lost before the choice, and melts it away afterwards', () => {
+  it('warns which gift will be lost before the choice, and shows the selected prize afterwards', () => {
     const [cookie, halo] = WONDERS[0]!.rewards as readonly [WonderRewardId, WonderRewardId];
-    const choosing = giftMarkup({ wonder: 'holly-maze', solved: 3, selected: cookie });
+    const choosing = giftMarkup({ wonder: 'holly-maze', selected: cookie });
     expect(choosing).toMatch(new RegExp(`data-wd-reward="${cookie}"[^>]*data-state="chosen"`));
     expect(choosing).toMatch(new RegExp(`data-wd-reward="${halo}"[^>]*data-state="other"`));
-    expect(choosing).toContain(`The ${WONDER_REWARDS[halo].name} will be gone for good`);
+    expect(choosing).toContain(`instead of the ${WONDER_REWARDS[halo].name}? You can’t swap later`);
     expect(choosing).not.toMatch(/data-wd-action="keep"[^>]*disabled/);
 
-    const kept = giftMarkup({ wonder: 'holly-maze', solved: 3, selected: cookie, kept: cookie });
+    const kept = giftMarkup({ wonder: 'holly-maze', selected: cookie, kept: cookie });
     expect(kept).toMatch(new RegExp(`data-wd-reward="${cookie}"[^>]*data-state="kept"`));
     expect(kept).toMatch(new RegExp(`data-wd-reward="${halo}"[^>]*data-state="melted"`));
     expect(kept).toContain('is yours');
@@ -86,23 +86,29 @@ describe('the Wonder Pouch', () => {
   const ledger = new WonderLedger({ chosen: { 'holly-maze': 'gingerbread-cookie', 'sleigh-drop': 'starlight-wake', 'carol-bells': 'music-box-carousel' },
     waiting: ['dock-shuffle'], treats: { 'gingerbread-cookie': 2 }, aura: 'starlight-wake', best: {} });
 
-  it('lists treats to unwrap, auras to wear, decor, and every wonder with its gift status', () => {
-    const html = pouchMarkup({ snapshot: ledger.snapshot(), distances: { 'carol-bells': 6, 'dock-shuffle': 120.4 }, canUse: true });
+  it('keeps the optional shelf for earned gifts and uses a single nearby invitation', () => {
+    const view = { snapshot: ledger.snapshot(), distances: { 'reindeer-roundup': 6, 'frost-oracle': 120.4 }, canUse: true };
+    const html = pouchMarkup(view, 0, true);
     expect(html).toContain('data-wd-unwrap="gingerbread-cookie"');
     expect(html).toContain('×2');
     expect(html).toContain('data-wd-wear="none"');
     expect(html).toContain('Take off');
     expect(html).toContain(WONDER_REWARDS['music-box-carousel'].name);
     expect(html).toContain('data-wd-open="dock-shuffle"');
-    expect(html).toContain('You are here');
-    expect(html).toContain('120 m away');
-    expect(html.match(/class="wd-wonder"/g)).toHaveLength(10);
-    expect(html).toContain('4 of 10 wonders solved');
+    expect(html).not.toContain('wonders solved');
+    expect(html.match(/class="wd-item"/g)).toHaveLength(4);
+    expect(pouchMarkup(view)).toContain('You are here');
+    expect(pouchMarkup(view)).toContain('data-wd-guide="reindeer-roundup"');
+    expect(pouchMarkup(view, 1)).toContain('data-wd-guide="frost-oracle"');
+    expect(pouchMarkup({ ...view, canUse: false })).not.toContain('data-wd-guide');
+    expect(pouchMarkup(view)).not.toContain('120 m away');
+    expect(pouchMarkup(view, 1)).toContain('120 m away');
+    expect(pouchMarkup(view, 6)).toEqual(pouchMarkup(view));
     expect(html).not.toMatch(/data-wd-unwrap="[^"]+"[^>]*disabled/);
   });
 
   it('keeps everything safe but untouchable away from free roam', () => {
-    const html = pouchMarkup({ snapshot: ledger.snapshot(), distances: {}, canUse: false, resting: 'Back on the island soon.' });
+    const html = pouchMarkup({ snapshot: ledger.snapshot(), distances: {}, canUse: false, resting: 'Back on the island soon.' }, 0, true);
     expect(html).toMatch(/data-wd-unwrap="gingerbread-cookie"[^>]*disabled/);
     expect(html).toMatch(/data-wd-open="dock-shuffle"[^>]*disabled/);
     expect(html).toContain('Back on the island soon.');

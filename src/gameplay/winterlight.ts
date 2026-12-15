@@ -1,4 +1,5 @@
 import type { PoiId } from '../world/types';
+import { PARCELS, readParcels, unwrap, type ParcelPrize, type ParcelSave, type SnowPal } from './snow-pals';
 
 /** Calendar activation is deliberately separate from the save. Changing the clock or
  * leaving the event never resets earned progress or makes a reward payable again. */
@@ -97,6 +98,7 @@ const stationsFor = (id: WinterlightQuestId) => WINTERLIGHT_STATIONS.filter(stat
     id === 'presents' ? station.kind === 'delivery' : station.kind === 'finale');
 
 export interface WinterlightSave {
+  parcels?: ParcelSave;
   version: 1;
   collected: string[];
   snowmanStage: SnowmanStage;
@@ -115,9 +117,12 @@ export interface WinterlightQuest {
   /** Milestone rewards; individual finds also earn WINTERLIGHT_PICKUP_REWARD. */
   reward: number;
   clue: string;
+  /** All pieces for the next stop are in hand. */
+  ready?: boolean;
 }
 export interface WinterlightTarget { kind: 'collectible' | 'station'; id: string }
 export interface WinterlightSnapshot {
+  parcels?: ParcelSave;
   quests: WinterlightQuest[];
   selectedQuest: WinterlightQuestId;
   snowmanStage: SnowmanStage;
@@ -161,12 +166,40 @@ export function readWinterlightSave(raw?: unknown): WinterlightSave {
   let selectedQuest = compatible && QUESTS.includes(value.selectedQuest as WinterlightQuestId)
     ? value.selectedQuest! : 'snowman';
   if (selectedQuest === 'finale' && (stage !== 3 || completedStations.length < 6)) selectedQuest = 'snowman';
-  return { version: 1, collected, snowmanStage: stage, completedStations, selectedQuest };
+  const parcels = compatible ? readParcels(value.parcels) : undefined;
+  return { version: 1, collected, snowmanStage: stage, completedStations, selectedQuest, ...(parcels && { parcels }) };
 }
 
 /** Rules and content only. The Game adapter supplies proximity, free-roam gating,
  * save persistence and a single wallet credit for each returned change. */
 export class WinterlightEvent {
+  private readonly opened: Set<string>;
+  private readonly pals: SnowPal[];
+  private companion?: SnowPal;
+
+  hasOpened(id: string): boolean { return this.opened.has(id); }
+  get equippedPal(): SnowPal | undefined { return this.companion; }
+  equipPal(pal?: SnowPal): boolean {
+    if ((pal && !this.pals.includes(pal)) || this.companion === pal) return false;
+    this.companion = pal;
+    this.revision++;
+    return true;
+  }
+  openParcel(id: string, roll = Math.random): ParcelPrize | undefined {
+    const parcel = PARCELS.find(p => p.id === id);
+    if (!parcel || this.opened.has(id)) return;
+    const prize = unwrap(parcel, this.pals, roll);
+    this.opened.add(id);
+    if (prize.pal) {
+      this.pals.push(prize.pal);
+      this.companion = prize.pal;
+    }
+    this.revision++;
+    return prize;
+  }
+  private parcelState(): { parcels?: ParcelSave } {
+    return this.opened.size ? { parcels: { opened: [...this.opened].sort(), pals: [...this.pals], equipped: this.companion } } : {};
+  }
   private readonly found: Set<string>;
   private readonly completed: Set<WinterlightStationId>;
   private stage: SnowmanStage;
@@ -175,6 +208,9 @@ export class WinterlightEvent {
 
   constructor(saved?: unknown) {
     const clean = readWinterlightSave(saved);
+    this.opened = new Set(clean.parcels?.opened);
+    this.pals = clean.parcels?.pals ?? [];
+    this.companion = clean.parcels?.equipped;
     this.found = new Set(clean.collected);
     this.completed = new Set(clean.completedStations);
     this.stage = clean.snowmanStage;
@@ -207,12 +243,10 @@ export class WinterlightEvent {
     const item = ITEM_BY_ID.get(id);
     if (!item || this.found.has(id)) return null;
     this.found.add(id); this.revision++;
-    const number = this.count(item.kind);
-    const total = WINTERLIGHT_ITEMS.filter(other => other.kind === item.kind).length;
     return { kind: 'pickup', id, reward: WINTERLIGHT_PICKUP_REWARD,
-      heading: item.kind === 'snowball' ? 'Snowball discovered' : item.kind === 'ornament' ? 'Decoration recovered' : 'Christmas parcel found',
+      heading: item.kind === 'snowball' ? 'You found a snowball!' : item.kind === 'ornament' ? 'A little sparkle!' : 'A present for a friend!',
       title: item.title,
-      detail: `${number} / ${total} ${item.kind === 'snowball' ? 'snowballs' : item.kind === 'ornament' ? 'decorations' : 'parcels'} found · +${WINTERLIGHT_PICKUP_REWARD} Cud Coins` };
+      detail: `+${WINTERLIGHT_PICKUP_REWARD} Cud Coins` };
   }
 
   interact(id: WinterlightStationId): WinterlightChange | null {
@@ -225,12 +259,12 @@ export class WinterlightEvent {
       const reward = SNOWMAN_REWARDS[this.stage]!;
       this.stage = (this.stage + 1) as SnowmanStage;
       const moments = [
-        ['A very big beginning', 'Four snowballs make one enormous belly. Eight more to go!'],
-        ['Somebody needs a scarf', 'The middle is in place. Four final snowballs will give our giant a face!'],
-        ['Meet Sir Snow-a-Lot', 'A carrot nose, curled horns and a scarf. Hoofington’s giant snowman is ready for Christmas!'],
+        ['A very big beginning', 'Look at that big snowy belly!'],
+        ['Somebody needs a scarf', 'Now he’s warm and snug!'],
+        ['Meet Sir Snow-a-Lot', 'You gave him a goatish grin!'],
       ] as const;
       const moment = moments[this.stage - 1]!;
-      change = { kind: 'snowman', id, reward, heading: this.stage === 3 ? 'Mission complete' : 'Snowman taking shape',
+      change = { kind: 'snowman', id, reward, heading: this.stage === 3 ? 'You built a Snowgoat!' : 'Look at him grow!',
         title: moment[0], detail: `${moment[1]} · +${reward} Cud Coins` };
     } else if (id === 'winterlight-tree') {
       if (!this.finaleReady) return null;
@@ -242,8 +276,8 @@ export class WinterlightEvent {
       this.completed.add(id);
       const delivery = station.kind === 'delivery';
       change = { kind: delivery ? 'delivery' : 'decorations', id, reward: 25,
-        heading: delivery ? 'Christmas kindness delivered' : 'Christmas lights restored', title: station.title,
-        detail: `${delivery ? 'Two lost parcels, two very happy neighbours.' : 'Three lost decorations. One town glowing again.'} · +25 Cud Coins` };
+        heading: delivery ? 'You made two neighbours smile!' : 'You lit up the town!', title: station.title,
+        detail: `${delivery ? 'Both presents are home.' : 'Look at those lights twinkle!'} · +25 Cud Coins` };
     }
     this.revision++;
     // Keep the journal useful after a turn-in: finishing a mission moves its pin
@@ -315,12 +349,12 @@ export class WinterlightEvent {
         description: 'A December gust scattered the festival decorations. Recover nine keepsakes and restore the lights in Hoofington, Downtown and the Baa-ardwalk.',
         objective: restoredTowns.length === 3 ? 'All three towns are glowing again!' : restoredTowns.length
           ? `${restoredTowns.length} of 3 towns glowing again` : 'Find the scattered decorations and relight each town',
-        progress: this.count('ornament'), total: 9, complete: restoredTowns.length === 3, available: true, reward: 75, clue: clue('decorations') },
+        progress: this.count('ornament'), total: 9, complete: restoredTowns.length === 3, available: true, reward: 75, ready: this.target('decorations')?.kind === 'station', clue: clue('decorations') },
       { id: 'presents', title: 'Special Baa-livery',
         description: 'Six Christmas parcels bounced out of the delivery sleigh. Find them, then return each pair to its town’s giving tree. No wrapping paper was eaten. Probably.',
         objective: deliveredTowns.length === 3 ? 'Every parcel is home for Christmas!' : deliveredTowns.length
           ? `${deliveredTowns.length} of 3 giving trees filled` : 'Find the lost parcels and bring each pair to its town',
-        progress: this.count('present'), total: 6, complete: deliveredTowns.length === 3, available: true, reward: 75, clue: clue('presents') },
+        progress: this.count('present'), total: 6, complete: deliveredTowns.length === 3, available: true, reward: 75, ready: this.target('presents')?.kind === 'station', clue: clue('presents') },
       { id: 'finale', title: 'One Glorious Christmas Baa',
         description: 'A snowman, three glowing towns and a little kindness. Gather at the great tree in Downtown and fill the island with Christmas light.',
         objective: this.complete ? 'Winterlight is shining. Merry Christmas, Billy Isle!' : this.finaleReady
@@ -328,12 +362,12 @@ export class WinterlightEvent {
         progress: this.complete ? 1 : 0, total: 1, complete: this.complete, available: this.finaleReady, reward: 125,
         clue: this.finaleReady ? clue('finale') : 'The tree will be ready when your snowman, decorations and deliveries are complete.' },
     ];
-    return { quests, selectedQuest: this.selected, snowmanStage: this.stage, restoredTowns, deliveredTowns,
+    return { ...this.parcelState(), quests, selectedQuest: this.selected, snowmanStage: this.stage, restoredTowns, deliveredTowns,
       collectedIds: WINTERLIGHT_ITEMS.filter(item => this.found.has(item.id)).map(item => item.id), complete: this.complete };
   }
 
   toJSON(): WinterlightSave {
-    return { version: 1, collected: WINTERLIGHT_ITEMS.filter(item => this.found.has(item.id)).map(item => item.id),
+    return { ...this.parcelState(), version: 1, collected: WINTERLIGHT_ITEMS.filter(item => this.found.has(item.id)).map(item => item.id),
       snowmanStage: this.stage, completedStations: WINTERLIGHT_STATIONS.filter(s => this.completed.has(s.id)).map(s => s.id),
       selectedQuest: this.selected };
   }

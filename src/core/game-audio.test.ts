@@ -6,6 +6,8 @@ import { V, forward } from '../physics';
 import { Game, type MaterialAudioContact } from './Game';
 import { GameAudio, type AudioSink } from './GameAudio';
 import { DEFAULT_SETTINGS, validateSettings } from './Persistence';
+import { PARCELS } from '../gameplay/snow-pals';
+import { WinterlightFestival } from './WinterlightFestival';
 
 function eventQueue<T>(initial: T[] = []) {
   const pending = [...initial];
@@ -76,6 +78,24 @@ function fixture() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('core audio render bridge', () => {
+  it('plays the Christmas parcel pop once and reserves the fanfare for extraordinary pals', () => {
+    const f = fixture();
+    const festival = new WinterlightFestival(f.game.island, undefined, () => {});
+    Object.assign(f.game, { winterlight: festival });
+    const bridge = new GameAudio(f.game, f.audio);
+    const queue = vi.spyOn(bridge, 'queueCue');
+    try {
+      for (const pal of [undefined, 'pip', 'sol', 'aurora'] as const) {
+        const site = { ...PARCELS.find(p => !!p.odds === !!pal)!, position: V(3, 1, 5), yaw: 0 };
+        for (const listener of festival.parcelListeners) listener({ id:site.id, coins:pal ? 0 : 3, pal, site, time:1 });
+        const sounds = queue.mock.calls.map(([cue]) => cue.sound);
+        expect(sounds).toEqual(['wonder-poof', pal ? 'wonder-gift' : 'winterlight-pickup',
+          ...(pal === 'sol' || pal === 'aurora' ? ['wonder-fanfare'] : [])]);
+        queue.mockClear();
+      }
+    } finally { bridge.dispose(); }
+    expect(festival.parcelListeners.size).toBe(0);
+  });
   it('uses the offshore pier deck and passes weather and cover to the environment mix', () => {
     const f = fixture();
     vi.spyOn(f.game, 'isAbovePierDeck').mockReturnValue(true);
