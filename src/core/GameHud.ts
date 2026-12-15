@@ -11,6 +11,7 @@ import { buildArtwork, goatArtwork, MAP_SCALE, renderHudMinimap } from './HudArt
 import { createHayMapMarker, gigMapPoint, hayHeistGuidance, separateMapObjective,
   type HayHaulGuidance, type HayMapGuidance } from './GigPresentation';
 import { HUD_SPRITES, hudSpriteImage, hudSpriteVariables } from './HudSprites';
+import romanPortrait from './assets/menu/roman.png?url';
 import statFrame from './assets/menu/frames/stat_card.webp?url';
 import { carryStaminaForHud, derivePartyHudState } from './PartyHudState';
 
@@ -557,6 +558,10 @@ export interface FramePerformance {
 import toyIcons from './assets/toybox.webp?url';
 
 const CART_HUD_CSS = `
+.gg-form-story{position:absolute;top:6.4%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;width:clamp(400px,36vw,570px);background:url('${statFrame}') center/100% 100% no-repeat;padding:12px 24px 12px 16px;color:#fff4db;font-size:clamp(13px,1.04vw,18px);line-height:1.23;filter:drop-shadow(0 4px 3px #30163677)}
+.gg-form-story img{width:clamp(56px,4.7vw,78px);aspect-ratio:1;border-radius:50%;background:#ffd45b;border:3px solid #ffac39}
+.gg-form-story b{display:block;font-size:1.25em;line-height:1.25;color:#ffdf68}
+.gg-form-story span{font-weight:750}
 .gg-cart-dash{display:none}
 .gg-driving-cart .gg-meter,.gg-driving-cart .gg-combo,.gg-driving-cart .gg-gig-card,.gg-driving-cart .gg-stamina,.gg-driving-cart .gg-hotbar{display:none}
 .gg-driving-cart .gg-map-panel{width:clamp(132px,12vw,190px);height:auto;aspect-ratio:311/337}
@@ -572,6 +577,9 @@ export class GameHud {
   private readonly root = document.createElement('div');
   private readonly styles = document.createElement('style');
   private readonly receipt: HTMLElement;
+  private readonly story:HTMLElement;
+  private readonly storyHeading:HTMLElement;
+  private readonly storyText:HTMLElement;
   private readonly fill: HTMLElement;
   private readonly meterText: HTMLElement;
   private readonly stages: HTMLElement[];
@@ -730,6 +738,7 @@ export class GameHud {
       '" data-hint><span class="gg-prompt-key gg-prompt-mouse" data-hint-key data-sprite="' +
       HUD_SPRITES.keyBadge + '" aria-hidden="true"></span>' +
       '<span class="gg-prompt-copy" data-hint-copy>MOUSE / IJKL LOOK · C CAPTURE MOUSE</span></div></div>' +
+      '<section class="gg-form-story" data-story role="status" hidden><img alt="" src="'+romanPortrait+'"><div><b data-story-title></b><span data-story-text></span></div></section>'+
       '<div class="gg-keepsake-receipt" data-keepsake-receipt role="status" hidden></div>' +
       '<div class="gg-discovery-status" role="status" data-discovery-status></div>' +
       '<div class="gg-debug" data-debug hidden></div>';
@@ -739,6 +748,7 @@ export class GameHud {
       if (!element) throw new Error('HUD element missing: ' + name);
       return element;
     };
+    this.story=get('story');this.storyHeading=get('story-title');this.storyText=get('story-text');
     this.receipt = get('keepsake-receipt');
     this.fill = get('fill'); this.meterText = get('meter');
     this.discoveryStatus = get('discovery-status');
@@ -981,8 +991,23 @@ export class GameHud {
     }
     const happening: HappeningMessage | undefined = route ?? game.happeningMessage;
     const receipt=!game.party.match && game.keepsakes?.notice(game.physics.time);
+    const pad=device==='gamepad';
+    const hiccup=pad?'D-pad down':'H';
+    const age=game.physics.time-game.formChangedAt;
+    const intro=game.form && game.physics.time<9 && !game.party.match && !run && !ride && !game.buildMode;
+    const loading=game.physics.time<game.formUnavailableUntil;
+    const title=loading ? 'One second!' : age<4 ? game.form==='roman' ? 'HIC! Roman’s Runway Leap' :
+      'BAA! Goat’s Ram Rush' : 'Roman’s magic hiccups';
+    const message=loading ? 'Roman is still getting dressed. Try again in a moment!' :
+      age<4 ? game.form==='roman' ?
+        'Run with '+(pad?'RB and tap A':'Shift and tap Space')+' to leap higher. Steer in the air!' :
+        'Hold '+(pad?'RB and release RT':'Shift and release left mouse')+' to dash forward and send crates flying!' :
+      intro && !Number.isFinite(age) ? 'I blew the goat whistle backwards. Now I have hooves! Press '+hiccup+' to hiccup me back.' : '';
+    this.story.hidden=!message || !!receipt || !!game.party.match || rules.style.combo.count>1;
+    if(this.storyHeading.textContent!==title)this.storyHeading.textContent=title;
+    if(this.storyText.textContent!==message)this.storyText.textContent=message;
     const announcement=receipt ? receipt.title+' · '+receipt.detail : '';
-    this.receipt.hidden=!receipt;
+    this.receipt.hidden=!announcement;
     if(this.receipt.textContent!==announcement)this.receipt.textContent=announcement;
     const postal = happening?.source === 'island-post';
     const state = deriveHudState({

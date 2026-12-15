@@ -1,0 +1,17 @@
+[
+  ["roman","Idle-1","saltwind-goggles","lamp-charm","land-shark",2.82,1.52,1.66,-0.1,"shark hood"],
+  ["roman","Run-10","egg-beret","pants-medal","wreck-a-rex",2.56,1.34,1.62,-0.12,"cloth fangs"],
+  ["roman","Run-16","pinwheel-cap","backstage-rosette","sneeze-tank",1.37,1.42,1.23,0.01,"sleeve clearance"],
+  ["roman","Climb-0","egg-beret","lamp-charm","honey-panniers",2.28,1.57,1.47,0,"hand and brim"],
+  ["roman","Barge-6","burp-helmet","lamp-charm","surveyor-roll",-0.74,1.4,1.22,0,"elbow and bedroll"],
+  ["roman","Barge-7","harbour-cap","pants-medal","dispatch-satchel",0.83,1.36,1.18,0.04,"elbow and satchel"],
+  ["roman","Hiccup-7","pickle-crown","backstage-rosette","laundry-monster",2.1,1.46,1.54,0,"lapel pin"],
+  ["roman","Deploy-3","pinwheel-cap","lamp-charm","scratch-deck",2.39,2.64,1.83,0,"opening stays"],
+  ["roman","Tether-8","saltwind-goggles","pants-medal","crane-winch",-1.1,1.85,1.28,0,"tether reach"],
+  ["goat","Idle-4","pinwheel-cap","backstage-rosette","land-shark",2.59,1.56,1.48,-0.47,"eye clearance"],
+  ["goat","Run-10","egg-beret","lamp-charm","ghost-sheet",1.24,2.07,1,0.1,"trailing hem"],
+  ["goat","Run-14","burp-helmet","pants-medal","slime-sling",0.96,1.76,1,0.12,"coat at full stride"],
+  ["goat","Headbutt-12","saltwind-goggles","lamp-charm","sneeze-tank",2.22,1.51,1.06,-0.51,"muzzle and lantern"],
+  ["goat","Bleat-6","beacon-crown","lamp-charm","laundry-monster",1.31,1.82,1.45,-0.13,"horn and basket"],
+  ["goat","Glide-10","pinwheel-cap","lamp-charm","dispatch-satchel",1.33,2.21,1.45,-0.04,"horn and stays"]
+]

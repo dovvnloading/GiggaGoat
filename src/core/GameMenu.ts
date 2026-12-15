@@ -299,6 +299,9 @@ const BINDINGS = {
     { action: 'Move', keyboard: 'WASD or arrows', gamepad: 'Left stick', quick: true },
     { action: 'Look', keyboard: 'Mouse or IJKL', gamepad: 'Right stick', quick: true },
     { action: 'Jump / flip', keyboard: 'Space', gamepad: 'A', quick: true },
+    { action: 'Hiccup • Roman / goat', keyboard: 'H', gamepad: 'D-pad down outside Build', quick:true },
+    { action: 'Roman • Runway Leap', keyboard:'Move + Shift + Space', gamepad:'Move + RB + A' },
+    { action: 'Goat • Ram Rush', keyboard:'Shift + release left mouse', gamepad:'RB + release RT' },
     { action: 'Sprint', keyboard: 'Shift', gamepad: 'RB' },
     { action: 'Climb', keyboard: 'Move into wall to climb', gamepad: 'Push stick into wall' },
     { action: 'On a wall', keyboard: 'Across or away. Release to hold', gamepad: 'Across or away. Centre to hold' },
@@ -866,6 +869,10 @@ export class GameMenu {
       this.view.alignCameraForPlay();
       this.resume(mouseClick);
     } else if (key === 'resume') this.resume(mouseClick);
+    else if (key === 'switch-form' && this.screen==='pause') {
+      this.resume(mouseClick);
+      this.view.input.requestSwitch();
+    }
     else if (key === 'unlock-glide' && this.screen === 'pause' && !this.game.party.match) {
       if (this.game.rules.unlocks.purchase('glide').ok) this.save();
       this.render('[data-tab="Gear"]');
@@ -1371,7 +1378,7 @@ export class GameMenu {
         <div class="gg-title-lead"><h2>Billy Isle</h2></div>
         <div class="gg-title-options">
           ${menuButton('play', hudSpriteImage(HUD_SPRITES.goatBilly, 'gg-launch-photo') + '<span class="gg-launch-name"><b>' +
-            (playingGig ? 'Resume gig' : this.game.winterlight?.active ? 'Christmas free roam' : this.game.season === 'winter' ? 'Winter free roam' : 'Free roam') + '</b><small>Play on Billy Isle</small></span>', true)}
+            (playingGig ? 'Resume gig' : this.game.winterlight?.active ? 'Christmas free roam' : this.game.season === 'winter' ? 'Winter free roam' : 'Free roam') + '</b><small>Roman’s magic hiccups</small></span>', true)}
           ${menuButton('party', hudSpriteImage(HUD_SPRITES.goatGigga, 'gg-launch-photo') +
             '<span class="gg-launch-name"><b>Party modes</b><small>Challenge the bot herd</small></span>')}
           ${menuButton('guide', `<i class="gg-launch-photo gg-launch-map" aria-hidden="true" style="background-image:url('${pauseObjects}')"></i>` +

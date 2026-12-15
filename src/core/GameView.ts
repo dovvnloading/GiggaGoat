@@ -218,6 +218,7 @@ export class GameView {
   private fps = 60;
   private simMs = 0;
   private frameMs = 16.67;
+  private awaitingRoman = false;
   private renderMs = 0;
   private disposed = false;
   private travelShadersPrepared = false;
@@ -1126,7 +1127,7 @@ export class GameView {
   private updateHud(): void {
     if (this.input.debugVisible) {
       const player = this.characters.player;
-      this.perfStats.playerRig = player.isReady ? GOAT_GLB_FILES[player.variant] + ' / ' + player.action : 'Legacy sculpt';
+      this.perfStats.playerRig = player.isRoman ? 'roman.glb / '+player.action : player.isReady ? GOAT_GLB_FILES[player.variant] + ' / ' + player.action : 'Legacy sculpt';
     }
     const tideTarget = this.showingTideRoutes
       ? this.world.tideRouteTarget(this.game.goat.torso.translation()) : undefined;
@@ -1255,6 +1256,19 @@ export class GameView {
     let alpha = this.game.physics.alpha;
     if (!this.paused) {
       let intent = this.input.sample(dt, this.game.buildMode);
+      // Load the extra skin only on first use. Keep the current avatar playable
+      // while it decodes and consume the request once, even across a pause.
+      const player = this.characters.player;
+      if (intent.switchForm && !player.canSwitch) {
+        this.awaitingRoman = !this.awaitingRoman;
+        if (this.awaitingRoman) player.prepareRoman();
+        intent.switchForm = false;
+      }
+      if (this.awaitingRoman && !player.preparingRoman) {
+        this.awaitingRoman = false;
+        intent.switchForm = player.canSwitch;
+        if (!intent.switchForm) this.game.formUnavailableUntil=this.game.physics.time+3;
+      }
       if (intent.interact && this.onInteract?.()) {
         intent = { ...intent, interact: false, bleat: false };
       }
@@ -1286,7 +1300,7 @@ export class GameView {
     const software = 'isSoftwareRenderer' in this.renderer;
     const triangleBudget = software ? GRAPHICS_PRESETS.low.triangleBudget : preset.triangleBudget;
     this.characters.update(sceneDt, alpha, this.camera, range);
-    this.vfx.frame(sceneDt, this.camera, range);
+    this.vfx.frame(sceneDt, this.camera, range, this.characters.player);
     const goat = this.game.goat;
     const playerPosition = goat.torso.translation();
     this.relics.update(this.game.exploration, playerPosition, this.game.physics.time, this.game.exploring, range);

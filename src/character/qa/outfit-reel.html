@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Gigga-Goat • Costume review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#201333;color:#f4e9ff;font:16px/1.4 "Segoe UI",sans-serif}
+main{width:min(1100px,95vw);margin:3vh auto}
+h1,h2,p{margin:0}header,nav,section,.pick{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between;margin-bottom:16px}h1{color:#ffdf80;font:700 30px Georgia}
+nav,.pick{background:#392356;border-radius:14px;padding:14px}
+label,small{font-weight:600;font-size:14px;color:#e0cdec}label{flex:1}
+button,select{font:600 16px "Segoe UI";border:1px solid #8562a1;padding:8px;color:inherit;border-radius:8px;background:#291642;cursor:pointer}
+button{color:#ffe09a;padding:8px 16px}button:hover,select:hover{border-color:#ffce6e}
+label select{width:100%;margin-top:5px;color:#fff}
+#play{background:#ffd470;color:#351c4c;min-width:92px}
+#scrub{flex:1;accent-color:#ffcd61}
+section{margin:14px 0}article{position:relative;flex:1;text-align:center;overflow:hidden;border:2px solid #744e90;border-radius:18px;background:radial-gradient(ellipse at 50% 35%,#fff7eb,#c0d5ee 63%,#948cc9)}
+h2{position:absolute;font:700 21px Georgia;top:14px;left:18px;color:#3c2458}
+canvas{display:block;margin:auto;width:clamp(260px,48vh,460px);height:auto}
+footer{padding:9px;background:#452761;font-weight:600}
+aside{color:#e6d5f2;margin-top:12px}output{font-variant-numeric:tabular-nums}#key{min-width:110px;text-align:center}
+</style>
+<main>
+<header><h1>Gigga-Goat &nbsp; / &nbsp; Costume review</h1>
+<div><button id="prev">‹ Previous outfit</button> &nbsp; <output id="key"></output> &nbsp; <button id="next">Next outfit ›</button></div></header>
+<div class="pick"><label>Head<select id="head"></select></label><label>Neck<select id="neck"></select></label><label>Back<select id="back"></select></label></div>
+<section><article><h2>Roman</h2><canvas width="232" height="232" id="roman"></canvas><footer id="romanClip"></footer></article>
+<article><h2>Goat</h2><canvas width="232" height="232" id="goat"></canvas><footer id="goatClip"></footer></article></section>
+<nav><button id="play">Pause</button><button id="before" aria-label="Previous frame">◀</button>
+<input type="range" min="0" value="0" id="scrub" aria-label="Frame"><button id="after" aria-label="Next frame">▶</button>
+<select id="clip" aria-label="Motion"></select></nav>
+<aside id="note"></aside>
+<small>Offline software captures · Eight views per action · Space pauses playback · Arrow keys step through frames</small>
+</main>
+<script>
+const items=/*CATALOG*/;
+const frames=/*FRAMES*/;
+const $=id=>document.getElementById(id);
+const slots=['back','head','neck'];
+const forms=['roman','goat'];
+for(const slot of slots){
+  $(slot).add(new Option('None',''));
+  for(const item of items.filter(i=>i.slot===slot))$(slot).add(new Option(item.name,item.id));
+}
+const count=slots.reduce((p,s)=>p*$(s).length,1);
+const clips=[...new Set(frames.map(f=>f.clip))];
+const cache=new Map();
+async function unpack(frame){
+  if(!cache.has(frame)){
+    const bytes=Uint8Array.from(atob(frame.bytes),c=>c.charCodeAt(0));
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    cache.set(frame,new Response(stream).arrayBuffer().then(buf=>{
+      const bytes=new Uint8Array(buf),n=bytes.length/7;
+      const words=new Uint32Array(n*2);
+      for(const [start,len] of Object.values(frame.layers)){
+        let x=0,d=0;
+        for(let i=start;i<start+len;i+=2){
+          const j=i/2;
+          x+=bytes[j]|(bytes[j+n]<<8);
+          d=(d+bytes[j+2*n]+(bytes[j+3*n]<<8))&65535;
+          words[i]=x|(d<<16);
+          words[i+1]=0xff000000|bytes[j+4*n]|(bytes[j+5*n]<<8)|(bytes[j+6*n]<<16);
+        }
+      }
+      return words;
+    }));
+    if(cache.size>20)cache.delete(cache.keys().next().value);
+  }
+  return cache.get(frame);
+}
+const formFrames=forms.map(form=>frames.filter(f=>f.form===form));
+const views=forms.map(form=>{
+  const ctx=$(form).getContext('2d');
+  const image=ctx.createImageData(232,232);
+  return {ctx,image,rgba:new Uint32Array(image.data.buffer),depth:new Uint16Array(232*232)};
+});
+function paint(view,f,pixels,names){
+  const {ctx,image,rgba,depth}=view;
+  rgba.fill(0);depth.fill(0);
+  for(const key of names){
+    if(!f.layers[key])continue;
+    const [start,n]=f.layers[key];
+    for(let i=start;i<start+n;i+=2){
+      const at=pixels[i]&65535,d=pixels[i]>>>16;
+      if(d>depth[at]){depth[at]=d;rgba[at]=pixels[i+1]}
+    }
+  }
+  ctx.putImageData(image,0,0);
+}
+let sequence=[],index=0,playing=true,revision=0;
+function number(){return slots.reduce((id,s)=>id*$(s).length+$(s).selectedIndex,0)}
+function change(delta){
+  let id=(number()+delta+count)%count;
+  for(const key of slots.slice().reverse()){
+    const sel=$(key);
+    sel.selectedIndex=id%sel.length;
+    id=Math.floor(id/sel.length);
+  }
+  update();
+}
+function update(){
+  const previous=$('clip').value;
+  $('clip').length=0;
+  $('clip').add(new Option('All actions',''));
+  sequence=[];
+  for(const clip of clips){
+    if(clip==='Pilot' && $('back').value!=='ufo-claw')continue;
+    const who=formFrames.map(ff=>ff.some(f=>f.clip===clip));
+    const suffix=who.every(Boolean)?'':who[0]?' · Roman':' · Goat';
+    $('clip').add(new Option(clip+suffix,clip));
+    if(clip===previous)$('clip').value=previous;
+    sequence.push(clip);
+  }
+  range();
+}
+function range(){
+  $('scrub').max=($('clip').value?1:sequence.length)*8-1;
+  index=Math.min(index,Number($('scrub').max));
+  render();
+}
+async function render(){
+  const token=++revision;
+  const clip=$('clip').value||sequence[Math.floor(index/8)];
+  const phase=(index%8)/8;
+  const [back,head,neck]=slots.map(s=>$(s).value);
+  const hood=back+'-hood' in frames[0].layers;
+  const resolved=formFrames.map(ff=>ff.find(f=>f.clip===clip&&f.phase===phase)||ff.find(f=>f.clip==='Idle'&&f.phase===phase));
+  const words=await Promise.all(resolved.map(unpack));
+  if(token!==revision)return;
+  $('key').textContent=(number()+1)+' / '+count;
+  $('scrub').value=index;
+  const notes=[];
+  if(hood&&head)notes.push('The hood covers the selected hat. Removing the costume restores it.');
+  if(clip==='Glide')notes.push('The glider replaces back gear in flight.');
+  if(back==='ufo-claw' && clip!=='Pilot')notes.push('Choose Pilot to see both forms in the active UFO.');
+  for(const [i,f] of resolved.entries()){
+    const suited=f.form==='roman' && back+':suit' in f.layers;
+    const prefix=suited?back+':':'';
+    const names=[suited?prefix+'suit':'skin',hood?back+'-hood':head?prefix+head:'',neck?prefix+neck:''];
+    if(f.clip==='Pilot')names.push('cockpit');
+    else if(suited)names.push(...(f.clip==='Glide'?[prefix+'harness',prefix+'sail']:[back]));
+    else if(f.clip==='Glide')names.push('harness','saddle','sail');
+    else if(back)names.push('harness-'+back,back);
+    else names.push('patch');
+    paint(views[i],f,words[i],names);
+    $(forms[i]+'Clip').textContent=f.clip+'   ·   '+(index%8+1)+' / 8';
+  }
+  if(resolved.some(f=>f.clip!==clip))notes.push('The other form is shown at idle during a form-specific action.');
+  $('note').textContent=notes.join(' ')||'Both forms wear the same selection. The camera travels from the front to the back.';
+}
+function pause(value){playing=!value;$('play').textContent=playing?'Pause':'Play'}
+function step(by){const n=Number($('scrub').max)+1;index=(index+by+n)%n;render()}
+$('play').onclick=()=>pause(playing);
+$('before').onclick=()=>{pause(true);step(-1)};
+$('after').onclick=()=>{pause(true);step(1)};
+$('prev').onclick=()=>change(-1);
+$('next').onclick=()=>change(1);
+$('clip').onchange=()=>{index=0;range()};
+for(const s of slots)$(s).onchange=update;
+$('scrub').oninput=()=>{pause(true);index=Number($('scrub').value);render()};
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,select,button'))return;
+  if(e.code==='Space'){e.preventDefault();pause(playing)}
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){pause(true);step(e.key==='ArrowLeft'?-1:1)}
+});
+$('back').value='soda-jumper';
+update();
+setInterval(()=>{if(playing&&!document.hidden)step(1)},205);
+</script>
+</html>

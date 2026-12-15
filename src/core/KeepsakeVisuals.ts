@@ -1,5 +1,9 @@
 import * as T from 'three';
 import type { GoatCharacter } from '../character/GoatCharacter';
+import {aviatorHarness} from '../character/AviatorGear';
+import {isWorkwear} from '../character/StuntOutfits';
+import {hasHood,costumeHood,costumeBack,isCostume,CostumeSkin,type CostumeId} from '../character/RomanCostumes';
+import { fitHood, romanCuts, tailor } from './RomanWardrobe';
 import { StuntVisuals } from './StuntVisuals';
 import { WearableParticles } from './WearableParticles';
 import { WearableParticleBatch } from '../vfx/WearableParticleBatch';
@@ -34,7 +38,7 @@ const pose: Record<WearableId,[number,number,number]> = {
 const fitted: Record<WearableId,[number,number,number,number]> = {
   'sneeze-tank':[0,-.34,.07,.92], 'burp-helmet':[0,-.10,.475,.93],
   'plunger-crown':[0,-.075,.49,.95], 'egg-beret':[0,-.081,.48,.99], 'pickle-crown':[0,-.078,.50,.94],
-  'pants-medal':[.14,-.23,.15,1.02], 'whoopee-pack':[0,-.34,.07,.92], 'laundry-monster':[0,-.34,.07,.92],
+  'pants-medal':[.14,-.23,.15,.86], 'whoopee-pack':[0,-.34,.07,.92], 'laundry-monster':[0,-.34,.07,.92],
   'ufo-claw':[0,-.34,.07,.92],'ghost-sheet':[0,-.34,.07,.92],'wreck-a-rex':[0,-.34,.07,.92],'slime-sling':[0,-.34,.07,.92],
   'land-shark':[0,-.34,.07,.92], 'chalk-saddle':[0,-.34,.07,.92],
   'crane-winch':[0,-.34,.07,.92],
@@ -43,7 +47,7 @@ const fitted: Record<WearableId,[number,number,number,number]> = {
   'beacon-crown':[0,-.14,.53,.89],
   'soda-jumper':[0,-.34,.07,.92], 'bubble-organ':[0,-.34,.07,.92], 'pinwheel-cap':[0,-.14,.53,.89],
   'saltwind-goggles':[0,-.29,.405,.92], 'harbour-cap':[0,-.14,.53,.89],
-  'lamp-charm':[.16,-.21,.16,.67], 'backstage-rosette':[.14,-.23,.15,.85],
+  'lamp-charm':[.16,-.21,.16,.67], 'backstage-rosette':[.14,-.23,.15,.79],
   'honey-panniers':[0,-.34,.07,.92], 'dispatch-satchel':[0,-.34,.07,.92], 'surveyor-roll':[0,-.34,.07,.92],
 };
 
@@ -89,17 +93,30 @@ export class KeepsakeVisuals {
   private readonly pickups=new Map<ItemId,T.Mesh>();
   private revision=-1;
   private rigged?:boolean;
+  private roman=false;
+  private harness?:T.Mesh;
+  private straps?:T.BufferGeometry;
+  private readonly outfitStraps=new Map<WearableId,T.BufferGeometry>();
+  private plate?:T.BufferGeometry;
+  private flightSaddle?:T.Mesh;
+  private readonly stayStart=new T.Vector3();
+  private readonly stayDelta=new T.Vector3();
+  private readonly vertical=new T.Vector3(0,1,0);
+  private wings?:T.Mesh;
+  private readonly pinned = new Map<WearableId,T.BufferGeometry>();
+  private readonly adapted = new Map<WearableId,T.BufferGeometry>();
   private readonly lanternPosition=new T.Vector3();
   private stuntVisuals?:StuntVisuals;
   private capShell?:T.BufferGeometry;
   private capRotor?:T.BufferGeometry;
+  private readonly suits=new Map<CostumeId,CostumeSkin>();
+  private suit?:CostumeSkin;
+  private readonly hoods=new Map<string,T.Mesh>();
+  private activeHood?:T.Mesh;
   private sharkCoat?:T.BufferGeometry;
-  private sharkHood?:T.Mesh<T.BufferGeometry,T.Material>;
   private loan: false|'land-shark'|PrizeId=false;
   private rexCoat?:T.BufferGeometry;
-  private rexHood?:T.Mesh;
   private ghostCoat?:T.BufferGeometry;
-  private ghostHood?:T.Mesh;
   private lampMaterial?:T.MeshStandardMaterial;
 
   constructor(private readonly collection: Keepsakes, private readonly goat: GoatCharacter, private readonly scale:number,
@@ -160,21 +177,75 @@ export class KeepsakeVisuals {
     return mesh;
   }
   update(camera: T.Vector3, roam:boolean, state?:StuntGear, time=0, loan:false|'land-shark'|PrizeId=false, sparseEffects=false): void {
-    if(this.loan!==loan || this.revision!==this.collection.revision || this.rigged!==this.goat.isReady){
+    if(this.roman!==this.goat.isRoman || this.loan!==loan || this.revision!==this.collection.revision || this.rigged!==this.goat.isReady){
+      this.roman=this.goat.isRoman;
       this.loan=loan;
       const backId=loan || this.collection.equipped.back;
-      const shark=backId==='land-shark';
+      if(this.roman && !backId){
+        this.wings??=new T.Mesh(makeKeepsakeGeometry('flight-wings'),this.material);
+        this.wings.name='Roman • aviator patch';
+        this.goat.mounts.back.add(this.wings);
+      } else this.wings?.removeFromParent();
+      if(this.roman){
+        const support=isCostume(backId) ? (this.plate??=makeKeepsakeGeometry('roman-harness','integrated')) :
+          (this.straps??=makeKeepsakeGeometry('roman-harness'));
+        if(backId && !isCostume(backId) && !this.outfitStraps.has(backId))
+          this.outfitStraps.set(backId,aviatorHarness(backId,support));
+        this.harness??=new T.Mesh(support,this.material);
+        this.harness.geometry=support;
+        this.harness.name='Roman • flight harness';
+        this.harness.castShadow=this.harness.receiveShadow=true;
+        this.goat.mounts.back.add(this.harness);
+      } else this.harness?.removeFromParent();
+      const fittedSuit=this.roman && isCostume(backId);
+      let suit:CostumeSkin|undefined;
+      if(fittedSuit){
+        suit=this.suits.get(backId);
+        if(!suit){
+          const source=this.goat.root.getObjectByName('Aviator');
+          if(source instanceof T.SkinnedMesh){
+            suit=new CostumeSkin(source,this.material,backId);
+            this.suits.set(backId,suit);
+          }
+        }
+      }
+      if(this.suit!==suit){
+        this.suit?.show(false);
+        this.suit=suit;
+        suit?.show(true);
+      }
+      const hoodId=hasHood(backId)?backId:undefined;
       this.rigged=this.goat.isReady;
       this.revision=this.collection.revision;
       for(const item of WEARABLES){
         const current=this.worn.get(item.slot);
-        const equipped = item.slot==='back' ? backId : item.slot==='head' && (shark || backId==='wreck-a-rex' || backId==='ghost-sheet') ? undefined : this.collection.equipped[item.slot];
+        const equipped = item.slot==='back' ? backId : item.slot==='head' && hoodId ? undefined : this.collection.equipped[item.slot];
         if(equipped===item.id){
           const mesh=current?.name===item.id ? current : this.mesh(item.id);
           if(mesh!==current){
             current?.removeFromParent();this.goat.mounts[item.slot].add(mesh);this.worn.set(item.slot,mesh);
           }
-          if(this.rigged){
+          mesh.rotation.set(0,0,0);
+          if(item.slot==='neck'){
+            if(!this.pinned.has(item.id))this.pinned.set(item.id,makeKeepsakeGeometry(item.id,'pinned'));
+            mesh.geometry=this.pinned.get(item.id)!;
+          }
+          if(item.id==='saltwind-goggles' || item.slot==='back'){
+            if(this.roman && !this.adapted.has(item.id))this.adapted.set(item.id,isCostume(item.id) && !isWorkwear(item.id)?costumeBack(item.id):makeKeepsakeGeometry(item.id,'aviator'));
+            mesh.geometry=this.roman ? this.adapted.get(item.id)! :
+              item.id==='ghost-sheet'?this.ghostCoat! : item.id==='wreck-a-rex'?this.rexCoat! :
+              item.id==='land-shark'?this.sharkCoat! : this.geometry(item.id);
+          }
+          if(this.roman){
+            tailor(mesh,romanCuts[item.id]);
+            // Keep the outer rosette clear of the padded mitt on the upswing.
+            if(fittedSuit && item.slot==='neck'){
+              // Tip the lantern away from the zipper while keeping its hook sewn in.
+              if(item.id==='lamp-charm')mesh.rotation.x+=.073;
+              else mesh.position.x-=.036;
+            }
+          }
+          else if(this.rigged){
             const [x,y,z,s]=fitted[item.id];mesh.position.set(x,y,z);mesh.scale.setScalar(s);
             if(item.slot==='back')mesh.scale.set(1.04,.86,s);
             // Follow the brow up toward the horn roots. The beret sits cocked on one side.
@@ -186,28 +257,21 @@ export class KeepsakeVisuals {
           }
         } else if(current?.name===item.id){current.removeFromParent();this.worn.delete(item.slot);}
       }
-      if(backId==='ghost-sheet'){
-        this.ghostHood??=new T.Mesh(makeKeepsakeGeometry('ghost-sheet','hood'),this.material);
-        this.ghostHood.castShadow=this.ghostHood.receiveShadow=true;
-        this.goat.mounts.head.add(this.ghostHood);
-        this.ghostHood.position.set(0,this.rigged?-.14:.105,this.rigged ? .53 : .032);
-      }else this.ghostHood?.removeFromParent();
-      if(backId==='wreck-a-rex'){
-        this.rexHood??=new T.Mesh(makeKeepsakeGeometry('wreck-a-rex','hood'),this.material);
-        this.rexHood.castShadow=this.rexHood.receiveShadow=true;
-        this.goat.mounts.head.add(this.rexHood);
-        this.rexHood.position.set(0,this.rigged?-.14:.105,this.rigged ? .53 : .032);
-      }else this.rexHood?.removeFromParent();
-      if(shark){
-        if(!this.sharkHood){
-          this.sharkHood=new T.Mesh(makeKeepsakeGeometry('land-shark','hood'),this.material);
-          this.sharkHood.name='land-shark-hood';this.sharkHood.castShadow=true;
+      this.activeHood?.removeFromParent();
+      this.activeHood=undefined;
+      if(hoodId){
+        const key=(this.roman?'roman:':'goat:')+hoodId;
+        let hood=this.hoods.get(key);
+        if(!hood){
+          hood=new T.Mesh(this.roman?costumeHood(hoodId):makeKeepsakeGeometry(hoodId,'hood'),this.material);
+          hood.name=hoodId+'-hood';
+          hood.castShadow=hood.receiveShadow=true;
+          this.hoods.set(key,hood);
         }
-        this.goat.mounts.head.add(this.sharkHood);
-        if(this.rigged)this.sharkHood.position.set(0,-.14,.53);
-        else this.sharkHood.position.set(0,.105,.032);
-        this.sharkHood.scale.setScalar(this.rigged ? .96 : 1);
-      }else this.sharkHood?.removeFromParent();
+        fitHood(hood,hoodId,this.roman,this.rigged);
+        this.goat.mounts.head.add(hood);
+        this.activeHood=hood;
+      }
     }
     const neck=this.worn.get('neck');
     let lanternStrength=0;
@@ -217,8 +281,33 @@ export class KeepsakeVisuals {
       this.lampMaterial.emissiveIntensity=.36+2.4*lanternStrength;
     }
     const back=this.worn.get('back');
-    if(back)back.visible=this.goat.action!=='glide' && back.name!=='ufo-claw';
-    if(this.rigged)this.goat.fitWearables(back?.visible ? back : undefined,neck);
+    const sail=this.goat.mounts.back.getObjectByName('optional hang-glider cosmetic');
+    const flying=!!sail?.visible && this.rigged;
+    if(back)back.visible=!flying && this.goat.action!=='glide' && (back.name!=='ufo-claw' || (this.roman && this.game?.prizes.active!=='ufo-claw'));
+    if(this.wings)this.wings.visible=!flying;
+    if(this.harness && this.roman){
+      this.harness.visible=flying || (!!back?.visible && !this.suit);
+      this.harness.geometry=this.suit?this.plate!:flying || !back?this.straps!:this.outfitStraps.get(back.name as WearableId)!;
+    }
+    if(flying && !this.roman && !this.flightSaddle){
+      this.flightSaddle=new T.Mesh(makeKeepsakeGeometry('flight-saddle'),this.material);
+      this.flightSaddle.name='flight-saddle';
+      this.flightSaddle.castShadow=this.flightSaddle.receiveShadow=true;
+      this.goat.mounts.back.add(this.flightSaddle);
+    }
+    if(this.flightSaddle)this.flightSaddle.visible=flying && !this.roman;
+    if(this.rigged && !this.roman){
+      this.goat.fitWearables(flying ? this.flightSaddle : back?.visible ? back : undefined,neck);
+      if(neck && this.goat.variant==='hero' && neck.name!=='lamp-charm'){
+        // Pin to the lower fold of the scarf, outside the arc of the muzzle.
+        neck.translateY(-.113);
+        neck.translateX(.098);
+        neck.translateZ(-.052);
+        neck.rotateY(-.22);
+        neck.rotateX(.14);
+      }
+    }
+    if(flying && sail)this.fitSail(sail);
     const head=this.worn.get('head');
     if(state && (this.stuntVisuals || back?.name==='chalk-saddle' || back?.name==='meteor-mail' || head?.name==='beacon-crown' || back?.name==='scratch-deck' || back?.name==='soda-jumper' || back?.name==='bubble-organ' || head?.name==='pinwheel-cap')){
       this.stuntVisuals ??= new StuntVisuals(this.root);
@@ -245,6 +334,32 @@ export class KeepsakeVisuals {
       }
     }
   }
+  // Fit the four suspension stays to the live shoulder buckles or saddle
+  // rivets, even while the cloth is unfurling across the span.
+  private fitSail(sail:T.Object3D):void{
+    const base=this.roman?this.harness!:this.flightSaddle!;
+    const lift=this.roman?.245:.35, offset=this.roman?.19:.257;
+    sail.position.copy(base.position);
+    sail.quaternion.copy(base.quaternion);
+    sail.translateY(lift);
+    sail.translateZ(offset);
+    for(const rod of sail.children){
+      if(!rod.name.endsWith('harness stay'))continue;
+      const side=Math.sign(rod.position.x);
+      const forward=rod.name.startsWith('forward');
+      const start=this.stayStart;
+      if(this.roman)start.set(side*.118,forward?.13:-.15,.09);
+      else start.set(side*.137,.089,forward?.074:.287);
+      start.x/=sail.scale.x;
+      start.y-=lift;start.z-=offset;
+      const delta=this.stayDelta.set(side*.96,1.01,.13).sub(start);
+      const cylinder=rod as T.Mesh<T.CylinderGeometry>;
+      rod.scale.y=delta.length()/cylinder.geometry.parameters.height;
+      rod.position.copy(start).addScaledVector(delta,.5);
+      rod.quaternion.setFromUnitVectors(this.vertical,delta.normalize());
+    }
+  }
+
   private costumeEffects(back:T.Mesh|undefined,camera:T.Vector3,time:number,roam:boolean,sparse:boolean):void {
     const game=this.game;
     if(!game)return;
@@ -267,7 +382,7 @@ export class KeepsakeVisuals {
     this.carrierPosition.copy(game.physics.getInterpolatedTransform(body,game.physics.alpha).translation);
     if(ghost){
       this.ghostTrail??=new GhostSheetTrail(this.root,this.costumeMarks);
-      this.ghostTrail.update(time,camera,mount,this.carrierPosition,game.goat.size,game.goat.locomotion.grounded,sparse,shell?.radius);
+      this.ghostTrail.update(time,camera,mount,this.carrierPosition,game.goat.size,game.goat.locomotion.grounded,sparse,shell?.radius,this.roman);
     }else{
       if(!this.reserveSpray){
         this.reserveSpray=new SneezeReserveSpray(this.root,this.costumeMarks);this.reserveSpray.reset(time);
@@ -278,12 +393,18 @@ export class KeepsakeVisuals {
   }
 
   dispose(): void {
+    this.pinned.forEach(g=>g.dispose());this.pinned.clear();
+    this.flightSaddle?.removeFromParent();this.flightSaddle?.geometry.dispose();
+    this.outfitStraps.forEach(g=>g.dispose());this.outfitStraps.clear();
+    this.harness?.removeFromParent();this.plate?.dispose();this.straps?.dispose();this.wings?.removeFromParent();
+    this.wings?.geometry.dispose();this.adapted.forEach(g=>g.dispose());this.adapted.clear();
     this.costumeMarks?.dispose();this.ghostTrail?.dispose();this.reserveSpray?.dispose();
     this.particles.dispose();
     for(const mesh of this.worn.values())mesh.removeFromParent();
-    this.ghostCoat?.dispose();this.ghostHood?.removeFromParent();this.ghostHood?.geometry.dispose();
-    this.rexCoat?.dispose();this.rexHood?.removeFromParent();this.rexHood?.geometry.dispose();
-    this.sharkCoat?.dispose();this.sharkHood?.removeFromParent();this.sharkHood?.geometry.dispose();
+    this.ghostCoat?.dispose();this.rexCoat?.dispose();this.sharkCoat?.dispose();
+    this.activeHood?.removeFromParent();
+    this.hoods.forEach(m=>m.geometry.dispose());this.hoods.clear();
+    this.suits.forEach(s=>s.dispose());this.suits.clear();
     this.stuntVisuals?.dispose();this.capShell?.dispose();this.capRotor?.dispose();
     this.root.removeFromParent();this.root.clear();
     this.geometries.forEach(g=>g.dispose());this.glass.dispose();this.material.map?.dispose();this.lampMaterial?.dispose();this.material.dispose();

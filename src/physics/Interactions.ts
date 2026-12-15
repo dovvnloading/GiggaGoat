@@ -119,14 +119,14 @@ export class GoatInteractions {
   }
 
   /** 0 = tap, 1 = full charge. Returns the first body actually struck. */
-  headbutt(charge = 0): RigidBody | null {
+  headbutt(charge = 0, rush = false): RigidBody | null {
     const g = this.goat, time = g.world.time;
     if (time - this.lastHeadbutt < this.tuning.headbuttCooldown || g.isRagdoll) return null;
     this.lastHeadbutt = time;
     const c = clamp(charge,0,1), s = g.size;
     const facing = forward(g.locomotion.heading);
     // The lunge is physical, so the torso and linked body follow through.
-    const lunge = mul(add(facing,V(0,.12,0)),g.mass*(.35+c*1.55));
+    const lunge = mul(add(facing,V(0,.12,0)),g.mass*(.35+c*1.55+(rush ? 3.6 : 0)));
     g.torso.applyImpulse(lunge,true);
     const origin = worldPoint(g.head.translation(),g.head.rotation(),V(0,0,-.06*s));
     const ignoreOwn = (collider: Collider): boolean => !g.ownsBody(collider.parent());
@@ -140,7 +140,7 @@ export class GoatInteractions {
       : straight ?? angled;
     const target = hit?.body ?? null;
     if (target?.isDynamic()) {
-      const kick = mul(add(facing,V(0,.16,0)),g.mass*(.85+c*2.05));
+      const kick = mul(add(facing,V(0,.16,0)),g.mass*(.85+c*2.05)*(rush ? 1.45 : 1));
       // Center-of-mass impulse ensures a clear shove, while the contact-point
       // component adds the wobbly rotation expected from an off-centre hit.
       target.applyImpulse(mul(kick,.7),true);

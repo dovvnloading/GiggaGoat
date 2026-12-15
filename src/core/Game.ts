@@ -93,6 +93,7 @@ function buildShape(type: PieceType): Shape {
 }
 
 export interface PlayerIntent extends GoatIntent {
+  switchForm?: boolean;
   cameraPitch?: number;
   cycleToy?: number;
   useToy?: boolean;
@@ -125,6 +126,7 @@ export interface GameOptions { seed?: string | number; resolution?: number; prog
 export interface GoatVisualCue { goatId: string; action: 'headbutt' | 'bleat' }
 /** Headless, one-shot cues for contact information removed during simulation callbacks. */
 export type GameVfxCue =
+  | { type: 'hiccup'; position: Vec3; size: number }
   | { type: 'headbutt-hit'; position: Vec3; direction: Vec3; power: number }
   | { type: 'crate-break'; position: Vec3; direction: Vec3; size: number };
 
@@ -134,6 +136,7 @@ type SceneryAudioMaterial = Exclude<ImpactAudioMaterial, 'soft'> | 'hay';
 
 /** Contact material retained when the simulation can remove the body in the same tick. */
 export type MaterialAudioContact =
+  | { type:'hiccup'; position:Vec3; roman:boolean }
   | { type: 'headbutt'; event?: KnockedBodyEvent; material: ImpactAudioMaterial;
       position: Vec3; goatId: string; intensity: number }
   | { type: 'break'; event: DestructionEvent; material: SceneryAudioMaterial; position: Vec3 }
@@ -231,6 +234,9 @@ export class Game {
   private readonly vfxCueListeners = new Set<(cue: GameVfxCue) => void>();
   private readonly materialAudioListeners = new Set<(contact: MaterialAudioContact) => void>();
   private intent: PlayerIntent = {};
+  form: 'goat'|'roman' = 'goat';
+  formChangedAt = -Infinity;
+  formUnavailableUntil = -Infinity;
   private grazePending = false;
   private readonly buttons = buttonTransitions();
   private pendingSize: GoatSize | null = null;
@@ -930,6 +936,14 @@ export class Game {
     }
     if (this.travel.active && (this.party.match || this.gigs.active?.status === 'running')) this.leaveRide(true);
     if (this.cart.ridden && !this.travelAvailable) this.leaveCart(false);
+    if (intent.switchForm) {
+      this.form = this.form === 'goat' ? 'roman' : 'goat';
+      this.formChangedAt = this.physics.time;
+      this.formUnavailableUntil = -Infinity;
+      const position = this.goat.torso.translation();
+      this.sendVfxCue({type:'hiccup',position,size:this.goat.size});
+      this.sendMaterialAudio({type:'hiccup',position,roman:this.form==='roman'});
+    }
     this.intent = intent;
     this.grazePending ||= !!intent.graze;
     // The renderer can sample both edges before physics advances. Keep their
@@ -1184,6 +1198,7 @@ export class Game {
     const safetyRail = !commands.jump && !commands.ragdoll
       ? this.nearbySafetyRail(goat, wish) : undefined;
     goat.locomotion.setInput({
+      aviator: player && this.form==='roman' && !shark && this.prizes.active!=='ufo-claw',
       x: mx, z: mz, cameraYaw, sprint: commands.setSprint || (shark && this.landShark.diving),
       canSprint: commands.setSprint || (shark && this.landShark.diving), canClimb: commands.setClimb, canGlide: commands.setGlide, climbContact,
       inWater: this.water.sample(goat.torso).fraction > 0,
@@ -1383,8 +1398,9 @@ export class Game {
         if (event.type === 'knockedBody') knock = event;
       }) : undefined;
       let struck: RigidBody | null;
+      const rush = player && this.form==='goat' && commands.setSprint && g.locomotion.grounded;
       try {
-        struck = g.interactions.headbutt(charge);
+        struck = g.interactions.headbutt(charge,rush);
       } finally {
         stopCapture?.();
       }
@@ -1396,7 +1412,7 @@ export class Game {
           predicate: collider => !g.ownsBody(collider.parent()) && !collider.parent()?.isDynamic(),
         });
         if (!wall || wall.distance >= preferred.distance - .15 * g.size) {
-          const impulse = g.mass * (1.1 + 1.9 * charge);
+          const impulse = g.mass * (1.1 + 1.9 * charge) * (rush ? 1.45 : 1);
           target.applyImpulseAtPoint(V(facing.x * impulse, impulse * .18,
             facing.z * impulse), preferred.point, true);
           knock = { type: 'knockedBody', goatId: g.id, time: this.physics.time,

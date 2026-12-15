@@ -1,0 +1,20 @@
+[
+  ["roman","Idle-23","","","wreck-a-rex",2.77,2.49,1.04,0,"Wreck-a-Rex"],
+  ["roman","Idle-23","","","ghost-sheet",2.77,2.49,1.04,0,"Ghost Sheet"],
+  ["roman","Idle-23","","","slime-sling",2.77,2.49,1.04,0,"Slime Slingshot"],
+  ["roman","Run-3","","","wreck-a-rex",1.44,2.51,1.05,0,"Wreck-a-Rex"],
+  ["roman","Run-3","","","ghost-sheet",1.44,2.51,1.05,0,"Ghost Sheet"],
+  ["roman","Run-3","","","slime-sling",1.44,2.51,1.05,0,"Slime Slingshot"],
+  ["roman","Walk-21","","","wreck-a-rex",0.46,2.57,1.06,0,"Wreck-a-Rex"],
+  ["roman","Walk-21","","","ghost-sheet",0.46,2.57,1.06,0,"Ghost Sheet"],
+  ["roman","Walk-21","","","slime-sling",0.46,2.57,1.06,0,"Slime Slingshot"],
+  ["roman","Climb-3","egg-beret","backstage-rosette","wreck-a-rex",2.8,2.67,1.06,0,"Wreck-a-Rex"],
+  ["roman","Climb-3","egg-beret","backstage-rosette","ghost-sheet",2.8,2.67,1.06,0,"Ghost Sheet"],
+  ["roman","Climb-3","egg-beret","backstage-rosette","slime-sling",2.8,2.67,1.06,0,"Slime Slingshot"],
+  ["roman","Glide-20","","","wreck-a-rex",1.34,4.24,1.36,0,"Wreck-a-Rex"],
+  ["roman","Glide-20","","","ghost-sheet",1.34,4.24,1.36,0,"Ghost Sheet"],
+  ["roman","Glide-20","","","slime-sling",1.34,4.24,1.36,0,"Slime Slingshot"],
+  ["roman","Jump-16","","lamp-charm","wreck-a-rex",2.21,2.6,1.05,0,"Wreck-a-Rex"],
+  ["roman","Jump-16","","lamp-charm","ghost-sheet",2.21,2.6,1.05,0,"Ghost Sheet"],
+  ["roman","Jump-16","","lamp-charm","slime-sling",2.21,2.6,1.05,0,"Slime Slingshot"]
+]

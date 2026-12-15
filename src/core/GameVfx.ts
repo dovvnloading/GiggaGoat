@@ -10,6 +10,7 @@ import {
   type CoinPickupSparkle,
 } from '../vfx';
 import type { Game } from './Game';
+import type { GoatCharacter } from '../character';
 import { rotate, V } from '../physics/math';
 import { ISLAND_ART_PATH, publicAssetUrl } from '../world/public-assets';
 
@@ -59,6 +60,8 @@ export class GameVfx {
   private readonly pools: Array<{ group: RunningDustPuffs['group']; update(dt: number): void; dispose(): void }>;
   private readonly lastSurfaceUse = new Map<string, number>();
   private lastHoofBeat: number;
+  private readonly shoe = new THREE.Vector3();
+  private shoeContacts = 0;
   private comboStage: number;
   private camera: THREE.Camera | null = null;
   private effectDistanceSq = Infinity;
@@ -112,7 +115,11 @@ export class GameVfx {
         Math.min(4, Math.max(.8, event.verticalSpeed / 5, event.airtime * 1.25)));
     }));
     this.off.push(game.onVfxCue(cue => {
-      if (cue.type === 'headbutt-hit') {
+      if (cue.type === 'hiccup') {
+        effects.aura.triggerGrow(TIER[game.rules.style.tier]);
+        effects.headbutt.emit(cue.position,{x:0,y:1,z:0},cue.size);
+        effects.landing.emit({...cue.position,y:cue.position.y-.86*cue.size},cue.size);
+      } else if (cue.type === 'headbutt-hit') {
         if (this.onScreen(cue.position)) effects.headbutt.emit(cue.position, cue.direction, cue.power);
       } else if (cue.type === 'crate-break') {
         if (this.onScreen(cue.position)) effects.crate.emit(cue.position, cue.direction, cue.size);
@@ -198,7 +205,7 @@ export class GameVfx {
   private footfall(): void {
     const goat = this.game.goat;
     const beat = Math.floor(goat.phase / (Math.PI / 2));
-    if (!this.game.landShark?.diving && goat.pose === 'gallop' && goat.locomotion.grounded &&
+    if (this.game.form!=='roman' && !this.game.landShark?.diving && goat.pose === 'gallop' && goat.locomotion.grounded &&
         goat.locomotion.input.sprint && beat > this.lastHoofBeat) {
       const velocity = goat.torso.linvel();
       const ground = goat.locomotion.groundHit;
@@ -217,7 +224,7 @@ export class GameVfx {
   }
 
   /** Called once after the character's interpolation, on every render frame. */
-  frame(dt: number, camera?: THREE.Camera, drawDistance = Infinity): void {
+  frame(dt: number, camera?: THREE.Camera, drawDistance = Infinity, player?: GoatCharacter): void {
     if (this.disposed) return;
     this.camera = camera ?? null;
     this.effectDistanceSq = drawDistance * drawDistance;
@@ -225,6 +232,25 @@ export class GameVfx {
     const goat = this.game.goat;
     const p = goat.torso.translation();
     this.hoofAnchor.position.set(p.x, p.y - .92 * goat.size, p.z);
+    // Human footfalls follow the animated shoes, independent of the four
+    // physics legs. Emit once when each foot reaches the support plane.
+    let planted=0;
+    const floor=goat.locomotion.groundHit;
+    if(player?.isRoman && goat.pose==='gallop' && goat.locomotion.grounded &&
+       !this.game.landShark?.diving && floor && floor.normal.y>.55){
+      const v=goat.torso.linvel(), n=floor.normal, at=floor.point;
+      for(let i=0;i<2;i++){
+        if(!player.idleSolePosition(i,this.shoe))continue;
+        const {x,y,z}=this.shoe;
+        const base=at.y-((x-at.x)*n.x+(z-at.z)*n.z)/n.y;
+        if(y>base+.048*goat.size)continue;
+        planted|=1<<i;
+        if(!(this.shoeContacts & (1<<i)) && Math.hypot(v.x,v.z)>3 && this.onScreen(this.shoe)){
+          this.effects.dust.emit({x,y:base+.025*goat.size,z},{x:v.x,y:0,z:v.z});
+        }
+      }
+    }
+    this.shoeContacts=planted;
     for (const effect of this.pools) {
       if (camera && effect === this.effects.combo) this.effects.combo.update(dt, camera);
       else if (camera && effect === this.effects.dust) this.effects.dust.update(dt, camera.position);
