@@ -31,7 +31,7 @@ export class GhostSheetTrail {
   }
 
   update(time:number,camera:T.Vector3,coat:T.Mesh,carrier:T.Vector3,scale:number,grounded:boolean,
-    sparse:boolean,shellRadius?:number): void {
+    sparse:boolean,shellRadius?:number,roman=false): void {
     const dt=time-this.lastTime;
     if(!Number.isFinite(dt)){this.lastPos.copy(carrier);this.lastTime=time;return;}
     this.direction.subVectors(carrier,this.lastPos);
@@ -49,8 +49,11 @@ export class GhostSheetTrail {
       tip.at=time;tip.phase=this.traveled;tip.strength=strength;
       if(shellRadius===undefined){
         coat.updateWorldMatrix(true,false);
-        tip.left.set(-.225,-.235,.675).applyMatrix4(coat.matrixWorld);
-        tip.right.set(.225,-.235,.675).applyMatrix4(coat.matrixWorld);
+        // Roman wears a vertical sheet. The goat's hem trails over its rump.
+        if(roman)tip.left.set(-.14,-.375,-.015);
+        else tip.left.set(-.225,-.235,.675);
+        tip.right.set(-tip.left.x,tip.left.y,tip.left.z).applyMatrix4(coat.matrixWorld);
+        tip.left.applyMatrix4(coat.matrixWorld);
       }else{
         this.cross.set(-this.direction.z,0,this.direction.x).normalize();
         if(this.cross.lengthSq()<.01)this.cross.set(1,0,0);

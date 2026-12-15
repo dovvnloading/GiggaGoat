@@ -12,6 +12,7 @@ import { ARTIFACTS, WEARABLES, type ItemId, type Slot } from './Keepsakes';
 import { TOYS } from './Toybox';
 import { giftBox, pouchIcon } from './wonder-icons';
 import toyIcons from './assets/toybox.webp?url';
+import romanPortrait from './assets/menu/roman.png?url';
 import pauseBilly from './assets/menu/billy-on-break.webp?url';
 import pauseIcons from './assets/menu/pause-objects.webp?url';
 import ridePortraits from './assets/menu/ride-portraits.webp?url';
@@ -95,6 +96,9 @@ export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gam
   } else if (tab === 'Gear') {
     cards = (game.keepsakes ? choice('keepsakes', 'Wardrobe & keepsakes', (game.keepsakes.earned.size + game.keepsakes.found.size) + ' collected') : '') +
       (game.toys?.available && !ride ? choice('toybox', 'Toy box', TOYS[game.toys.index]!.name + ' equipped') : '') +
+      (game.form ? `<button type="button" class="gg-choice" data-action="switch-form" ${menuSkin(MENU_SPRITES.stat)}>
+        ${game.form==='goat' ? '<img alt="" class="gg-choice-sticker" src="'+romanPortrait+'">' : hudSpriteImage(HUD_SPRITES.goatBilly,'gg-choice-sticker')}
+        <span><strong>Switch to ${game.form==='goat'?'Roman':'Goat'}</strong><small>${gamepad?'D-pad down':'H'} · Magic hiccup</small></span></button>` : '') +
       (canUnlockGlide(game) ? choice('unlock-glide', 'Unlock glide', TUNING.progression.unlockCosts.glide + ' Cud Coins', HUD_SPRITES.cudCoin) : '');
   } else if (tab === 'Modes') {
     cards = choice('party', 'Party modes', '3 rounds to choose from', HUD_SPRITES.goatGigga) +

@@ -215,6 +215,8 @@ export class BalanceController {
 }
 
 export interface MovementInput {
+  /** Roman can steer in flight and spring off a running start. */
+  aviator?: boolean;
   /** Right (+) / left (-), forward (+) / backward (-), each in [-1,1]. */
   x: number;
   z: number;
@@ -665,7 +667,8 @@ export class LocomotionController {
     if (g.isRagdoll) { this.crest = null; return; }
 
     if (!clinging && this.jumpBufferUntil >= this.clock && this.canGroundJumpAt(this.clock)) {
-      const impulseSpeed = Math.sqrt(2*9.81*this.tuning.jumpHeight*s);
+      const takeoff = this.input.aviator && this.input.sprint && this.input.canSprint && wishLength>.1;
+      const impulseSpeed = Math.sqrt(2*9.81*this.tuning.jumpHeight*s*(takeoff ? 1.72 : 1));
       const v = torso.linvel();
       // Impulse for the whole linked body, counteracting any downward velocity.
       torso.applyImpulse(V(0,g.mass*(impulseSpeed-Math.min(0,v.y)),0),true);
@@ -799,7 +802,7 @@ export class LocomotionController {
       // Air input accelerates toward the desired direction; it must not
       // brake an already faster takeoff or brake at all after release.
       const along = dot(velocity, wish), speed = length(velocity);
-      const push = clamp(targetSpeed - along, 0, this.tuning.airAcceleration * dt * wishLength);
+      const push = clamp(targetSpeed - along, 0, this.tuning.airAcceleration * (this.input.aviator ? 2.15 : 1) * dt * wishLength);
       if (push > 0) {
         let steered = add(velocity, mul(wish, push));
         // Turning an already-fast goat can redirect momentum, but cannot

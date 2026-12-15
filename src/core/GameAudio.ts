@@ -175,6 +175,11 @@ export class GameAudio {
 
   private readonly onMaterialContact = (contact: MaterialAudioContact): void => {
     const { position } = contact;
+    if(contact.type==='hiccup'){
+      this.queueCue({sound:'soda-pop',position,intensity:.76,pitch:contact.roman?1.36:.80});
+      this.queueCue({sound:contact.roman?'build-snap':'bleat',position,intensity:.57,pitch:1.22});
+      return;
+    }
     if(contact.type==='town-secret'){
       const voices:Record<typeof contact.id,SoundId>={pumpkin:'domino',sock:'toy-sock',tractor:'build-snap',egg:'market-rustle',sunflower:'splash',
         scarecrow:'footstep-grass',striker:'footstep-metal',churn:'toy-brew',apple:'footstep-wood',regatta:'splash',

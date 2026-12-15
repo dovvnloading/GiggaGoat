@@ -36,7 +36,9 @@ export function updateSail(sail: THREE.Object3D, open: boolean, dt: number): voi
   const previous = sail.visible ? sail.scale.x : 0;
   const spread = dt > 0 ? THREE.MathUtils.damp(previous, Number(open), open ? 17 : 22, dt) : Number(open);
   sail.visible = spread > .025;
-  sail.scale.set(Math.max(.02, spread), .24 + .76 * spread, .55 + .45 * spread);
+  // Fold across the span. A vertical collapse would sweep the keel
+  // through the pilot and tall headwear on deployment and retraction.
+  sail.scale.set(Math.max(.02, spread),1,1);
 }
 
 export function sculptGoat(): GoatMesh {

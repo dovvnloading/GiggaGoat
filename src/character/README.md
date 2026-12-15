@@ -1,10 +1,59 @@
 # Character lane · rigged Gigga-Goat
 
-The default `GoatCharacter` displays one of the **three supplied skinned GLBs**.
-The original seven-body procedural sculpt remains fully functional and exported
-as `LegacyGoatCharacter` (and `createLegacyGoatCharacter`). Only
-`src/character/` is changed; the core/physics/gameplay ownership boundary does
-not change. No GLBs or dependencies are edited.
+The player starts as the animated hero goat. Roman blew the magic goat whistle
+backwards and grew hooves. Every hiccup changes him back and forth. Press **H**,
+use **D-pad down** outside Build, or choose the switch in **Pause → Gear**.
+D-pad down still selects the ramp while building.
+
+* **Roman** steers more sharply in flight. Run and jump while sprinting for
+  Runway Leap (Shift + Space or RB + A).
+* **Goat** has a stronger collision impulse during Ram Rush. Release a
+  headbutt while sprinting on the ground (Shift + left mouse or RB + RT).
+
+The active form is session-local. Both use the same seven-body physics,
+progress, size, ability state and equipped items. The humanoid follows the
+interpolated torso, including during flips and flops. The switch moves the
+existing head, neck and back mounts between skeletons. Bots retain their
+goat rigs. The legacy sculpt remains available during goat asset loading.
+
+## Roman asset
+
+`public/assets/characters/roman/roman.glb` contains the skinned mesh, three
+embedded PBR maps, and in-place animation sampled at 30 fps. RomanRig drives
+gait from speed, climbing from distance on the wall, and jumping from
+vertical velocity. The first switch requests the GLB. Subsequent switches
+reuse it. Only the active model is attached to the scene.
+
+To rebuild from the original Meshy export, install the project's Node
+dependencies and Python with Pillow. From the project root run
+
+```powershell
+node scripts/build-roman.mjs "$HOME/Downloads/Meshy_AI_Young_Aviator_Pose_20261215_texture.glb"
+```
+
+The joint positions and weighting masks belong to this source pose.
+`scripts/roman-motion.mjs` contains the motion curves. Fit changes belong in
+`src/core/RomanWardrobe.ts` and the aviator variants in `KeepsakeModels.ts`.
+The full-body costumes in `RomanCostumes.ts` share the live rig. Each mesh
+is built once on first use. The selected hood moves with the skull and the
+fitted chest plate takes the glider lines. The Wreck-a-Rex and Land Shark
+tails move with the pelvis. The Ghost Sheet has a pleated hem and a separate
+trail origin. Slime Slingshot keeps the hat slot open. Returning to a pack
+or switching forms removes both skinned layers and restores the aviator.
+`CostumeTailor.ts` generates the weighted panels, tinted atlas UVs and
+piping. `LandShark.ts`, `GhostSuit.ts` and `PrizeSuits.ts` define the
+distinctive shapes. `StuntOutfits.ts` builds the racing suit, coveralls,
+courier uniform and pajamas on those same panels. These use their original
+working packs and leave the head and neck slots open. `AviatorGear.ts`
+adds a tool and matching strap colors to the flight jacket for each remaining
+pack. The tool and webbing share a single mesh, cached by back item. Flight
+restores the bare glider straps. Regular hats, pins and gear retain their own mounts.
+The original goat geometry and the shared collection previews have separate
+fits. The UFO uses its own flying ship with Roman seated in the cockpit.
+`src/character/roman.test.ts` checks the binary rig, form changes, wearable
+mounts, size tiers and movement on a small physics fixture. See the
+[headless visual checks](../../docs/art/qa/roman/README.md) for renders,
+the motion preview and reproduction steps.
 
 ## Files and animation
 

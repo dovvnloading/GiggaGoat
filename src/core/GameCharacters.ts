@@ -70,6 +70,7 @@ export class GameCharacters {
       this.scene.add(character.root);
       this.bots.set(id, character);
     }
+    this.player.setRoman(this.game.form === 'roman',this.game.prizes?.active==='ufo-claw');
     for (const { goatId, action } of this.pendingCues) {
       const character = goatId === this.game.goat.id ? this.player : this.bots.get(goatId);
       character?.play(action, action === 'headbutt' ? .5 : .7);
@@ -85,7 +86,12 @@ export class GameCharacters {
     }
     if (this.book) {
       this.book.visible = this.player.isReady && this.game.ambientLifeEnabled && !this.game.keepsakes.equipped.back;
-      if (this.book.visible) this.player.fitWearables(this.book, undefined);
+      if (this.book.visible) {
+        if(this.player.isRoman){
+          this.book.position.set(0,0,.063);
+          this.book.rotation.set(Math.PI/2,0,0);
+        }else this.player.fitWearables(this.book, undefined);
+      }
     }
     this.updateContacts(alpha);
     for (const character of this.bots.values()) {
@@ -115,7 +121,9 @@ export class GameCharacters {
     this.groundNormal.set(normal.x, normal.y, normal.z);
     this.contactPose.quaternion.setFromUnitVectors(PLANE_FRONT, this.groundNormal);
     this.contactPose.scale.set(.40 * size, .42 * size, 1);
+    if (this.player.isRoman) this.contactPose.scale.set(.24*size,.36*size,1);
     for (const [index, part] of FEET.entries()) {
+      if (this.player.isRoman && index >= 2) break;
       if (!this.player.idleSolePosition(index, this.hoof)) {
         const { translation, rotation } = this.game.physics.getInterpolatedTransform(goat.getPart(part), alpha);
         this.legRotation.set(rotation.x, rotation.y, rotation.z, rotation.w);

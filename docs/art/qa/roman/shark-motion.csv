@@ -1,0 +1,15 @@
+Action,Pose samples,Outfit selections,Outfit poses
+Idle,138,36,4968
+Walk,28,36,1008
+Run,19,36,684
+Jump,30,36,1080
+Land,9,36,324
+Climb,34,36,1224
+Glide,52,36,1872
+Barge,15,36,540
+Hiccup,21,36,756
+Ride,69,36,2484
+Flop,41,36,1476
+Deploy,18,36,648
+Retract,10,36,360
+Tether,19,36,684

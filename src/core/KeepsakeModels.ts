@@ -8,7 +8,7 @@ const gold=0xe9b85e, brass=0xa16b37, iron=0x374553, dark=0x332e38, leather=0x754
   cream=0xf4dfab, red=0xaf4649, teal=0x367e82, navy=0x304d62, blue=0x81c2cb, amber=0xf9b245;
 const half=Math.PI/2;
 // Both the machined lip and the liquid stream use this local outlet centre.
-export const RESERVE_OUTLET = { x: .346, y: .384, z: -.23 } as const;
+export const RESERVE_OUTLET = { x: .313, y: .384, z: -.099 } as const;
 const fabrics=new Set([cream,navy,teal,red,0xdaa763,0xf4edcf,0xe8dfc6,0x287a9a,0x50b7bf,
   0xffe8bd,0x5f9d53,0xffdb82,0xee824d,0x426076,0x539090,0x78aaa5,0x66406c]);
 const hides=new Set([leather,0x965f3c,0xb8824d,0xd88c43,0xac6846,0x764e45]);
@@ -28,7 +28,7 @@ export function sharkFinGeometry(): T.BufferGeometry {
 }
 
 /** All dimensions are local metres. Bake pigment and transforms once for a single draw per object. */
-export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'coat' | 'hood' | 'jaw' | 'hub'): T.BufferGeometry {
+export function makeKeepsakeGeometry(id: ItemId | 'roman-harness' | 'flight-wings' | 'flight-deck' | 'flight-saddle', part?: 'helmet' | 'rotor' | 'coat' | 'hood' | 'jaw' | 'hub' | 'aviator' | 'pinned' | 'integrated'): T.BufferGeometry {
   const parts:T.BufferGeometry[]=[];
   const shape=(geometry:T.BufferGeometry, color:number, p:Point, rotation:Point=[0,0,0], size:Point=[1,1,1])=>{
     geometry.scale(...size);
@@ -102,6 +102,18 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
       bevelThickness:bevel,bevelSegments:2}),color,p,rot);
   };
   const saddle=(halfWidth:number,front:number,rear:number,color:number)=>{
+    if(part==='aviator'){
+      // Fold the saddle under the load as a reinforced luggage tray. The
+      // shoulder yoke replaces the underbelly straps and curved horse blanket.
+      const z=(front+rear)*.5, w=halfWidth*1.83, d=rear-front;
+      box([0,.005,z],[w,.065,d],color);
+      box([0,-.017,z],[w+.008,.017,d+.008],leather);
+      for(const s of [-1,1]){
+        box([s*w*.464,.012,z],[.037,.063,d+.013],brass);
+        for(const end of [front,rear])ball([s*w*.46,.016,end],[.012,.012,.011],gold);
+      }
+      return;
+    }
     // Rounded blanket corners roll down the ribcage. The binding and quilting
     // follow the same surface as the padding, including at the rear corners.
     const onPad=(x:number,h:number,z:number):Point=>[
@@ -194,6 +206,7 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
   };
   const packHarness=(front:number,rear:number)=>{
     saddle(.309,front,rear,0x965f3c);
+    if(part==='aviator')return;
     for(const z of [front+.047,rear-.047]){
       vein([[-.307,-.092,z],[-.285,-.012,z],[-.172,.048,z],[0,.066,z],
         [.172,.048,z],[.285,-.012,z],[.307,-.092,z]],.015,leather);
@@ -226,11 +239,94 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
       },color,[0,y,z],[-half,0,0],folds*4);
   };
   const extendCoatToRump=()=>{
+    if(part==='aviator'){
+      // Turn the lower wrap into a flat-backed costume shell. Pull its
+      // rim behind the straps, retaining the raised spines and stitching.
+      for(const g of parts){
+        const p=g.getAttribute('position');
+        for(let i=0;i<p.count;i++){
+          const y=p.getY(i);
+          const bend=y<0?Math.tanh(y*6)*.103:y;
+          const gather=.88+.12*T.MathUtils.smoothstep(y,-.08,.1);
+          p.setXYZ(i,p.getX(i)*gather,bend,p.getZ(i)*1.16+.11);
+        }
+        g.computeVertexNormals();
+      }
+      return;
+    }
     // On the hero, the withers sit near z=0 and the fleece runs to z=.84
     // in saddle space. Stretch only the coat, before building its separate hood.
-    for(const g of parts)g.scale(1.08,1.10,1.28).translate(0,.012,.145);
+    for(const g of parts){
+      g.scale(1.08,1.10,1.28).translate(0,.012,.145);
+      if(id==='ghost-sheet'||id==='slime-sling'){
+        // Leave a bell-shaped flare over the top of each rear leg.
+        const p=g.getAttribute('position');
+        for(let i=0;i<p.count;i++){
+          const rear=T.MathUtils.smoothstep(p.getZ(i),.24,.67);
+          const fold=1-T.MathUtils.smoothstep(p.getY(i),-.29,.08);
+          p.setX(i,p.getX(i)*(1+rear*fold*(id==='ghost-sheet'?.54:.32)));
+          if(id==='ghost-sheet')p.setZ(i,p.getZ(i)+.198*rear*fold);
+        }
+        g.computeVertexNormals();
+      }
+    }
   };
   switch(id){
+    case 'flight-saddle': {
+      saddle(.276,-.092,.362,navy);
+      for(const x of [-.137,.137]){
+        box([x,.041,.135],[.064,.049,.377],leather);
+        for(const z of [.074,.287]){
+          disc([x,.072,z],.036,.025,brass);
+          ball([x,.089,z],[.026,.022,.026],gold);
+        }
+      }
+      break;
+    }
+    case 'flight-wings': {
+      // A sewn wing patch on the back of Roman's jacket. The gold star
+      // and sunset stripes echo the goat's scarf and the island airfield.
+      for (const side of [-1,1]){
+        for (let i=0;i<3;i++){
+          const end=.152-i*.027,y=.059-i*.026;
+          sweep([[side*.022,y-.021,.011,.019,.004],[side*.065,y-.014,.008,.016,.005],
+            [side*(end-.015),y+.003,.001,.012,.005],[side*end,y+.018,-.003,.003,.003]],
+            [0,1,0],i===1?0xea672d:gold);
+        }
+      }
+      disc([0,.022,.014],.063,.012,navy,[half,0,0]);
+      ring([0,.022,.023],.058,.006,gold);
+      star([0,.022,.024],.046,cream);
+      break;
+    }
+    case 'roman-harness': {
+      // Local origin at the jacket's back seam. Padded yoke, piping, a
+      // stitched chest strap and brass keepers support the old saddle load.
+      box([0,-.012,.027],[.337,.383,.072],navy,[0,0,0],.034);
+      box([0,-.006,.065],[.298,.321,.029],leather);
+      for(const s of [-1,1]){
+        const x=s*.118;
+        rod([x,-.185,.079],[x,.166,.079],.011,brass);
+        for(const y of [-.15,.13]){
+          box([x,y,.084],[.047,.042,.024],teal);
+          ball([x,y,.099],[.009,.009,.005],gold);
+        }
+        // Padded suits carry the plate in the back seam instead of routing
+        // rigid aviator straps around the armholes.
+        if(part==='integrated')continue;
+        sweep([[x,-.174,.049,.025,.011],[x,.112,.048,.03,.014],
+          [s*.154,.227,.023,.03,.014],[s*.163,.301,-.068,.028,.012],
+          [s*.152,.306,-.145,.027,.012],[s*.131,.254,-.22,.026,.011],
+          [x,.149,-.268,.024,.01],[x,-.064,-.268,.023,.011],
+          [s*.168,-.137,-.221,.023,.012],[s*.188,-.155,-.123,.023,.011],
+          [s*.165,-.162,-.03,.022,.011],[x,-.173,.03,.022,.011]],[1,0,0],leather);
+        for(const e of [-1,1])stitches([[x+.016*e,.135,-.276],[x+.016*e,.061,-.277],
+          [x+.016*e,-.039,-.276]],9,.0018,cream);
+        buckle([x,.067,-.281],.053,.044);
+        box([x,.012,-.276],[.056,.022,.014],0xb8824d);
+      }
+      break;
+    }
     case 'sneeze-tank': {
       packHarness(-.17,.32);
       // Twin pressure vessels with a recessed sight glass, numbered ticks and a brass manifold.
@@ -267,8 +363,8 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
         disc([0,.032,0],.028,.008,0x335634);
         shape(new T.TorusGeometry(.036,.0045,5,20),iron,[0,.065,0],[half,0,0]);
         for(const g of parts.slice(start))g.rotateX(half+.10).rotateY(-s*.19).translate(s*lip.x,lip.y,lip.z);
-        vein([[x+s*.092,.30,.044],[s*.274,.342,.017],[s*.30,.368,-.051],
-          [s*.325,.373,-.122]],.024,brass);
+        vein([[x+s*.092,.30,.044],[s*.273,.333,.072],[s*.292,.358,.047],
+          [s*.292,.373,.007]],.024,brass);
       }
       break;
     }
@@ -468,6 +564,31 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
       ball([.15,.249,.28],[.045,.038,.038],cream);
       break;
     }
+    case 'flight-deck': {
+      // Twin side sticks are set inside the pilot's curled hands. Two
+      // cantilevers run to the inner rim, leaving space for both knees.
+      for(const s of [-1,1]){
+        const x=s*.25;
+        rod([s*.415,.085,-.54],[x,.21,-.354],.043,iron,.031);
+        rod([x,.19,-.354],[x,.235,-.354],.058,brass,.039);
+        rod([x,.228,-.354],[x,.321,-.354],.017,cream);
+        rod([x,.314,-.354],[x,.413,-.354],.026,leather,.022);
+        for(const y of [.319,.405])disc([x,y,-.354],.028,.011,gold);
+        ball([x,.416,-.354],[.018,.013,.018],s>0?red:0x92ffe5);
+      }
+      box([0,.209,-.66],[.465,.156,.112],navy,[.36,0,0]);
+      box([0,.22,-.601],[.226,.085,.012],teal,[.36,0,0]);
+      for(let i=-2;i<=2;i++){
+        const h=.017+.009*(i+2);
+        box([.037*i,.195+h*.5,-.602+h*.19],[.019,h,.01],i===2?amber:0x92ffe5,[.36,0,0]);
+      }
+      for(const s of [-1,1]){
+        disc([s*.169,.216,-.604],.039,.016,gold,[half+.36,0,0]);
+        disc([s*.169,.213,-.593],.029,.013,cream,[half+.36,0,0]);
+        rod([s*.169,.21,-.585],[s*.184,.226,-.578],.004,red);
+      }
+      break;
+    }
     case 'ufo-claw': {
       const hull=0x42748b,rim=0xffbe54,light=0x92ffe5,shadow=0x293e61;
       const clawHub=()=>{
@@ -508,7 +629,7 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
         disc([x,-.29,z],.092,.024,light);
       }
       // The stand and the flying machine use the same cast hub and articulated jaws.
-      if(part!=='coat'){
+      if(part!=='coat' && part!=='aviator'){
         rod([0,-.76,0],[0,-1.17,0],.028,iron);
         const winch=parts.length;clawHub();
         for(let i=0;i<3;i++){
@@ -547,7 +668,7 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
         }
         extendCoatToRump();
       }
-      if(part!=='coat'){
+      if(part!=='coat' && part!=='aviator'){
         const start=parts.length;
         mould([[.72,-.087],[1,-.079],[.992,-.013],[.948,.080],[.82,.165],[.60,.228],[.29,.266],[.002,.278]],
           (x,y,z)=>[x*.252+.016*y,y+.018*Math.cos(5*Math.atan2(z,x))*Math.max(0,1-y*9),
@@ -590,7 +711,7 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
         }
         extendCoatToRump();
       }
-      if(part!=='coat'){
+      if(part!=='coat' && part!=='aviator'){
         const start=parts.length;
         ball([0,.07,-.05],[.236,.167,.265],green);
         sweep([[0,.051,-.154,.147,.072],[0,.041,-.217,.185,.082],[0,.033,-.301,.192,.079],
@@ -603,8 +724,12 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
           ball([s*.218,.169,-.204],[.011,.012,.011],0xffffff);
           sweep([[s*.140,.192,-.135,.020,.01],[s*.171,.207,-.164,.032,.016],
             [s*.197,.196,-.194,.026,.013],[s*.205,.179,-.214,.008,.007]],[0,0,1],0x82b665);
-          ball([s*.105,.106,-.366],[.022,.011,.024],0x425e3e);
-          for(let i=0;i<4;i++)shape(new T.ConeGeometry(.028,.077,6),cream,[s*.156,-.054,-.19-i*.055],[0,0,Math.PI]);
+          ball([s*.105,.090,-.366],[.022,.012,.024],0x425e3e,[-.29,0,-s*.32]);
+          // Set the broad end of each fabric fang inside the rounded muzzle.
+          for(let i=0;i<4;i++){
+            const x=[.126,.137,.134,.103][i]!;
+            shape(new T.ConeGeometry(.025,.095,8),cream,[s*x,-.028,-.199-i*.05],[0,0,Math.PI]);
+          }
         }
         if(!part)for(const g of parts.slice(start))g.translate(0,.17,-.43);
       }
@@ -665,7 +790,7 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
         ring([.078,.052,.365],.021,.0055,gold,[-.68,0,0]);
         extendCoatToRump();
       }
-      if(part!=='coat'){
+      if(part!=='coat' && part!=='aviator'){
         const start=parts.length;
         ball([0,.058,-.077],[.227,.145,.263],ocean);
         sweep([[0,.050,-.138,.145,.071],[0,.033,-.21,.198,.079],[0,.024,-.287,.189,.066],
@@ -684,7 +809,7 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
         }
         for(let j=-3;j<=3;j++){
           const u=j/3;
-          shape(new T.ConeGeometry(.033,.095,6),belly,[u*.15,-.038,-.36+u*u*.064],[0,0,Math.PI-u*.22]);
+          shape(new T.ConeGeometry(.026,.098,8),belly,[u*.131,-.038,-.337+u*u*.071],[0,0,Math.PI-u*.16]);
         }
         for(const g of parts.slice(start)){
           g.scale(1.22,1.24,1.18);
@@ -1233,6 +1358,28 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
       box([0,.093,-.135],[.035,.102,.022],leather);
       ball([0,.120,-.15],[.012,.012,.006],gold);break;
     case 'saltwind-goggles': {
+      if(part==='aviator'){
+        // Close-set eyes and a longer occipital strap than the goat's.
+        for(const s of [-1,1]){
+          const start=parts.length;
+          lens(0,0,0,.088);
+          for(const g of parts.slice(start))g.rotateY(-s*.24).translate(s*.107,0,-.012);
+          rod([s*.032,.005,-.035],[0,.023,-.044],.011,brass);
+          sweep([[s*.185,0,-.006,.025,.009],[s*.222,.002,.037,.03,.01],
+            [s*.245,.015,.122,.031,.01],[s*.204,.022,.202,.03,.01],
+            [s*.116,.027,.244,.03,.01],[0,.03,.262,.03,.01]],[0,1,0],leather);
+          box([s*.242,.006,.094],[.019,.079,.038],gold);
+          box([s*.251,.006,.094],[.01,.047,.024],leather);
+          stitches([[s*.249,.036,.131],[s*.21,.046,.2],[s*.119,.05,.247]],9,.003,cream);
+        }
+        // Preserve circular lenses in a socket with a deep wraparound band.
+        for(const g of parts.slice(0)) {
+          const p=g.getAttribute('position');
+          for(let i=0;i<p.count;i++)if(p.getZ(i)<0)p.setZ(i,p.getZ(i)*.56);
+          g.computeVertexNormals();
+        }
+        break;
+      }
       // The two lenses turn towards the sides of the goat's tapered brow.
       for(const side of [-1,1]){
         const start=parts.length;
@@ -1283,6 +1430,21 @@ export function makeKeepsakeGeometry(id: ItemId, part?: 'helmet' | 'rotor' | 'co
       vein([[-.029,.042,-.218],[-.018,.028,-.218],[0,.023,-.218],[.018,.028,-.218],[.029,.042,-.218]],.0045,cream);
       for(const x of [-.039,.039])stitches([[x,.021,-.214],[x,.067,-.214]],4,.0028,cream);
       break;
+    }
+  }
+  if(part==='pinned'){
+    // The backplate and pin bridge the thickness of the straps and
+    // jacket. The smaller return loop carries the lamp's leather tab.
+    if(id==='lamp-charm'){
+      sweep([[0,.087,-.137,.018,.012],[0,.135,-.132,.018,.012],
+        [0,.152,-.08,.019,.011],[0,.139,-.009,.018,.012],[0,.072,.008,.017,.011]],
+        [1,0,0],leather);
+      rod([0,.092,-.131],[0,.092,.036],.014,brass);
+    }else{
+      const y=id==='pants-medal'?-.084:-.075;
+      disc([0,y,-.133],.075,.034,leather,[half,0,0]);
+      rod([0,y,-.125],[0,y,.041],.034,brass,.022);
+      disc([0,y,-.085],.052,.036,navy,[half,0,0]);
     }
   }
   const opaqueVertices=parts.reduce((n,g)=>n+g.getAttribute('position').count,0);

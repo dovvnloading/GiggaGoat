@@ -44,6 +44,27 @@ function setup() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe('Roman’s magic hiccups', () => {
+  it('switches once per press and leaves the ramp control alone in Build', () => {
+    const {input,key,getGamepads}=setup();
+    key('keydown','KeyH');
+    expect(input.sample(0,false).switchForm).toBe(true);
+    key('keydown','KeyH',{repeat:true});
+    expect(input.sample(0,false).switchForm).toBe(false);
+    const buttons=Array.from({length:16},()=>({pressed:false,touched:false,value:0}));
+    getGamepads.mockReturnValue([{connected:true,axes:[],buttons}]);
+    buttons[13]!.pressed=true;
+    expect(input.sample(0,true)).toMatchObject({switchForm:false,buildPiece:'ramp'});
+    expect(input.sample(0,false).switchForm).toBe(false);
+    buttons[13]!.pressed=false;
+    input.sample(0,false);
+    buttons[13]!.pressed=true;
+    expect(input.sample(0,false).switchForm).toBe(true);
+    expect(input.sample(0,false).switchForm).toBe(false);
+    input.dispose();
+  });
+});
+
 describe('game camera input', () => {
   it('focuses gameplay, hides the cursor after capture denial, and restores menu control', async () => {
     const { input, canvas, requestPointerLock, press, release, win } = setup();

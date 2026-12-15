@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {placeSaucer} from '../character/saucer-pose';
 import {terrainFaceHeight} from '../world/terrain';
 import {PrizeArcade} from './PrizeArcade';
 import type {Game} from './Game';
@@ -19,6 +20,7 @@ export class PrizeVisuals{
   private props=new Map<number,T.Mesh>();
   private art=new Map<string,T.Mesh>();
   private ship:T.Mesh;
+  private controls?:T.Mesh;
   private head=new T.Group();
   private wire:T.Mesh;
   private jaws:T.Group[]=[];
@@ -134,8 +136,15 @@ export class PrizeVisuals{
     const held=q.cargo.held?.body.isValid()?q.cargo.held:undefined,target=q.cargo.target?.body.isValid()?q.cargo.target:undefined;
     this.ship.visible=this.wire.visible=this.head.visible=ufo;this.crosshair.visible=ufo && !!target && !held;
     if(ufo){
-      put(this.ship,pos);this.ship.position.y-=.28*size;this.ship.scale.setScalar(size);
-      const v=goat.torso.linvel();this.ship.rotation.set(.045*Math.sin(time*2)+v.z*.009,-goat.locomotion.heading,-v.x*.009);
+      placeSaucer(this.ship,goat,pos);
+      if(g.form==='roman' && !this.controls){
+        this.controls=new T.Mesh(makeKeepsakeGeometry('flight-deck'),this.wardrobeMaterial);
+        this.controls.name='Roman • twin flight controls';
+        this.controls.castShadow=true;
+        this.ship.add(this.controls);
+      }
+      if(this.controls)this.controls.visible=g.form==='roman';
+      const v=goat.torso.linvel();
       const objectPos=(c:Cargo)=>g.physics.getInterpolatedTransform(c.body,alpha).translation;
       const end=held?{...objectPos(held)}:{x:pos.x-v.x*.055,y:pos.y-1.40*size,z:pos.z-v.z*.055};
       if(held)end.y+=(held.radius+.26*size)*.84;

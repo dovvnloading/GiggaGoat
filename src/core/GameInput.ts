@@ -7,7 +7,7 @@ const BUILD_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
 const KEYBOARD_CONTROLS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
   'KeyI', 'KeyJ', 'KeyK', 'KeyL', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyF',
-  'KeyQ', 'KeyR', 'KeyV', 'KeyX', 'KeyG', 'KeyB', 'KeyC', 'F3', ...BUILD_KEYS,
+  'KeyQ', 'KeyR', 'KeyV', 'KeyX', 'KeyG', 'KeyH', 'KeyB', 'KeyC', 'F3', ...BUILD_KEYS,
 ]);
 const STICK_ACTION_DELTA = .2;
 const STICK_REST_MAGNITUDE = .12;
@@ -74,6 +74,7 @@ export class GameInput {
   private pendingCycle = 0;
   private pendingToy = false;
   private padToyMask = 0;
+  private pendingSwitch = false;
   private pendingGraze = false;
   private pendingInteract = false;
   private readonly unsubscribers: Array<() => void> = [];
@@ -117,6 +118,7 @@ export class GameInput {
       if (code === 'KeyE') { this.pendingBleat = true; this.pendingInteract = true; }
       if (code === 'KeyV') this.pendingCycle = event.shiftKey ? -1 : 1;
       if (code === 'KeyX') this.pendingToy = true;
+      if (code === 'KeyH') this.pendingSwitch = true;
       if (code === 'KeyG') this.pendingGraze = true;
       if (code === 'KeyQ') this.pendingFlop = true;
       if (code === 'KeyF') this.pendingFling = true;
@@ -281,6 +283,8 @@ export class GameInput {
     }
   }
 
+  requestSwitch():void { this.pendingSwitch=true; }
+
   sample(dt: number, buildMode: boolean): PlayerIntent {
     if (!this.active) return { cameraYaw: this.yaw };
     const edge = this.unlockedEdge;
@@ -311,6 +315,8 @@ export class GameInput {
     let buildPiece = this.selected;
     let reelTongue = pressed('KeyR');
     let cycleToy = this.pendingCycle, useToy = this.pendingToy;
+    let switchForm = this.pendingSwitch;
+    this.pendingSwitch = false;
     let graze = this.pendingGraze;
     let interact = this.pendingInteract;
 
@@ -346,13 +352,14 @@ export class GameInput {
       const padToggle = down(pad, 3);
       if (padToggle && !this.padToggleWasDown) toggleBuild = true;
       this.padToggleWasDown = padToggle;
-      const mask = Number(down(pad,14)) | Number(down(pad,15)) << 1 | Number(down(pad,12)) << 2;
+      const mask = Number(down(pad,14)) | Number(down(pad,15)) << 1 | Number(down(pad,12)) << 2 | Number(down(pad,13)) << 3;
       const edge = mask & ~this.padToyMask;
       this.padToyMask = mask;
       if (!buildMode) {
         if (edge & 1) cycleToy = -1;
         if (edge & 2) cycleToy = 1;
         useToy ||= !!(edge & 4);
+        switchForm ||= !!(edge & 8);
       }
       if (buildMode) buildPiece = PIECES.find(piece => down(pad, PAD_BUILD_BINDINGS[piece].button)) ?? buildPiece;
       if (buildMode && chargeHeadbutt && !this.padPlaceWasDown) placeBuild = true;
@@ -385,7 +392,7 @@ export class GameInput {
     this.pendingInteract = false;
     return {
       moveX, moveZ, cameraYaw: this.yaw, cameraPitch: this.pitch, sprint, jump, glide,
-      cycleToy, useToy,
+      cycleToy, useToy, switchForm,
       chargeHeadbutt: !buildMode && chargeHeadbutt, tongue,
       reelTongue, flingTongue, bleat, flop,
       toggleBuild, placeBuild: buildMode && placeBuild, buildPiece, graze, interact,
@@ -394,6 +401,7 @@ export class GameInput {
 
   reset(): void {
     this.keys.clear();
+    this.pendingSwitch = false;
     this.pendingCycle = this.padToyMask = 0;
     this.pendingToy = false;
     this.mousePrimary = false;

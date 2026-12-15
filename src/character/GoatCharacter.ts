@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RomanRig } from './RomanRig';
 import { updateSail } from './mesh';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
@@ -39,6 +40,15 @@ const SADDLE_CONTACTS: Record<GoatVariant, readonly [number,number,number,number
   bandana: [9298,10459,3470,9309,10457],
   bell: [14734,3174,2847,12227,3061],
 };
+
+// Tall cargo rides over the haunches to leave the horns room to roll
+// backwards during a bleat. Small bags still sit over the withers.
+const COAT_CONTACTS = [6664,6675,6668,13081,6668] as const;
+const COSTUMES = new Set(['ghost-sheet','slime-sling','wreck-a-rex','land-shark']);
+const RUMP_CONTACTS = [12361,12058,12043,13080,12366] as const;
+const SHORT_CARGO = new Set(['whoopee-pack','scratch-deck','surveyor-roll','chalk-saddle',
+  'crane-winch','meteor-mail','dispatch-satchel','honey-panniers','flight-saddle']);
+const HIGH_CARGO = new Set(['sneeze-tank','laundry-monster','bubble-organ','soda-jumper']);
 
 // Centre, tangent and upper neck landmarks at the collar pin.
 const COLLAR_CONTACTS: Record<GoatVariant, readonly [number,number,number]> = {
@@ -126,6 +136,38 @@ export class GoatCharacter {
   private readonly homes: Record<MountName, AnchorHome>;
   private readonly options: GoatCharacterOptions;
   private bound: GoatRagdoll | null = null;
+  private roman?: RomanRig;
+  private loadingRoman = false;
+  get preparingRoman():boolean { return this.loadingRoman; }
+  private piloting = false;
+  get isRoman():boolean { return !!this.roman?.model.visible; }
+  get canSwitch():boolean { return !!this.roman && !!this.rig; }
+  prepareRoman():void {
+    if (this.disposed || this.loadingRoman || this.roman || typeof window === 'undefined' || typeof document === 'undefined') return;
+    this.loadingRoman = true;
+    void RomanRig.load().then(roman => {
+      if (this.disposed) { roman.dispose(); return; }
+      this.roman = roman;
+    }).catch(error => console.warn('Roman rig unavailable',error)).finally(()=>{this.loadingRoman=false;});
+  }
+  setRoman(active:boolean, pilot=false):void {
+    this.piloting = pilot;
+    if (!this.roman || !this.rig || active===this.isRoman) return;
+    this.override=null;
+    // Keep the inactive skeleton out of scene traversal and shadow passes.
+    if(active) {
+      this.rig.model.removeFromParent();
+      this.root.add(this.roman.model);
+      this.roman.equip(this.mounts);
+    } else {
+      this.roman.model.removeFromParent();
+      this.root.add(this.rig.model);
+      this.roman.unequip();
+      this.configureActions(this.rig);
+      this.play('bleat',.55);
+    }
+  }
+
   private rig: Rig | null = null;
   private variantValue: GoatVariant;
   private tierValue: GoatTier = 'BILLY';
@@ -242,6 +284,10 @@ export class GoatCharacter {
     this.legacy.play(selected, seconds);
     this.override = { action: selected, remaining: seconds };
     const clip = clipForAction(action);
+    if (this.isRoman && seconds>0 && (clip==='Headbutt'||clip==='Bleat')) {
+      this.roman!.play(clip==='Headbutt'?'Barge':'Hiccup',seconds);
+      return;
+    }
     if (this.rig && seconds > 0 && (clip === 'Jump' ||
       clip === 'Headbutt' || clip === 'Bleat')) {
       this.startShot(this.rig, clip, seconds);
@@ -265,21 +311,27 @@ export class GoatCharacter {
   /** A single bone cannot reproduce the blended fleece surface in a tucked jump.
    * Sample the skinned contact patches after the locomotion and leg poses settle. */
   fitWearables(pack: THREE.Object3D | undefined, collar: THREE.Object3D | undefined): void {
+    if (this.isRoman) return;
     const rig=this.rig, fleece=rig?.fleece;
     if (!rig || !fleece || (!pack && !collar)) return;
     // SkinnedMesh.updateMatrixWorld also refreshes the inverse bind transform.
     rig.model.updateMatrixWorld(true);
     const [left,right,front,rear,centre]=this.contactPoints;
     if (pack){
-      this.sampleContacts(fleece,this.mounts.back,SADDLE_CONTACTS[this.variantValue]);
+      const aft=this.variantValue==='hero' && HIGH_CARGO.has(pack.name);
+      const low=this.variantValue==='hero' && SHORT_CARGO.has(pack.name);
+      // A coat spans the entire spine. Measure its longitudinal axis from
+      // withers to rump, so the hem follows the hips through a tucked gallop.
+      const coat=this.variantValue==='hero' && COSTUMES.has(pack.name);
+      this.sampleContacts(fleece,this.mounts.back,coat?COAT_CONTACTS:aft||low?RUMP_CONTACTS:SADDLE_CONTACTS[this.variantValue]);
       right.sub(left).normalize();
       rear.sub(front).normalize();
       const up=left.crossVectors(rear,right).normalize();
       rear.crossVectors(right,up);
       pack.quaternion.setFromRotationMatrix(this.contactBasis.makeBasis(right,up,rear));
       pack.position.copy(centre);
-      pack.translateZ(-.145);
-      pack.translateY(.026);
+      pack.translateZ(aft?-.014:low?-.105:-.145);
+      pack.translateY(aft?.008:low?.006:coat?.052:.026);
     }
     if (collar){
       this.sampleContacts(fleece,this.mounts.neck,COLLAR_CONTACTS[this.variantValue]);
@@ -292,9 +344,16 @@ export class GoatCharacter {
       if(collar.name==='lamp-charm'){
         collar.translateY(-.088*collar.scale.y);
         collar.translateZ(.125*collar.scale.z);
+        if(this.variantValue==='hero'){
+          collar.translateX(.089);
+          collar.translateY(-.091);
+          collar.translateZ(-.045);
+          collar.rotateX(.24);
+        }
       }else{
         collar.translateY(.075*collar.scale.y);
         collar.translateZ(.145*collar.scale.z);
+
       }
     }
   }
@@ -308,6 +367,7 @@ export class GoatCharacter {
 
   /** World position for the rig's idle contact marks. The fallback uses Rapier legs. */
   idleSolePosition(index: number, out: THREE.Vector3): boolean {
+    if (this.isRoman) return this.roman!.sole(index,out);
     const sole = IDLE_SOLES[this.variantValue][index];
     if (!this.idleSolesGrounded || !this.rig || !sole) return false;
     out.set(sole[0], 0, sole[1]).applyMatrix4(this.rig.model.matrixWorld);
@@ -342,6 +402,12 @@ export class GoatCharacter {
       grounded: goat.locomotion.grounded,
     }) : this.previewAction;
 
+    if (goat && this.isRoman) {
+      this.actionValue = this.override?.action ?? selected;
+      this.tickOverride(frameDt);
+      this.roman!.update(goat,frameDt,interpolation,this.mounts,this.piloting);
+      return sampleMotion(this.actionValue,this.clock);
+    }
     if (goat) {
       // Carry locomotion, jumps and flops with the interpolated torso. For
       // idle, the support plane below supplies the render rig's foot frame.
@@ -535,7 +601,10 @@ export class GoatCharacter {
       const modelRotation = model.getWorldQuaternion(new THREE.Quaternion());
       const boneRotation = new THREE.Quaternion();
       for (const name of MOUNT_NAMES) {
-        const bone = findMountBone(skeleton, name, model);
+        // The closest joint to the hero's brow is the end of the jaw
+        // chain. The skull follows joint_30 even when the muzzle opens.
+        const bone = name==='head' && this.variantValue==='hero'
+          ? fleece?.skeleton.getBoneByName('joint_30') : findMountBone(skeleton, name, model);
         if (!bone) throw new Error('No bones available for ' + name + ' mount');
         const p = ANCHOR_POINTS[name];
         const at = model.localToWorld(new THREE.Vector3(p[0], p[1], p[2]));
@@ -623,6 +692,8 @@ export class GoatCharacter {
   private clearRig(): void {
     if (!this.rig) return;
     const rig = this.rig;
+    this.roman?.unequip();
+    this.roman?.model.removeFromParent();
     this.restoreMounts();
     rig.mixer.stopAllAction();
     rig.mixer.uncacheRoot(rig.skeleton);
@@ -639,6 +710,8 @@ export class GoatCharacter {
     if (this.disposed) return;
     this.disposed = true;
     this.generation++;
+    this.roman?.dispose();
+    this.roman=undefined;
     this.clearRig();
     // The GLB template owns shared textures/materials/geometries. Do not
     // dispose them per instance; other SkeletonUtils clones may use them.
