@@ -135,29 +135,59 @@ function turbine(shop: Coachwork, centre: Point, radius: number, length: number)
 
 function starfall(shop: Coachwork) {
   const { p, far } = shop;
-  shop.box([0, 0.235, 1.31], [1.77, 0.11, 0.53], p.dark, 0.09);
-  shop.box([0, 0.302, 1.50], [1.63, 0.045, 0.07], p.light, 0.025);
-  shop.box([0, 0.69, 0.98], [0.16, 0.025, 0.58], p.metal, 0.013);
-  for (const side of [-1, 1]) {
-    shop.box([side * 0.733, 0.35, -0.02], [0.19, 0.18, 2.34], p.paint, 0.07);
-    shop.box([side * 0.82, 0.285, -0.02], [0.034, 0.036, 2.04], p.light, 0.013);
-    for (const z of [-0.66, 0.66]) {
-      shop.ring([side * 0.661, 0.31, z], 0.375, 0.07, p.paint, [0, Math.PI / 2, 0], Math.PI);
-      if (!far) shop.ring([side * 0.66, 0.30, z], 0.225, 0.014, p.metal, [0, Math.PI / 2, 0]);
+  // Sweep the splitter, wing and diffuser from closed airfoil sections.
+  // A shallow dihedral lifts the wing tips while the splitter wraps the nose.
+  function foil(z:number,y:number,width:number,chord:number,sweep:number,lift:number,paint:Finish){
+    const section=[[-.5,0],[-.37,.021],[.12,.037],[.424,.027],[.5,.004],[.438,-.016],[.112,-.024],[-.5,0]] as const;
+    const positions:number[]=[],indices:number[]=[],n=far?6:20;
+    for(let i=0;i<=n;i++){
+      const u=2*i/n-1, blend=u*u;
+      for(const [j,[v,h]] of section.entries()){
+        const b=positions.length/3, a=b-section.length;
+        positions.push(u*width,y+h+lift*blend-.041*v,z+sweep*blend+chord*v*(1-.26*blend));
+        if(i&&j)indices.push(a-1,a,b-1,b-1,a,b);
+      }
     }
+    for(const end of [0,n]){
+      const start=end*section.length;
+      for(let j=1;j<section.length-2;j++){
+        const a=start+j;
+        if(end)indices.push(start,a,a+1);
+        else indices.push(start,a+1,a);
+      }
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    g.setIndex(indices);g.computeVertexNormals();
+    shop.piece(g,paint);
+  }
+  foil(1.271,.231,.871,.574,-.219,.052,p.dark);
+  shop.sweep([[-.839,.272,1.278],[-.617,.244,1.423],[0,.209,1.552],
+    [.617,.244,1.423],[.839,.272,1.278]],.015,p.light);
+  shop.sweep([[0,.739,.633],[0,.697,.881],[0,.593,1.144]],.013,p.metal);
+  for (const side of [-1, 1]) {
+    shop.sweep([[side*.665,.272,-.36],[side*.739,.251,-.212],[side*.782,.213,.18],
+      [side*.657,.348,.391]],.058,p.paint);
+    shop.beam([side*.78,.19,-.275],[side*.793,.213,.236],.018,p.light);
     shop.sweep([[side * 0.45, 0.62, 1.16], [side * 0.69, 0.76, 1.20],
       [side * 0.75, 1.00, 1.02], [side * 0.61, 1.11, 0.82]], 0.087, p.metal, 0.012);
     shop.beam([side * 0.55, 0.57, -1.05], [side * 0.55, 1.39, -1.20], 0.045, p.dark);
-    shop.box([side * 0.86, 1.42, -1.24], [0.07, 0.29, 0.54], p.paint, 0.025);
+    const tip=new THREE.Shape();
+    tip.moveTo(-.228,-.097);tip.lineTo(.124,-.074);
+    tip.quadraticCurveTo(.258,-.014,.199,.069);
+    tip.lineTo(-.261,.12);tip.closePath();
+    const plate=new THREE.ExtrudeGeometry(tip,{depth:.027,bevelEnabled:false,curveSegments:far?3:7});
+    shop.piece(plate,p.paint,[side*.841-.013,1.482,-1.306],[0,Math.PI/2,0]);
     turbine(shop, [side * 0.48, 0.80, -1.25], 0.275, 0.79);
     if (!far) for (let i = 0; i < 5; i++)
-      shop.box([side * 0.69, 0.67, -0.43 - i * 0.09], [0.16, 0.023, 0.035], p.dark, 0.009, [0, 0, side * 0.2]);
+      shop.box([side * 0.681, 0.692, -0.43 - i * 0.09], [0.097, 0.023, 0.035], p.dark, 0.009, [0, 0, side * 0.2]);
   }
-  shop.box([0, 1.39, -1.25], [1.79, 0.10, 0.42], p.paint, 0.05, [-0.07, 0, 0]);
-  shop.box([0, 1.45, -1.10], [1.63, 0.026, 0.055], p.metal, 0.013);
-  shop.box([0, 0.28, -1.47], [1.4, 0.16, 0.36], p.dark, 0.025);
+  foil(-1.221,1.39,.855,.434,-.077,.087,p.paint);
+  shop.sweep([[-.839,1.497,-1.224],[-.44,1.437,-1.132],[0,1.417,-1.1],
+    [.44,1.437,-1.132],[.839,1.497,-1.224]],.012,p.metal);
+  foil(-1.398,.273,.702,.577,.124,.063,p.dark);
   for (const x of [-0.5, -0.25, 0, 0.25, 0.5])
-    shop.box([x, 0.23, -1.53], [0.035, 0.19, 0.46], p.dark, 0.012);
+    shop.box([x, .238, -1.478+.226*x*x], [.023,.151,.394], p.dark,.009,[-.147,0,0]);
 }
 
 function monsterWheel(parent: THREE.Object3D, p: Palette, x: number, z: number, axle: string, far: boolean) {
@@ -363,9 +393,10 @@ function speaker(shop: Coachwork, x: number, y: number, z: number, radius: numbe
 
 function bass(shop: Coachwork) {
   const { p, far } = shop;
-  shop.box([0, 0.40, -0.11], [1.65, 0.14, 3.33], p.dark, 0.05);
+  shop.box([0, 0.235, 0.191], [1.53, 0.113, .816], p.dark, .047);
   for (const side of [-1, 1]) {
-    shop.box([side * 0.80, 0.49, -0.13], [0.065, 0.042, 3.05], p.light, 0.018);
+    shop.sweep([[side*.612,.46,-.254],[side*.763,.252,-.094],[side*.763,.252,.48],
+      [side*.611,.467,.652]],.027,p.light);
     shop.box([side * 0.48, 1.77, -1.42], [0.67, 1.50, 0.36], p.dark, 0.065);
     shop.box([side * 0.48, 2.52, -1.42], [0.69, 0.08, 0.38], p.secondary, 0.03);
     for (const y of [1.31, 1.86, 2.28]) speaker(shop, side * 0.48, y, -1.617, y > 2 ? 0.15 : 0.235);
@@ -409,18 +440,14 @@ function royal(shop: Coachwork) {
   const { p, far } = shop;
   const water = new THREE.MeshStandardMaterial({ color: 0x57c9d5, roughness: 0.24, metalness: 0.12 });
   water.name = 'specialty-spa-water';
-  shop.box([0, 0.43, -0.03], [1.60, 0.16, 3.35], p.paint, 0.055);
+  shop.box([0, 0.313, -0.03], [1.42, 0.16, 1.01], p.paint, 0.055);
   for (const side of [-1, 1]) {
-    shop.box([side * 0.80, 0.51, -0.04], [0.045, 0.042, 3.12], p.metal, 0.016);
+    shop.box([side * 0.736, 0.381, 0], [0.034, 0.026, .939], p.metal, 0.012);
     shop.box([side * 0.71, 0.73, -1.14], [0.13, 0.21, 0.80], p.paint, 0.05, [-0.18, 0, 0]);
     shop.box([side * 0.72, 0.84, -1.16], [0.054, 0.045, 0.77], p.metal, 0.021, [-0.18, 0, 0]);
-    shop.box([side * 0.81, 0.37, -0.03], [0.15, 0.075, 1.86], p.dark, 0.028);
-    for (const z of [-0.9, 0.9]) {
-      shop.ring([side * 0.63, 0.30, z], 0.276, 0.018, p.ivory, [0, Math.PI / 2, 0]);
-      if (!far) shop.cylinder([side * 0.628, 0.30, z], 0.17, 0.035, p.metal, [0, 0, Math.PI / 2]);
-    }
-    shop.sweep([[side * 0.55, 0.42, 0.8], [side * 0.79, 0.49, 0.50],
-      [side * 0.79, 0.50, -1.05], [side * 0.76, 0.57, -1.57]], 0.041, p.metal);
+    shop.box([side * .713, .241, 0], [.179,.087,1.028], p.dark, .031);
+    shop.sweep([[side*.727,.375,.557],[side*.782,.228,.417],
+      [side*.782,.228,-.417],[side*.727,.375,-.557]],.021,p.metal);
   }
   shop.box([0, 0.64, 1.63], [0.72, 0.47, 0.12], p.metal, 0.045);
   shop.box([0, 0.64, 1.704], [0.56, 0.35, 0.024], p.dark, 0.018);
@@ -479,7 +506,9 @@ function sundae(shop: Coachwork) {
   waffle.name = 'specialty-waffle';
   const mint = new THREE.MeshStandardMaterial({ color: 0x8ad8c5, roughness: 0.74 });
   mint.name = 'specialty-mint-ice-cream';
-  shop.box([0, 0.43, -0.13], [1.57, 0.17, 2.71], p.secondary, 0.055);
+  shop.box([0, .286, 0], [1.474,.14,.765], p.secondary, .058);
+  for (const side of [-1,1]) for (const z of [-.76,.76])
+    shop.ring([side*.599,.3,z],.361,.036,p.secondary,[0,Math.PI/2,0],Math.PI);
   shop.box([0, 1.39, -0.37], [1.54, 0.10, 1.75], p.ivory, 0.055);
   for (const side of [-1, 1]) {
     shop.box([side * 0.78, 0.69, -0.47], [0.06, 0.055, 1.61], p.metal, 0.022);

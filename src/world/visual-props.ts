@@ -1,3 +1,5 @@
+import { districtTrim } from './district-trim';
+import { shadeRelief } from './painted-relief';
 import * as THREE from 'three';
 import { winterSurface } from './winter-surfaces';
 import { LANTERN_HEIGHT } from './lantern';
@@ -61,6 +63,11 @@ BUILDING_RAMP.magFilter = THREE.NearestFilter;
 BUILDING_RAMP.minFilter = THREE.NearestFilter;
 BUILDING_RAMP.generateMipmaps = false;
 BUILDING_RAMP.needsUpdate = true;
+
+function buildingRelief(kind: PropKind) {
+  return authoredKioskKinds.has(kind) ||
+    /^(lighthouse|lookout|house|barn|tower|water-tower|shop|silo|windmill|cottage|booth|control-house|concrete-column|concrete-slab|yard-scaffold|crane-cab)$/.test(kind);
+}
 
 const authoredKioskKinds = new Set<PropKind>([
   'kiosk-icecream', 'kiosk-popcorn', 'kiosk-games',
@@ -254,6 +261,8 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
     let geometry = geometries.get(kind);
     if (!geometry) {
       geometry = kitPreview(kind, entries[0]!.size);
+      if (island) geometry=districtTrim(kind,geometry);
+      if (island && buildingRelief(kind)) shadeRelief(geometry);
       if (island && kind === 'log-bridge' && entries.length === 1)
         geometry = appendPinesLogEntries(geometry, island, entries[0]!);
       // A small local embed also seats the kit trees while the GLBs
@@ -451,9 +460,12 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
         const path = PROP_LIBRARY_MODELS[job.kind];
         let pending = cache.get(path);
         if (!pending) {
-          pending = loadLibraryPropGeometry(job.kind, loader).then(geometry =>
-            island && job.kind === 'log-bridge' && job.entries.length === 1
-              ? appendPinesLogEntries(geometry, island, job.entries[0]!) : geometry);
+          pending = loadLibraryPropGeometry(job.kind, loader).then(geometry => {
+            if (island) geometry=districtTrim(job.kind,geometry);
+            if (island && buildingRelief(job.kind)) shadeRelief(geometry);
+            return island && job.kind === 'log-bridge' && job.entries.length === 1
+              ? appendPinesLogEntries(geometry, island, job.entries[0]!) : geometry;
+          });
           cache.set(path, pending);
         }
         try {

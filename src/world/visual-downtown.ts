@@ -267,7 +267,7 @@ export function makeDowntownPlacements(island: IslandData): DowntownPlacement[] 
     if (model) plan.push({
       model, source, position, size: source.size,
       yaw: source.kind === 'bench' ? yaw + Math.PI : yaw,
-      ...(shop ? { storefront: shop.title, upperPaint: shop.paint } : {}),
+      ...(shop ? { storefront: shop.title, storefrontSize: DOWNTOWN_BUILDING_SIZES[shop.model], upperPaint: shop.paint } : {}),
       ...(source === recordLot ? { upperPaint: [0x3a5358, 0xc89674] as const } : {}),
     });
   }
@@ -482,11 +482,11 @@ export function buildDowntownVisuals(
         const ranges: BakedPlacement<DowntownModel>[] = [];
         const geometry = bakeLibraryGeometry(staticPlan, models,
           (placement, start, count) => ranges.push({ placement, start, count }),
-          DOWNTOWN_MODELS);
+          DOWNTOWN_MODELS, true);
         if (!geometry && !lanterns && !facades.size) return;
         if (geometry) {
           const lod = await createDistrictLod(island, geometry, ranges, group,
-            'downtown-library-batched', winter);
+            'downtown-library-batched', winter, night);
           if (disposed) { lod.dispose(); return; }
           districtLod = lod;
         }

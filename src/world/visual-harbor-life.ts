@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { boardwalkBerths } from './boardwalk';
+import { finishVehicleKit } from './vehicle-kit';
 import { kitShape } from './kit-preview';
 import { gridSample } from './terrain';
 import type { IslandData, Vec2 } from './types';
@@ -107,7 +108,7 @@ export function buildHarborLife(island: IslandData) {
   const boats = harborPassages(island).map((route, i) => {
     let geometry = boatGeometries.get(route.model);
     if (!geometry) {
-      geometry = kitShape(route.model);
+      geometry = finishVehicleKit(route.model, kitShape(route.model));
       boatGeometries.set(route.model, geometry);
     }
     const boat = new THREE.Mesh(geometry, boatMaterial);

@@ -19,8 +19,12 @@ export function downtownFinish(mesh: string, material: string, brick = false): n
   return 0;
 }
 
-export type PropFinish = 'concrete' | 'metal' | 'timber' | 'corrugated';
+export type PropFinish = 'concrete' | 'metal' | 'timber' | 'corrugated' | 'beacon' | 'canvas' | 'cottage';
 const finishes: Partial<Record<PropKind, PropFinish>> = {
+  lighthouse: 'beacon', lookout: 'timber', 'water-tower': 'timber', tower: 'timber',
+  'kiosk-games': 'canvas', 'kiosk-prizes': 'canvas', 'kiosk-candy': 'canvas',
+  'kiosk-popcorn': 'canvas', 'kiosk-icecream': 'canvas', booth: 'canvas',
+  cottage: 'cottage', house: 'cottage', barn: 'timber', 'control-house': 'concrete',
   'concrete-slab': 'concrete', 'concrete-column': 'concrete',
   'site-barrier': 'concrete', 'dam-wall': 'concrete', 'pipe-stack': 'concrete',
   container: 'corrugated', 'ac-unit': 'metal', crane: 'metal',
@@ -31,7 +35,7 @@ const finishes: Partial<Record<PropKind, PropFinish>> = {
 };
 export function propFinish(kind: PropKind): PropFinish | undefined { return finishes[kind]; }
 
-const ids: Record<PropFinish, number> = { concrete: 1, metal: 2, timber: 3, corrugated: 4 };
+const ids: Record<PropFinish, number> = { concrete: 1, metal: 2, timber: 3, corrugated: 4, beacon: 5, canvas: 6, cottage: 7 };
 
 /**
  * Local-metre material finish on the existing batched prop geometry. Uses
@@ -39,7 +43,7 @@ const ids: Record<PropFinish, number> = { concrete: 1, metal: 2, timber: 3, corr
  * underneath, and fades line/grain detail before it aliases at a distance.
  * No additional geometry, maps, draw calls or time-dependent shader inputs.
  */
-export function paintPropFinish(material: THREE.MeshToonMaterial, finish: PropFinish, scale: number): void {
+export function paintPropFinish(material: THREE.MeshToonMaterial | THREE.MeshStandardMaterial, finish: PropFinish, scale: number): void {
   const previous = material.onBeforeCompile, previousKey = material.customProgramCacheKey();
   material.customProgramCacheKey = () => previousKey + ':lived-in-prop-' + finish;
   material.onBeforeCompile = function(shader, renderer) {
@@ -51,7 +55,7 @@ uniform float uFinishScale;
 varying vec3 vFinishMetres;
 varying vec3 vFinishNormal;
 varying float vFinishPhase;`).replace('#include <begin_vertex>', `#include <begin_vertex>
-vec3 finishSize = vec3(1.0);
+vec3 finishSize = vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));
 vFinishPhase = 0.0;
 #ifdef USE_INSTANCING
   finishSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
@@ -96,6 +100,25 @@ if (uFinishKind < 1.5) {
   float grain = finishGrain(fm.x * 44.0 + 0.7 * sin(fm.z * 0.9 + fm.y * 2.7 + vFinishPhase));
   float end = finishGrain(fm.y * 19.1 + fm.z * 28.3);
   diffuseColor.rgb *= (0.92 + broad * 0.13 + grain * 0.045 + end * 0.018);
+} else if (uFinishKind > 4.5 && uFinishKind < 5.5) {
+  // Curved, limewashed masonry. Follow the circumference across the UV seam.
+  float row = fm.y/.44;
+  float arc = atan(fm.x,fm.z)*20./6.2831853 + .5*mod(floor(row),2.);
+  float joints = max(finishLine(row,.019),finishLine(arc,.013));
+  float weather = smoothstep(.1,.45,diffuseColor.r);
+  diffuseColor.rgb *= 1. + weather*verticalFace*(.12*(broad-.5)-.22*joints+.035*fine);
+} else if (uFinishKind > 5.5 && uFinishKind < 6.5) {
+  // Canvas hems, stitched selvages and narrow tongue-and-groove counters.
+  float batten = finishLine(across/.215,.027);
+  float edging = finishLine(fm.y/.31,.018);
+  float weave = finishGrain(fm.x*62.)*finishGrain(fm.z*57.);
+  diffuseColor.rgb *= 1.+.09*(broad-.5) + mix(.052*weave-.12*edging,
+    -.17*batten+.04*fine,verticalFace);
+} else if (uFinishKind > 6.5) {
+  float row = fm.y/.31;
+  float tile = max(finishLine(row,.025),finishLine(fm.x/.47+mod(floor(row),2.)*.5,.018));
+  float red = smoothstep(.1,.32,diffuseColor.r-diffuseColor.g);
+  diffuseColor.rgb *= 1.+.055*fine-.26*red*tile-.085*verticalFace*finishLine(row,.019);
 } else {
   // Container faces already have ribbed geometry; the finish follows the
   // existing profiles and adds subtle grime, rather than drawing fake ribs.
@@ -151,9 +174,18 @@ else if (facadeStyle > 3.5) {
     float lum = dot(diffuseColor.rgb, vec3(0.21, 0.72, 0.07));
     float glazing = smoothstep(0.015, 0.13, diffuseColor.b - diffuseColor.r) *
       smoothstep(0.0, 0.07, diffuseColor.b - diffuseColor.g);
-    float paint = smoothstep(0.14, 0.33, lum) * (1.0 - glazing);
+    float paint = smoothstep(0.045, 0.14, lum) * (1.0 - .45*glazing);
     float surface = wall * paint;
     diffuseColor.rgb *= 1.0 + surface * (0.07 * (wash - 0.5) - 0.10 * nearGround + grain * 0.018);
+    // The shopfronts use a common rhythm of cast stone at street level,
+    // thinner joints above. Give each course a sun edge and a shaded reveal.
+    float block = m.y / .49;
+    float stone = along / 1.26 + .5*mod(floor(block),2.);
+    float ledge = paintedJoint(block,.019);
+    float reveal = paintedJoint(stone,.012);
+    float lip = paintedJoint(block-.062,.016);
+    float courseTone = fract(floor(stone)*.381+floor(block)*.618)-.5;
+    diffuseColor.rgb *= 1.+surface*nearPaint*(.07*courseTone-.14*ledge-.085*reveal+.09*lip);
     if (facadeStyle > 10.5) {
       // The brick-building atlas lacks separate material slots on some
       // imported faces: apply running bond to its warm wall paint only.

@@ -97,7 +97,7 @@ export async function createDistrictLod<Model extends string>(
   placements: readonly BakedPlacement<Model>[],
   group: THREE.Group,
   meshName: string,
-  winter?: { value: number },
+  winter?: { value: number }, night?: { value: number },
 ): Promise<DistrictLod> {
   const cells = new Map<string, Cell<Model>>();
   // Art rule (docs/art/qa/hoofington-qa-1.md, pass 2): buildings are never
@@ -131,7 +131,7 @@ export async function createDistrictLod<Model extends string>(
     if (silhouetteModels.has(p.model)) cell.keepSilhouette = true;
   }
 
-  const attributes = ['position', 'color', 'normal', 'hoofingtonFacade'].flatMap(name => {
+  const attributes = ['position', 'color', 'normal', 'hoofingtonFacade', 'windowGlass'].flatMap(name => {
     const attribute = baked.getAttribute(name);
     return attribute ? [{ name, itemSize: attribute.itemSize, values: attribute.array as Float32Array }] : [];
   });
@@ -155,7 +155,7 @@ export async function createDistrictLod<Model extends string>(
     const cell = ordered[i]!;
     const high = new THREE.BufferGeometry();
     for (const { name, values, itemSize } of attributes) {
-      if (cell.small && name === 'hoofingtonFacade') continue;
+      if (cell.small && (name === 'hoofingtonFacade' || name === 'windowGlass')) continue;
       const buffer = new Float32Array(cell.vertices * itemSize);
       let offset = 0;
       for (const range of cell.ranges) {
@@ -193,7 +193,7 @@ export async function createDistrictLod<Model extends string>(
       gradientMap: cell.small ? TOON_RAMP : BUILDING_RAMP, side: THREE.DoubleSide,
       shadowSide: THREE.BackSide,
     });
-    if (high.hasAttribute('hoofingtonFacade')) paintHoofingtonFacades(material, island.size / 600);
+    if (high.hasAttribute('hoofingtonFacade')) paintHoofingtonFacades(material, island.size / 600, night);
     if (winter) winterSurface(material, winter, 'scenery');
     const mesh = new THREE.Mesh(high, material);
     mesh.name = i === 0 ? meshName : meshName + '-cell-' + i;

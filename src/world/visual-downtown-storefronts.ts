@@ -4,6 +4,7 @@ import { matchesStorefront } from './visual-hoofington';
 import type { DowntownPlacement } from './visual-downtown';
 
 import { BAKERY_NAME, bakeryBlade, paintBakeryMarquee } from './bakery-sign';
+import { shopEmblems } from './shop-emblems';
 import { buildUpstairsRooms } from './downtown-upstairs';
 
 type Lettering = readonly [paper: string, ink: string, face: string];
@@ -84,6 +85,8 @@ function buildSigns(group: THREE.Group, placements: readonly DowntownPlacement[]
     panels.push({ title, bounds, world });
   }
   if (!panels.length) return null;
+  const badges = shopEmblems(panels);
+  if (badges) group.add(badges);
   const canvas = document.createElement('canvas');
   canvas.width = TILE_W * COLUMNS;
   canvas.height = TILE_H * Math.ceil(panels.length / COLUMNS);
