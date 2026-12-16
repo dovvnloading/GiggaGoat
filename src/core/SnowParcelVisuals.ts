@@ -36,6 +36,23 @@ export function parcelModel(wrap: number, special: boolean) {
   return { base: base.merged('snow-parcel'), lid: lid.merged('snow-parcel-lid').translate(0,-h,0), h };
 }
 
+// Match the wrapping, crossed sash, seal and bow at a distance. The loose lid
+// and embroidery return together as soon as the player approaches.
+function wrappedSilhouette(wrap: number, special: boolean, h: number) {
+  const k = kit(), [paper, silk] = wraps[wrap]!, w = special ? 1.26 : 1.1;
+  k.box(0,h*.45,0,w,h*.9,w,paper);
+  k.box(0,h*.94,0,w*1.06,h*.18,w*1.06,paper);
+  for (const side of [-1,1]) {
+    k.box(0,h*.52,side*w*.533,w*.16,h*1.04,.015,silk);
+    k.box(side*w*.533,h*.52,0,.015,h*1.04,w*.16,silk);
+    k.add(new T.OctahedronGeometry(.235).scale(1.16,.62,.68).rotateZ(side*.42),silk,side*.215,h*1.15,0,.2);
+    k.add(new T.OctahedronGeometry(.18).scale(1,1,.25),special ? mint : gold,0,h*.43,side*w*.545,.45);
+  }
+  k.box(0,h*1.035,0,w*.16,.018,w*1.065,silk);
+  k.box(0,h*1.035,0,w*1.065,.018,w*.16,silk);
+  return k.merged('wrapped-silhouette');
+}
+
 function coin() {
   const k = kit();
   k.add(new T.CylinderGeometry(.148,.148,.046,24).rotateX(Math.PI/2),0xe78a13,0,0,0,.5);
@@ -46,7 +63,7 @@ function coin() {
   return k.merged('cud-coin');
 }
 
-type Box = { root: T.Group; lid: T.Mesh; base: T.Mesh; h: number; opened?: ParcelCue };
+type Box = { root: T.Group; lid: T.Mesh; base: T.Mesh; h: number; near: T.BufferGeometry; far: T.BufferGeometry; opened?: ParcelCue };
 const palettes = [0xed3354, gold, 0x31cc94, ice, 0xf56eba, mint];
 const sparkle = () => {
   const k = kit();
@@ -60,7 +77,7 @@ export class SnowParcelVisuals {
   private readonly glow = { value: .38 };
   private readonly paint = paintedMaterial(this.clock, this.glow);
   private readonly boxes = new Map<string, Box>();
-  private readonly models = new Map<string, ReturnType<typeof parcelModel>>();
+  private readonly models = new Map<string, ReturnType<typeof parcelModel> & { far: T.BufferGeometry }>();
   private readonly flakes = new T.InstancedMesh(snowflakeGeometry(.106), this.paint, 128);
   private readonly coins = new T.InstancedMesh(coin(), this.paint, 96);
   private readonly stars = new T.InstancedMesh(sparkle(), this.paint, 320);
@@ -91,15 +108,23 @@ export class SnowParcelVisuals {
       if (this.festival.event.hasOpened(site.id)) continue;
       const key = site.wrap + (site.odds ? '-embroidered' : '');
       let shape = this.models.get(key);
-      if (!shape) this.models.set(key, shape = parcelModel(site.wrap, !!site.odds));
+      if (!shape) {
+        const detailed = parcelModel(site.wrap, !!site.odds);
+        shape = { ...detailed, far: wrappedSilhouette(site.wrap, !!site.odds, detailed.h) };
+        this.models.set(key, shape);
+      }
       const root = new T.Group(), base = new T.Mesh(shape.base,this.paint), lid = new T.Mesh(shape.lid,this.paint);
       root.name = 'hidden-present-' + site.id;
       root.position.copy(site.position); root.rotation.y = site.yaw; root.scale.setScalar(this.scale);
-      base.castShadow = lid.castShadow = true; base.receiveShadow = true;
+      base.receiveShadow = true;
+      const shadow = new T.Mesh(shape.far,this.paint);
+      shadow.layers.set(1);
+      shadow.castShadow = true;
+      base.add(shadow);
       lid.position.y = shape.h;
       root.add(base,lid);
       this.root.add(root);
-      this.boxes.set(site.id, {root, base, lid, h:shape.h});
+      this.boxes.set(site.id, {root, base, lid, h:shape.h, near:shape.base, far:shape.far});
     }
     this.built = true;
   }
@@ -200,6 +225,8 @@ export class SnowParcelVisuals {
       const {x,y,z} = root.position;
       const dist = Math.hypot(camera.x-x,camera.y-y,camera.z-z)/this.scale;
       root.visible = active && dist < 92;
+      lid.visible = !!opened || dist < 24;
+      base.geometry = lid.visible ? box.near : box.far;
       if (opened) {
         const t = time-opened.time;
         if (t>=2 || !active) {
@@ -233,7 +260,7 @@ export class SnowParcelVisuals {
   dispose() {
     this.festival.parcelListeners.delete(this.open);
     this.clearPal();
-    for (const model of this.models.values()) { model.base.dispose(); model.lid.dispose(); }
+    for (const model of this.models.values()) { model.base.dispose(); model.lid.dispose(); model.far.dispose(); }
     for (const m of [this.flakes,this.coins,this.stars,this.foil]) { m.geometry.dispose(); m.dispose(); }
     this.foil.material.dispose(); this.paint.dispose(); this.root.clear(); this.root.removeFromParent();
   }
