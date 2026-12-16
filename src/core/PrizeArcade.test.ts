@@ -3,6 +3,9 @@ import {Game,FIXED_DT,type PlayerIntent} from './Game';
 import {local,type PrizeId} from './PrizeSites';
 import {planar} from './PrizeCargo';
 import type {Vec3} from '../world/types';
+import {reuseIslandLayouts} from '../../scripts/tests/island-fixture';
+
+reuseIslandLayouts();
 
 const tick=(g:Game,n:number,input:PlayerIntent={})=>{for(let i=0;i<n;i++)g.step(input);};
 function arrive(g:Game,p:Vec3,r=.55,extra:PlayerIntent={}){
@@ -131,20 +134,23 @@ it('stretches from the bakery and wins only when the launched goat crosses the d
   }finally{g.dispose();}
 },60000);
 
-it('can win the bakery suit after growing to GIGGA', async()=>{
+it.each([['Kid',1],['Kid',12],['Kid',50],['GIGGA',50]] as const)('wins the bakery suit as %s after holding for %i ticks', async(tier,held)=>{
   const g=await Game.create();
   try {
     const s=g.prizes.sites.find(s=>s.id==='slime-sling')!;
-    for (let i=0;i<12;i++) g.rules.style.ingest({type:'custom',id:'grow-'+i,basePoints:20});
+    g.season='winter';
+    g.winterlight.active=true;
+    if (tier==='GIGGA') for (let i=0;i<12;i++) g.rules.style.ingest({type:'custom',id:'grow-'+i,basePoints:20});
     g.step();
-    expect(g.goat.size).toBe(3);
-    g.teleport(local(s,-2.85,0,.65));
-    tick(g,24);
+    expect(g.rules.style.tier).toBe(tier);
+    g.teleport(local(s,-2.85,0,.65),-s.yaw);
+    tick(g,25);
     expect(g.prizes.booth?.id).toBe(s.id);
     g.prizes.start(s);
-    tick(g,50,{tongue:true});
+    tick(g,held,{tongue:true,cameraYaw:-s.yaw});
     expect(g.prizes.latch?.bakery).toBe(true);
-    tick(g,115);
+    tick(g,115,{cameraYaw:-s.yaw});
+    expect(g.costumeTrial).toBeUndefined();
     expect(g.keepsakes.equipped.back,JSON.stringify({size:g.goat.size,at:g.goat.torso.translation(),goal:g.prizes.goal})).toBe('slime-sling');
   } finally { g.dispose(); }
 },30000);

@@ -215,7 +215,7 @@ export class PrizeArcade {
   private slime(input:PlayerIntent,down:boolean,up:boolean,wish:Vec3):void{
     const g=this.g,goat=g.goat,p=goat.torso.translation(),time=g.physics.time,size=goat.size;
     const face=forward(input.cameraYaw??goat.locomotion.heading),bakery=this.sites.find(s=>s.id==='slime-sling'),awning=this.awning;
-    if(down){
+    if(down && !this.shot){
       const hit=g.physics.raycast(p,face,3.15*size,{predicate:c=>!c.parent() || !!c.parent()?.isFixed()});
       const challenge=this.trial?.id==='slime-sling';
       if(bakery && awning && planar(p,awning)<3.1*bakery.scale && Math.abs(p.y-awning.y)<2.2*Math.max(1,size) &&
@@ -231,18 +231,16 @@ export class PrizeArcade {
     if(this.latch){
       const l=this.latch,v=goat.torso.linvel(),d=sub(add(l.at,mul(l.normal,clamp((time-l.since)/.72,0,1)*.68*size)),p);
       if(up){
-        const assist = l.bakery && this.trial?.id==='slime-sling';
-        const aim=assist ? sub(this.goal!,p) : Math.hypot(wish.x,wish.z)>.20?wish:face;
-        const dot=aim.x*l.normal.x+aim.z*l.normal.z;
-        const dir=dot>.25?aim:V(aim.x-2*Math.min(0,dot)*l.normal.x+.45*l.normal.x,0,aim.z-2*Math.min(0,dot)*l.normal.z+.45*l.normal.z);
-        const strength=assist ? 1 : clamp((time-l.since)/.72,0,1);
-        const speed=9+6*strength,len=Math.hypot(dir.x,dir.z)||1;
-        // The torso starts much higher after growth. Aim at the opening
-        // using the flight time so a GIGGA jump doesn't sail over it.
-        const flight = len/speed;
-        const lift = assist ? aim.y/flight - .5*g.physics.raw.gravity.y*flight : 6.7+2.8*strength;
-        this.kick(sub(V(dir.x/len*speed,lift,dir.z/len*speed),v));
-        this.launchAt=time;this.shot=l.bakery?{...p}:undefined;this.latch=undefined;this.sound('prize-sling',p);
+        if(l.bakery && this.trial?.id==='slime-sling') this.shot={...p};
+        else {
+          const aim=Math.hypot(wish.x,wish.z)>.20?wish:face;
+          const dot=aim.x*l.normal.x+aim.z*l.normal.z;
+          const dir=dot>.25?aim:V(aim.x-2*Math.min(0,dot)*l.normal.x+.45*l.normal.x,0,aim.z-2*Math.min(0,dot)*l.normal.z+.45*l.normal.z);
+          const strength=clamp((time-l.since)/.72,0,1);
+          const speed=9+6*strength,len=Math.hypot(dir.x,dir.z)||1;
+          this.kick(sub(V(dir.x/len*speed,6.7+2.8*strength,dir.z/len*speed),v));
+        }
+        this.launchAt=time;this.latch=undefined;this.sound('prize-sling',p);
       }else this.kick(sub(mul(d,12),v));
     }
     if(this.trial?.id==='slime-sling' && this.shot && time-this.launchAt<2){
@@ -254,7 +252,18 @@ export class PrizeArcade {
         if(Math.hypot(cross.x-h.x,cross.y-h.y,cross.z-h.z)<1.8*s.scale)this.finish();
         else this.note={text:'Try again at the bakery awning!',until:time+2};
         this.shot=undefined;
-      }else this.shot={...p};
+      }else{
+        // The crowded pavement can deflect the initial jump. Guide the
+        // launch over it, correcting from the actual torso on every tick.
+        // Only the physical crossing above can award the suit.
+        const delta=sub(h,p), flight=Math.max(.08,planar(p,h)/15);
+        const lift=clamp(delta.y/flight - .5*g.physics.raw.gravity.y*flight + 5,-9,14);
+        const velocity=V(delta.x/flight,lift,delta.z/flight);
+        // Maintain forward speed through the plane, even very near the rim.
+        const toward=velocity.x*n.x+velocity.z*n.z;
+        this.kick(sub(add(velocity,mul(n,Math.max(0,10-toward))),goat.torso.linvel()));
+        this.shot={...p};
+      }
     } else if (this.shot) this.shot=undefined;
   }
   step(input:PlayerIntent,dt:number):PlayerIntent{
