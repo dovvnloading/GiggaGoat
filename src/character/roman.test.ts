@@ -63,8 +63,11 @@ describe('Roman and his goat form',()=>{
       for(const joint of ['Jaw','ThumbL','IndexTipR','AnkleR','ToeL','ElbowR']){
         expect(skin.skeleton.getBoneByName(joint),joint).toBeTruthy();
       }
-      const shader={fragmentShader:T.ShaderLib.standard.fragmentShader};
+      const shader={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
       (skin.material as T.Material).onBeforeCompile(shader as T.WebGLProgramParametersWithUniforms,{} as T.WebGLRenderer);
+      expect(shader.vertexShader).toContain('romanRest=position;');
+      expect(shader.fragmentShader).toContain('romanFabric(sampledDiffuseColor.rgb)');
+      expect(shader.fragmentShader).toContain('romanFabric(emissiveColor.rgb)');
       for(const map of ['map','emissiveMap','normalMap','metalnessMap','roughnessMap']){
         expect(shader.fragmentShader).toContain('romanAtlas( '+map+',');
       }

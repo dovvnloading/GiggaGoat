@@ -62,7 +62,9 @@ def review(page):
     def check_hud(roman):
         assert page.locator(".gg-stamina .gg-roman-art").is_visible() == roman
         assert page.locator(".gg-stamina .gg-hoof:not(.gg-roman-art)").is_visible() != roman
-        assert page.locator(".gg-meter-stage .gg-goat-art:visible").count() == (0 if roman else 4)
+        assert page.locator(".gg-meter-stage img:visible").count()==4
+        assert page.locator(".gg-meter-stage img").evaluate_all(
+            "images=>images.every(i=>i.src.includes('/player/goat_'))") != roman
     photo("01-goat")
     check_hud(False)
     if page.evaluate("g.season!=='winter'"):
@@ -70,14 +72,46 @@ def review(page):
         page.get_by_role("tab", name="Modes").click()
         page.locator('[data-action="season"]').press("Enter")
     wait("g.season==='winter' && !v.paused && v.winter.root.visible")
-    page.evaluate("""() => {g.teleport({x:65,y:6.97,z:127},0);v.alignCameraForPlay();v.input.yaw=0;
-      for(let i=0;i<45;i++)g.step()}""")
+    # Use an exposed, flat strip away from pavement and static scenery.
+    page.evaluate("""() => {
+      const ground=(x,z)=>g.physics.raycast({x,y:150,z},{x:0,y:-1,z:0},200,
+          {predicate:c=>c.handle===g.colliders.terrain.handle})?.point.y;
+      for(let x=74;x<225;x+=6)for(let z=136;z<236;z+=6){
+        const y=ground(x,z);
+        if(!(y>g.island.seaLevel+2))continue;
+        let open=true;
+        for(let d=-3;d<=24 && open;d+=1.5)for(const dx of [-2,0,2]){
+          const p={x:x+dx,z:z-d,y:ground(x+dx,z-d)};
+          if(!(Math.abs(p.y-y)<1.1) || g.snowGoats.paved(p.x,p.z) || !g.snowExposed(p)
+              || g.island.roads.some(r=>r.points.some(t=>Math.hypot(t.x-p.x,t.z-p.z)<r.width+4))){
+            open=false;break;
+          }
+        }
+        if(!open)continue;
+        g.teleport({x,y:y+.05,z},0);v.alignCameraForPlay();v.input.yaw=0;
+        for(let i=0;i<45;i++)g.step();
+        return;
+      }
+      throw Error('No open snow lane');
+    }""")
     page.keyboard.press("h")
     wait("player.isRoman && g.form==='roman' && player.roman.mixer.time>.8")
     photo("02-roman")
     check_hud(True)
     closeup("03-front", 2.86, 1.42, 2.42)
     closeup("04-back", .18, 1.37, 2.62)
+    # Capture the game mix on the remote test page only, after the limiter.
+    page.evaluate("""()=>{
+      const audio=session.audio, stream=audio.context.createMediaStreamDestination();
+      audio.limiter.connect(stream);
+      const recorder=new MediaRecorder(stream.stream,{mimeType:'audio/webm;codecs=opus'});
+      window.sound=new Promise(resolve=>{
+        recorder.ondataavailable=e=>{const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result);reader.readAsDataURL(e.data)};
+      });
+      recorder.start();
+      setTimeout(()=>{recorder.stop();audio.limiter.disconnect(stream)},5500);
+    }""")
     page.keyboard.press("e")
     page.keyboard.down("w")
     try:
@@ -85,14 +119,23 @@ def review(page):
         photo("05-stride")
     finally:
         page.keyboard.up("w")
+    audio=page.evaluate("window.sound")
+    (out/"roman-mix.webm").write_bytes(base64.b64decode(audio.split(",")[1]))
     closeup("06-jacket", -.56, 1.25, 1.65)
-    page.evaluate("v.input.pitch=.83")
+    page.evaluate("v.input.pitch=.52")
+    page.set_viewport_size({"width":1920,"height":1080})
     photo("07-tracks")
+    page.evaluate("g.keepsakes.winLandShark(g.physics.time-10)")
+    wait("player.mounts.back.getObjectByName('land-shark')?.visible")
+    closeup("shark", 2.65, 1.10, 4.45)
+    page.evaluate("g.keepsakes.toggle('land-shark')")
+    wait("!player.mounts.back.getObjectByName('land-shark')")
     page.keyboard.press("h")
     wait("!player.isRoman && g.form==='goat'")
     page.keyboard.down("w")
     try:
         wait("v.winter.root.getObjectByName('split-hoof-trail').count>1")
+        page.keyboard.up("w")
         photo("08-both-trails")
         check_hud(False)
     finally:
@@ -117,7 +160,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome",headless=True,
         args=["--enable-webgl","--ignore-gpu-blocklist","--enable-unsafe-swiftshader"])
     try:
-        page=browser.new_page(viewport={"width":1920,"height":1080})
+        page=browser.new_page(viewport={"width":1280,"height":720})
         try:
             review(page)
         except Exception:

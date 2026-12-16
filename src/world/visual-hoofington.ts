@@ -13,6 +13,10 @@ import { createDistrictLod, skylineGeometry, type BakedPlacement, type DistrictL
 import { WORLD_LOD, simplifiedWorldGeometry } from './lod';
 import { downtownFinish } from './material-detail';
 import { BUILDING_RAMP } from './visual-props';
+import { shopDisplay } from './shop-displays';
+import { villageTrim } from './village-trim';
+import { fitWindowJoinery } from './window-joinery';
+import { shadeRelief } from './painted-relief';
 import { paintHoofingtonFacades } from './surface-paint';
 import { winterSurface } from './winter-surfaces';
 
@@ -70,6 +74,8 @@ export interface HoofPlacement<Model extends string = HoofModel> {
   yaw: number;
   /** Selects the active shop interior when one shell serves multiple addresses. */
   storefront?: string;
+  /** Original metre dimensions for fitting the counter before scaling the whole shop. */
+  storefrontSize?: Vec3;
   /** Wall and trim swatches for a repainted commercial shell. */
   upperPaint?: readonly [wall: number, trim: number];
   /** Optional legacy overrides; Blender-painted Hoofington props never use these. */
@@ -215,6 +221,7 @@ const sampleUv = new THREE.Vector2();
 type FacadeSource = 'house' | 'barn' | 'windmill' | 'silo' | 'downtown' | 'downtown-brick';
 function facadeSource(path: string): FacadeSource | null {
   if (path.startsWith('assets/library/custom/hoofington-houses/')) return 'house';
+  if (path.endsWith('/water-tower-timber.glb')) return 'downtown';
   if (path === HOOFINGTON_MODELS.barn) return 'barn';
   if (path === HOOFINGTON_MODELS.windmill) return 'windmill';
   if (path === HOOFINGTON_MODELS.silo) return 'silo';
@@ -250,6 +257,7 @@ export function bakeLibraryGeometry<Model extends string>(
   markWindowGlass = false,
 ): THREE.BufferGeometry | null {
   const windowGlass: number[] = [];
+  const shells: [number, number, number][] = [];
   const coordinates: number[] = [], colours: number[] = [];
   const pathFor = (model: Model): string => modelPaths?.[model] ??
     HOOFINGTON_MODELS[model as HoofModel] ?? '';
@@ -340,7 +348,9 @@ export function bakeLibraryGeometry<Model extends string>(
           // Both authored building atlases reserve this swatch for window panes.
           if (markWindowGlass) {
             const u = uvs?.getX(idx) ?? 0, v = uvs?.getY(idx) ?? 0;
-            windowGlass.push(Number(material.name.endsWith('_paint') && u > .69 && u < .75 && v > .24 && v < .49));
+            const atlas = material.name.endsWith('_paint') && u > .69 && u < .75 && v > .24 && v < .49;
+            const joinery = /^(?:Paint_709097|Paint_77929b|Paint_91a5a7|glass)$/.test(material.name);
+            windowGlass.push(Number(atlas || joinery));
           }
           vertex.fromBufferAttribute(positions as THREE.BufferAttribute, idx);
           if (mesh instanceof THREE.SkinnedMesh) mesh.applyBoneTransform(idx, vertex);
@@ -445,15 +455,63 @@ export function bakeLibraryGeometry<Model extends string>(
         }
       }
     });
+    if (markWindowGlass && facade && (surface==='house' || surface==='downtown' || surface==='downtown-brick'))
+      fitWindowJoinery(start,coordinates,colours,facade,windowGlass,surface==='house');
+    if (markWindowGlass && facade && surface) {
+      const trim = placement.storefront ? shopDisplay(placement.storefront, placement.storefrontSize ?? placement.size) : villageTrim(placement.model);
+      const sx = authored ? placement.size.x*.096 : span.x*fit.scale.x*.1;
+      const sz = authored ? placement.size.z*.096 : span.z*fit.scale.z*.1;
+      for (let i=0;i<trim.xyz.length;i+=3) {
+        const h = trim.xyz[i+1]!*modelHeight*.1;
+        local.set(trim.xyz[i]!*sx,h-(authored ? modelHeight : placement.size.y)*.5,trim.xyz[i+2]!*sz);
+        local.applyQuaternion(quat);
+        coordinates.push(placement.position.x+local.x,drawY+local.y,placement.position.z+local.z);
+        colours.push(trim.rgb[i]!,trim.rgb[i+1]!,trim.rgb[i+2]!);
+        facade.push(0,0,0,0);
+        windowGlass.push(0);
+      }
+    }
+    if (markWindowGlass && surface) shells.push([start, coordinates.length / 3,
+      placement.position.x * .1351 + placement.position.z * .2837]);
     onPlacement?.(placement, start, coordinates.length / 3 - start);
   }
   if (!coordinates.length) return null;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(coordinates, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-  if (markWindowGlass) geometry.setAttribute('windowGlass', new THREE.Float32BufferAttribute(windowGlass, 1));
+
   if (facade) geometry.setAttribute('hoofingtonFacade', new THREE.Float32BufferAttribute(facade, 4));
   geometry.computeVertexNormals();
+  if (markWindowGlass && facade) {
+    // Each rectangular pane is a pair of triangles sharing a diagonal.
+    // Both halves therefore have the same local bounds, even on a rotated lot.
+    const panes = new Float32Array(coordinates.length);
+    for (const [start, end, address] of shells) {
+      const shell = new THREE.BufferGeometry();
+      for (const name of ['position', 'normal', 'color']) {
+        const array = geometry.getAttribute(name).array.subarray(start * 3, end * 3);
+        shell.setAttribute(name, new THREE.BufferAttribute(array, 3));
+      }
+      shadeRelief(shell);
+      shell.dispose();
+      for (let i = start; i < end; i += 3) {
+        if (!(windowGlass[i] && windowGlass[i+1] && windowGlass[i+2])) continue;
+        const j = i * 4;
+        const a = facade[j]! + facade[j+2]!, b = facade[j+4]! + facade[j+6]!, c = facade[j+8]! + facade[j+10]!;
+        const left = Math.min(a,b,c), width = Math.max(a,b,c) - left;
+        const sill = Math.min(facade[j+1]!, facade[j+5]!, facade[j+9]!);
+        const height = Math.max(facade[j+1]!, facade[j+5]!, facade[j+9]!) - sill;
+        if (width < .01 || height < .01) continue;
+        const seed = 1 + Math.abs(Math.sin((left + width/2)*5.13 + sill*2.97 + address));
+        for (let k = i; k < i+3; k++) {
+          panes[k*3] = (facade[k*4]! + facade[k*4+2]! - left) / width;
+          panes[k*3+1] = (facade[k*4+1]! - sill) / height;
+          panes[k*3+2] = seed;
+        }
+      }
+    }
+    geometry.setAttribute('windowGlass', new THREE.BufferAttribute(panes, 3));
+  }
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -487,33 +545,12 @@ export function instanceStreetFacades<Model extends string>(
   for (const family of families.values()) {
     const first = family[0]!;
     const geometry = bakeLibraryGeometry([{ ...first, position: { x: 0, y: 0, z: 0 }, yaw: 0 }],
-      models, undefined, paths, !!night);
+      models, undefined, paths, true);
     if (!geometry) continue;
     const material = new THREE.MeshToonMaterial({
       vertexColors: true, gradientMap: BUILDING_RAMP, side: THREE.DoubleSide, shadowSide: THREE.BackSide,
     });
-    if (geometry.hasAttribute('hoofingtonFacade')) paintHoofingtonFacades(material, scale);
-    if (night) {
-      const paint = material.onBeforeCompile, cacheKey = material.customProgramCacheKey();
-      material.customProgramCacheKey = () => cacheKey + '-occupied-windows';
-      material.onBeforeCompile = (shader, renderer) => {
-        paint.call(material, shader, renderer);
-        shader.uniforms.uStreetNight = night;
-        shader.vertexShader = 'attribute float windowGlass; varying vec2 vWindow;\n' +
-          shader.vertexShader.replace('#include <begin_vertex>', `
-            #include <begin_vertex>
-            // Use the address, so frustum compaction cannot switch a light on or off.
-            vec2 address=instanceMatrix[3].xz;
-            float tenant=fract(sin(dot(address,vec2(.1351,.2837)))*2135.7);
-            vWindow=vec2(windowGlass,tenant);`);
-        shader.fragmentShader = 'uniform float uStreetNight; varying vec2 vWindow;\n' +
-          shader.fragmentShader.replace('#include <opaque_fragment>', `
-            float on=smoothstep(.08+vWindow.y*.64,.21+vWindow.y*.64,uStreetNight);
-            outgoingLight += step(.99,vWindow.x)*step(.23,vWindow.y)*on*
-              mix(vec3(.36,.16,.06),vec3(.75,.51,.24),vWindow.y);
-            #include <opaque_fragment>`);
-      };
-    }
+    if (geometry.hasAttribute('hoofingtonFacade')) paintHoofingtonFacades(material, scale, night);
     // Roofs and sills take the same winter powder as the batched district; walls stay clear.
     if (winter) winterSurface(material, winter, 'scenery');
     const mesh = new THREE.InstancedMesh(geometry, material, family.length);
@@ -841,10 +878,10 @@ export function buildHoofingtonVisuals(
         const staticPlan = plan.filter(p => p.model !== 'lamp' && models.has(p.model) && !facades.has(p));
         const ranges: BakedPlacement<HoofModel>[] = [];
         const geometry = bakeLibraryGeometry(staticPlan, models,
-          (placement, start, count) => ranges.push({ placement, start, count }));
+          (placement, start, count) => ranges.push({ placement, start, count }), undefined, true);
         if (geometry) {
           const lod = await createDistrictLod(island, geometry, ranges, group,
-            'hoofington-library-batched', winter);
+            'hoofington-library-batched', winter, night);
           if (disposed) { lod.dispose(); return; }
           districtLod = lod;
         }

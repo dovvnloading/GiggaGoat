@@ -1,5 +1,7 @@
+import { shadeRelief } from './painted-relief';
 import { buildCourierWork } from './visual-courier-work';
 import * as THREE from 'three';
+import { formPanels, courierProfile } from './panel-form';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { workshop, paintedFinish, signTexture } from './copper-claw-art';
 import { deliveryRun } from './delivery-run';
@@ -113,9 +115,9 @@ export function buildDeliveryTruck(
     chrome = 0xb4c0af,
     iron = 0x364445;
   const round = (x: number, y: number, z: number, w: number, h: number, d: number, c: number, r = 0.07) =>
-    part(new RoundedBoxGeometry(w, h, d, 2, r), c, x, y, z);
+    part(new RoundedBoxGeometry(w, h, d, 3, r), c, x, y, z);
   const disc = (x: number, y: number, z: number, r: number, d: number, c: number, glow = 0) =>
-    part(new THREE.CylinderGeometry(r, r, d, 16).rotateX(Math.PI / 2), c, x, y, z, glow);
+    part(new THREE.CylinderGeometry(r, r, d, 32).rotateX(Math.PI / 2), c, x, y, z, glow);
   box(0, 0.52, 0, 1.45, 0.24, 4.32, iron);
   // Insulated box body and stainless rubbing rails, with a separate refrigeration unit.
   round(0, 1.53, -0.52, 1.94, 1.82, 2.41, ivory, 0.12);
@@ -155,11 +157,20 @@ export function buildDeliveryTruck(
     round(side * 1.026, 1.54, 1.7, 0.08, 0.17, 0.11, chrome, 0.026);
     round(side * 0.82, 0.78, 1.22, 0.29, 0.29, 1.03, green, 0.115);
     round(side * 0.82, 0.77, -1.21, 0.29, 0.25, 1.0, green, 0.1);
+    beam([side*.31,1.286,1.902],[side*.494,1.467,1.859],.017,.018,iron);
+    beam([side*.262,1.437,1.865],[side*.663,1.49,1.853],.019,.015,iron);
+    part(new THREE.TorusGeometry(.106,.012,8,30),ivory,side*.64,1.078,2.348);
+    disc(side*.764,.685,1.945,.073,.043,chrome);
+    disc(side*.764,.685,1.97,.053,.024,0xffae55,.38);
+    for (const z of [-1.92,-1.34,-.73,-.12,.475]) {
+      part(new THREE.CylinderGeometry(.016,.016,.02,10).rotateZ(Math.PI/2),chrome,side*.988,1.025,z);
+      box(side*.982,.869,z,.018,.058,.137,ivory);
+    }
     disc(side * 0.64, 1.078, 2.276, 0.128, 0.095, chrome);
     disc(side * 0.64, 1.078, 2.333, 0.104, 0.032, 0xf8e6b3, 0.85);
     for (const z of [-1.22, 1.22]) {
       part(
-        new THREE.TorusGeometry(0.37, 0.074, 6, 14, Math.PI).rotateY(Math.PI / 2),
+        new THREE.TorusGeometry(0.37, 0.074, 12, 32, Math.PI).rotateY(Math.PI / 2),
         green,
         side * 0.868,
         0.34,
@@ -177,6 +188,15 @@ export function buildDeliveryTruck(
   box(0, 0.72, 2.337, 0.36, 0.11, 0.018, ivory);
   box(0, 1.22, 1.67, 1.52, 0.12, 0.32, deep);
   box(0, 1.59, 1.837, 0.041, 0.74, 0.05, ivory, -0.22);
+  // A lobster medallion and a pair of amber clearance lamps on the sun visor.
+  for(const side of [-1,1]){
+    disc(.73*side,2.035,1.861,.058,.042,iron);
+    disc(.73*side,2.035,1.893,.041,.025,0xffab3d);
+    round(.114*side,.989,2.358,.093,.091,.041,rust,.019);
+    beam([side*.081,.951,2.351],[side*.112,.982,2.361],.025,.026,rust);
+  }
+  disc(0,.975,2.316,.144,.027,ivory);
+  round(0,.974,2.348,.094,.197,.043,rust,.031);
   // Rear double doors, polished hardware and the driver's seat.
   const cargoDoors = [-1, 1].map((side) => {
     const door = workshop();
@@ -191,13 +211,15 @@ export function buildDeliveryTruck(
   });
   box(-0.39, 1.22, 1.1, 0.43, 0.49, 0.29, deep);
   part(new THREE.TorusGeometry(0.159, 0.024, 6, 16).rotateX(-0.53), iron, -0.39, 1.41, 1.45);
-  detail.add(shop.finish('fish-truck-coachwork', paint));
+  const coachwork = shop.finish('fish-truck-coachwork', paint);
+  shadeRelief(coachwork.geometry);
+  detail.add(coachwork);
   const lettering = signwriting();
   if (lettering) detail.add(lettering);
   // One instanced tyre assembly for all four wheels; the valve and hub bolts rotate with it.
   const wheels = workshop();
   const tyre = (r: number, d: number, c: number, x = 0) =>
-    wheels.part(new THREE.CylinderGeometry(r, r, d, 20).rotateZ(Math.PI / 2), c, x, 0, 0);
+    wheels.part(new THREE.CylinderGeometry(r, r, d, 40).rotateZ(Math.PI / 2), c, x, 0, 0);
   tyre(0.34, 0.22, 0x333737);
   tyre(0.248, 0.233, ivory);
   tyre(0.201, 0.24, deep);
@@ -212,7 +234,12 @@ export function buildDeliveryTruck(
       0.035,
       ivory,
     );
+  for (const side of [-1,1]) {
+    wheels.part(new THREE.TorusGeometry(.286,.009,7,36).rotateY(Math.PI/2),iron,side*.109,0,0);
+    wheels.part(new THREE.TorusGeometry(.245,.009,7,36).rotateY(Math.PI/2),chrome,side*.116,0,0);
+  }
   const hub = wheels.finish('fish-truck-wheel', paint);
+  shadeRelief(hub.geometry);
   const tyres = new THREE.InstancedMesh(hub.geometry, paint, 4);
   tyres.name = 'fish-truck-wheels';
   detail.add(tyres);
@@ -239,6 +266,13 @@ export function buildDeliveryTruck(
   const distant = far.finish('fish-truck-distant', paint);
   root.add(distant);
   distant.visible = false;
+  for (const object of [detail,distant]) object.traverse(node=>{
+    if(!(node instanceof THREE.Mesh)||node===tyres)return;
+    node.updateMatrix();
+    const source=node.geometry;
+    node.geometry=formPanels(source,courierProfile,object===detail?.007:.029,node.matrix);
+    source.dispose();
+  });
   const run = deliveryRun(island),
     matrix = new THREE.Matrix4(),
     steering = new THREE.Matrix4(),

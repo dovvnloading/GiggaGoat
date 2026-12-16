@@ -1,3 +1,6 @@
+import { finishVehicleKit } from './vehicle-kit';
+import { districtTrim } from './district-trim';
+import { shadeRelief } from './painted-relief';
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { skylineGeometry } from './district-lod';
@@ -105,6 +108,11 @@ export function districtSetVisuals(sets: DistrictSet[], gameplaySelectsCasters =
       let geometry = sources.get(piece.model);
       if (!geometry) {
         geometry = isReserveModel(piece.model) ? decodeKitShape(reserveShapes[piece.model]) : kitShape(`district-${piece.model}`);
+        geometry=districtTrim(piece.model,geometry);
+        if (/^(tractor|loader|truck|delivery|canoe|skiff|harvestCart|farmWagon)$/.test(piece.model))
+          geometry = finishVehicleKit(piece.model, geometry);
+        else if (/^(chickenCoop|farm-hen-house|farm-birdhouse|produceStall|drinks|snack|market|shoreOffice|expedition|openTent|sandShelter|mill|pump|town-bus-shelter|fishStand|fair-candyfloss-cart|town-espresso-cart|town-hand-truck|works-hose-cart)$/.test(piece.model))
+          shadeRelief(geometry);
         sources.set(piece.model, geometry);
       }
       return fitPiece(geometry.clone(), piece, anchor, piece.length);

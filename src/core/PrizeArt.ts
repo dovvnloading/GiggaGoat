@@ -8,6 +8,7 @@ export const ink=0x294358,cream=0xffebbe,gold=0xffbd52,coral=0xef755d,mint=0x8de
 /** Bake each toy's painted components into one draw call. */
 export class ToyPaint {
   private pieces:T.BufferGeometry[]=[];
+  constructor(private readonly fine=false) {}
   add(g:T.BufferGeometry,c:number,p:P=[0,0,0],scale:P=[1,1,1],rot:P=[0,0,0]):void{
     g.scale(...scale);g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(...rot)));g.translate(...p);
     const b=g.index?g.toNonIndexed():g;if(b!==g)g.dispose();
@@ -15,13 +16,13 @@ export class ToyPaint {
     for(let i=0;i<n;i++)rgb.toArray(colors,i*3);
     b.setAttribute('color',new T.BufferAttribute(colors,3));this.pieces.push(b);
   }
-  ball(c:number,p:P,s:P,rot:P=[0,0,0]):void{this.add(new T.SphereGeometry(1,16,10),c,p,s,rot);}
-  box(c:number,p:P,s:P,rot:P=[0,0,0]):void{this.add(new RoundedBoxGeometry(...s,1,Math.min(.055,Math.min(...s)*.17)),c,p,[1,1,1],rot);}
-  tube(c:number,p:P,r:number,h:number,r2=r):void{this.add(new T.CylinderGeometry(r,r2,h,18),c,p);}
-  ring(c:number,p:P,r:number,wire:number,rot:P=[half,0,0]):void{this.add(new T.TorusGeometry(r,wire,8,40),c,p,[1,1,1],rot);}
+  ball(c:number,p:P,s:P,rot:P=[0,0,0]):void{this.add(new T.SphereGeometry(1,this.fine?26:16,this.fine?15:10),c,p,s,rot);}
+  box(c:number,p:P,s:P,rot:P=[0,0,0]):void{this.add(new RoundedBoxGeometry(...s,this.fine?2:1,Math.min(this.fine?.084:.055,Math.min(...s)*(this.fine?.21:.17))),c,p,[1,1,1],rot);}
+  tube(c:number,p:P,r:number,h:number,r2=r):void{this.add(new T.CylinderGeometry(r,r2,h,this.fine?36:18),c,p);}
+  ring(c:number,p:P,r:number,wire:number,rot:P=[half,0,0]):void{this.add(new T.TorusGeometry(r,wire,this.fine?11:8,this.fine?56:40),c,p,[1,1,1],rot);}
   rod(c:number,a:P,b:P,r:number):void{
     const p=new T.Vector3(...a),q=new T.Vector3(...b),d=q.clone().sub(p);
-    const g=new T.CylinderGeometry(r,r,d.length(),10);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()));
+    const g=new T.CylinderGeometry(r,r,d.length(),this.fine?16:10);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()));
     this.add(g,c,p.lerp(q,.5).toArray() as P);
   }
   mesh(material:T.Material):T.Mesh{

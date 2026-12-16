@@ -55,7 +55,26 @@ export class RomanRig {
         // hair and leather. Keep filtering within the baked border.
         canvas.customProgramCacheKey=()=> 'roman-stitched-atlas';
         canvas.onBeforeCompile=shader=>{
+          // Some tiny UV charts contain stray skin-coloured texels inside
+          // dark cloth. Use rest coordinates so the mask follows the suit
+          // without changing skin, the shirt, front hardware or shoe trim.
+          shader.vertexShader='varying vec3 romanRest;\n'+shader.vertexShader.replace(
+            '#include <begin_vertex>','#include <begin_vertex>\nromanRest=position;');
           shader.fragmentShader=`
+            varying vec3 romanRest;
+            vec3 romanFabric(vec3 color) {
+              float x=abs(romanRest.x), y=romanRest.y, z=romanRest.z;
+              float cloth=smoothstep(.17,.24,y)*(1.-smoothstep(.55,.595,x));
+              cloth*=1.-smoothstep(1.43,1.51,y)*(1.-smoothstep(.08,.14,z));
+              cloth*=1.-smoothstep(1.51,1.57,y);
+              cloth*=1.-smoothstep(.82,.91,y)*(1.-smoothstep(-.06,.01,z));
+              float peak=max(max(color.r,color.g),color.b);
+              float jacket=smoothstep(.77,.95,y);
+              float cutoff=mix(.023,.055,jacket);
+              vec3 base=mix(vec3(.012,.011,.013),vec3(.023,.021,.013),jacket);
+              if(y>1.26 && z>.16)base=vec3(.006,.005,.008);
+              return mix(color,base,cloth*smoothstep(cutoff*.56,cutoff,peak));
+            }
             vec4 romanAtlas(sampler2D atlas, vec2 coords) {
               vec2 p=coords*vec2(textureSize(atlas,0));
               vec2 dx=dFdx(p),dy=dFdy(p);
@@ -65,7 +84,9 @@ export class RomanRig {
           `+shader.fragmentShader;
           for(const name of ['map_fragment','emissivemap_fragment','roughnessmap_fragment','metalnessmap_fragment','normal_fragment_maps'] as const){
             shader.fragmentShader=shader.fragmentShader.replace('#include <'+name+'>',
-              T.ShaderChunk[name].replaceAll('texture2D(', 'romanAtlas('));
+              T.ShaderChunk[name].replaceAll('texture2D(', 'romanAtlas(')
+                .replace('diffuseColor *= sampledDiffuseColor;', 'diffuseColor *= vec4(romanFabric(sampledDiffuseColor.rgb),sampledDiffuseColor.a);')
+                .replace('totalEmissiveRadiance *= emissiveColor.rgb;', 'totalEmissiveRadiance *= romanFabric(emissiveColor.rgb);'));
           }
         };
         canvas.emissiveMap=canvas.map;

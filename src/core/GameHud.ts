@@ -192,8 +192,8 @@ const CSS = `
 .gg-stamina-progress::after{content:"";position:absolute;inset:0;background:inherit;filter:grayscale(.93) brightness(.4);mask:conic-gradient(transparent var(--gg-stamina,100%),#000 0)}
 .gg-stamina-inner{position:absolute;inset:27% 17% 27%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.3cqw;text-shadow:none}
 .gg-hoof{width:26cqw;height:20cqw}
-.gg-ui:not([data-roman]) .gg-roman-art,.gg-ui[data-roman] .gg-meter-stage .gg-goat-art,.gg-ui[data-roman] .gg-stamina .gg-hoof:not(.gg-roman-art){display:none}
-.gg-meter-stage .gg-roman-art{height:var(--goat-height,100%);max-width:100%;object-position:center bottom;filter:drop-shadow(0 1px 1px #371b40)}
+.gg-ui:not([data-roman]) .gg-roman-art,.gg-ui[data-roman] .gg-stamina .gg-hoof:not(.gg-roman-art){display:none}
+.gg-ui[data-roman] .gg-meter-stage img{filter:drop-shadow(0 1px 1px #371b40)}
 .gg-stamina-label,.gg-stamina-value{margin:0;line-height:1;white-space:nowrap}
 .gg-stamina-label{color:#ffe8ad;font-size:8cqw;letter-spacing:.02em}
 .gg-stamina-value{font-size:8.5cqw;color:#fff9e6;font-variant-numeric:tabular-nums}
@@ -673,7 +673,7 @@ export class GameHud {
     const stages = ['Kid', 'Billy', 'Big', 'GIGGA'] as const;
     const stageHtml = stages.map(name =>
       '<span class="gg-meter-stage" data-stage="' + name + '">' +
-      goatArtwork(name) + '<img class="gg-roman-art" alt="" src="'+romanPortrait+'"></span>').join('');
+      goatArtwork(name) + '</span>').join('');
     const stageLabels = stages.map(name =>
       '<span data-stage-label="' + name + '">' + name.toUpperCase() + '</span>').join('');
 
@@ -1044,7 +1044,15 @@ export class GameHud {
       } : null,
     });
 
-    this.root.toggleAttribute('data-roman',game.form==='roman');
+    const human=game.form==='roman';
+    if(human!==this.root.hasAttribute('data-roman')){
+      this.root.toggleAttribute('data-roman',human);
+      for(const stage of this.stages){
+        const art=stage.querySelector('img')!;
+        if(human)art.dataset.goatSrc=art.src;
+        art.src=human?romanPortrait:art.dataset.goatSrc!;
+      }
+    }
     this.fill.style.setProperty('--gg-growth', state.meter.toFixed(2) + '%');
     this.meterText.textContent = Math.floor(state.meter) + ' / 100';
     for (const element of this.stageElements) {
