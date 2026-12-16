@@ -53,6 +53,7 @@ interface Rig {
   root: THREE.Group;
   /** How far away the set still shows, beyond its own footprint. */
   reach: number;
+  cullParts?(view: Vec3, allowance: number): void;
   tick(time: number, dt: number, frame: WonderFrame): void;
   cue?(cue: WonderCue, local: THREE.Vector3): void;
 }
@@ -176,14 +177,31 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
   /* ───────────── 1. The Holly Maze ───────────── */
   function mazeRig(game: MazeGame): Rig {
     const site = game.site, root = newRoot(site), { maze, cell } = game, half = maze.size / 2, edge = maze.size * cell / 2;
-    const hedges = kit();
-    maze.walls.forEach((w, i) => {
+    const silhouettes = kit();
+    const walls = maze.walls.map((w, i) => {
       const x0 = (w.x0 - half) * cell, z0 = (w.y0 - half) * cell, x1 = (w.x1 - half) * cell, z1 = (w.y1 - half) * cell;
       const horizontal = w.y0 === w.y1;
-      hedge(hedges, (x0 + x1) / 2, -.4, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) + .95, horizontal, i * 3.7 + 1);
+      const x = (x0 + x1) / 2, z = (z0 + z1) / 2, length = Math.hypot(x1 - x0, z1 - z0) + .95;
+      const hedges = kit(), outline = kit(), seed = i * 3.7 + 1;
+      hedge(hedges, x, -.4, z, length, horizontal, seed);
+      const wall = finish(hedges, root, site, 'holly-maze-hedges', true);
+      // Follow each wall's snow line and terrain without redrawing every leaf in the shadow map.
+      const steps = Math.ceil(length), width = length / steps;
+      for (let j = 0; j < steps; j++) {
+        const u = (j + .5) * width - length / 2;
+        const h = 2.18 + .068 * Math.sin(u * 3.2 + seed) + .041 * Math.sin(7 * u - seed);
+        outline.oval(u, h * .52, 0, width * 1.75, h * 1.52, 1.17, j % 2 ? W.holly : W.hollyDark);
+        outline.oval(u, h - .025, 0, width * 1.65, .48, 1.2, PALETTE.snow);
+        silhouettes.box(x + (horizontal ? u : 0), h / 2 - .3, z + (horizontal ? 0 : u),
+          horizontal ? width : 1, h + .2, horizontal ? 1 : width, W.holly);
+      }
+      const far = geometry(drape(site, outline.merged('snowy-hedge').rotateY(horizontal ? 0 : Math.PI / 2).translate(x,-.4,z)));
+      const centre = wonderLocalToWorld(site,x,z);
+      return { wall, near: wall.geometry, far, centre, length };
     });
-    const hedgeMesh = finish(hedges, root, site, 'holly-maze-hedges', true);
-    hedgeMesh.castShadow = true;
+    const shadow = finish(silhouettes, root, site, 'holly-maze-shadow', true);
+    shadow.layers.set(1);
+    shadow.castShadow = true;
     const k = kit();
     // The entrance: a garland arch with a wreath, two lanterns and a sign facing the town.
     const ex = (maze.entrance.x + .5 - half) * cell, ey = groundLocal(site, ex, edge);
@@ -209,6 +227,13 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     let rise = 0;
     return {
       site, root, reach: 150,
+      cullParts(view, allowance) {
+        if (!root.visible) return;
+        for (const {wall, near, far, centre, length} of walls) {
+          const distance = Math.hypot(view.x - centre.x, view.z - centre.z, view.y - site.position.y) / scale;
+          wall.geometry = distance < length / 2 + 12 * allowance ? near : far;
+        }
+      },
       tick(time, dt) {
         const awake = game.heartAwake || game.solved;
         rise += ((game.heartAwake && !game.solved ? 1 : game.solved ? .45 : 0) - rise) * Math.min(1, dt * 1.6);
@@ -612,8 +637,16 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     const far = Math.max(...game.gates.map(g => Math.hypot(g.position.x - site.position.x, g.position.z - site.position.z)), 0);
     return {
       site, root, reach: 150 + far / scale,
+      cullParts(view, allowance) {
+        // Gates are in world space, outside the start hut's scene subtree.
+        const playing = game.status === 'running';
+        course.visible = playing || root.visible;
+        for (const gate of gates) {
+          const d = Math.hypot(view.x - gate.position.x, view.z - gate.position.z);
+          gate.visible = playing || d < 150 * allowance * allowance * scale;
+        }
+      },
       tick(time) {
-        course.visible = root.visible;
         const running = game.status === 'running';
         gates.forEach((m, i) => { m.material = running && game.passedAt[i] !== undefined ? lit : paint; });
         const next = running ? game.gates[game.next] : undefined;
@@ -1114,6 +1147,7 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
       const d = Math.hypot(view.x - rig.site.position.x, view.z - rig.site.position.z);
       const reach = Math.max(30, rig.reach * k);
       rig.root.visible = wonders.game(rig.site.id)?.status === 'running' || d < rig.site.radius + rig.site.arena + reach * scale;
+      rig.cullParts?.(view, allowance);
     }
   }
   function updateCulling(view: Vec3, detailScale = 1): void {

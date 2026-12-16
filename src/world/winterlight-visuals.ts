@@ -1278,6 +1278,7 @@ interface SceneBatch {
 }
 interface StationRig {
   site: WinterlightStationSite; root: THREE.Group;
+  skyline?: { local: THREE.Group; distant: THREE.Mesh };
   canopy?: { mesh: THREE.Mesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry };
   gifts?: THREE.Object3D; glow?: { value: number };
   before?: THREE.Object3D; after?: THREE.Object3D;
@@ -1600,6 +1601,39 @@ export function buildWinterlightVisuals(island: IslandData, layout: WinterlightL
     for (const child of root.children) {
       if (child instanceof THREE.Mesh) illuminate(child, child.material === paint ? glow : rig.glow ?? treeGlow);
     }
+    // Keep the landmark at its original range. Across town the tree tiers,
+    // crown and lit arch read clearly without drawing the tiny sign and ornaments.
+    if (site.kind === 'finale' || site.kind === 'decorations') {
+      const local = new THREE.Group(), outline = kit();
+      local.add(...root.children.slice());
+      root.add(local);
+      if (site.kind === 'finale') {
+        outline.cylinder(0, 1.25, 0, .42, .55, 2.5, PALETTE.bark);
+        outline.cylinder(0, .05, 0, 3, 2.95, .6, PALETTE.red, 16);
+        for (let i = 0; i < 7; i++) {
+          const y = 2.15 + i * 1.14, r = 3.12 * (1 - .12 * i);
+          outline.cylinder(0, y + .94, 0, .04, r, 2, i % 2 ? PALETTE.pine : PALETTE.pineDark, 14);
+          outline.cylinder(0, y + .19, 0, r * .82, r, .29, PALETTE.snow, 14);
+          for (let j = 0; j < 14 - i; j++) {
+            const a = i * 2.4 + j * Math.PI * 2 / (14 - i);
+            outline.add(new THREE.OctahedronGeometry(.136), MERRY_BULBS[(i+j) % MERRY_BULBS.length]!,
+              Math.sin(a)*r, y, Math.cos(a)*r, 1);
+          }
+        }
+        outline.add(starGeometry(1.02,.13), PALETTE.gold, 0, 10.6, 0, 1);
+      } else {
+        for (const s of [-1,1]) {
+          outline.cylinder(s*1.09,1.32,-.32,.12,.18,3,PALETTE.red);
+          outline.rod([s*1.09,2.65,-.32],[0,3.29,-.32],.16,PALETTE.pine);
+          outline.add(new THREE.OctahedronGeometry(.23),PALETTE.gold,s*1.09,2.96,-.32,1);
+        }
+        outline.add(new THREE.TorusGeometry(.74,.16,5,14),PALETTE.pine,0,1.98,-.32);
+        outline.cylinder(0,1.94,-.32,.28,.33,.72,PALETTE.gold,6,1);
+      }
+      const distant = own(root, outline.finish('winterlight-skyline-' + site.id, site.kind === 'finale' ? treePaint : paint));
+      distant.visible = false;
+      rig.skyline = { local, distant };
+    }
     stationRigs.push(rig);
   }
 
@@ -1664,6 +1698,11 @@ export function buildWinterlightVisuals(island: IslandData, layout: WinterlightL
     // the geometry beside the player. At its tightest setting every decoration
     // within 20 m remains detailed. Compact individual placements within each
     // draw instead of pulling an entire distant block into view with one lamp.
+    for (const {site, skyline} of stationRigs) if (skyline) {
+      const distance = Math.hypot(view.x - site.position.x, view.z - site.position.z);
+      skyline.distant.visible = distance > (site.kind === 'finale' ? 115 : 80) * sceneryAllowance * scale;
+      skyline.local.visible = !skyline.distant.visible;
+    }
     const reach = (sceneryAllowance >= .8 ? 125 - 300 * (1 - sceneryAllowance) :
       65 - 150 * (.8 - sceneryAllowance)) * scale;
     for (const batch of batches) {
