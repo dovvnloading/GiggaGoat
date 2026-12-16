@@ -27,6 +27,7 @@ export const HUD_SPRITES = {
   suppliesCrate: 'icons/supplies_crate',
   cudCoin: 'icons/cud_coin',
   gigClipboard: 'icons/gig_clipboard',
+  festivalGift: 'wonders/gift-box',
   compassN: 'icons/compass_n',
   mapPin: 'icons/map_pin',
   markerBarn: 'icons/marker_barn',

@@ -11,7 +11,6 @@ import { buildArtwork, goatArtwork, MAP_SCALE, renderHudMinimap } from './HudArt
 import { createHayMapMarker, gigMapPoint, hayHeistGuidance, separateMapObjective,
   type HayHaulGuidance, type HayMapGuidance } from './GigPresentation';
 import { HUD_SPRITES, hudSpriteImage, hudSpriteVariables } from './HudSprites';
-import { wonderArtUrl } from './wonder-icons';
 import romanPortrait from './assets/menu/roman.png?url';
 import statFrame from './assets/menu/frames/stat_card.webp?url';
 import { carryStaminaForHud, derivePartyHudState } from './PartyHudState';
@@ -518,7 +517,7 @@ const CSS = `
 }
 .gg-gig-card[data-festival]::before {
   inset:-12px auto auto -11px; width:53px; height:53px; transform:rotate(-9deg);
-  background:url('${wonderArtUrl('gift-box')}') center/contain no-repeat;
+  background:var(--gg-festivalGift) center/contain no-repeat;
 }
 .gg-gig-card[data-festival] :is(.gg-gig-header,.gg-gig-checkbox-mask,.gg-gig-footer) { display:none }
 .gg-gig-card[data-festival] .gg-gig-paper { position:static; gap:7px; color:inherit }
