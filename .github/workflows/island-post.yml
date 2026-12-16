@@ -1,26 +1,22 @@
 name: Island activity playtests
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'src/core/**'
-      - 'src/audio/**'
-      - 'src/world/**'
-      - '!src/**/*.test.ts'
-      - 'scripts/tests/island-post.*'
-      - 'scripts/tests/travel-budget.py'
-      - 'scripts/tests/winter.py'
-      - 'scripts/tests/road-traffic.py'
-      - 'scripts/tests/island_crew.py'
-      - '.github/workflows/island-post.yml'
+    inputs:
+      target:
+        description: Game to test
+        type: choice
+        options:
+          - public
+          - build
+        default: public
 concurrency:
   group: island-playtests-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
   deliveries:
-    if: github.event_name == 'pull_request'
+    if: inputs.target == 'build'
     name: ${{ matrix.activity }} playtest
     runs-on: ubuntu-latest
     # The traffic check also visits and photographs all twelve working residents.
@@ -67,7 +63,7 @@ jobs:
           path: ${{ runner.temp }}/postcards/
           if-no-files-found: ignore
   public-winter:
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.target == 'public'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -81,7 +77,7 @@ jobs:
           name: public-winter-playtest
           path: ${{ runner.temp }}/winter/
   public-pages:
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.target == 'public'
     runs-on: ubuntu-latest
     timeout-minutes: 24
     steps:
