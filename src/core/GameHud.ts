@@ -10,7 +10,7 @@ import { PAD_BUILD_BINDINGS, type InputDevice } from './GameInput';
 import { buildArtwork, goatArtwork, MAP_SCALE, renderHudMinimap } from './HudArtwork';
 import { createHayMapMarker, gigMapPoint, hayHeistGuidance, separateMapObjective,
   type HayHaulGuidance, type HayMapGuidance } from './GigPresentation';
-import { HUD_SPRITES, hudSpriteImage, hudSpriteVariables } from './HudSprites';
+import { HUD_SPRITES, hudSpriteImage, hudSpriteUrl, hudSpriteVariables } from './HudSprites';
 import flyingShoe from './assets/menu/flying-shoe.svg?url';
 import romanPortrait from './assets/menu/roman.png?url';
 import statFrame from './assets/menu/frames/stat_card.webp?url';
@@ -192,8 +192,6 @@ const CSS = `
 .gg-stamina-progress::after{content:"";position:absolute;inset:0;background:inherit;filter:grayscale(.93) brightness(.4);mask:conic-gradient(transparent var(--gg-stamina,100%),#000 0)}
 .gg-stamina-inner{position:absolute;inset:27% 17% 27%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.3cqw;text-shadow:none}
 .gg-hoof{width:26cqw;height:20cqw}
-.gg-ui:not([data-roman]) .gg-roman-art,.gg-ui[data-roman] .gg-stamina .gg-hoof:not(.gg-roman-art){display:none}
-.gg-ui[data-roman] .gg-meter-stage img{filter:drop-shadow(0 1px 1px #371b40)}
 .gg-stamina-label,.gg-stamina-value{margin:0;line-height:1;white-space:nowrap}
 .gg-stamina-label{color:#ffe8ad;font-size:8cqw;letter-spacing:.02em}
 .gg-stamina-value{font-size:8.5cqw;color:#fff9e6;font-variant-numeric:tabular-nums}
@@ -732,7 +730,6 @@ export class GameHud {
       '<div class="gg-stamina-progress" aria-hidden="true"></div>' +
       '<div class="gg-stamina-inner">' +
       hudSpriteImage(HUD_SPRITES.staminaHooves, 'gg-hoof') +
-      '<img class="gg-hoof gg-roman-art" alt="" src="'+flyingShoe+'">' +
       '<strong class="gg-stamina-label" data-stamina-label>STAMINA</strong>' +
       '<span class="gg-stamina-value" data-stamina-number>100 / 100</span></div></section>' +
       '<section class="gg-hotbar" data-sprite="' + HUD_SPRITES.hotbarTray +
@@ -1047,11 +1044,10 @@ export class GameHud {
     const human=game.form==='roman';
     if(human!==this.root.hasAttribute('data-roman')){
       this.root.toggleAttribute('data-roman',human);
-      for(const stage of this.stages){
-        const art=stage.querySelector('img')!;
-        if(human)art.dataset.goatSrc=art.src;
-        art.src=human?romanPortrait:art.dataset.goatSrc!;
-      }
+      const emblem=this.stamina.querySelector('img')!;
+      emblem.src=human?flyingShoe:hudSpriteUrl(HUD_SPRITES.staminaHooves);
+      emblem.dataset.sprite=human?'player/flying-shoe':HUD_SPRITES.staminaHooves;
+      this.story.querySelector('img')!.src=human?romanPortrait:hudSpriteUrl(HUD_SPRITES.goatKid);
     }
     this.fill.style.setProperty('--gg-growth', state.meter.toFixed(2) + '%');
     this.meterText.textContent = Math.floor(state.meter) + ' / 100';

@@ -60,11 +60,16 @@ def review(page):
     wait("player.isReady && player.variant==='hero' && !v.paused && player.rig.mixer.time>0")
     assert page.evaluate("!!v.renderer.isWebGLRenderer && !player.isRoman")
     def check_hud(roman):
-        assert page.locator(".gg-stamina .gg-roman-art").is_visible() == roman
-        assert page.locator(".gg-stamina .gg-hoof:not(.gg-roman-art)").is_visible() != roman
-        assert page.locator(".gg-meter-stage img:visible").count()==4
+        art = page.locator(".gg-stamina img")
+        assert art.count() == 1 and art.is_visible()
+        assert art.get_attribute("data-sprite") == ("player/flying-shoe" if roman else "player/hoof_emblem")
         assert page.locator(".gg-meter-stage img").evaluate_all(
-            "images=>images.every(i=>i.src.includes('/player/goat_'))") != roman
+            "images=>images.map(i=>i.src.split('/').pop())") == [
+                "goat_kid.png","goat_billy.png","goat_big.png","goat_gigga.png"]
+        pouch=page.locator(".wd-chip")
+        if pouch.is_visible():
+            box=pouch.bounding_box()
+            assert box["y"]+box["height"] < page.locator(".gg-stamina").bounding_box()["y"]
     photo("01-goat")
     check_hud(False)
     if page.evaluate("g.season!=='winter'"):
