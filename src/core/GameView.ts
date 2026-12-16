@@ -1443,6 +1443,7 @@ export class GameView {
     this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || software,
       !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active), characterBoost);
     this.world.updateCulling(this.camera, distantView, range, detailScale, nearBoost);
+    this.traffic.fitDistance(this.camera.position, this.currentSettings.graphics, nearBoost);
     this.festivalVisuals?.updateCulling(this.camera.position, nearBoost, this.camera);
     this.wonderVisuals?.updateCulling(this.camera.position, nearBoost);
     this.instancedProps.update(this.camera, range * detailScale);
@@ -1456,17 +1457,15 @@ export class GameView {
       const sun = this.renderer.shadowMap.enabled ? this.world.sun : undefined;
       let forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
       // A newly visited street or arriving asset can exceed the budget before
-      // last frame's statistics catch up. Keep full actors/vehicles and the same
-      // draw distance; spend less geometry only on distant scenery LODs.
-      // The festival adds protected quest landmarks to streets that already
-      // approach the budget. Allow further scenery-only steps while it is
-      // visible; actors and the draw distance keep their existing quality.
-      for (const boost of festivalActive ? [1, .9, .8, .7, .6, .55, .5] : [1, .9, .8]) {
+      // last frame's statistics catch up. The detailed fleet and buildings
+      // share this pressure response year-round without reducing draw distance.
+      for (const boost of [1, .9, .8, .7, .6, .55, .5]) {
         if (forecast.total <= triangleBudget) break;
         if (boost >= nearBoost || boost >= this.sceneryBudgetBoost) continue;
         this.sceneryBudgetBoost = boost;
         (this.skylineBudgetOrigin ??= new THREE.Vector3()).copy(this.camera.position);
         this.world.updateCulling(this.camera, true, range, detailScale, boost);
+        this.traffic.fitDistance(this.camera.position, this.currentSettings.graphics, boost);
         this.festivalVisuals?.updateCulling(this.camera.position, boost, this.camera);
         this.wonderVisuals?.updateCulling(this.camera.position, boost);
         if (sun) {
@@ -1476,7 +1475,7 @@ export class GameView {
         forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
         this.perfStats.nearDetailScale = boost;
       }
-      if (festivalActive && sun && forecast.total > triangleBudget) {
+      if (sun && forecast.total > triangleBudget) {
         this.fitSceneryShadows(sun, triangleBudget);
         (this.skylineBudgetOrigin ??= new THREE.Vector3()).copy(this.camera.position);
       }

@@ -69,6 +69,22 @@ function buildingRelief(kind: PropKind) {
     /^(lighthouse|lookout|house|barn|tower|water-tower|shop|silo|windmill|cottage|booth|control-house|concrete-column|concrete-slab|yard-scaffold|crane-cab)$/.test(kind);
 }
 
+// These instances map a unit mesh directly to the collision envelope. Fit
+// the assembled shell and its fittings together so braces stay attached.
+function fittedProp(kind: PropKind, source: THREE.BufferGeometry) {
+  const model = districtTrim(kind, source);
+  if (model === source) return source;
+  const box = model.boundingBox!;
+  const size = box.getSize(new THREE.Vector3());
+  if (Math.max(size.x, size.y, size.z) > 1) {
+    const centre = box.getCenter(new THREE.Vector3());
+    model.translate(-centre.x,-centre.y,-centre.z);
+    model.scale(1 / Math.max(1,size.x), 1 / Math.max(1,size.y), 1 / Math.max(1,size.z));
+    model.translate(size.x > 1 ? 0 : centre.x, size.y > 1 ? 0 : centre.y, size.z > 1 ? 0 : centre.z);
+  }
+  return model;
+}
+
 const authoredKioskKinds = new Set<PropKind>([
   'kiosk-icecream', 'kiosk-popcorn', 'kiosk-games',
   'kiosk-prizes', 'kiosk-candy',
@@ -261,7 +277,7 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
     let geometry = geometries.get(kind);
     if (!geometry) {
       geometry = kitPreview(kind, entries[0]!.size);
-      if (island) geometry=districtTrim(kind,geometry);
+      if (island) geometry=fittedProp(kind,geometry);
       if (island && buildingRelief(kind)) shadeRelief(geometry);
       if (island && kind === 'log-bridge' && entries.length === 1)
         geometry = appendPinesLogEntries(geometry, island, entries[0]!);
@@ -461,7 +477,7 @@ export function buildPropVisuals(props: readonly PropDescriptor[], chunkSize = 9
         let pending = cache.get(path);
         if (!pending) {
           pending = loadLibraryPropGeometry(job.kind, loader).then(geometry => {
-            if (island) geometry=districtTrim(job.kind,geometry);
+            if (island) geometry=fittedProp(job.kind,geometry);
             if (island && buildingRelief(job.kind)) shadeRelief(geometry);
             return island && job.kind === 'log-bridge' && job.entries.length === 1
               ? appendPinesLogEntries(geometry, island, job.entries[0]!) : geometry;

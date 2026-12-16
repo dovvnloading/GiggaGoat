@@ -530,6 +530,21 @@ export class TrafficVisuals {
     }
   }
 
+  // Reuse each car's matching road silhouette under frame pressure. Keep
+  // wheel animation, paint and service details on the nearby cars.
+  fitDistance(camera: THREE.Vector3, quality: GraphicsQuality, boost: number): void {
+    if (!this.root.visible || boost >= 1) return;
+    const reach = (quality === 'low' ? 17 : quality === 'medium' ? 28 : 39) * this.traffic.scale * boost;
+    for (const {root,near,far,car} of this.rigs) {
+      if (!root.visible || near === far || !near.visible) continue;
+      const d = Math.hypot(camera.x-root.position.x,camera.y-root.position.y-car.height*.5,camera.z-root.position.z);
+      if (d > Math.max(17*this.traffic.scale,reach)) {
+        near.visible = false;
+        far.visible = true;
+      }
+    }
+  }
+
   update(time: number, alpha: number, camera: THREE.Vector3, quality: GraphicsQuality, night: boolean): void {
     this.root.visible = this.traffic.enabled;
     if (!this.root.visible) return;

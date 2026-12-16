@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it, vi } from 'vitest';
-import { Game } from '../core/Game';
-import { createWorldScene, hashIsland } from './index';
+import { PhysicsWorld } from '../physics';
+import { buildRapierColliders, createWorldScene, generateIsland, hashIsland } from './index';
 import { PROP_LIBRARY_MODELS } from './library-props';
 import { makeDowntownPlacements } from './visual-downtown';
 import { bakeHoofingtonGeometry, HOOFINGTON_MODELS, makeHoofingtonPlacements } from './visual-hoofington';
@@ -12,8 +12,9 @@ import { roundOakArtCenterY, treeArtCenterY } from './visual-tree-grounding';
 import type { PropDescriptor } from './types';
 
 it('seats the real Hoofington, Downtown and Pines tree soles against their terrain', async () => {
-  const game = await Game.create({ seed: 'billy-isle', resolution: 193 });
-  const { island } = game;
+  const island = generateIsland({ seed: 'billy-isle', resolution: 193 });
+  const physics = await PhysicsWorld.create();
+  const colliders = buildRapierColliders(physics.raw, island);
   const originalHash = hashIsland(island);
   const world = createWorldScene(island, { chunkSegments: 32 });
   world.group.updateMatrixWorld(true);
@@ -55,7 +56,7 @@ it('seats the real Hoofington, Downtown and Pines tree soles against their terra
   try {
     for (const prop of props) {
       const position = prop.transform.position;
-      const collider = game.colliders.props.get(prop.id)!;
+      const collider = colliders.props.get(prop.id)!;
       fixedColliders.set(prop, collider.translation().y);
       expect(Math.abs(collider.translation().y - collider.halfHeight() - terrain(position.x, position.z)))
         .toBeLessThan(.03);
@@ -133,7 +134,7 @@ it('seats the real Hoofington, Downtown and Pines tree soles against their terra
       expect(visited.size).toBe(trees.length);
     }
     for (const [prop, y] of fixedColliders) {
-      expect(game.colliders.props.get(prop.id)!.translation().y).toBe(y);
+      expect(colliders.props.get(prop.id)!.translation().y).toBe(y);
     }
     expect(hashIsland(island)).toBe(originalHash);
   } finally {
@@ -152,7 +153,7 @@ it('seats the real Hoofington, Downtown and Pines tree soles against their terra
       materials.forEach(material => material.dispose());
     }
     world.dispose();
-    game.dispose();
+    physics.dispose();
   }
 }, 20000);
 

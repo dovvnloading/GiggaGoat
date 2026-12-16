@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { formPanels, type Form } from '../world/panel-form';
 import { lacquer } from '../world/vehicle-finish';
@@ -625,6 +626,8 @@ export class TravelVisuals {
   private readonly flame: T.Mesh;
   private readonly wake: T.Mesh;
   private readonly stationSigns: T.MeshStandardMaterial[] = [];
+  private readonly distanceModels: Array<{root:T.Object3D; mesh:T.Mesh; near:T.BufferGeometry; far:T.BufferGeometry}> = [];
+  private disposed = false;
   constructor(
     private readonly travel: IslandTravel,
     island: IslandData,
@@ -728,6 +731,35 @@ export class TravelVisuals {
         title, travel.craft[id].stop);
     }
     this.sign(travel.stationSignPoint(travel.summit, cabin.homeHeading), 'SUMMIT LINE', travel.summit);
+    if (MeshoptSimplifier.supported) void MeshoptSimplifier.ready.then(() => {
+      if (this.disposed) return;
+      const reduced = new Map<T.BufferGeometry,T.BufferGeometry>();
+      for (const root of this.root.children) {
+        if (!rideIds.some(id => this.rigs[id] === root) && !root.name.endsWith(' station')) continue;
+        root.traverse(node => {
+          if (!(node instanceof T.Mesh)) return;
+          const near = node.geometry as T.BufferGeometry;
+          const position = near.getAttribute('position'), color = near.getAttribute('color');
+          const count = near.index?.count ?? position.count;
+          if (count < 600 || color?.itemSize !== 3) return;
+          let far = reduced.get(near);
+          if (!far) {
+            // Collapse sub-pixel edges while keeping the original painted vertices
+            // and UVs. Wheels and moving parts retain their own local pivots.
+            const indices = near.index ? Uint32Array.from(near.index.array) : Uint32Array.from({length:count},(_,i)=>i);
+            const [simple] = MeshoptSimplifier.simplifyWithAttributes(indices, position.array as Float32Array, 3,
+              color.array as Float32Array, 3, [.12,.12,.12], null, Math.floor(count*.08/3)*3, .065,
+              ['ErrorAbsolute','Permissive','Prune']);
+            if (!simple.length || simple.length >= count) return;
+            far = new T.BufferGeometry();
+            for (const [key,attribute] of Object.entries(near.attributes)) far.setAttribute(key,attribute);
+            far.setIndex(new T.BufferAttribute(simple,1));
+            reduced.set(near, far);
+          }
+          this.distanceModels.push({root,mesh:node,near,far});
+        });
+      }
+    });
   }
   /**
    * A painted station board on two posts. It faces `face` (the boarding point) and carries
@@ -793,6 +825,11 @@ export class TravelVisuals {
       const idle = id === 'boat' && !active ? Math.sin(time * 1.7) : 0;
       rig.rotation.set(pose.pitch, -pose.heading, -pose.bank + pose.sway + idle * 0.025, 'YXZ');
       rig.position.y += pose.bob + idle * 0.06;
+    }
+    for (const {root,mesh,near,far} of this.distanceModels) {
+      if (!root.visible) continue;
+      const distance = root.position.distanceToSquared(camera);
+      mesh.geometry = root.name === this.travel.active || distance < 28 ** 2 ? near : far;
     }
     this.paintTrail.update(this.travel.midway,time,camera);
     this.spinPropeller(dt);
@@ -873,6 +910,11 @@ export class TravelVisuals {
     this.propDiscMaterial.opacity = 0.34 * blur;
   }
   dispose() {
+    this.disposed = true;
+    const distant = new Set<T.BufferGeometry>();
+    for (const {mesh,near,far} of this.distanceModels) { mesh.geometry = near; distant.add(far); }
+    for (const shape of distant) shape.dispose();
+    this.distanceModels.length = 0;
     this.root.traverse((o) => {
       if (o instanceof T.Mesh) o.geometry.dispose();
     });
