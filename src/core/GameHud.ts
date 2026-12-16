@@ -192,8 +192,7 @@ const CSS = `
 .gg-stamina-progress::after{content:"";position:absolute;inset:0;background:inherit;filter:grayscale(.93) brightness(.4);mask:conic-gradient(transparent var(--gg-stamina,100%),#000 0)}
 .gg-stamina-inner{position:absolute;inset:27% 17% 27%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.3cqw;text-shadow:none}
 .gg-hoof{width:26cqw;height:20cqw}
-.gg-roman-art,.gg-ui[data-roman] .gg-meter-stage .gg-goat-art,.gg-ui[data-roman] .gg-stamina .gg-hoof:not(.gg-roman-art){display:none}
-.gg-ui[data-roman] .gg-roman-art{display:block;object-fit:contain}
+.gg-ui:not([data-roman]) .gg-roman-art,.gg-ui[data-roman] .gg-meter-stage .gg-goat-art,.gg-ui[data-roman] .gg-stamina .gg-hoof:not(.gg-roman-art){display:none}
 .gg-meter-stage .gg-roman-art{height:var(--goat-height,100%);max-width:100%;object-position:center bottom;filter:drop-shadow(0 1px 1px #371b40)}
 .gg-stamina-label,.gg-stamina-value{margin:0;line-height:1;white-space:nowrap}
 .gg-stamina-label{color:#ffe8ad;font-size:8cqw;letter-spacing:.02em}

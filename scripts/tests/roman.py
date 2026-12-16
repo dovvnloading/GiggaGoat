@@ -59,7 +59,12 @@ def review(page):
     page.locator('[data-action="play"]').press("Enter", timeout=90000)
     wait("player.isReady && player.variant==='hero' && !v.paused && player.rig.mixer.time>0")
     assert page.evaluate("!!v.renderer.isWebGLRenderer && !player.isRoman")
+    def check_hud(roman):
+        assert page.locator(".gg-stamina .gg-roman-art").is_visible() == roman
+        assert page.locator(".gg-stamina .gg-hoof:not(.gg-roman-art)").is_visible() != roman
+        assert page.locator(".gg-meter-stage .gg-goat-art:visible").count() == (0 if roman else 4)
     photo("01-goat")
+    check_hud(False)
     if page.evaluate("g.season!=='winter'"):
         page.keyboard.press("Escape")
         page.get_by_role("tab", name="Modes").click()
@@ -70,6 +75,7 @@ def review(page):
     page.keyboard.press("h")
     wait("player.isRoman && g.form==='roman' && player.roman.mixer.time>.8")
     photo("02-roman")
+    check_hud(True)
     closeup("03-front", 2.86, 1.42, 2.42)
     closeup("04-back", .18, 1.37, 2.62)
     page.keyboard.press("e")
@@ -88,6 +94,7 @@ def review(page):
     try:
         wait("v.winter.root.getObjectByName('split-hoof-trail').count>1")
         photo("08-both-trails")
+        check_hud(False)
     finally:
         page.keyboard.up("w")
     result = page.evaluate("""()=>({calls,graphics:v.currentSettings.graphics, hero:player.variant,
