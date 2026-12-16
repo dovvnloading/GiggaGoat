@@ -1,3 +1,4 @@
+import { shoeTread } from './ShoePrint';
 import * as T from 'three';
 import type { StuntGear } from './StuntGear';
 
@@ -19,6 +20,7 @@ export class StuntVisuals {
   private readonly chalkMaterial = new T.MeshBasicMaterial({polygonOffset:true,polygonOffsetFactor:-1});
   private readonly stampGeometry = new T.SphereGeometry(1,8,5);
   private readonly stamps = new T.InstancedMesh(this.stampGeometry,this.chalkMaterial,128);
+  private readonly soles = new T.InstancedMesh(shoeTread(),this.chalkMaterial,64);
   private readonly transform = new T.Object3D();
   private readonly up = new T.Vector3(0,1,0);
   private readonly normal = new T.Vector3();
@@ -32,6 +34,10 @@ export class StuntVisuals {
   private readonly notes = new T.Group();
 
   constructor(world: T.Group) {
+    this.soles.count=0;
+    this.soles.name='chalk-sneakers';
+    this.soles.frustumCulled=false;
+    this.effects.add(this.soles);
     this.stamps.count=0;
     this.stamps.frustumCulled=false;
     this.wave.rotation.x=Math.PI/2;
@@ -109,13 +115,25 @@ export class StuntVisuals {
 
   private extraEffects(back:T.Mesh|undefined, head:T.Mesh|undefined,state:StuntGear,time:number,roam:boolean):void {
     this.effects.visible=roam;
-    this.stamps.count=0;
+    this.stamps.count=this.soles.count=0;
     if(roam && back?.name==='chalk-saddle'){
       for(const mark of state.prints){
         const age=time-mark.time;
         if(age>=18)continue;
         const fade=Math.min(1,18-age),t=this.transform;
         this.normal.copy(mark.normal).normalize();
+        if(mark.shoe){
+          t.position.copy(mark.position).addScaledVector(this.normal,.017);
+          t.quaternion.setFromUnitVectors(this.up,this.normal);
+          t.rotateY(-mark.heading);
+          t.translateX(mark.side*.117*mark.size);
+          t.rotateY(-mark.side*.095);
+          t.scale.setScalar(fade*mark.size);t.updateMatrix();
+          const index=this.soles.count++;
+          this.soles.setMatrixAt(index,t.matrix);
+          this.soles.setColorAt(index,this.pigment.setHex(this.palette[mark.colour]!));
+          continue;
+        }
         for(const toe of [-1,1]){
           t.position.copy(mark.position).addScaledVector(this.normal,.016);
           t.quaternion.setFromUnitVectors(this.up,this.normal);
@@ -128,6 +146,8 @@ export class StuntVisuals {
           this.stamps.setColorAt(index,this.pigment.setHex(this.palette[mark.colour]!));
         }
       }
+      this.soles.instanceMatrix.needsUpdate=true;
+      if(this.soles.instanceColor)this.soles.instanceColor.needsUpdate=true;
       this.stamps.instanceMatrix.needsUpdate=true;
       if(this.stamps.instanceColor)this.stamps.instanceColor.needsUpdate=true;
     }
@@ -169,6 +189,7 @@ export class StuntVisuals {
 
   dispose(): void {
     this.notes.removeFromParent();this.effects.removeFromParent();this.stamps.dispose();
+    this.soles.dispose();this.soles.geometry.dispose();
     this.wings.dispose();this.wingMaterial.dispose();
     this.waveGeometry.dispose();this.stampGeometry.dispose();this.chalkMaterial.dispose();
     this.exhaust.removeFromParent();this.captured.removeFromParent();

@@ -4,7 +4,7 @@ import type { IslandData, Vec2, Vec3 } from '../world/types';
 import { happeningGround, type HappeningMessage } from './IslandHappenings';
 
 export interface SnowSculpture { x: number; z: number; yaw: number }
-export interface Hoofprint extends Vec3 { yaw: number; size: number; side: number; serial: number; time: number }
+export interface Hoofprint extends Vec3 { shoe:boolean; yaw: number; size: number; side: number; serial: number; time: number }
 
 const PACK_DISTANCE = 16;
 export const PRINT_LIMIT = 44;
@@ -76,22 +76,23 @@ export class SnowGoats {
 
   stopWalking(): void { this.last = undefined; }
 
-  walk(feet: Vec3, yaw: number, size: number, time: number, exposed: (p: Vec3) => boolean): void {
+  walk(feet: Vec3, yaw: number, size: number, time: number, exposed: (p: Vec3) => boolean, shoe=false): void {
     const last = this.last;
     if (!last) { this.last = { x: feet.x, z: feet.z }; return; }
     const distance = Math.hypot(feet.x-last.x, feet.z-last.z);
-    if (distance < .46 * size) return;
+    if (distance < (shoe ? .74 : .46) * size) return;
     this.last = { x: feet.x, z: feet.z };
     if (distance > 2.4 * size) return;
     const side = this.serial % 2 ? -1 : 1;
-    const x = feet.x + Math.cos(yaw)*side*.19*size, z = feet.z + Math.sin(yaw)*side*.19*size;
+    const offset = side*(shoe ? .117 : .19)*size;
+    const x = feet.x + Math.cos(yaw)*offset, z = feet.z + Math.sin(yaw)*offset;
     const y = terrainFaceHeight(this.island, x, z);
     const biome = biomeAt(this.island, x, z);
     if (y < this.island.seaLevel + 1.5 || Math.abs(feet.y-y) > .55 * size ||
         biome === 'freshwater' || biome === 'ocean' || this.paved(x,z) || !exposed({x,y,z})) return;
     this.packed = Math.min(PACK_DISTANCE, this.packed + distance);
     const slot = this.serial % PRINT_LIMIT;
-    this.prints[slot] = { x, y, z, yaw, size, side, time, serial: ++this.serial };
+    this.prints[slot] = { x, y, z, yaw, size, side, time, shoe, serial: ++this.serial };
   }
 
   bleat(feet: Vec3, yaw: number, size: number, time: number, exposed: (p: Vec3) => boolean): number {
@@ -117,11 +118,11 @@ export class SnowGoats {
     return this.sculptures.length === 1 ? 25 : 0;
   }
 
-  message(time: number, includeWalkingProgress = true): HappeningMessage | undefined {
+  message(time: number, includeWalkingProgress = true, shoe=false): HappeningMessage | undefined {
     if (time < this.noteUntil) return { title:'SNOW GOATS', task:this.note, detail:'WINTER ON BILLY ISLE' };
     if (this.sculptures.length >= MAX_SCULPTURES) return;
     if (!includeWalkingProgress && this.packed < PACK_DISTANCE) return;
-    return { title:'SNOW GOATS', task:this.packed >= PACK_DISTANCE ? 'Bleat on open snow to sculpt' : 'Pack powder by walking on snow',
-      detail: this.packed >= PACK_DISTANCE ? 'E / PAD X · BUILD A SNOW GOAT' : Math.floor(this.packed) + ' / ' + PACK_DISTANCE + ' m OF HOOFPRINTS' };
+    return { title:'SNOW GOATS', task:this.packed >= PACK_DISTANCE ? (shoe ? 'Whistle on open snow to sculpt' : 'Bleat on open snow to sculpt') : 'Pack powder by walking on snow',
+      detail: this.packed >= PACK_DISTANCE ? 'E / PAD X · BUILD A SNOW GOAT' : Math.floor(this.packed) + ' / ' + PACK_DISTANCE + (shoe ? ' m OF SHOEPRINTS' : ' m OF HOOFPRINTS') };
   }
 }

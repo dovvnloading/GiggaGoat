@@ -488,6 +488,37 @@ describe('mocked WebAudio integration', () => {
     audio.dispose();
   });
 
+  it('switches only the local actor to whistle and rubber soles, including mid-stride', async () => {
+    const ctx = new MockContext();
+    const audio = new AudioEngine({ contextFactory: () => ctx.asAudioContext() });
+    await audio.unlock();
+    try {
+      const player={id:'player',position:{x:0,y:0,z:0},size:1,grounded:true,speed:6,surface:'rock' as const,gait:'gallop' as const,roman:false};
+      const bot={...player,id:'bot',grounded:false};
+      const frame={dt:.1,goats:[player,bot]};
+      const call={type:'ability:used' as const,data:{name:'bleat' as const}};
+      audio.updateFrame({...frame,gameplay:[call]});
+      expect(audio.voiceTickets.map(v=>v.sound)).toContain('bleat');
+      player.roman=true;
+      audio.updateFrame({...frame,gameplay:[call],physics:[
+        {type:'jumped',time:1,goatId:'player'},
+        {type:'jumped',time:1,goatId:'bot'}
+      ],cues:[{sound:'bleat',goatId:'bot'},{sound:'tongue-shoot'},{sound:'headbutt-charge'}]});
+      for(let i=0;i<3;i++)audio.updateFrame(frame);
+      const sounds=audio.voiceTickets.map(v=>v.sound);
+      expect(sounds.filter(s=>s==='bleat')).toHaveLength(1);
+      expect(sounds).toEqual(expect.arrayContaining(['roman-whistle','roman-leap','jump','roman-cast','roman-brace','footstep-sneaker']));
+      expect(sounds).not.toContain('footstep-rock');
+      player.roman=false;
+      audio.updateFrame({...frame,gameplay:[call]});
+      audio.updateFrame(frame);
+      const returned=audio.voiceTickets.map(v=>v.sound);
+      expect(returned.some(s=>s.startsWith('roman-')||s==='footstep-sneaker')).toBe(false);
+      expect(returned).toContain('footstep-rock');
+      expect(returned.filter(s=>s==='bleat')).toHaveLength(2);
+    } finally {audio.dispose();}
+  });
+
   it('preserves the local goat size for keyed ability bleats without a goat ID', async () => {
     async function firstBleatPitch(size: number): Promise<number> {
       const ctx = new MockContext();

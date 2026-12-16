@@ -36,7 +36,7 @@ export class RomanRig {
     new T.MeshStandardMaterial({color:0xffbc34,roughness:.58}));
 
   static async load(): Promise<RomanRig> {
-    return new RomanRig(await new GLTFLoader().loadAsync(publicAssetUrl('assets/characters/roman/roman.glb')));
+    return new RomanRig(await new GLTFLoader().loadAsync(publicAssetUrl('assets/characters/roman/roman.glb?atlas=stitched')));
   }
 
   constructor(gltf: GLTF) {
@@ -50,6 +50,24 @@ export class RomanRig {
         object.frustumCulled = false;
         // A little diffuse fill preserves the dark canvas in winter shade.
         const canvas = object.material as T.MeshStandardMaterial;
+        // The first two levels share matched texels at the 675 UV islands.
+        // Coarser automatic mips average across unrelated patches of skin,
+        // hair and leather. Keep filtering within the baked border.
+        canvas.customProgramCacheKey=()=> 'roman-stitched-atlas';
+        canvas.onBeforeCompile=shader=>{
+          shader.fragmentShader=`
+            vec4 romanAtlas(sampler2D atlas, vec2 coords) {
+              vec2 p=coords*vec2(textureSize(atlas,0));
+              vec2 dx=dFdx(p),dy=dFdy(p);
+              float footprint=max(dot(dx,dx),dot(dy,dy));
+              return textureLod(atlas,coords,.5*log2(clamp(footprint,1.0,4.0)));
+            }
+          `+shader.fragmentShader;
+          for(const name of ['map_fragment','emissivemap_fragment','roughnessmap_fragment','metalnessmap_fragment','normal_fragment_maps'] as const){
+            shader.fragmentShader=shader.fragmentShader.replace('#include <'+name+'>',
+              T.ShaderChunk[name].replaceAll('texture2D(', 'romanAtlas('));
+          }
+        };
         canvas.emissiveMap=canvas.map;
         canvas.emissive.setRGB(.19,.17,.155);
       }

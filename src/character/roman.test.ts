@@ -1,3 +1,4 @@
+import { Tailor } from './CostumeTailor';
 import {costumes,isCostume} from './RomanCostumes';
 import { readFileSync } from 'node:fs';
 import { describe,expect,it,vi } from 'vitest';
@@ -15,6 +16,16 @@ const parse=(path:string)=>new GLTFLoader().parseAsync(Uint8Array.from(
   readFileSync('public/assets/characters/'+path)).buffer,'');
 
 describe('Roman and his goat form',()=>{
+  it('wraps the weave across the join on closed outfit panels',()=>{
+    for(const n of [12,24,32,40,48]){
+      const cloth=new Tailor();
+      cloth.grid(n,2,0xffffff,(a,y)=>[Math.sin(a),y,Math.cos(a)]);
+      for(let j=0;j<=2;j++){
+        const i=j*(n+1);
+        expect(cloth.uv.slice(2*i,2*i+2)).toEqual(cloth.uv.slice(2*(i+n),2*(i+n)+2));
+      }
+    }
+  });
   it('uses weighted hands and shoes, swaps the complete wardrobe and restores the goat sockets',async()=>{
     vi.stubGlobal('self',globalThis);
     vi.stubGlobal('createImageBitmap',async()=>({width:1,height:1,close(){}}));
@@ -51,6 +62,11 @@ describe('Roman and his goat form',()=>{
       const skin=source.scene.getObjectByProperty('isSkinnedMesh',true) as T.SkinnedMesh;
       for(const joint of ['Jaw','ThumbL','IndexTipR','AnkleR','ToeL','ElbowR']){
         expect(skin.skeleton.getBoneByName(joint),joint).toBeTruthy();
+      }
+      const shader={fragmentShader:T.ShaderLib.standard.fragmentShader};
+      (skin.material as T.Material).onBeforeCompile(shader as T.WebGLProgramParametersWithUniforms,{} as T.WebGLRenderer);
+      for(const map of ['map','emissiveMap','normalMap','metalnessMap','roughnessMap']){
+        expect(shader.fragmentShader).toContain('romanAtlas( '+map+',');
       }
       const weights=skin.geometry.getAttribute('skinWeight');
       let error=0;

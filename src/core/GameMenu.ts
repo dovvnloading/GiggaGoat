@@ -314,7 +314,7 @@ const BINDINGS = {
     { action: 'Headbutt', keyboard: 'Hold, then release left mouse', gamepad: 'Hold, then release RT', quick: true },
     { action: 'Reel tongue', keyboard: 'R', gamepad: 'Press right stick' },
     { action: 'Fling', keyboard: 'F', gamepad: 'Press left stick' },
-    { action: 'Bleat / interact', keyboard: 'E', gamepad: 'X' },
+    { action: 'Bleat / whistle / interact', keyboard: 'E', gamepad: 'X' },
     { action: 'Graze / eat a picnic roll', keyboard: 'G', gamepad: 'X' },
     { action: 'Flop', keyboard: 'Q', gamepad: 'B' },
   ],

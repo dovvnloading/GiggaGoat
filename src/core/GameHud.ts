@@ -1013,7 +1013,7 @@ export class GameHud {
       'BAA! Goat’s Ram Rush' : 'Roman’s magic hiccups';
     const message=loading ? 'Roman is still getting dressed. Try again in a moment!' :
       age<4 ? game.form==='roman' ?
-        'Run with '+(pad?'RB and tap A':'Shift and tap Space')+' to leap higher. Steer in the air!' :
+        'Run with '+(pad?'RB and tap A':'Shift and tap Space')+' to leap higher. '+(pad?'X':'E')+' whistles!' :
         'Hold '+(pad?'RB and release RT':'Shift and release left mouse')+' to dash forward and send crates flying!' :
       intro && !Number.isFinite(age) ? 'I blew the goat whistle backwards. Now I have hooves! Press '+hiccup+' to hiccup me back.' : '';
     this.story.hidden=!message || !!receipt || !!game.party.match || rules.style.combo.count>1;

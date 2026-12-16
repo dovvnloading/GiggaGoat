@@ -15,6 +15,8 @@ export const DEFAULT_AUDIO_SETTINGS: Readonly<AudioSettings> = Object.freeze({
 });
 export const SOUND_IDS = [
   'toy-gas', 'toy-glob', 'toy-brew', 'toy-sock', 'toy-pogo', 'toy-duck',
+  'roman-whistle', 'roman-hiccup', 'roman-brace', 'roman-leap', 'roman-land', 'roman-tumble',
+  'roman-cast', 'roman-reel', 'roman-catch', 'roman-release', 'roman-climb', 'roman-bite', 'footstep-sneaker',
   'graze', 'checkpoint', 'bleat', 'headbutt-charge', 'headbutt-impact',
   'winterlight-pickup', 'winterlight-build', 'winterlight-finale', 'winterlight-chimes',
   'tongue-shoot', 'tongue-stick', 'tongue-reel', 'tongue-snap',
@@ -122,7 +124,7 @@ export function soundPriority(sound: SoundId): number {
       sound === 'gig-fail' || sound.startsWith('rating-')) return 86;
   if (sound === 'splash' || sound === 'crate-break' || sound === 'prop-break' ||
       sound === 'launch-pad' || sound === 'build-collapse') return 65;
-  if (sound === 'bleat' || sound === 'combo' || sound === 'trampoline' ||
+  if (sound === 'bleat' || sound === 'roman-whistle' || sound === 'combo' || sound === 'trampoline' ||
       sound === 'party-countdown' || sound.startsWith('ui-')) return 45;
   if (sound.startsWith('footstep-') || sound.startsWith('ambient-') || sound === 'market-rustle') return 12;
   return 34;

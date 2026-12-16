@@ -39,12 +39,14 @@ export class Tailor {
     }
   }
   grid(n:number,m:number,c:number,fn:(a:number,t:number)=>Point,closed=true,reverse=false){
+    // Complete a whole number of mirrored repeats around each closed panel.
+    const span=closed?n/(2*Math.max(1,Math.round(n/32))):Math.min(16,n);
+    const tile=(i:number,width:number)=>1-abs(1-i/width%2);
     for(let j=0;j<=m;j++){
       const base=this.pos.length/3;
       for(let i=0;i<=n;i++){
-        // Mirror the weave across grid lines to keep a small, even stitch scale.
-        const tile=(i:number,span:number)=>1-abs(1-i/span%2);
-        this.vertex(fn(i/n*tau,j/m),c,tile(i,Math.min(16,n)),tile(j,Math.min(13,m)));
+        const x=closed&&i===n?0:i;
+        this.vertex(fn(x/n*tau,j/m),c,tile(x,span),tile(j,Math.min(13,m)));
         if(!i||!j)continue;
         const d=base+i,b=d-n-1;
         if(reverse)this.index.push(b-1,b,d,b-1,d,d-1);

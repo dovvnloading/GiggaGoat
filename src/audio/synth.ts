@@ -128,6 +128,63 @@ export class ProceduralSynth {
     const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24] as const;
     const degree = (index: number): number => PENTATONIC[Math.max(0, Math.min(PENTATONIC.length - 1, Math.round(index)))]!;
     switch (id) {
+      case 'roman-whistle': {
+        // A breath, an upward scoop and a falling answer on the magic whistle.
+        const root=rng.range(1005,1055);
+        n(0,.115,.062,3100,'highpass');
+        t(.018,root*.77,.12,.092,'sine',root*1.08,.03);
+        t(.103,root,.25,.126,'sine',root*1.34,.035);
+        t(.106,root*2,.19,.012,'sine',root*2.68,.019);
+        n(.11,.26,.033,root*1.35,'bandpass',6);
+        t(.314,root*1.33,.19,.09,'sine',root*.94,.021);
+        break;
+      }
+      case 'roman-hiccup':
+        n(0,.074,.095,1600);
+        t(.035,310,.098,.16,'triangle',628,.012);
+        t(.04,655,.082,.057,'sine',1180);
+        t(.121,395,.095,.075,'sine',212);
+        break;
+      case 'roman-leap':
+      case 'roman-land':
+      case 'roman-climb':
+      case 'footstep-sneaker': {
+        // Rubber heel followed by a softer toe patch. Ground changes the
+        // scrape and resonance, never the recorded hoof bank.
+        const ground=options.surface??'grass';
+        const land=id==='roman-land', leap=id==='roman-leap', wall=id==='roman-climb';
+        const weight=land?1.65:wall?.68:leap?.86:1;
+        const scuff=wall?2360:({grass:2850,sand:3900,rock:1450,metal:2110,wood:1260,water:3200})[ground];
+        const roll=leap?.012:rng.range(.027,.046);
+        t(0,land?110:144,.103,.132*weight,'sine',55);
+        n(0,.088,.23*weight,460,'lowpass');
+        n(roll,leap||wall?.155:.097,.103*weight,scuff*rng.range(.91,1.07));
+        if(ground==='water'){
+          n(.016,.19,.22,1680);
+          t(.046,450,.079,.05,'sine',870);
+        }else if(ground==='metal'||ground==='wood'){
+          const f=ground==='metal'?714:248;
+          t(.012,f,.123,.033*weight,'sine',f*.98);
+        }else if(ground==='grass'||ground==='sand')n(.02,.143,.054,4300,'highpass');
+        if(leap||land)n(.045,.22,.085,820);
+        if(land)t(.048,123,.149,.11,'sine',52);
+        break;
+      }
+      case 'roman-brace':
+        n(0,.32,.15,810); n(.107,.21,.066,2860);t(.01,125,.29,.065,'sine',173,.078);break;
+      case 'roman-tumble':
+        n(0,.21,.31,580,'lowpass');n(.046,.28,.12,1740);t(.037,115,.183,.152,'sine',46);break;
+      case 'roman-cast':
+        n(0,.163,.174,2750);t(.002,373,.071,.064,'triangle',843);break;
+      case 'roman-catch':
+        n(0,.074,.14,1170);t(0,944,.072,.081,'triangle',484);t(.019,1580,.078,.029);break;
+      case 'roman-reel':
+        for(let i=0;i<5;i++){n(i*.039,.035,.078,2460);t(i*.039,636,.032,.031,'sine',376);}
+        break;
+      case 'roman-release':
+        n(0,.093,.16,3600);t(0,774,.147,.086,'sine',207);break;
+      case 'roman-bite':
+        n(0,.062,.16,2700);n(.052,.088,.14,1350);n(.123,.061,.067,3500);break;
       case 'bleat': {
         const character = options.voice ?? rng.pick(['hero', 'raspy', 'goofy', 'robot'] as const);
         const root = (character === 'goofy' ? 270 : character === 'raspy' ? 165 :
