@@ -3,6 +3,8 @@ import { Game } from './Game';
 import { happeningGround } from './IslandHappenings';
 import { validateSettings } from './Persistence';
 import { islandWeather } from '../world/island-weather';
+import { WinterVisuals } from './WinterVisuals';
+import { InstancedMesh, Vector3 } from 'three';
 import { SnowGoats } from './SnowGoats';
 import { terrainFaceHeight } from '../world/terrain';
 
@@ -45,6 +47,19 @@ it('walks a real winter meadow, packs split prints, sculpts once, and greets the
     a.walk(at(patch!.x,patch!.z-14),0,1,0,()=>true);
     a.walk(at(patch!.x,patch!.z-15),0,1,0,()=>false);
     expect(a.packed).toBe(0);
+    // A form change must never recolor or reshape prints already in the snow.
+    const tracks=new SnowGoats(g.island);
+    for(let i=0;i<10;i++)tracks.walk(at(patch!.x,patch!.z-i),0,1,i,()=>true,i>=5);
+    const display=new WinterVisuals(g.island,tracks);
+    try{
+      const count=(name:string)=>(display.root.getObjectByName(name) as InstancedMesh).count;
+      display.update(true,10,new Vector3());
+      expect(count('split-hoof-trail')).toBeGreaterThan(0);
+      expect(count('sneaker-trail')).toBeGreaterThan(0);
+      expect(count('sneaker-trail')+count('split-hoof-trail')).toBe(tracks.prints.length);
+      display.update(true,81,new Vector3());
+      expect(count('sneaker-trail')+count('split-hoof-trail')).toBe(0);
+    }finally{display.dispose();}
   } finally { g.dispose(); }
 },60000);
 

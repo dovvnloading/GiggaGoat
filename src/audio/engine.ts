@@ -50,7 +50,13 @@ export interface CameraAudioPose {
   forward: Vec3;
   up?: Vec3;
 }
+const aviatorActions:Partial<Record<SoundId,SoundId>>={
+  bleat:'roman-whistle',jump:'roman-leap',landing:'roman-land',climb:'roman-climb',
+  'headbutt-charge':'roman-brace','ragdoll-flop':'roman-tumble',graze:'roman-bite',
+  'tongue-shoot':'roman-cast','tongue-stick':'roman-catch','tongue-reel':'roman-reel','tongue-snap':'roman-release',
+};
 export interface WalkingGoat {
+  roman?:boolean;
   id: string; position: Vec3; size: number;
   grounded: boolean; speed: number; surface: Surface; gait?: 'walk' | 'gallop' | 'still' | 'climb';
 }
@@ -79,6 +85,7 @@ export interface AudioFrame {
   sizeForGoat?: (id: string) => number | undefined;
 }
 export interface PlayOptions extends SfxOptions {
+  actor?:string;
   position?: Vec3;
   bus?: AudioBus;
   priority?: number;
@@ -92,6 +99,7 @@ export interface AudioStatus {
   music: MusicState;
 }
 interface Voice {
+  actor?:string;
   ticket: VoiceTicket;
   recordedEffect?: RecordedEffect;
   gain: GainNode;
@@ -126,6 +134,9 @@ export class VoiceManager {
   }
   get activeCount(): number { return this.voices.size; }
   get tickets(): readonly VoiceTicket[] { return [...this.voices.values()].map(v => ({ ...v.ticket })); }
+  stopActor(actor:string):void {
+    for(const voice of this.voices.values())if(voice.actor===actor)this.stop(voice.ticket.id,.018);
+  }
   stopCue(sound: SoundId, effect?: RecordedEffect): void {
     for (const voice of this.voices.values()) {
       if (voice.ticket.sound === sound && (!effect || effect === voice.recordedEffect)) this.stop(voice.ticket.id);
@@ -185,6 +196,7 @@ export class VoiceManager {
       throw error;
     }
     const voice: Voice = {
+      actor:opts.actor,
       ticket: { id, sound, priority, loudness, started: ctx.currentTime },
       recordedEffect: opts.recordedEffect,
       gain: voiceGain, panner, sources: render.sources,
@@ -285,6 +297,7 @@ export class AudioEngine {
   private currentState: MusicState = { ...DEFAULT_MUSIC_STATE };
   private camera: Vec3 = { x: 0, y: 0, z: 0 };
   private lastDuckAt = -Infinity;
+  private lastRoman=false;
   private readonly stepPhases = new Map<string, { distance: number; seenAt: number; soundedAt: number }>();
   private elapsed = 0;
   private readonly lastPlayed = new Map<SoundId, number>();
@@ -521,7 +534,13 @@ export class AudioEngine {
     this.recordDeck?.update(frame.record);
     this.traffic?.update(frame.traffic);
     const audioNow = this.context.currentTime;
-    const resolve = (input: AudioCue): PlayOptions => {
+    const local=frame.goats?.[0];
+    if(local && this.lastRoman!==!!local.roman){
+      this.lastRoman=!!local.roman;
+      this.voiceManager?.stopActor(local.id);
+      this.stepPhases.delete(local.id);
+    }
+    const dispatch = (input: AudioCue): void => {
       // Physics/mode events carry goat IDs. Keyed gameplay events don't, so the
       // first observed goat is the local player (documented host convention).
       const owner = input.goatId ?? input.playerId;
@@ -536,19 +555,22 @@ export class AudioEngine {
         input.sound === 'splash' && material === 'goat' ? 'water-flop-splash' :
         input.sound === 'gig-success' && input.result === 'gig' ? 'gig-reward' : undefined
       );
-      return {
+      const action=aviatorActions[input.sound];
+      const replacement=observed?.roman && action;
+      this.play(replacement || input.sound,{
+        actor:action || input.sound==='roman-hiccup'?observed?.id:undefined,
         position: location, intensity: input.intensity, pitch: input.pitch,
-        combo: input.combo, result: input.result, recordedEffect, surface: observed?.surface,
+        combo: input.combo, result: input.result, recordedEffect:replacement?undefined:recordedEffect, surface: observed?.surface,
         when: input.delay === undefined ? undefined : audioNow + Math.max(0, input.delay),
         size: input.size ??
           (owner ? frame.sizeForGoat?.(owner) : undefined) ?? observed?.size,
-      };
+      });
     };
     const playLane = (lane: LaneAudioEvent): void => {
       for (const sound of mapLaneEvent(lane)) {
         if (sound.bodyHandle !== undefined && !sound.goatId && !sound.position &&
             frame.positionForBody && !frame.positionForBody(sound.bodyHandle)) continue;
-        this.play(sound.sound, resolve(sound));
+        dispatch(sound);
       }
     };
     for (const event of frame.physics ?? []) playLane({ lane: 'physics', event });
@@ -556,7 +578,7 @@ export class AudioEngine {
     for (const event of frame.chaos ?? []) playLane({ lane: 'chaos', event });
     for (const event of frame.modes ?? []) playLane({ lane: 'modes', event });
     for (const event of frame.gigs ?? []) playLane({ lane: 'gigs', event });
-    for (const sound of frame.cues ?? []) this.play(sound.sound, resolve(sound));
+    for (const sound of frame.cues ?? []) dispatch(sound);
     for (const goat of frame.goats ?? []) this.updateFootsteps(goat, frame.dt);
     if (this.elapsed % 6 < .26) {
       for (const [id, foot] of this.stepPhases) {
@@ -581,13 +603,19 @@ export class AudioEngine {
     const climbing = goat.gait === 'climb';
     if ((!goat.grounded && !climbing) || goat.gait === 'still' || goat.speed < (climbing ? .18 : .65)) { state.distance = 0; return; }
     const stride = climbing ? 1.12 : goat.gait === 'gallop' ? 1.95 : 1.5;
-    const step = goat.gait ? stride * goat.size / 2 : stepLength(goat.size);
-    state.distance += Math.max(0, goat.speed) * Math.min(dt, .12);
+    if(goat.roman && !climbing){
+      const speed=goat.speed/goat.size**.16;
+      const t=clamp((speed-2.1)/3.7);
+      state.distance+=Math.min(dt,.12)*clamp(speed/(1.7+1.24*t*t*(3-2*t)),.45,2.6)*2;
+    }
+    const step = goat.roman&&!climbing ? 1 : goat.gait ? stride * goat.size / 2 : stepLength(goat.size);
+    if(!goat.roman||climbing)state.distance += Math.max(0, goat.speed) * Math.min(dt, .12);
     if (state.distance >= step) {
       state.distance %= step; // A stalled frame never replays a pile of missed hoof contacts.
       if (this.elapsed - state.soundedAt < .105) return;
       state.soundedAt = this.elapsed;
-      this.play(climbing ? 'climb' : ('footstep-' + goat.surface) as SoundId, {
+      this.play(goat.roman?(climbing?'roman-climb':'footstep-sneaker'):climbing ? 'climb' : ('footstep-' + goat.surface) as SoundId, {
+        actor:goat.id, surface:goat.surface,
         position: goat.position, size: goat.size,
         intensity: clamp(.23 + goat.speed / 13, .24, .92),
         pitch: clamp(Math.pow(goat.size, -.22), .74, 1.15) * this.rng.range(.94, 1.07),

@@ -11,7 +11,7 @@ export class StuntGear {
   blowingAt = -Infinity;
   windmilling = false;
   bubble?: { handle: number; radius: number; position: Vec3; until: number };
-  readonly prints: {position:Vec3; normal:Vec3; heading:number; colour:number; time:number}[] = [];
+  readonly prints: {position:Vec3; normal:Vec3; heading:number; shoe:boolean; side:number; size:number; colour:number; time:number}[] = [];
   private stride = 0;
   private palette = 0;
   diving = false;
@@ -120,6 +120,7 @@ export class StuntGear {
     if(last && Math.hypot(p.x-last.position.x,p.z-last.position.z)<.64*goat.size)return;
     if(this.prints.length===64)this.prints.shift();
     this.prints.push({position:{...p},normal:{...ground.normal},heading:goat.locomotion.heading,
+      shoe:this.game.form==='roman',side:this.stride%2?1:-1,size:goat.size,
       colour:this.palette*3+(this.stride++%3),time:physics.time});
   }
 

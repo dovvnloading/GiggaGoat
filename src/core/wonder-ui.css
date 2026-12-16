@@ -59,7 +59,7 @@
 .wd-loot { height:195px; display:flex; justify-content:center; align-items:center; background:radial-gradient(ellipse,#a668aa,#372366); border-radius:50%; border:4px solid #ffcc78; box-shadow:0 3px #a55f54 }
 .wd-preview { width:55%; height:88%; transform:translateY(-9%) rotate(-13deg); filter:drop-shadow(0 8px 4px #260c3577) }
 .wd-preview+img { margin-left:-14%; transform:translateY(10%) rotate(12deg) }
-.wd-chip { position:absolute; left:clamp(20px,1.7vw,32px); bottom:calc(clamp(118px,9vw,150px) + 12px); display:flex; align-items:center; gap:9px; padding:10px 15px; pointer-events:auto; background:var(--wd-painted-card) center/100% 100% no-repeat }
+.wd-chip { position:absolute; left:clamp(20px,1.7vw,32px); bottom:calc(clamp(138px,12.7vw,215px) + clamp(10px,1.5vw,26px) + 12px); display:flex; align-items:center; gap:9px; padding:10px 15px; pointer-events:auto; background:var(--wd-painted-card) center/100% 100% no-repeat }
 .wd-chip-gift { width:55px; height:55px; margin:-12px 0 -8px -23px; transform:rotate(-9deg) }
 .wd-chip-badge { position:absolute; right:8px; top:-15px; background:#922b4b; border:2px solid #ffd98a; padding:2px 9px; border-radius:14px; font-size:13px }
 .wd-chip kbd { padding:2px 5px; border:1px solid #c398cd; border-radius:6px; color:#ffe1a2 }

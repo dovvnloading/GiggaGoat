@@ -1,4 +1,4 @@
-// node scripts/build-roman.mjs <original Young Aviator GLB>   (Python + Pillow for texture encoding)
+// node scripts/build-roman.mjs <original Young Aviator GLB>   (Python + Pillow, NumPy and SciPy for texture encoding)
 // Joint landmarks are in metres from the Meshy pivot. Bake the 180 degree
 // heading change into the mesh so all equipment uses the game's -Z forward.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -149,15 +149,17 @@ for(const [name,duration,pose] of performanceClips){
   }
   animations.push(anim);
 }
-// Keep the original UVs and PBR channels. Scalar maps stay lossless.
-const images=src.images.map(({bufferView},i)=>{
+// Join the final UV coastlines after simplification, before embedding the maps.
+const buffers=[P,U,indices,...src.images.map(({bufferView})=>read(bufferView,Uint8Array))];
+const bake=execFileSync('python',['scripts/roman-seams.py'],{
+  input:Buffer.concat(buffers.flatMap(a=>[Buffer.from(Uint32Array.of(a.byteLength).buffer),
+    Buffer.from(a.buffer,a.byteOffset,a.byteLength)])),
+  maxBuffer:32*1024*1024,env:{...process.env,OPENBLAS_NUM_THREADS:'1',OMP_NUM_THREADS:'1'}});
+let cursor=0;
+const images=src.images.map((_,i)=>{
   const png=i===1;
-  const data=execFileSync('python',['-c',`import sys,io
-from PIL import Image
-m=Image.open(io.BytesIO(sys.stdin.buffer.read())).convert("RGB")
-m.thumbnail((2048,2048),Image.Resampling.LANCZOS)
-m.save(sys.stdout.buffer,"${png?'PNG':'JPEG'}",quality=94,subsampling=0)`],
-    {input:read(bufferView,Uint8Array),maxBuffer:32*1024*1024});
+  const size=bake.readUInt32LE(cursor);cursor+=4;
+  const data=bake.subarray(cursor,cursor+size);cursor+=size;
   return {bufferView:pack(data),mimeType:png?'image/png':'image/jpeg'};
 });
 const doc={asset:{version:'2.0',generator:'Gigga-Goat / Young Aviator'},scene:0,scenes:[{nodes:[0,nodes.length-1]}],

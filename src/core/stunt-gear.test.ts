@@ -63,7 +63,12 @@ it('paints the ground, guides to a tracked find, spins cargo, lands a dive and z
     book.award({postal:true,bakery:false,boat:false,plane:false,encore:false});
     book.toggle('tomorrow-bell');book.toggle('beacon-crown');book.toggle('chalk-saddle');
     g.teleport(spawn,0);
-    for(let i=0;i<100;i++)g.step({moveZ:1,bleat:i===48});
+    for(let i=0;i<100;i++)g.step({moveZ:1,bleat:i===48,switchForm:i===36});
+      const soles=gear.prints.filter(p=>p.shoe);
+      expect(soles.length).toBeGreaterThan(1);
+      expect(soles.length).toBeLessThan(gear.prints.length);
+      expect(soles[0]!.side).toBe(-soles[1]!.side);
+      g.step({switchForm:true});
     expect(gear.prints.length).toBeGreaterThan(3);
     expect(gear.prints.some(p=>p.colour>=3)).toBe(true);
     const b=gear.beacon!,target=book.sites.find(s=>s.id==='tomorrow-bell')!.position;

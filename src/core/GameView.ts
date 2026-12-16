@@ -1459,7 +1459,9 @@ export class GameView {
       // A newly visited street or arriving asset can exceed the budget before
       // last frame's statistics catch up. The detailed fleet and buildings
       // share this pressure response year-round without reducing draw distance.
-      for (const boost of [1, .9, .8, .7, .6, .55, .5]) {
+      // Boardwalk crossings can still exceed the cap on a shadow refresh
+      // at half range. Tighten only scenery LODs, never the player rig.
+      for (const boost of [1, .9, .8, .7, .6, .55, .5, .45, .4]) {
         if (forecast.total <= triangleBudget) break;
         if (boost >= nearBoost || boost >= this.sceneryBudgetBoost) continue;
         this.sceneryBudgetBoost = boost;

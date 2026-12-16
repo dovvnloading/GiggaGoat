@@ -58,7 +58,7 @@ function observeGoat(game: Game, goat: GoatRagdoll): WalkingGoat {
   const position = { ...goat.torso.translation() };
   const velocity = goat.torso.linvel();
   return {
-    id: goat.id, position, size: goat.size,
+    id: goat.id, position, size: goat.size, roman: goat===game.goat && game.form==='roman',
     speed: goat.locomotion.isClinging ? Math.abs(dot(velocity, goat.locomotion.climbStride)) : Math.hypot(velocity.x, velocity.z),
     grounded: goat.locomotion.grounded && !goat.isRagdoll && !goat.locomotion.isClinging,
     gait: goat.locomotion.isClinging ? 'climb' : goat.pose === 'gallop' ? 'gallop' : goat.pose === 'walk' ? 'walk' : 'still',
@@ -186,7 +186,7 @@ export class GameAudio {
     const { position } = contact;
     if(contact.type==='hiccup'){
       this.queueCue({sound:'soda-pop',position,intensity:.76,pitch:contact.roman?1.36:.80});
-      this.queueCue({sound:contact.roman?'build-snap':'bleat',position,intensity:.57,pitch:1.22});
+      this.queueCue({sound:contact.roman?'roman-hiccup':'bleat',position,intensity:.57,pitch:1.22});
       return;
     }
     if(contact.type==='town-secret'){
@@ -269,8 +269,8 @@ export class GameAudio {
   onInput(intent: PlayerIntent): void {
     const charging = !!intent.chargeHeadbutt && !this.game.buildMode;
     const reeling = !!intent.reelTongue && !!this.game.goat.interactions.tongueBody;
-    if (!charging && this.charging) this.audio.stopCue('headbutt-charge');
-    if (!reeling && this.reeling) this.audio.stopCue('tongue-reel');
+    if (!charging && this.charging) {this.audio.stopCue('headbutt-charge');this.audio.stopCue('roman-brace');}
+    if (!reeling && this.reeling) {this.audio.stopCue('tongue-reel');this.audio.stopCue('roman-reel');}
     if (reeling && !this.reeling) this.queueCue({ sound: 'tongue-reel', intensity: .5 });
     this.reeling = reeling;
     if (charging && !this.charging) this.queueCue({ sound: 'headbutt-charge', intensity: .35 });

@@ -10,7 +10,8 @@ import { PAD_BUILD_BINDINGS, type InputDevice } from './GameInput';
 import { buildArtwork, goatArtwork, MAP_SCALE, renderHudMinimap } from './HudArtwork';
 import { createHayMapMarker, gigMapPoint, hayHeistGuidance, separateMapObjective,
   type HayHaulGuidance, type HayMapGuidance } from './GigPresentation';
-import { HUD_SPRITES, hudSpriteImage, hudSpriteVariables } from './HudSprites';
+import { HUD_SPRITES, hudSpriteImage, hudSpriteUrl, hudSpriteVariables } from './HudSprites';
+import flyingShoe from './assets/menu/flying-shoe.svg?url';
 import romanPortrait from './assets/menu/roman.png?url';
 import statFrame from './assets/menu/frames/stat_card.webp?url';
 import { carryStaminaForHud, derivePartyHudState } from './PartyHudState';
@@ -1013,7 +1014,7 @@ export class GameHud {
       'BAA! Goat’s Ram Rush' : 'Roman’s magic hiccups';
     const message=loading ? 'Roman is still getting dressed. Try again in a moment!' :
       age<4 ? game.form==='roman' ?
-        'Run with '+(pad?'RB and tap A':'Shift and tap Space')+' to leap higher. Steer in the air!' :
+        'Run with '+(pad?'RB and tap A':'Shift and tap Space')+' to leap higher. '+(pad?'X':'E')+' whistles!' :
         'Hold '+(pad?'RB and release RT':'Shift and release left mouse')+' to dash forward and send crates flying!' :
       intro && !Number.isFinite(age) ? 'I blew the goat whistle backwards. Now I have hooves! Press '+hiccup+' to hiccup me back.' : '';
     this.story.hidden=!message || !!receipt || !!game.party.match || rules.style.combo.count>1;
@@ -1040,6 +1041,14 @@ export class GameHud {
       } : null,
     });
 
+    const human=game.form==='roman';
+    if(human!==this.root.hasAttribute('data-roman')){
+      this.root.toggleAttribute('data-roman',human);
+      const emblem=this.stamina.querySelector('img')!;
+      emblem.src=human?flyingShoe:hudSpriteUrl(HUD_SPRITES.staminaHooves);
+      emblem.dataset.sprite=human?'player/flying-shoe':HUD_SPRITES.staminaHooves;
+      this.story.querySelector('img')!.src=human?romanPortrait:hudSpriteUrl(HUD_SPRITES.goatKid);
+    }
     this.fill.style.setProperty('--gg-growth', state.meter.toFixed(2) + '%');
     this.meterText.textContent = Math.floor(state.meter) + ' / 100';
     for (const element of this.stageElements) {
@@ -1129,7 +1138,7 @@ export class GameHud {
     const town = !boardInRange && !bleatAtCounter && game.townPrompt;
     this.board.hidden = !!cart || !!midway || !(festivalStation || game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
-    const label=wonderPrompt?wonderPrompt:festivalStation?'FESTIVE BAA':ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
+    const label=wonderPrompt?wonderPrompt:festivalStation?(game.form==='roman'?'WHISTLE':'FESTIVE BAA'):ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
       game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
     if (this.boardCopy.textContent !== label) this.boardCopy.textContent = label;
     // One prompt pill at a time: any interaction prompt (board, mail, ride station,

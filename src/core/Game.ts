@@ -1606,7 +1606,7 @@ export class Game {
     if (!this.party.match) this.gigs.tick(tickClimb);
     this.party.afterTick();
     if (this.season === 'winter' && this.ambientLifeEnabled && g.locomotion.grounded && !g.isRagdoll) {
-      this.snowGoats.walk(this.happeningPosition(), g.locomotion.heading, g.size, this.physics.time, this.snowExposed);
+      this.snowGoats.walk(this.happeningPosition(), g.locomotion.heading, g.size, this.physics.time, this.snowExposed, this.form==='roman');
     } else this.snowGoats.stopWalking();
     this.updateIslandLife(dt);
     this.playgrounds?.tick(this.happeningPosition());
@@ -2124,7 +2124,7 @@ export class Game {
     return this.playgrounds?.message(feet) ?? post ?? (this.ambientLifeEnabled && !this.cart.ridden ? this.town.message : undefined) ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
       (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
       (this.season === 'winter' && this.ambientLifeEnabled && !this.exploration.destination
-        ? this.snowGoats.message(time, !this.winterlight.active) : undefined) ?? this.keepsakes.direction(feet);
+        ? this.snowGoats.message(time, !this.winterlight.active, this.form==='roman') : undefined) ?? this.keepsakes.direction(feet);
   }
 
   exportProgress(): GameProgress {

@@ -25,11 +25,17 @@ vertical velocity. The first switch requests the GLB. Subsequent switches
 reuse it. Only the active model is attached to the scene.
 
 To rebuild from the original Meshy export, install the project's Node
-dependencies and Python with Pillow. From the project root run
+dependencies and Python with Pillow, NumPy and SciPy. From the project root run
 
 ```powershell
 node scripts/build-roman.mjs "$HOME/Downloads/Meshy_AI_Young_Aviator_Pose_20261215_texture.glb"
 ```
+
+Run `python scripts/roman-seams.py --check` to sample both sides of all
+split edges in the compressed GLB at the two mip levels used in game.
+Roman whistles on E and leaves shoe treads in snow and chalk. Changing form
+stops the player's old action and step sounds. Existing tracks retain their
+original shapes and nearby goats keep their own voices.
 
 The joint positions and weighting masks belong to this source pose.
 `scripts/roman-motion.mjs` contains the motion curves. Fit changes belong in

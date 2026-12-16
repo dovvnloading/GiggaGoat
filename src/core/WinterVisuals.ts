@@ -1,3 +1,4 @@
+import { shoeTread } from './ShoePrint';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { terrainFaceHeight } from '../world/terrain';
@@ -72,6 +73,7 @@ export class WinterVisuals {
   // snow and barely showed in sun. A deeper print that also takes the ground's shadows reads on both.
   private readonly prints = new THREE.InstancedMesh(hoof(), new THREE.MeshLambertMaterial({
     color:0x4f6884, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 }), PRINT_LIMIT);
+  private readonly shoes = new THREE.InstancedMesh(shoeTread(), this.prints.material, PRINT_LIMIT);
   private shapes?: THREE.BufferGeometry[];
   private distantShapes?: THREE.BufferGeometry[];
   private printAgeBucket = -1;
@@ -83,6 +85,8 @@ export class WinterVisuals {
 
   constructor(private readonly island: IslandData, private readonly activity: SnowGoats) {
     this.root.name='winter-workshop'; this.root.visible=false;
+    this.shoes.name='sneaker-trail'; this.shoes.count=0; this.shoes.frustumCulled=false; this.shoes.receiveShadow=true;
+    this.shoes.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.root.add(this.shoes);
     this.prints.name='split-hoof-trail'; this.prints.count=0; this.prints.frustumCulled=false; this.prints.receiveShadow=true;
     this.prints.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.root.add(this.prints);
   }
@@ -91,18 +95,20 @@ export class WinterVisuals {
     this.root.visible=winter;
     if (!winter) return;
     const ageBucket = Math.floor(time/2);
-    if (this.activity.serial !== this.lastSerial || (this.prints.count && ageBucket !== this.printAgeBucket)) {
-      for (const [i,p] of this.activity.prints.entries()) {
-        if (p.serial <= this.lastSerial && ageBucket === this.printAgeBucket) continue;
+    if (this.activity.serial !== this.lastSerial || ((this.prints.count || this.shoes.count) && ageBucket !== this.printAgeBucket)) {
+      this.prints.count=this.shoes.count=0;
+      for (const p of this.activity.prints) {
+        if(time-p.time>=70)continue;
         const remaining = 1 - THREE.MathUtils.smoothstep(time - p.time, 36, 70);
         const h = (x:number,z:number) => terrainFaceHeight(this.island,x,z);
         this.normal.set(h(p.x-.14,p.z)-h(p.x+.14,p.z),.28,h(p.x,p.z-.14)-h(p.x,p.z+.14)).normalize();
         this.pose.position.set(p.x,p.y+.017,p.z);
-        this.pose.quaternion.setFromUnitVectors(this.up,this.normal); this.pose.rotateY(-p.yaw);
-        this.pose.scale.setScalar(p.size*remaining); this.pose.updateMatrix(); this.prints.setMatrixAt(i,this.pose.matrix);
+        this.pose.quaternion.setFromUnitVectors(this.up,this.normal); this.pose.rotateY(-p.yaw-(p.shoe?p.side*.095:0));
+        this.pose.scale.setScalar(p.size*remaining); this.pose.updateMatrix(); const trail=p.shoe?this.shoes:this.prints;
+        trail.setMatrixAt(trail.count++,this.pose.matrix);
       }
       this.lastSerial=this.activity.serial; this.printAgeBucket=ageBucket;
-      this.prints.count=this.activity.prints.some(p => time-p.time<70) ? this.activity.prints.length : 0;
+      this.shoes.instanceMatrix.needsUpdate=true;
       this.prints.instanceMatrix.needsUpdate=true;
     }
     for (const [i,s] of this.activity.sculptures.entries()) {
@@ -130,6 +136,7 @@ export class WinterVisuals {
     }
   }
   dispose(): void {
+    this.shoes.dispose();this.shoes.geometry.dispose();
     this.prints.dispose(); this.prints.geometry.dispose(); this.prints.material.dispose();
     this.shapes?.forEach(g=>g.dispose()); this.distantShapes?.forEach(g=>g.dispose()); this.material.dispose(); this.root.removeFromParent();
   }

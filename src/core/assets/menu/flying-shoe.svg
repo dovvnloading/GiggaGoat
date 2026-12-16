@@ -1,0 +1,20 @@
+<svg viewBox="0 0 104 80" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gold" x2=".25" y2="1">
+      <stop stop-color="#fffdd9"/><stop offset=".23" stop-color="#ffea5e"/>
+      <stop offset=".68" stop-color="#ffb410"/><stop offset="1" stop-color="#db5c0a"/>
+    </linearGradient>
+    <linearGradient id="wing" x2=".3" y2="1">
+      <stop stop-color="#fff"/><stop offset=".6" stop-color="#fff1a1"/><stop offset="1" stop-color="#ffae11"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#752914" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="url(#gold)" d="M16 48 36 22Q50 35 59 19L76 39Q102 42 101 58Q101 71 80 75L49 71 16 56Z"/>
+    <path fill="url(#wing)" d="M12 48Q14 42 21 44L59 60Q89 68 100 54Q103 71 84 75Q64 79 41 69L12 56Z"/>
+    <path fill="url(#wing)" d="M54 36C47 12 20 19 3 3Q3 19 17 25L7 24Q10 34 23 36L16 39Q31 53 54 36Z"/>
+    <path d="M18 19 39 29M26 31 38 34" stroke="#e09019" stroke-width="3"/>
+    <path d="M58 33 66 29M65 42 74 37" stroke="#fff8ce" stroke-width="6"/>
+    <path d="M80 45Q90 46 92 50" stroke="#fff"/>
+    <circle cx="47" cy="39" r="7" fill="#ffdb3a" stroke="#b66016"/>
+  </g>
+</svg>
