@@ -90,22 +90,18 @@ export class SparkPool {
 }
 
 /** A little eighth note: the carol bells send these floating up. */
-function noteGeometry(): THREE.BufferGeometry {
-  const head = new THREE.SphereGeometry(.42, 10, 6).scale(1.25, .9, .55).rotateZ(.45).translate(0, 0, 0);
-  const stem = new THREE.BoxGeometry(.11, 1.5, .1).translate(.42, .72, 0);
-  const flag = new THREE.BoxGeometry(.5, .14, .1).rotateZ(-.7).translate(.62, 1.28, 0);
-  const parts = [head, stem, flag].map(g => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; });
-  const geometry = new THREE.BufferGeometry();
-  const positions: number[] = [], normals: number[] = [];
-  for (const p of parts) {
-    positions.push(...(p.getAttribute('position').array as Float32Array));
-    normals.push(...(p.getAttribute('normal').array as Float32Array));
-  }
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.translate(-.3, -.6, 0).scale(.5, .5, .5);
-  [head, stem, flag, ...parts].forEach(g => g.dispose());
-  return geometry;
+export function noteGeometry(): THREE.BufferGeometry {
+  const note = new THREE.Shape();
+  note.moveTo(.26, .17);
+  note.bezierCurveTo(-.14, .37, -.72, -.08, -.46, -.32);
+  note.bezierCurveTo(-.19, -.58, .433, -.302, .433, .04);
+  note.lineTo(.433, 1.12);
+  note.bezierCurveTo(.7, 1.02, .89, .831, .784, .51);
+  note.bezierCurveTo(1.28, 1.07, .536, 1.258, .391, 1.547);
+  note.lineTo(.26, 1.547);
+  note.closePath();
+  return new THREE.ExtrudeGeometry(note, { depth: .079, bevelSize: .023, bevelThickness: .018,
+    bevelSegments: 1, curveSegments: 9 }).translate(-.22, -.563, -.04).scale(.5, .5, .5);
 }
 
 /* ───────────────────────── A reindeer that can walk, gallop and fly ───────────────────────── */

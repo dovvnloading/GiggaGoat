@@ -233,8 +233,8 @@ export class BellsGame extends WonderGame {
       }
       if (!this.near(input.feet, 9)) { this.reset(); this.host.notice(this.message0('The bells fall quiet', 'Come back to the podium and bleat to play again.'), input.time, 5); }
     }
-    if (onPad >= 0 && (onPad !== this.pad || (input.grounded && !this.wasGrounded)) && this.carol.phase !== 'demo') this.press(onPad, input);
-    this.pad = onPad; this.wasGrounded = input.grounded;
+    if (input.grounded && onPad >= 0 && (onPad !== this.pad || !this.wasGrounded) && this.carol.phase !== 'demo') this.press(onPad, input);
+    this.pad = input.grounded ? onPad : -1; this.wasGrounded = input.grounded;
   }
   override bleat(input: WonderInput): boolean {
     const l = this.local(input.feet);
@@ -256,7 +256,7 @@ export class BellsGame extends WonderGame {
       const round = CAROL_ROUNDS[this.carol.round]!;
       const head = `Carol ${this.carol.round + 1} of ${CAROL_ROUNDS.length}: ${round.title}`;
       if (this.carol.phase === 'demo') return this.message0('Listen…', head);
-      if (this.carol.phase === 'pause') return this.message0(this.carol.matched ? 'Lovely! Listen to the next carol' : 'Not quite. Listen again…', head);
+      if (this.carol.phase === 'pause') return this.message0(this.carol.matched ? 'Lovely! Listen to the next carol' : 'Let’s hear that tune again!', head);
       return this.message0(`Your turn · ${this.carol.matched} / ${round.notes.length} notes`, head + '. Step on a pad to ring it. Hop or bleat to ring it again.');
     }
     return this.message0(this.solved ? 'The bells sing for you any time' : 'Bleat at the podium to hear the first carol', this.site.goal);
@@ -266,6 +266,7 @@ export class BellsGame extends WonderGame {
 
 /* ───────────────────────── 3. The Gingerbread Runaways ───────────────────────── */
 export class ChaseGame extends WonderGame {
+  private startedAt = -Infinity;
   readonly runners: WonderRunner[] = [];
   readonly giftSpot: Vec2 = { x: 1.9, z: 1.7 };
   override readonly startSpot: Vec2 = { x: 0, z: .9 };
@@ -280,7 +281,7 @@ export class ChaseGame extends WonderGame {
     }
   }
   /** Seven little places on the cooling rack. */
-  traySlot(i: number): Vec2 { return { x: -.66 + (i % 4) * .44 + (i >= 4 ? .22 : 0), z: i >= 4 ? .14 : -.14 }; }
+  traySlot(i: number): Vec2 { return { x: -.64 + (i % 4) * .5 + (i >= 4 ? .25 : 0), z: i >= 4 ? .191 : -.187 }; }
   private home(time: number): void {
     this.runners.forEach((r, i) => {
       const slot = this.traySlot(i), p = this.world(slot.x, slot.z);
@@ -295,7 +296,9 @@ export class ChaseGame extends WonderGame {
     for (const r of this.runners) {
       if (r.state === 'caught') continue;
       const dx = r.x - input.feet.x, dz = r.z - input.feet.z, d = Math.hypot(dx, dz);
-      if (d < reach && Math.abs(r.y - input.feet.y) < 1.8 * s) {
+      // All seven start directly under the player's nose. Give them their
+      // launch arc before enabling catches, even if the first tick starts a run.
+      if (input.time - this.startedAt >= .45 && d < reach && Math.abs(r.y - input.feet.y) < 1.8 * s) {
         r.state = 'caught'; r.since = input.time; this.caught++;
         this.emit('catch', { x: r.x, y: r.y + .4 * s, z: r.z }, input.time, { note: this.caught });
         if (this.caught === this.runners.length) this.win(input.time + .8, this.world(0, 0));
@@ -329,7 +332,7 @@ export class ChaseGame extends WonderGame {
   }
   override bleat(input: WonderInput): boolean {
     if (this.status === 'running' || this.distance(input.feet, this.startSpot.x, this.startSpot.z) > 1.9) return false;
-    this.status = 'running'; this.home(input.time);
+    this.status = 'running'; this.startedAt = input.time; this.home(input.time);
     this.runners.forEach(r => { r.stamina = 2.2 + (r.phase % 1.3); r.yaw = r.phase; r.state = 'home'; });
     this.emit('start', this.world(0, 0), input.time);
     return true;
@@ -454,15 +457,17 @@ export class HerdGame extends WonderGame {
     if (!this.near(input.feet, 2)) return;
     if (this.solved) return this.message0('All four reindeer are safe and munching', 'The stable hands are delighted.');
     return this.message0(`Reindeer in the pen: ${this.settled} / ${this.deer.length}`,
-      'Walk around behind a reindeer to steer it through the gate. Too close and it bolts!');
+      'Walk slowly behind a reindeer to guide it home.');
   }
   override solids(): SolidSpec[] {
     const out: SolidSpec[] = [], pen = HERD.pen;
-    for (let i = 0; i < 18; i++) {
-      const a0 = i / 18 * Math.PI * 2, a1 = (i + 1) / 18 * Math.PI * 2, mid = (a0 + a1) / 2;
-      if (Math.abs(wrap(mid)) < HERD.gateHalfAngle) continue;
-      const x = PEN_CENTRE.x + Math.sin(mid) * pen, z = PEN_CENTRE.z + Math.cos(mid) * pen;
-      out.push(this.box('pen-' + i, x, z, 2 * pen * Math.sin(Math.PI / 18) + .1, 1.05, .14, mid + Math.PI / 2));
+    // Each collider spans two visible rail sections, from gatepost to gatepost.
+    const sections = 18, step = (Math.PI * 2 - 2 * HERD.gateHalfAngle) / sections;
+    const radius = pen * Math.cos(step / 2), length = 2 * pen * Math.sin(step / 2);
+    for (let i = 0; i < sections; i++) {
+      const mid = HERD.gateHalfAngle + (i + .5) * step;
+      const x = PEN_CENTRE.x + Math.sin(mid) * radius, z = PEN_CENTRE.z + Math.cos(mid) * radius;
+      out.push(this.box('pen-' + i, x, z, length + .04, 1.05, .14, mid));
     }
     return out;
   }
@@ -553,9 +558,8 @@ export class CatchGame extends WonderGame {
       return this.message0(`Parcels caught: ${this.caught} / ${CATCH.needed}`, `Watch the shadows on the sand! ${left} still to fall.`);
     }
     if (this.near(input.feet, -this.site.arena / this.scale + 5)) {
-      const best = this.host.ledger.bestOf(this.id);
       return this.message0(this.solved ? 'Bleat at the post for another delivery' : 'Bleat at the mail post to call the sleigh',
-        this.site.goal + (best !== undefined ? ` Best: ${best} / ${CATCH.drops}.` : ''));
+        this.site.goal);
     }
   }
   override solids(): SolidSpec[] { return [this.cylinder('post', this.startSpot.x, this.startSpot.z, .38, 1.5)]; }
@@ -638,8 +642,8 @@ export class DockGame extends WonderGame {
   message(input: WonderInput): HappeningMessage | undefined {
     if (!this.near(input.feet, 3)) return;
     if (this.status === 'won') return this.message0('Every parcel is on its mark', 'The sleigh can load up in a jiffy. Thank you!');
-    return this.message0(`Parcels on marks: ${this.onMarks} / 3 · ${this.pushes} pushes`,
-      'Walk into a parcel to push it. Stuck? Bleat at the control box to reset.');
+    return this.message0(`Parcels home · ${this.onMarks} / 3`,
+      'Push a parcel onto a gold mark. Stuck? Bleat at the red button.');
   }
   override solids(): SolidSpec[] {
     return [
@@ -673,7 +677,7 @@ export class SlalomGame extends WonderGame {
   countAt = 0;
   passedAt: number[] = [];
   finishedIn?: number;
-  private side: number[] = [];
+  private previous?: { feet: Vec3; time: number };
   private counted = 0;
   constructor(host: WinterlightWonders, site: WonderSite) {
     super(host, site);
@@ -689,16 +693,23 @@ export class SlalomGame extends WonderGame {
     const t = input.time;
     while (this.counted < 3 && t >= this.countAt + this.counted) { this.emit('count', this.world(0, 0), t, { note: 3 - this.counted }); this.counted++; }
     if (this.counted === 3 && t >= this.goAt) { this.counted = 4; this.emit('go', this.world(0, 0), t); }
+    const previous = this.previous;
+    this.previous = { feet: { ...input.feet }, time: t };
     if (t < this.goAt) return;
     const gate = this.gates[this.next];
-    if (gate) {
-      const { s, lateral } = this.along(this.next, input.feet), previous = this.side[this.next] ?? s;
-      if (previous < 0 && s >= 0 && Math.abs(lateral) < SLALOM.width / 2 + .4) {
-        this.passedAt[this.next] = t;
+    if (gate && previous) {
+      // Measure where and when the goat crossed the gate, even on a frame
+      // spanning the countdown or the finish deadline.
+      const from = this.along(this.next, previous.feet), to = this.along(this.next, input.feet);
+      const fraction = from.s < 0 && to.s >= 0 ? -from.s / (to.s - from.s) : -1;
+      const crossed = previous.time + fraction * (t - previous.time);
+      const lateral = from.lateral + fraction * (to.lateral - from.lateral);
+      if (fraction >= 0 && crossed >= this.goAt && Math.abs(lateral) < SLALOM.width / 2 + .4) {
+        this.passedAt[this.next] = crossed;
         this.emit('gate', { ...gate.position, y: gate.position.y + 1.6 * this.scale }, t, { note: this.next });
         this.next++;
         if (this.next === this.gates.length) {
-          const time = t - this.goAt;
+          const time = crossed - this.goAt;
           this.finishedIn = time;
           this.host.ledger.record(this.id, Math.round(time * 10) / 10, true);
           if (time <= this.par) this.win(t + .3, { ...gate.position });
@@ -709,7 +720,6 @@ export class SlalomGame extends WonderGame {
           return;
         }
       }
-      this.side[this.next] = s;
     }
     if (t - this.goAt > this.par + 30 || this.lost(input.feet)) {
       this.status = 'idle'; this.emit('fail', input.feet, t);
@@ -722,7 +732,8 @@ export class SlalomGame extends WonderGame {
   }
   override bleat(input: WonderInput): boolean {
     if (this.status === 'running' || !this.gates.length || this.distance(input.feet, 0, 0) > 2.6) return false;
-    this.status = 'running'; this.next = 0; this.passedAt = []; this.side = []; this.counted = 0; this.finishedIn = undefined;
+    this.status = 'running'; this.next = 0; this.passedAt = []; this.counted = 0; this.finishedIn = undefined;
+    this.previous = { feet: { ...input.feet }, time: input.time };
     this.countAt = input.time + .5; this.goAt = this.countAt + 3;
     this.emit('start', this.world(0, 0), input.time);
     return true;
@@ -736,7 +747,7 @@ export class SlalomGame extends WonderGame {
       const gate = this.gates[this.next], elapsed = input.time - this.goAt;
       const missed = gate && this.along(this.next, input.feet).s > 4;
       return this.message0(`Gate ${Math.min(this.next + 1, this.gates.length)} / ${this.gates.length} · ${elapsed.toFixed(1)} s`,
-        missed ? `Missed gate ${this.next + 1}! Go back through it.` : `Beat ${this.par} s. Hold Shift to sprint down the fall line!`);
+        missed ? `Missed gate ${this.next + 1}! Go back through it.` : `Follow the star! Race the bells in ${this.par} seconds.`);
     }
     if (this.distance(input.feet, 0, 0) < 7) {
       const best = this.host.ledger.bestOf(this.id);
@@ -765,7 +776,7 @@ export class LightsGame extends WonderGame {
     const l = this.local(input.feet);
     const pad = Math.abs(input.feet.y - this.site.position.y) < 2.5 * this.scale
       ? LIGHT_PADS.findIndex(p => Math.abs(l.x - p.x) < .78 && Math.abs(l.z - p.z) < .78) : -1;
-    if (pad >= 0 && (pad !== this.pad || (input.grounded && !this.wasGrounded)) && input.time - this.flipped[pad]! > .35) {
+    if (input.grounded && pad >= 0 && (pad !== this.pad || !this.wasGrounded)) {
       this.state = lightsPress(this.state, pad); this.presses++; this.status = 'running';
       for (let i = 0; i < 9; i++) if ((this.state ^ lightsPress(this.state, pad)) & (1 << i)) this.flipped[i] = input.time;
       this.emit('flip', this.world(LIGHT_PADS[pad]!.x, LIGHT_PADS[pad]!.z), input.time, { note: this.lit });
@@ -788,7 +799,7 @@ export class LightsGame extends WonderGame {
     const hint = this.presses >= 10 ? lightsSolution(this.state)[0] : undefined;
     return this.message0(`Lanterns lit: ${this.lit} / 9`, hint !== undefined
       ? `An owl hoots from the ${LIGHTS_STONE_NAMES[hint]} stone…`
-      : 'Step on a stone to flip its lantern and its neighbours. Bleat at the shrine to start over.');
+      : 'Step on a stone to change nearby lights.');
   }
   override solids(): SolidSpec[] { return [this.box('shrine', this.startSpot.x, this.startSpot.z, .95, 1.4, .75)]; }
 }
@@ -830,6 +841,7 @@ export class RiddleGame extends WonderGame {
       if (pillar < 0) return false;
       const at = this.world(ORACLE_PILLARS[pillar]!.x, ORACLE_PILLARS[pillar]!.z);
       if (pillar === riddle.answer) {
+        this.mistakes = 0; this.wrongAt = -9;
         this.answeredAt = input.time; this.riddle++;
         this.emit('answer', { ...at, y: at.y + 1.6 * this.scale }, input.time, { note: this.riddle });
         if (this.riddle >= ORACLE_RIDDLES.length) this.win(input.time + .6, this.world(ORACLE_SPOT.x, ORACLE_SPOT.z));
@@ -857,7 +869,7 @@ export class RiddleGame extends WonderGame {
     const riddle = this.current;
     if (riddle) {
       const wrong = input.time - this.wrongAt < 4;
-      return this.message0(wrong ? 'The ice frowns. Not that one…' : 'Stand by your answer and bleat',
+      return this.message0(wrong ? 'Try a different pillar!' : 'Stand by your answer and bleat',
         wrong && this.mistakes >= 2 ? 'Hint: ' + riddle.hint : 'The riddle is on the frosted card. Each pillar holds one answer.', `Riddle ${this.riddle + 1} of ${ORACLE_RIDDLES.length}`);
     }
     return this.message0(this.solved ? 'The oracle smiles at you' : 'Bleat at the oracle to wake it', this.site.goal);
@@ -910,7 +922,7 @@ export class MirrorsGame extends WonderGame {
     if (!this.near(input.feet, 3)) return;
     if (this.status === 'won') return this.message0('The beam reaches the sleigh star', 'Every sleigh in the sky can find Billy Isle tonight.');
     return this.message0(`The light touches ${this.trace.mirrors.length} of 5 mirrors`,
-      this.trace.end === 'rock' ? 'The beam is stuck on an ice boulder. Bleat beside a mirror to turn it.' : 'Bleat beside a mirror to turn it. Bend the beam to the star in the far corner.');
+      this.trace.end === 'rock' ? 'Ice in the way! Bleat by a mirror to turn it.' : 'Bleat by a mirror to shine the light at the star.');
   }
   override solids(): SolidSpec[] {
     return [
@@ -940,8 +952,19 @@ export class WinterlightWonders {
   readonly effects: TreatEffect[] = [];
   active = false;
   private placed?: WonderLayout;
+  /** Temporary festival pin. Choosing a chapter or arriving restores the normal pin. */
+  guide?: { id: WonderId; label: string; position: Vec3; scale: number };
+
+  guideTo(id: WonderId): void {
+    const game = this.game(id);
+    if (!game || game.solved) return;
+    const spot = game instanceof MazeGame ? game.centre(game.maze.entrance) :
+      game instanceof DockGame || game instanceof LightsGame ? undefined : game.startSpot;
+    const { x, z } = wonderLocalToWorld(game.site, spot?.x ?? 0, spot?.z ?? 0);
+    this.guide = { id, label: game.site.title, position: { x, y: game.site.position.y, z }, scale: game.site.scale };
+  }
   private gameList?: WonderGame[];
-  private readonly offers: Array<{ id: WonderId; at: number }> = [];
+  private readonly offers = new Map<WonderId, number>();
   private receipt?: { message: HappeningMessage; until: number };
   private last = -1;
   private readonly solidsByOwner = new Map<string, Collider>();
@@ -980,29 +1003,34 @@ export class WinterlightWonders {
   solved(game: WonderGame, time: number, position: Vec3): void {
     if (this.ledger.solve(game.id)) {
       this.emit({ type: 'solve', id: game.id, position, time });
-      this.offers.push({ id: game.id, at: time + 2.4 });
-      this.notice({ source: SOURCE, title: game.site.title, task: 'Wonderful! A gift is waiting for you', detail: 'Choose carefully: you can only keep one of the two.' }, time, 5);
+      this.offers.set(game.id, time + 2.4);
+      this.notice({ source: SOURCE, title: game.site.title, task: 'You did it!', detail: 'A present for you!' }, time, 5);
     } else {
       this.emit({ type: 'replay', id: game.id, position, time });
-      this.notice({ source: SOURCE, title: game.site.title, task: 'Solved again, just for fun!', detail: 'You have already chosen this wonder\'s gift.' }, time, 6);
+      this.notice({ source: SOURCE, title: game.site.title, task: 'You did it again!', detail: 'What a run, little goat!' }, time, 6);
     }
   }
 
   /** The next gift to offer now, if any. Each solve is offered once automatically. */
   takeOffer(time: number): WonderId | undefined {
-    const index = this.offers.findIndex(o => time >= o.at);
-    if (index < 0) return;
-    const [offer] = this.offers.splice(index, 1);
-    return offer && this.ledger.waiting.includes(offer.id) ? offer.id : undefined;
+    for (const [id, at] of this.offers) {
+      if (time < at) continue;
+      this.offers.delete(id);
+      if (this.ledger.waiting.includes(id)) return id;
+    }
   }
+
+  /** Looking in the pouch or choosing Later cancels only the pop-up, never the prize. */
+  dismissOffer(id: WonderId): void { this.offers.delete(id); }
 
   choose(id: WonderId, reward: WonderRewardId, time: number, position: Vec3): boolean {
     const gift = this.ledger.choose(id, reward);
     if (!gift) return false;
+    this.dismissOffer(id);
     this.emit({ type: 'gift', id, position, time, reward });
     this.solidsState = '';
     const where = gift.kind === 'decor' ? 'Look for it beside the ' + wonderDefinition(id).title + '.' :
-      gift.kind === 'aura' ? 'You are wearing it now. Change auras in the Wonder Pouch (Z).' : 'Unwrap it from the Wonder Pouch (Z) whenever you like.';
+      gift.kind === 'aura' ? 'You’re wearing it!' : 'Open your Wonder Pouch to use it.';
     this.notice({ source: SOURCE, title: gift.name, task: 'Yours to keep!', detail: where }, time, 7);
     return true;
   }
@@ -1032,9 +1060,12 @@ export class WinterlightWonders {
     this.last = time;
     for (let i = this.effects.length - 1; i >= 0; i--) if (time > this.effects[i]!.until + 6) this.effects.splice(i, 1);
     if (!this.active || !enabled) {
-      if (this.active) for (const game of this.games) if (game.status === 'running' && !(game instanceof MazeGame) && !(game instanceof LightsGame) && !(game instanceof MirrorsGame) && !(game instanceof DockGame)) game.reset();
+      for (const game of this.gameList ?? []) if (game.status === 'running' && !(game instanceof MazeGame) && !(game instanceof LightsGame) && !(game instanceof MirrorsGame) && !(game instanceof DockGame)) game.reset();
       return;
     }
+    const pin = this.guide;
+    if (pin && (this.ledger.isSolved(pin.id) ||
+      Math.hypot(feet.x - pin.position.x, feet.z - pin.position.z) < 2.25 * pin.scale)) this.guide = undefined;
     const input = this.input(feet, grounded, size, time, wish);
     for (const game of this.games) {
       // Puzzles out of earshot keep their state but skip the work.
@@ -1045,9 +1076,13 @@ export class WinterlightWonders {
   }
 
   private giftHere(input: WonderInput): WonderGame | undefined {
-    return this.games.find(g => this.ledger.waiting.includes(g.id) &&
-      Math.hypot(input.feet.x - wonderLocalToWorld(g.site, g.giftSpot.x, g.giftSpot.z).x,
-        input.feet.z - wonderLocalToWorld(g.site, g.giftSpot.x, g.giftSpot.z).z) < 1.9 * g.site.scale);
+    if (!this.ledger.waiting.length) return;
+    return this.games.find(g => {
+      if (!this.ledger.waiting.includes(g.id)) return false;
+      const p = wonderLocalToWorld(g.site, g.giftSpot.x, g.giftSpot.z);
+      return Math.hypot(input.feet.x - p.x, input.feet.z - p.z) < 1.9 * g.site.scale &&
+        Math.abs(input.feet.y - this.ground(p.x, p.z)) < 2.5 * g.site.scale;
+    });
   }
 
   /** E / gamepad X. Returns true when a wonder used the bleat. */
@@ -1055,7 +1090,7 @@ export class WinterlightWonders {
     if (!this.active || !enabled) return false;
     const input = this.input(feet, grounded, size, time, { x: 0, z: 0 });
     const gift = this.giftHere(input);
-    if (gift) { this.offers.unshift({ id: gift.id, at: time }); return true; }
+    if (gift) { this.offers.set(gift.id, time); return true; }
     for (const game of this.games) {
       if (Math.hypot(feet.x - game.site.position.x, feet.z - game.site.position.z) > game.site.radius + 8 * game.site.scale) continue;
       if (game.bleat(input)) return true;
@@ -1080,7 +1115,7 @@ export class WinterlightWonders {
     if (!this.active || !enabled) return;
     const input = this.input(feet, true, 1, time, { x: 0, z: 0 });
     const gift = this.giftHere(input);
-    if (gift) return { source: SOURCE, title: gift.site.title, task: 'Your gift is waiting', detail: 'Bleat to open it. You may keep only one of the two.' };
+    if (gift) return { source: SOURCE, title: gift.site.title, task: 'Your gift is waiting', detail: 'Bleat to open it!' };
     for (const game of this.games) {
       const running = game.status === 'running';
       if (!running && Math.hypot(feet.x - game.site.position.x, feet.z - game.site.position.z) > game.site.radius + game.site.arena + 8 * game.site.scale) continue;

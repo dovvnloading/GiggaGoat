@@ -1,7 +1,14 @@
 import type { WinterlightMode, WinterlightQuestId, WinterlightSnapshot } from '../gameplay/winterlight';
 import { HUD_SPRITES, hudSpriteImage } from './HudSprites';
 import { MENU_SPRITES, menuSkin, menuSpriteUrl } from './MenuSprites';
+import { chapterArt, winterSky } from './winterlight-art';
 import styles from './winterlight-ui.css?inline';
+import { SNOW_PALS, isExtraordinary, type SnowPal } from '../gameplay/snow-pals';
+
+function portrait(id: SnowPal): string {
+  const root = new URL(import.meta.env?.DEV ? '../../' : '../', import.meta.url);
+  return '<img alt="" draggable="false" src="' + new URL('assets/ui/sprites/snow-pals/' + id + '.png', root).href + '">';
+}
 
 export type WinterlightSnow = 'full' | 'gentle' | 'off';
 
@@ -10,7 +17,7 @@ export interface WinterlightViewState {
   event: WinterlightSnapshot;
   active: boolean;
   mode: WinterlightMode;
-  target?: { label: string; district: string; distance: number } | null;
+  target?: { label: string; district: string; distance: number; wonder?: boolean } | null;
   snow?: WinterlightSnow;
 }
 
@@ -19,42 +26,32 @@ export interface WinterlightUICallbacks {
   onTrack(quest: WinterlightQuestId): void;
   onModeChange(mode: WinterlightMode): void;
   onSnowChange?(snow: WinterlightSnow): void;
+  onPickPal?(pal?: SnowPal): void;
 }
 
 const escape = (value: unknown): string => String(value).replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 
 const QUEST_ORDER: readonly WinterlightQuestId[] = ['snowman', 'decorations', 'presents', 'finale'];
-const QUEST_CAPTIONS: Record<WinterlightQuestId, string> = {
-  snowman: 'A very big, very snowy friend',
-  decorations: 'A little sparkle goes a long way',
-  presents: 'Special delivery. Hooves preferred.',
-  finale: 'One island. A thousand little lights.',
-};
-
-const SNOW_ICONS = '<path d="M32 5v54M9 18l46 28M9 46l46-28M25 11l7 7 7-7M25 53l7-7 7 7M9 26l10-3 1-10M44 51l1-10 10-3M9 38l10 3 1 10M44 13l1 10 10 3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
-
-/** Small bespoke silhouettes complement the shipped painted frames and goat art. */
-function questIcon(quest: WinterlightQuestId | 'snowflake', className = ''): string {
-  const paths = quest === 'snowflake' ? SNOW_ICONS : quest === 'snowman' ?
-    '<ellipse cx="32" cy="57" rx="24" ry="4" fill="#77bfc8" opacity=".24"/><path d="M14 36L5 29m45 7 9-10" stroke="#bc8057" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="44" r="17" fill="#d7f0ef" stroke="#8fbacb" stroke-width="2"/><circle cx="32" cy="24" r="12" fill="#fff9e8" stroke="#9fbccf" stroke-width="2"/><path d="M19 31q13 5 27 0l-2 7-11-1-2 16-7-2 2-15-8-1Z" fill="#d95b6c"/><path d="M22 15l2-11h16l2 11" fill="#74507d"/><path d="M18 15h28" stroke="#452b59" stroke-width="5" stroke-linecap="round"/><circle cx="28" cy="23" r="1.8" fill="#452b59"/><circle cx="37" cy="23" r="1.8" fill="#452b59"/><path d="m33 26 12 3-12 2" fill="#fda14b"/><circle cx="35" cy="42" r="2" fill="#74507d"/><circle cx="35" cy="50" r="2" fill="#74507d"/>' : quest === 'decorations' ?
-    '<path d="M32 5v8" stroke="#d8b774" stroke-width="3"/><rect x="24" y="10" width="16" height="8" rx="3" fill="#f4c76b"/><circle cx="32" cy="36" r="22" fill="#c84e6b" stroke="#ffe0a0" stroke-width="2"/><path d="M12 29q20 12 40 0M13 43q20-8 38 0" fill="none" stroke="#ffdc83" stroke-width="4"/><path d="m32 24 3 7 8 1-6 6 1 8-6-4-7 4 1-8-5-6 8-1Z" fill="#fff3b9"/><ellipse cx="22" cy="22" rx="5" ry="3" fill="#fff8df" opacity=".65" transform="rotate(-35 22 22)"/>' : quest === 'presents' ?
-    '<rect x="10" y="26" width="44" height="30" rx="4" fill="#59a8a1" stroke="#c2f5d8" stroke-width="2"/><path d="M29 26h8v30h-8" fill="#ffe3a0"/><rect x="7" y="19" width="50" height="12" rx="3" fill="#cd627b" stroke="#f6c6b4" stroke-width="2"/><path d="M29 20h8v11h-8" fill="#ffe3a0"/><path d="M32 19C12 22 11 3 22 7c6 2 10 12 10 12Zm0 0C52 22 53 3 42 7c-6 2-10 12-10 12Z" fill="none" stroke="#ffe3a0" stroke-width="5"/><path d="M15 39h7m-3-3v7M44 44h5m-2-2v5" stroke="#c2f5d8" stroke-width="2" stroke-linecap="round"/>' :
-    '<path d="M29 47h7v13h-7" fill="#b67b54"/><path d="m32 11 14 20-6-1 13 19-13-2 8 11H16l8-11-13 2 13-19-6 1Z" fill="#3c9c88" stroke="#9ee0b7" stroke-width="2" stroke-linejoin="round"/><path d="M24 29q8 5 16 0m-21 15q13 6 26 0" fill="none" stroke="#ffe3a0" stroke-width="3"/><circle cx="27" cy="38" r="3" fill="#e97687"/><circle cx="39" cy="49" r="3" fill="#e97687"/><path d="m32 2 3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1Z" fill="#ffe29b" stroke="#ffefc3" stroke-width="2"/>';
-  return `<svg class="${className}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">${paths}</svg>`;
-}
-
-function milestone(complete: boolean, available: boolean): string {
-  return complete ? 'Complete' : available ? 'Ready to explore' : 'The grand finale';
-}
-
 function distanceText(distance: number): string {
   if (!Number.isFinite(distance)) return '';
   return distance < 8 ? 'Nearby' : `${Math.round(Math.max(0, distance))} m away`;
 }
 
-function meter(value: number, total: number, label: string): string {
-  return `<progress value="${Math.max(0, Math.min(total, value))}" max="${Math.max(1, total)}" aria-label="${escape(label)}"></progress>`;
+const playNames = { snowman: 'Snowgoat', decorations: 'Twinkle lights', presents: 'Presents', finale: 'Big tree' };
+
+function invitation(state: WinterlightViewState, id: WinterlightQuestId): string {
+  const q = state.event.quests.find(entry => entry.id === id)!;
+  if (q.complete) return q.objective;
+  if (id === 'snowman') {
+    const left = 4 * (state.event.snowmanStage + 1) - q.progress;
+    if (left <= 0) return 'Bring your snowballs to the Hoofington workshop!';
+    return `Find ${left}${left < 4 ? ' more' : ''} snowball${left === 1 ? '' : 's'} for ${['a big snowy belly', 'a cozy scarf', 'a goatish grin'][state.event.snowmanStage]}!`;
+  }
+  if (q.ready) return id === 'presents' ? 'Give a baa at the giving tree!' : 'Give a baa to switch on the lights!';
+  if (id === 'decorations') return 'Bring the lost decorations home to make the town glow!';
+  if (id === 'presents') return 'Find two matching presents for a giving tree!';
+  return q.available ? 'Give your biggest baa at the tree in Downtown!' : 'Play the other three first to wake the tree!';
 }
 
 /**
@@ -70,10 +67,33 @@ export class WinterlightUI {
   private readonly trackerTitle: HTMLElement;
   private readonly trackerObjective: HTMLElement;
   private readonly trackerDestination: HTMLElement;
-  private readonly trackerProgress: HTMLProgressElement;
-  private readonly trackerTally: HTMLElement;
+  private settingsOpen = false;
   private state: WinterlightViewState | null = null;
   private selectedQuest: WinterlightQuestId = 'snowman';
+  private pickingPal = false;
+  private revealTimer?: number;
+  private coinTimer?: number;
+  setSaveWarning(failed: boolean): void {
+    this.root.querySelector<HTMLElement>('.wl-save-warning')!.hidden = !failed;
+  }
+  showCoins(amount: number): void {
+    const label = this.root.querySelector<HTMLElement>('.wl-coins')!;
+    label.innerHTML = hudSpriteImage(HUD_SPRITES.cudCoin, 'wl-coin') + '+' + amount + ' Cud Coins';
+    label.hidden = false;
+    window.clearTimeout(this.coinTimer);
+    this.coinTimer = window.setTimeout(() => { label.hidden = true; }, 1850);
+  }
+
+  welcome(id: SnowPal): void {
+    const banner = this.root.querySelector<HTMLElement>('.wl-welcome')!;
+    const pal = SNOW_PALS[id], rare = isExtraordinary(id);
+    banner.innerHTML = portrait(id) + '<span><strong>' + (rare ? 'Extraordinary!' : 'New Snow Pal!') +
+      '</strong><b>' + pal.name + ' joined you!</b>' + pal.kind + ' · N for Snow Pals</span>';
+    banner.dataset.rare = String(rare);
+    banner.hidden = false;
+    window.clearTimeout(this.revealTimer);
+    this.revealTimer = window.setTimeout(() => { banner.hidden = true; }, rare ? 6500 : 5000);
+  }
   private hudVisible = false;
   private opened = false;
   private hintOpen = false;
@@ -99,19 +119,18 @@ export class WinterlightUI {
     this.root.style.setProperty('--wl-button-gold', `url("${menuSpriteUrl(MENU_SPRITES.yellowNormal)}")`);
     this.root.style.setProperty('--wl-button-gold-hover', `url("${menuSpriteUrl(MENU_SPRITES.yellowHover)}")`);
     this.root.innerHTML = `<button type="button" class="wl-tracker" data-wl-action="open" hidden aria-label="Open Winterlight Festival journal. N.">
-      <span class="wl-tracker-heading">${questIcon('snowflake', 'wl-tracker-snowflake')}<span>Winterlight Festival</span><kbd>N</kbd></span>
-      <strong data-wl-title></strong><span class="wl-tracker-objective" data-wl-objective></span>
-      <span class="wl-tracker-meter"><progress data-wl-progress max="1" value="0" aria-label="Tracked Christmas quest progress"></progress><b data-wl-tally></b></span>
+      <span data-wl-art></span><kbd>N</kbd><strong data-wl-title></strong>
+      <span class="wl-tracker-objective" data-wl-objective></span>
       <span class="wl-tracker-destination" data-wl-destination></span>
-    </button><div class="wl-backdrop" hidden><div class="wl-journal" role="dialog" aria-modal="true" aria-labelledby="wl-journal-title" tabindex="-1"></div></div>`;
+    </button><div class="wl-welcome" role="status" hidden></div><div class="wl-coins" role="status" hidden></div>
+    <div class="wl-backdrop" hidden><div class="wl-journal" role="dialog" aria-modal="true" aria-labelledby="wl-journal-title" tabindex="-1"></div></div>
+    <div class="wl-save-warning" role="alert" hidden>Couldn’t save yet. Keep the game open while we try again.</div>`;
     this.tracker = this.root.querySelector<HTMLButtonElement>('.wl-tracker')!;
     this.backdrop = this.root.querySelector<HTMLDivElement>('.wl-backdrop')!;
     this.dialog = this.root.querySelector<HTMLDivElement>('.wl-journal')!;
     this.trackerTitle = this.root.querySelector('[data-wl-title]')!;
     this.trackerObjective = this.root.querySelector('[data-wl-objective]')!;
     this.trackerDestination = this.root.querySelector('[data-wl-destination]')!;
-    this.trackerProgress = this.root.querySelector('[data-wl-progress]')!;
-    this.trackerTally = this.root.querySelector('[data-wl-tally]')!;
     this.root.addEventListener('click', this.onClick);
     window.addEventListener('keydown', this.onKeyDown, true);
     host.appendChild(this.root);
@@ -123,13 +142,16 @@ export class WinterlightUI {
     this.state = state;
     const quest = state.event.quests.find(entry => entry.id === state.event.selectedQuest) ?? state.event.quests[0];
     if (quest) {
-      this.trackerTitle.textContent = state.event.complete ? 'The island is glowing!' : quest.title;
-      this.trackerObjective.textContent = state.event.complete ? 'A Christmas to remember. Thank you, little goat.' : quest.objective;
-      this.trackerProgress.max = Math.max(1, quest.total);
-      this.trackerProgress.value = Math.max(0, Math.min(quest.total, quest.progress));
-      this.trackerTally.textContent = state.event.complete ? '✓' : `${quest.progress} / ${quest.total}`;
-      this.trackerDestination.textContent = state.target
-        ? `${state.target.label} · ${state.target.district} · ${distanceText(state.target.distance)}` : 'Open the journal to choose your next adventure';
+      const wonder = state.target?.wonder;
+      if (this.tracker.dataset.quest !== quest.id || this.tracker.dataset.wonder !== String(!!wonder)) {
+        this.tracker.dataset.wonder = String(!!wonder);
+        this.tracker.dataset.quest = quest.id;
+        this.tracker.querySelector('[data-wl-art]')!.innerHTML = chapterArt(wonder ? 'presents' : quest.id);
+      }
+      this.trackerTitle.textContent = wonder ? state.target!.label : state.event.complete ? 'The island is glowing!' : quest.title;
+      this.trackerObjective.textContent = wonder ? 'Follow the snowflake on your map!' : invitation(state, quest.id);
+      this.trackerDestination.textContent = wonder ? distanceText(state.target!.distance) : state.target
+        ? `${state.target.label} · ${state.target.district} · ${distanceText(state.target.distance)}` : '';
     }
     this.syncVisibility();
     if (this.opened) this.renderJournal();
@@ -143,8 +165,12 @@ export class WinterlightUI {
   open(): void {
     if (this.opened || !this.state) return;
     this.opened = true;
+    this.pickingPal = false;
+    this.root.querySelector<HTMLElement>('.wl-welcome')!.hidden = true;
+    this.root.querySelector<HTMLElement>('.wl-coins')!.hidden = true;
     this.selectedQuest = this.state.event.selectedQuest;
     this.hintOpen = false;
+    this.settingsOpen = !this.state.active;
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.renderKey = '';
     this.renderJournal();
@@ -183,59 +209,60 @@ export class WinterlightUI {
   private renderJournal(): void {
     const state = this.state;
     if (!state) return;
-    const key = JSON.stringify([state.event, state.mode, state.active, state.snow, this.selectedQuest, this.hintOpen]);
+    const key = JSON.stringify([state.event, state.mode, state.active, state.snow, this.selectedQuest, this.hintOpen, this.settingsOpen, this.pickingPal]);
     if (key === this.renderKey) return;
     this.renderKey = key;
     const focused = document.activeElement instanceof HTMLElement && this.dialog.contains(document.activeElement)
       ? document.activeElement.dataset.wlFocus : undefined;
     const quest = state.event.quests.find(entry => entry.id === this.selectedQuest) ?? state.event.quests[0];
     if (!quest) return;
-    const done = state.event.quests.filter(entry => entry.complete).length;
-    const tracking = state.event.selectedQuest === quest.id;
-    const snowmanWords = ['An empty scarf, waiting for a friend.', 'Big ambitions. A very good start.', 'Growing taller than the village gossip.', 'Meet the biggest snow-goat on Billy Isle.'];
-    const landmark = quest.id === 'snowman' ? snowmanWords[state.event.snowmanStage] :
-      quest.id === 'decorations' ? `${state.event.restoredTowns.length} towns sparkling again.` :
-      quest.id === 'presents' ? `${state.event.deliveredTowns.length} deliveries made with love.` :
-      state.event.complete ? 'Every little light is a thank-you.' : 'Save the brightest moment for last.';
+    const playable = state.active && quest.available && !quest.complete;
+    const pals = state.event.parcels?.pals ?? [], equipped = state.event.parcels?.equipped;
+    if (this.pickingPal && pals.length) {
+      this.dialog.innerHTML = `<header class="wl-header">${winterSky('pals',true)}
+        <div class="wl-heading"><h2 id="wl-journal-title">Snow <em>Pals</em></h2></div>
+        <button class="wl-close" data-wl-action="close" data-wl-focus="close" aria-label="Close" ${menuSkin(MENU_SPRITES.close)}>×</button>
+        </header><p class="wl-pick-title" aria-live="polite">${equipped ? SNOW_PALS[equipped].name + ' is following you!' : 'Pick a friend to come along!'}</p>
+        <div class="wl-pals">${pals.map(id => `<button data-wl-pal="${id}" data-wl-focus="pal-${id}"
+          data-rare="${isExtraordinary(id)}" aria-pressed="${id === equipped}" ${menuSkin(id === equipped ? MENU_SPRITES.yellowNormal : MENU_SPRITES.stat)}>
+          ${portrait(id)}<b>${SNOW_PALS[id].name}</b><small>${SNOW_PALS[id].kind}</small></button>`).join('')}</div>
+        <footer class="wl-footer"><button data-wl-action="pals" data-wl-focus="pals">Back</button>
+        <button data-wl-action="rest" data-wl-focus="rest" ${equipped ? '' : 'disabled'}>Play solo</button>
+        <button data-wl-action="close" data-wl-focus="done">Done!</button></footer>`;
+      if (focused) this.dialog.querySelector<HTMLElement>(`[data-wl-focus="${focused}"]:not(:disabled)`)?.focus();
+      return;
+    }
     this.dialog.innerHTML = `<header class="wl-header">
-      <div class="wl-season-seal" aria-hidden="true">${questIcon('snowflake')}<span>BILLY ISLE</span></div>
-      <div class="wl-heading"><span class="wl-eyebrow">A little wonder. A lot of mischief.</span><h2 id="wl-journal-title">Winterlight <em>Festival</em></h2>
-        <p>Snow in your hooves. Christmas in every corner.</p></div>
-      <button type="button" class="wl-close" data-wl-action="close" data-wl-focus="close" aria-label="Close Winterlight journal" ${menuSkin(MENU_SPRITES.close)}>×</button>
-      <div class="wl-light-string" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      ${winterSky('journal', state.event.complete)}
+      <div class="wl-heading"><h2 id="wl-journal-title">Winterlight <em>Festival</em></h2></div>
+      ${hudSpriteImage(HUD_SPRITES.goatBilly, 'wl-host')}
+      <button type="button" class="wl-close" data-wl-action="close" data-wl-focus="close" aria-label="Close Winterlight" ${menuSkin(MENU_SPRITES.close)}>×</button>
     </header>
-    <div class="wl-body">
-      <aside class="wl-quest-column" aria-label="Festival quests">
-        <div class="wl-chapter-caption"><span>Your Christmas story</span><b class="wl-hoof-tally" aria-label="${done} of ${state.event.quests.length} quests complete" ${menuSkin(MENU_SPRITES.tabGold)}>${done} / ${state.event.quests.length}</b></div>
-        <div class="wl-quest-list">${QUEST_ORDER.map((id, i) => {
-          const entry = state.event.quests.find(q => q.id === id);
-          if (!entry) return '';
-          return `<button type="button" class="wl-quest" data-wl-quest="${id}" data-wl-focus="quest-${id}" aria-pressed="${id === quest.id}"
-            data-complete="${entry.complete}" data-locked="${!entry.available && !entry.complete}" ${menuSkin(id === quest.id ? MENU_SPRITES.yellowNormal : MENU_SPRITES.stat)}>
-            ${questIcon(id, 'wl-quest-icon')}<span class="wl-quest-copy"><small>CHAPTER ${String(i + 1).padStart(2, '0')}${entry.complete ? ' · COMPLETE' : state.event.selectedQuest === id ? ' · TRACKING' : ''}</small><strong>${escape(entry.title)}</strong>
-            <span>${entry.complete ? 'A little Christmas miracle.' : `${entry.progress} / ${entry.total} · ${milestone(entry.complete, entry.available)}`}</span></span></button>`;
-        }).join('')}</div>
-        <div class="wl-island-note">${hudSpriteImage(HUD_SPRITES.goatBilly, 'wl-note-goat')}<p>Every good story<br>starts with a <em>baa.</em></p><span aria-hidden="true">✦</span></div>
-      </aside>
-      <section class="wl-story" aria-labelledby="wl-quest-title">
-        <div class="wl-story-top"><span class="wl-chapter-no">CHAPTER ${String(QUEST_ORDER.indexOf(quest.id) + 1).padStart(2, '0')}</span>
-          <span class="wl-state-pill" data-complete="${quest.complete}">${quest.complete ? '✓ CHRISTMAS MAGIC MADE' : !state.active ? 'FESTIVAL RESTING' : quest.available ? 'ISLAND ADVENTURE' : 'GRAND FINALE'}</span></div>
-        <div class="wl-story-intro"><div class="wl-story-titles"><h3 id="wl-quest-title">${escape(quest.title)}</h3><p class="wl-quest-caption">${QUEST_CAPTIONS[quest.id]}</p></div>${questIcon(quest.id, 'wl-story-icon')}</div>
-        <p class="wl-description">${escape(quest.description)}</p>
-        <div class="wl-objective" data-complete="${quest.complete}"><div class="wl-objective-head"><span>${quest.complete ? 'A LOVELY JOB, WELL DONE' : 'YOUR NEXT LITTLE MIRACLE'}</span><strong>${quest.progress}<small> / ${quest.total}</small></strong></div>
-          <p>${escape(quest.objective)}</p>${meter(quest.progress, quest.total, quest.title + ' progress')}</div>
-        <div class="wl-landmark"><span aria-hidden="true">✦</span><p>${escape(landmark ?? '')}</p></div>
-        <div class="wl-hint-area"><button type="button" class="wl-hint-button" data-wl-action="hint" data-wl-focus="hint" aria-expanded="${this.hintOpen}" aria-controls="wl-hint"><span aria-hidden="true">${this.hintOpen ? '−' : '+'}</span>${this.hintOpen ? 'Tuck the hint away' : 'A little nudge?'}</button>
-          <p class="wl-hint" id="wl-hint" ${this.hintOpen ? '' : 'hidden'}>${escape(quest.clue)}</p></div>
-        <div class="wl-story-bottom"><span class="wl-reward">${hudSpriteImage(HUD_SPRITES.cudCoin, 'wl-coin')}<span><small>${quest.complete ? 'REWARD EARNED' : 'QUEST REWARD'}</small><strong>${quest.reward} Cud Coins</strong></span></span>
-          <button type="button" class="wl-button wl-primary" data-wl-action="track" data-wl-focus="track" ${!state.active || !quest.available || quest.complete ? 'disabled' : ''}>${quest.complete ? 'Christmas wish fulfilled' : !quest.available ? 'Finish the first three chapters' : tracking ? 'Follow this adventure' : 'Track this adventure'}<span aria-hidden="true">→</span></button></div>
-      </section>
-    </div>
-    <footer class="wl-footer"><div class="wl-season-setting"><span class="wl-setting-label">Festival</span><div class="wl-segmented" role="group" aria-label="Christmas event season">${(['auto', 'on', 'off'] as const).map(mode =>
-      `<button type="button" data-wl-mode="${mode}" data-wl-focus="mode-${mode}" aria-pressed="${state.mode === mode}">${mode === 'auto' ? 'Seasonal' : mode === 'on' ? 'Always on' : 'Off'}</button>`).join('')}</div><span class="wl-season-dates">Dec 1 – Jan 6</span></div>
-      ${this.callbacks.onSnowChange ? `<label class="wl-snow-setting">Snowfall<select data-wl-snow data-wl-focus="snow" aria-label="Snowfall intensity">${(['full', 'gentle', 'off'] as const).map(value => `<option value="${value}"${(state.snow ?? 'full') === value ? ' selected' : ''}>${value === 'full' ? 'Full flurries' : value === 'gentle' ? 'Gentle' : 'Off'}</option>`).join('')}</select></label>` : ''}
-      <span class="wl-controls"><kbd>N</kbd> / <kbd>Esc</kbd> close<span>Gamepad: D-pad · A · B</span></span></footer>
-      ${!state.active ? `<div class="wl-resting" role="status">${state.mode === 'off' ? 'The festival is off.' : 'The festival returns December 1.'} Choose <strong>Always on</strong> to visit any time. Your progress is safe.</div>` : ''}`;
+    <div class="wl-quest-list" role="group" aria-label="Pick something to play">${QUEST_ORDER.map(id => {
+      const entry = state.event.quests.find(q => q.id === id);
+      if (!entry) return '';
+      return `<button type="button" class="wl-quest" data-wl-quest="${id}" data-wl-focus="quest-${id}" aria-pressed="${id === quest.id}"
+        data-complete="${entry.complete}" ${menuSkin(id === quest.id ? MENU_SPRITES.yellowNormal : MENU_SPRITES.stat)}>
+        ${chapterArt(id)}${entry.complete ? '<b aria-label="Done">✓</b>' : ''}${playNames[id]}</button>`;
+    }).join('')}</div>
+    <section class="wl-story" aria-live="polite">
+      <div class="wl-copy"><h3 id="wl-quest-title">${escape(quest.title)}</h3>
+        <p>${!state.active ? 'Turn on the festival to play in the snow!' : escape(invitation(state, quest.id))}</p>
+        <p class="wl-hint" id="wl-hint" ${this.hintOpen && playable ? '' : 'hidden'}>${escape(quest.clue)}</p>
+      </div>
+      <div class="wl-prize">${hudSpriteImage(HUD_SPRITES.cudCoin, 'wl-coin')}${quest.complete ? 'You won ' : ''}${quest.reward} Cud Coins</div>
+      <button type="button" class="wl-primary" data-wl-action="track" data-wl-focus="track" ${playable ? '' : 'disabled'}>${quest.complete ? 'You did it!' : !state.active ? 'Festival off' : !quest.available ? 'Coming up' : 'Let’s play!'}</button>
+    </section>
+    <footer class="wl-footer">
+      <button data-wl-action="settings" data-wl-focus="settings" aria-expanded="${this.settingsOpen}">Snow settings</button>
+      ${pals.length ? `<button class="wl-pal-link" data-wl-action="pals" data-wl-focus="pals">${portrait(equipped ?? pals[0]!)} Snow Pals</button>` : ''}
+      ${playable ? `<button data-wl-action="hint" data-wl-focus="hint" aria-expanded="${this.hintOpen}" aria-controls="wl-hint">${this.hintOpen ? 'Hide hint' : 'Need a hint?'}</button>` : '<button data-wl-action="close" data-wl-focus="back">Close</button>'}
+    </footer>
+    <div class="wl-settings" ${this.settingsOpen ? '' : 'hidden'}>
+      Festival ${(['auto', 'on', 'off'] as const).map(mode =>
+        `<button type="button" data-wl-mode="${mode}" data-wl-focus="mode-${mode}" aria-pressed="${state.mode === mode}">${mode === 'auto' ? 'Dec 1 – Jan 6' : mode === 'on' ? 'Always on' : 'Off'}</button>`).join('')}
+      ${this.callbacks.onSnowChange ? `<label>Snowfall <select data-wl-snow data-wl-focus="snow">${(['full', 'gentle', 'off'] as const).map(value => `<option value="${value}"${(state.snow ?? 'full') === value ? ' selected' : ''}>${value === 'full' ? 'Full' : value === 'gentle' ? 'Gentle' : 'Off'}</option>`).join('')}</select></label>` : ''}
+    </div>`;
     const snow = this.dialog.querySelector<HTMLSelectElement>('[data-wl-snow]');
     if (snow) snow.addEventListener('change', () => this.callbacks.onSnowChange?.(snow.value as WinterlightSnow));
     if (focused) this.dialog.querySelector<HTMLElement>(`[data-wl-focus="${focused}"]`)?.focus();
@@ -245,11 +272,14 @@ export class WinterlightUI {
     if (event.target === this.backdrop) { this.close(); return; }
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button');
     if (!button || !this.root.contains(button) || button.disabled) return;
+    const pal = button.dataset.wlPal as SnowPal | undefined;
+    if (pal && this.state?.event.parcels?.pals.includes(pal)) { this.callbacks.onPickPal?.(pal); return; }
     const quest = button.dataset.wlQuest as WinterlightQuestId | undefined;
     if (quest && QUEST_ORDER.includes(quest)) {
       this.selectedQuest = quest;
       this.hintOpen = false;
       this.renderJournal();
+      this.dialog.querySelector<HTMLButtonElement>('[data-wl-action="track"]:not(:disabled)')?.focus();
       return;
     }
     const mode = button.dataset.wlMode as WinterlightMode | undefined;
@@ -260,6 +290,17 @@ export class WinterlightUI {
     switch (button.dataset.wlAction) {
       case 'open': this.open(); break;
       case 'close': this.close(); break;
+      case 'pals':
+        this.pickingPal = !this.pickingPal;
+        this.renderJournal();
+        this.dialog.querySelector<HTMLButtonElement>(this.pickingPal ? (this.state?.event.parcels?.equipped ?
+          '[data-wl-pal][aria-pressed=true]' : '[data-wl-pal]') : '[data-wl-action=pals]')?.focus();
+        break;
+      case 'rest':
+        this.callbacks.onPickPal?.();
+        this.dialog.querySelector<HTMLButtonElement>('[data-wl-action=pals]')?.focus();
+        break;
+      case 'settings': this.settingsOpen = !this.settingsOpen; this.renderJournal(); break;
       case 'hint': this.hintOpen = !this.hintOpen; this.renderJournal(); break;
       case 'track':
         this.callbacks.onTrack(this.selectedQuest);
@@ -270,6 +311,21 @@ export class WinterlightUI {
   private focusables(): HTMLElement[] {
     return Array.from(this.dialog.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)'))
       .filter(element => !element.closest('[hidden]'));
+  }
+
+  private steer(horizontal: number, vertical: number): void {
+    if (this.pickingPal && vertical && document.activeElement?.matches('[data-wl-pal]')) {
+      const cards = Array.from(this.dialog.querySelectorAll<HTMLButtonElement>('[data-wl-pal]'));
+      const i = cards.indexOf(document.activeElement as HTMLButtonElement);
+      const next = cards[i + vertical * 5];
+      if (next) next.focus();
+      else this.dialog.querySelector<HTMLButtonElement>(vertical > 0 ? '[data-wl-focus=done]' : '[data-wl-focus=close]')?.focus();
+      return;
+    }
+    if (horizontal && !vertical && document.activeElement?.matches('[data-wl-quest], [data-wl-action="track"]')) {
+      const next = QUEST_ORDER[(QUEST_ORDER.indexOf(this.selectedQuest) + horizontal + QUEST_ORDER.length) % QUEST_ORDER.length];
+      this.dialog.querySelector<HTMLButtonElement>(`[data-wl-quest="${next}"]`)?.click();
+    } else this.moveFocus(vertical || horizontal);
   }
 
   private moveFocus(direction: number): void {
@@ -283,16 +339,23 @@ export class WinterlightUI {
     if (!this.opened || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'Escape' || event.code === 'KeyN') {
       event.preventDefault(); event.stopImmediatePropagation();
-      if (!event.repeat) this.close();
+      if (!event.repeat) {
+        if (event.code === 'Escape' && this.pickingPal) this.dialog.querySelector<HTMLButtonElement>('[data-wl-action=pals]')?.click();
+        else this.close();
+      }
       return;
     }
     if (event.code === 'Tab') {
       event.preventDefault(); event.stopImmediatePropagation(); this.moveFocus(event.shiftKey ? -1 : 1); return;
     }
     if (event.target instanceof HTMLSelectElement) return;
+    if (event.repeat && ['Enter', 'NumpadEnter', 'Space'].includes(event.code)) {
+      event.preventDefault(); event.stopImmediatePropagation(); return;
+    }
     if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(event.code)) {
       event.preventDefault(); event.stopImmediatePropagation();
-      this.moveFocus(event.code === 'ArrowDown' || event.code === 'ArrowRight' ? 1 : -1);
+      this.steer(event.code === 'ArrowRight' ? 1 : event.code === 'ArrowLeft' ? -1 : 0,
+        event.code === 'ArrowDown' ? 1 : event.code === 'ArrowUp' ? -1 : 0);
     }
   };
 
@@ -310,14 +373,17 @@ export class WinterlightUI {
       // A held A/Start that opened the journal must be released before acting.
       if (!this.padReady) this.padReady = !confirm && !back && !direction;
       else {
-        if (back && !this.lastPadBack) { this.close(); return; }
+        if (back && !this.lastPadBack) {
+          if (this.pickingPal) this.dialog.querySelector<HTMLButtonElement>('[data-wl-action=pals]')?.click();
+          else { this.close(); return; }
+        }
         if (direction && (direction !== this.lastPadDirection || now >= this.nextPadMove)) {
           const focused = document.activeElement;
           if (horizontalDirection && !verticalDirection && focused instanceof HTMLSelectElement && this.dialog.contains(focused)) {
             const index = (focused.selectedIndex + direction + focused.options.length) % focused.options.length;
             focused.selectedIndex = index;
             focused.dispatchEvent(new Event('change', { bubbles: true }));
-          } else this.moveFocus(direction);
+          } else this.steer(horizontalDirection, verticalDirection);
           this.nextPadMove = now + (direction === this.lastPadDirection ? 150 : 350);
         }
         if (confirm && !this.lastPadConfirm && document.activeElement instanceof HTMLButtonElement && this.dialog.contains(document.activeElement)) {
@@ -332,6 +398,8 @@ export class WinterlightUI {
   };
 
   dispose(): void {
+    window.clearTimeout(this.coinTimer);
+    window.clearTimeout(this.revealTimer);
     if (this.opened) this.close();
     cancelAnimationFrame(this.padFrame);
     this.root.removeEventListener('click', this.onClick);

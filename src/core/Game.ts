@@ -489,7 +489,7 @@ export class Game {
       ...Object.values(this.travel.craft).flatMap(craft => [craft.home, craft.stop]),
       ...this.playgrounds.sites.flatMap(site => [site.position, ...site.targets, ...site.gates])];
     this.winterlight = new WinterlightFestival(island, options.progress?.winterlight,
-      amount => this.rules.wallet.credit(amount, 'winterlight'), festiveExclusions);
+      amount => this.rules.wallet.credit(amount, 'winterlight'), festiveExclusions, () => this.wonders.layout);
     this.wonders = new WinterlightWonders(island, options.progress?.wonders, () => this.winterlight.layout,
       festiveExclusions, (x, z) => this.life.plan.navigation.surfaceAt(x, z));
     const town = island.pois.find(p => p.id === 'downtown-bleatsville')!.center;
@@ -1383,6 +1383,16 @@ export class Game {
       const facing = forward(g.locomotion.heading);
       const origin = add(g.head.translation(), V(0, .04 * g.size, 0));
       const range = g.interactions.tuning.headbuttRange * g.size;
+      if (player && this.winterlightAvailable && !g.isRagdoll) {
+        const feet = this.happeningPosition();
+        this.winterlight.headbutt(feet, facing, g.size, range, this.physics.time, target => {
+          const start = V(feet.x, feet.y + .72 * g.size, feet.z);
+          const dx = target.x - start.x, dy = target.y + .52 * this.island.size / 600 - start.y, dz = target.z - start.z;
+          const distance = Math.hypot(dx, dy, dz);
+          return distance < .1 || !this.physics.raycast(start, V(dx / distance, dy / distance, dz / distance), distance,
+            { predicate: collider => !g.ownsBody(collider.parent()) && !collider.isSensor() });
+        });
+      }
       const preferred = this.physics.shapeCast(origin, g.head.rotation(), facing,
         new RAPIER.Ball(.22 * g.size), range, {
           predicate: collider => !g.ownsBody(collider.parent()) &&

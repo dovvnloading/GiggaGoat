@@ -8,6 +8,8 @@ from playwright.sync_api import sync_playwright
 def play(page, url, out):
     errors = []
     powder = []
+    hero = []
+    page.on("response", lambda response: hero.append(response.status) if response.url.endswith("/goat_hero.glb") else None)
     page.on('response', lambda response: powder.append(response.status) if 'wind-packed-snow' in response.url else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and
@@ -43,11 +45,25 @@ def play(page, url, out):
     boot()
     # Exercise the base season controls independently of the calendar-based festival.
     action("winterlight")
+    settings = page.locator('[data-wl-action="settings"]')
+    if settings.get_attribute("aria-expanded") == "false":
+        settings.press("Enter")
+    page.locator('[data-wl-mode="on"]').press("Enter")
+    assert page.evaluate("""() => {
+        const sites = g.winterlight.parcelSites;
+        return g.winterlight.active && new Set(sites.map(p => p.id)).size === 50 &&
+          sites.filter(p => p.odds).length === 10;
+    }""")
     page.locator('[data-wl-mode="off"]').press("Enter")
-    page.locator('[data-wl-action="close"]').press("Enter")
+    page.locator('[data-wl-focus="close"]').press("Enter")
     assert page.evaluate("g.season==='summer' && !!v.renderer.isWebGLRenderer")
     action("play")
+    page.wait_for_function("v.characters.player.isReady && v.characters.player.variant === 'hero'", timeout=120000)
+    assert 200 in hero, ("Player model request", hero)
+    start = page.evaluate("v.characters.player.rig.mixer.time")
     profile = {"summer": sample()}
+    assert page.evaluate("v.characters.player.rig.mixer.time") > start, "Player rig animation stalled"
+    print("Verified animated goat_hero.glb and 50 Winterlight presents including 10 Snow Pal drops", flush=True)
     shot("01-summer-village")
     page.keyboard.press("Escape")
     page.get_by_role("tab", name="Modes").click()

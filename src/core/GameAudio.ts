@@ -14,6 +14,7 @@ import type { HappeningSite } from './IslandHappenings';
 import { LocationFoley, locationCue } from './LocationFoley';
 import { IslandLifeAudio } from './IslandLifeAudio';
 import { wonderSounds } from './wonder-audio';
+import { isExtraordinary } from '../gameplay/snow-pals';
 
 /** The narrow audio interface allows a fake AudioEngine in headless core tests. */
 export type AudioSink = Pick<AudioEngine, 'updateFrame' | 'setSettings' | 'audioContext' |
@@ -158,6 +159,14 @@ export class GameAudio {
       };
       game.winterlight.listeners.add(festiveSound);
       this.off.push(() => game.winterlight.listeners.delete(festiveSound));
+      const pop = ({ site, pal }: import('./WinterlightFestival').ParcelCue) => {
+        const position = site.position;
+        this.queueCue({ sound: 'wonder-poof', position, intensity: .68 });
+        this.queueCue({ sound: pal ? 'wonder-gift' : 'winterlight-pickup', position, delay: .11, intensity: .8 });
+        if (pal && isExtraordinary(pal)) this.queueCue({ sound: 'wonder-fanfare', position, delay: .52, intensity: .88 });
+      };
+      game.winterlight.parcelListeners?.add(pop);
+      this.off.push(() => game.winterlight.parcelListeners?.delete(pop));
     }
     if (game.wonders) {
       const wonderSound = (cue: import('./WinterlightWonders').WonderCue): void => {

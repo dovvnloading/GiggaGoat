@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import * as scenery from './wonder-scenery';
 import {
-  MERRY_BULBS, PALETTE, WARM_BULBS, bowParts, candyCane, gift, hash01, kit, lantern, lightString, mix,
-  paintedMaterial, signBoard, signLabel, snowDrift, starGeometry, wreathGeometry, type Kit,
+  MERRY_BULBS, PALETTE, WARM_BULBS, candyCane, gift, hash01, kit, lantern, lightString,
+  paintedMaterial, signBoard, signLabel, snowDrift, starGeometry, type Kit,
 } from '../world/winterlight-visuals';
 import {
-  WONDER_PALETTE as W, beaconGeometry, bellFrame, bellGeometry, bigStarGeometry, carouselParts, cottageGeometry,
+  WONDER_PALETTE as W, beaconGeometry, bellFrame, bellGeometry, bigStarGeometry, carouselParts, cottageGeometry, crookPost,
   gateGeometry, giftPedestalGeometry, gingerbreadGeometry, glowLanternGeometry, heartPlinth, hedge, iceReindeerGeometry,
   iceRock, lanternArchGeometry, mirrorParts, nutcrackerParts, oracleGeometry, parachuteGeometry, pillarGeometry, podium,
   reindeerParts, sleighGeometry, snowGlobeParts, snowflakeGeometry, startHut,
@@ -186,12 +187,7 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     const k = kit();
     // The entrance: a garland arch with a wreath, two lanterns and a sign facing the town.
     const ex = (maze.entrance.x + .5 - half) * cell, ey = groundLocal(site, ex, edge);
-    const arch: THREE.Vector3[] = [];
-    for (let i = 0; i <= 16; i++) { const a = i / 16 * Math.PI; arch.push(new THREE.Vector3(ex - Math.cos(a) * cell / 2, ey + 1.75 + Math.sin(a) * 1.15, edge)); }
-    k.tube(arch, .17, p => hash01(p.x * 9 + p.y * 5) > .5 ? W.holly : W.hollyLight, 6);
-    lightString(k, arch.map(p => p.clone().add(new THREE.Vector3(0, .05, .2))), { spacing: .3, sag: .02, palette: WARM_BULBS });
-    k.add(wreathGeometry(.42, 7), PALETTE.pine, ex, ey + 2.95, edge + .22);
-    bowParts(k, ex, ey + 2.62, edge + .3, .3, PALETTE.red);
+    k.adopt(scenery.entrance(cell).translate(ex, ey, edge));
     for (const side of [-1, 1]) lantern(k, ex + side * (cell / 2 + .9), groundLocal(site, ex + side * (cell / 2 + .9), edge + 1), edge + 1, .75);
     sign(k, root, site, 'THE HOLLY MAZE', ex + cell / 2 + 2.6, edge + 1.8, 0, 2.1);
     // The heart: a stone plinth for the star.
@@ -201,13 +197,7 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     // Silver bells hang from shepherd's crooks in the three deepest dead ends.
     const bells = maze.bells.map((b, i) => {
       const c = game.centre(b), y = groundLocal(site, c.x, c.z);
-      const post = kit();
-      const pts: THREE.Vector3[] = [];
-      for (let j = 0; j <= 6; j++) pts.push(new THREE.Vector3(0, j / 6 * 2.0, 0));
-      for (let j = 1; j <= 8; j++) { const a = j / 8 * Math.PI; pts.push(new THREE.Vector3(.2 - Math.cos(a) * .2, 2.0 + Math.sin(a) * .2, 0)); }
-      post.tube(pts, .04, W.silverDeep, 6);
-      post.oval(0, .02, 0, .5, .12, .5, PALETTE.snow);
-      k.adopt(post.merged('maze-crook').translate(c.x - .4, y, c.z));
+      crookPost(k, c.x - .4, y, c.z, 0);
       const pivot = new THREE.Group(); pivot.position.set(c.x, y + 1.98, c.z); root.add(pivot);
       const bell = mesh(pivot, bellGeometry(W.silver, .5), paint, 'maze-bell-' + i, true);
       return { pivot, bell, at: -9, hint: -9 };
@@ -307,41 +297,32 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
   function chaseRig(game: ChaseGame): Rig {
     const site = game.site, root = newRoot(site), k = kit(), y0 = groundLocal(site, .11, 0);
     // A baker's table with a cooling rack, a rolling pin, a flour sack and a little brick oven.
-    const top = y0 + .76;
-    k.box(.11, top - .04, 0, 2.3, .08, .92, W.timber);
-    for (const x of [-.95, 1.17]) for (const z of [-.38, .38]) k.box(x, y0 + .36, z, .08, top - y0 - .08, .08, W.timberDark);
-    k.box(.11, top + .015, 0, 2.05, .03, .66, 0x3c3f48);
-    for (let i = 0; i < 12; i++) k.box(-.86 + i * .177, top + .045, 0, .012, .012, .62, 0xc8ccd6);
-    for (const z of [-.2, 0, .2]) k.box(.11, top + .052, z, 2.0, .01, .012, 0xc8ccd6);
-    k.cylinder(-.75, top + .09, .36, .045, .045, .52, W.timber, 8);
-    k.oval(-1.3, y0 + .3, .55, .55, .62, .45, 0xf1ead8);
-    k.box(-1.3, y0 + .63, .55, .16, .06, .16, 0x8a6a52);
+    let launch = -Infinity;
+    k.adopt(scenery.bakeryTable().translate(0, y0, 0));
     const ox = 2.7, oz = -.9, oy = groundLocal(site, ox, oz);
-    k.cylinder(ox, oy + .45, oz, .82, .9, .9, 0x9c4a36, 12);
-    k.add(new THREE.SphereGeometry(.82, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xa7563f, ox, oy + .9, oz);
-    k.oval(ox, oy + 1.55, oz, 1.2, .3, 1.2, PALETTE.snow);
-    k.cylinder(ox + .3, oy + 1.75, oz - .25, .12, .14, .6, 0x5a3828, 8);
-    k.add(new THREE.SphereGeometry(.34, 12, 8, 0, Math.PI, 0, Math.PI).rotateY(-Math.PI / 2).scale(1, 1.1, .35), 0xff9a3c, ox - .82, oy + .48, oz, 1.6);
+    k.adopt(scenery.oven().rotateY(-Math.PI / 2).translate(ox, oy, oz));
     sign(k, root, site, 'GINGERBREAD RUNAWAYS', -2.9, 1.5, .25, 2.4);
     finish(k, root, site, 'gingerbread-bakery');
-    const runners = new THREE.InstancedMesh(geometry(gingerbreadGeometry(2)), paint, game.runners.length);
-    runners.name = 'gingerbread-runaways'; runners.castShadow = true; runners.frustumCulled = false;
-    runners.instanceMatrix.setUsage(THREE.DynamicDrawUsage); root.add(runners);
-    const pose = new THREE.Object3D(); pose.rotation.order = 'YXZ';
+    const runners = game.runners.map((_, i) => {
+      const runner = mesh(root, gingerbreadGeometry(i), paint, 'gingerbread-runner-' + i, true);
+      runner.rotation.order = 'YXZ';
+      return runner;
+    });
     const smoke = { at: 0 };
     return {
       site, root, reach: 140,
       tick(time, dt, frame) {
         const player = toLocal(site, frame.player.x, frame.player.y, frame.player.z, new THREE.Vector3());
         game.runners.forEach((r, i) => {
+          const pose = runners[i]!;
           const slot = game.traySlot(i), onTray = game.status !== 'running' || (r.state === 'caught' && time - r.since > .45);
           if (onTray) {
             // Standing on the rack, turning to watch the goat with a little sway.
             const look = Math.atan2(player.x - slot.x, player.z - slot.z);
             const happy = r.state === 'caught' ? Math.max(0, 1 - (time - r.since - .45)) : 0;
-            pose.position.set(slot.x, top + .06 + Math.abs(Math.sin(time * 9 + i)) * .12 * happy, slot.z);
-            pose.rotation.set(0, Math.hypot(player.x, player.z) < 9 ? look : Math.sin(time * .4 + i) * .4, Math.sin(time * 1.3 + i * 1.7) * .05 + happy * Math.sin(time * 12) * .2);
-            pose.scale.setScalar(1);
+            pose.position.set(slot.x, y0 + scenery.rackHeight(slot.z) + Math.abs(Math.sin(time * 9 + i)) * .12 * happy, slot.z);
+            pose.rotation.set(0, Math.hypot(player.x, player.z) < 9 ? look : Math.sin(time * .4 + i) * .4, Math.sin(time * 1.3 + i * 1.7) * .05 + happy * Math.sin(time * 12) * .08);
+            pose.scale.setScalar(scenery.RACK_SCALE);
           } else if (r.state === 'caught') {
             const u = (time - r.since) / .45, at = toLocal(site, r.x, r.y, r.z, new THREE.Vector3());
             pose.position.set(at.x, at.y + u * .8, at.z);
@@ -349,21 +330,20 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
             pose.scale.setScalar(Math.max(.01, 1 - u));
           } else {
             const at = toLocal(site, r.x, r.y, r.z, new THREE.Vector3()), speed = r.speed / site.scale;
-            const leaping = r.state === 'home' ? THREE.MathUtils.clamp((time - r.since) / .45, 0, 1) : 1;
+            // A nearby goat can send runners straight into 'run' on the first tick.
+            const leaping = frame.reducedMotion ? 1 : THREE.MathUtils.clamp((time - launch) / .45, 0, 1);
             const hop = Math.abs(Math.sin(time * (6 + speed * 1.6) + r.phase)) * Math.min(.16, speed * .03);
             const tired = r.state === 'tired';
-            pose.position.set(at.x, at.y + hop + (1 - leaping) * (top - at.y) + Math.sin(leaping * Math.PI) * .5 * (leaping < 1 ? 1 : 0), at.z);
+            pose.position.set(at.x, THREE.MathUtils.lerp(y0 + scenery.rackHeight(slot.z), at.y + hop, leaping) + Math.sin(leaping * Math.PI) * .5, at.z);
             pose.rotation.set(tired ? -.25 : Math.min(.3, speed * .05), r.yaw - site.yaw,
               tired ? Math.sin(time * 5 + r.phase) * .12 : Math.sin(time * (6 + speed * 1.6) + r.phase) * .22);
-            pose.scale.setScalar(1);
+            pose.scale.setScalar(THREE.MathUtils.lerp(scenery.RACK_SCALE, 1, leaping));
             if (tired && Math.random() < dt * 3) effects.glints.emit({ ...toWorld(root, at.x, at.y + .75, at.z), vy: .4 * scale, life: .6, size: .06 * scale, colour: 0xbfe6ff });
           }
-          pose.updateMatrix(); runners.setMatrixAt(i, pose.matrix);
         });
-        runners.instanceMatrix.needsUpdate = true;
         if (time > smoke.at) {
           smoke.at = time + .45;
-          const p = toWorld(root, ox + .3, oy + 2.1, oz - .25);
+          const p = toWorld(root, ox + .3, oy + 2.1, oz + .25);
           effects.puffs.emit({ ...p, vy: .7 * scale, vx: .2 * scale, life: 2.6, size: .22 * scale, colour: 0xd6d6dc, drag: .4, grow: 2.2, spin: .5 });
         }
       },
@@ -373,9 +353,11 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
           effects.starBurst(cue.position, undefined, 14, 3.5);
         }
         if (cue.type === 'giggle') effects.sparkle(cue.position, [0xd68a47, 0xfff7ee], 4, 1.5);
-        if (cue.type === 'start') for (let i = 0; i < game.runners.length; i++) {
+        if (cue.type !== 'start') return;
+        launch = cue.time;
+        for (let i = 0; i < game.runners.length; i++) {
           const slot = game.traySlot(i);
-          effects.burst(effects.puffs, toWorld(root, slot.x, top + .3, slot.z), 3, { speed: 1.2, up: 1, life: .6, size: .2, colours: [0xd68a47, 0xfff7ee], drag: 2 });
+          effects.burst(effects.puffs, toWorld(root, slot.x, y0 + scenery.rackHeight(slot.z) + .24, slot.z), 3, { speed: 1.2, up: 1, life: .6, size: .2, colours: [0xd68a47, 0xfff7ee], drag: 2 });
         }
       },
     };
@@ -393,8 +375,7 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     }
     posts.forEach((p, i) => {
       if (i % 2 === 0 || i === 0 || i === posts.length - 1) {
-        k.cylinder(p.x, p.y + .55, p.z, .07, .09, 1.2, W.timberDark, 6);
-        k.oval(p.x, p.y + 1.17, p.z, .2, .09, .2, PALETTE.snow);
+        k.adopt(scenery.corralPost().translate(p.x, p.y, p.z));
       }
       const n = posts[i + 1];
       if (!n) return;
@@ -403,7 +384,7 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     });
     for (const side of [-1, 1]) {
       const a = side * HERD.gateHalfAngle, p = at(a, pen), y = groundLocal(site, p.x, p.z);
-      k.cylinder(p.x, y + .85, p.z, .12, .14, 1.7, W.timberDark, 8);
+      k.adopt(scenery.corralPost(true).scale(1.21, 1.35, 1.21).translate(p.x, y, p.z));
       lantern(k, p.x, y + 1.7, p.z, .55);
       // The gate leaves stand swung wide open.
       const swing = a + side * 1.25, length = pen * Math.sin(HERD.gateHalfAngle) * .95;
@@ -418,16 +399,9 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
       new THREE.Vector3(at(HERD.gateHalfAngle, pen).x, wy + 1.75, at(HERD.gateHalfAngle, pen).z)], { spacing: .28, sag: .35, palette: WARM_BULBS });
     // Inside: a snowy lean-to over the hay, a trough and a few bales.
     const back = at(Math.PI, pen - 1.1), by = groundLocal(site, back.x, back.z);
-    for (const sx of [-1.2, 1.2]) for (const sz of [-.5, .6]) k.cylinder(back.x + sx, by + (sz < 0 ? .95 : .75), back.z + sz, .06, .06, sz < 0 ? 1.9 : 1.5, W.timberDark, 6);
-    k.box(back.x, by + 1.82, back.z + .05, 2.8, .1, 1.6, W.timber, 0, -.22);
-    k.box(back.x, by + 1.9, back.z + .05, 2.9, .12, 1.7, PALETTE.snow, 0, -.22);
-    for (let i = 0; i < 3; i++) k.box(back.x - .8 + i * .8, by + .25, back.z - .3, .7, .5, .45, 0xd8b45a, (i - 1) * .2);
-    k.box(back.x, by + .32, back.z + .5, 1.4, .28, .38, W.timber);
-    k.box(back.x, by + .48, back.z + .5, 1.3, .08, .3, 0xd8b45a);
+    k.adopt(scenery.stable().translate(back.x, by, back.z));
     const bell = game.startSpot, ky = groundLocal(site, bell.x, bell.z);
-    k.cylinder(bell.x, ky + 1.25, bell.z, .08, .1, 2.5, W.timberDark, 8);
-    k.box(bell.x + .3, ky + 2.42, bell.z, .7, .08, .08, W.timberDark);
-    k.oval(bell.x, ky + 2.55, bell.z, .24, .12, .24, PALETTE.snow);
+    k.adopt(scenery.herdBellStand().translate(bell.x, ky, bell.z));
     sign(k, root, site, 'REINDEER ROUND-UP', bell.x - .2, bell.z + 1.6, .2, 2.2);
     finish(k, root, site, 'reindeer-pen');
     const pivot = new THREE.Group(); pivot.position.set(bell.x + .6, ky + 2.38, bell.z); root.add(pivot);
@@ -467,14 +441,7 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
   function catchRig(game: CatchGame): Rig {
     const site = game.site, root = newRoot(site), k = kit();
     const post = game.startSpot, py = groundLocal(site, post.x, post.z);
-    k.cylinder(post.x, py + .65, post.z, .34, .38, 1.3, W.scarlet, 16);
-    k.add(new THREE.SphereGeometry(.36, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .55, 1), W.scarlet, post.x, py + 1.3, post.z);
-    k.box(post.x, py + 1.05, post.z + .33, .34, .06, .05, W.black);
-    k.add(new THREE.TorusGeometry(.35, .03, 5, 24).rotateX(Math.PI / 2), PALETTE.gold, post.x, py + 1.28, post.z, .3);
-    k.add(starGeometry(.12, .04), PALETTE.gold, post.x, py + .78, post.z + .37, .8);
-    k.oval(post.x, py + 1.46, post.z, .5, .14, .5, PALETTE.snow);
-    k.adopt(bellGeometry(PALETTE.gold, .4).translate(post.x, py + 1.92, post.z));
-    k.rod([post.x, py + 1.5, post.z], [post.x, py + 1.92, post.z], .02, PALETTE.iron, 4);
+    k.adopt(scenery.mailPost().translate(post.x, py, post.z));
     sign(k, root, site, 'SPECIAL DELIVERY', -2.2, 1.8, .2, 2.1);
     // A ring of candy canes marks where the sleigh drops its parcels.
     const blockers = wonderBlockers(island, site.position, CATCH.radius * scale + 4 * scale);
@@ -561,7 +528,7 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     // The dock floor: worn concrete tiles, painted lines, a hazard border and the gold marks.
     for (let y = 0; y < DOCK_SIZE; y++) for (let x = 0; x < DOCK_SIZE; x++) {
       const c = game.centre({ x, y });
-      floor.box(c.x, .03, c.z, cell - .05, .1, cell - .05, mix(W.dock, 0x6b7078, ((x + y) % 2) * .35 + hash01(x * 7 + y * 13) * .15));
+      floor.adopt(scenery.tile(cell, false, x * 7 + y * 13).translate(c.x, 0, c.z));
     }
     for (let i = 0; i <= DOCK_SIZE; i++) {
       const v = -edge + i * cell;
@@ -582,21 +549,10 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     const k = kit();
     game.puzzle.crates.forEach((cr, i) => {
       const c = game.centre(cr), y = groundLocal(site, c.x, c.z), w = cell * .92;
-      k.box(c.x, y + .78, c.z, w, 1.5, w, mix(W.timber, 0x9a6a46, hash01(i * 3) * .5));
-      for (const s of [-1, 1]) {
-        k.box(c.x + s * (w / 2 - .06), y + .78, c.z, .1, 1.52, w + .02, W.timberDark);
-        k.box(c.x, y + .78, c.z + s * (w / 2 - .06), w + .02, 1.52, .1, W.timberDark);
-      }
-      k.box(c.x, y + .78, c.z + w / 2 + .01, w * .7, .08, .02, W.timberDark, 0, 0, .78);
-      k.box(c.x, y + .78, c.z - w / 2 - .01, w * .7, .08, .02, W.timberDark, 0, 0, -.78);
-      k.oval(c.x, y + 1.56, c.z, w * .95, .14, w * .95, PALETTE.snow);
+      k.adopt(scenery.dockCrate(w, i).translate(c.x, y, c.z));
     });
     const ctl = game.startSpot, cy = groundLocal(site, ctl.x, ctl.z);
-    k.box(ctl.x, cy + .55, ctl.z, .55, 1.1, .4, 0xf2c230);
-    k.box(ctl.x, cy + 1.13, ctl.z, .62, .08, .46, 0x3c3f48);
-    k.add(new THREE.CylinderGeometry(.09, .09, .06, 14).rotateX(Math.PI / 2), W.scarlet, ctl.x, cy + .95, ctl.z + .21, .6);
-    k.add(new THREE.SphereGeometry(.09, 10, 6), 0xff5a5a, ctl.x, cy + 1.27, ctl.z, 1.4);
-    for (let i = 0; i < 4; i++) k.box(ctl.x, cy + .3 + i * .1, ctl.z + .205, .45, .045, .01, i % 2 ? W.black : 0xf2c230);
+    k.adopt(scenery.dockSwitch().translate(ctl.x, cy, ctl.z));
     sign(k, root, site, 'LOADING DOCK SHUFFLE', -edge + 1.2, edge + 1.7, 0, 2.4);
     for (const side of [-1, 1]) lantern(k, side * (edge + .7), groundLocal(site, side * (edge + .7), -edge - .7), -edge - .7, .8);
     finish(k, root, site, 'loading-dock-crates');
@@ -682,47 +638,22 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     const lanternGeometry = geometry(glowLanternGeometry());
     const pads = LIGHT_PADS.map((p, i) => {
       const y = groundLocal(site, p.x, p.z);
-      k.add(new THREE.CylinderGeometry(.74, .8, .22, 9), (q: THREE.Vector3) => mix(W.stone, W.stoneDark, hash01(Math.floor(q.x * 4) + Math.floor(q.z * 4) * 9) * .45), p.x, y + .06, p.z);
-      k.add(new THREE.TorusGeometry(.62, .03, 4, 9).rotateX(Math.PI / 2), W.moss, p.x, y + .18, p.z);
-      // A tall crook leans over each stone to hold its lantern.
-      const crook: THREE.Vector3[] = [], bx = p.x - .72, bz = p.z - .55;
-      for (let j = 0; j <= 8; j++) crook.push(new THREE.Vector3(bx, y + j / 8 * 2.55, bz));
-      for (let j = 1; j <= 9; j++) { const a = j / 9 * Math.PI; crook.push(new THREE.Vector3(bx + (.36 - Math.cos(a) * .36) * .72, y + 2.55 + Math.sin(a) * .3, bz + (.36 - Math.cos(a) * .36) * .55)); }
-      k.tube(crook, .04, W.timberDark, 6);
-      k.oval(bx, y + .02, bz, .4, .1, .4, PALETTE.snow);
-      const tip = crook[crook.length - 1]!;
-      k.rod([tip.x, tip.y, tip.z], [tip.x, tip.y - .25, tip.z], .01, W.black, 3);
+      k.adopt(scenery.gladeStone().translate(p.x, y, p.z));
+      const tip = new THREE.Vector3(p.x - .72 * .28, y + 2.55, p.z - .55 * .28);
       const rune = new THREE.Mesh(runeGeometry, dim); rune.position.set(p.x, y + .19, p.z); root.add(rune);
       const swing = new THREE.Group(); swing.position.set(tip.x, tip.y - .25, tip.z); root.add(swing);
       const lamp = new THREE.Mesh(lanternGeometry, dim); lamp.position.y = -.38; lamp.castShadow = true; swing.add(lamp);
       return { rune, swing, lamp, tip, lit: false, i };
     });
     const shrine = game.startSpot, sy = groundLocal(site, shrine.x, shrine.z);
-    k.box(shrine.x, sy + .45, shrine.z, .9, .9, .7, W.stone);
-    k.box(shrine.x, sy + 1.05, shrine.z, .62, .3, .5, W.stoneDark);
-    k.box(shrine.x, sy + 1.3, shrine.z, 1.1, .12, .9, W.timberDark);
-    k.box(shrine.x, sy + 1.4, shrine.z, 1.15, .12, .95, PALETTE.snow);
-    k.cylinder(shrine.x, sy + 1.0, shrine.z + .26, .05, .05, .16, W.cream, 8);
-    k.add(new THREE.SphereGeometry(.05, 6, 4).scale(1, 1.8, 1), 0xffd27a, shrine.x, sy + 1.13, shrine.z + .26, 2.2);
-    sign(k, root, site, 'THE LANTERN GLADE', 2.1, 4.6, -.15, 2.1);
+    k.adopt(scenery.shrine().translate(shrine.x, sy, shrine.z));
     finish(k, root, site, 'lantern-glade');
     // A snowy owl watches from a stump, and flits to the stone that will help.
-    const owl = kit();
-    owl.oval(0, .28, 0, .36, .5, .32, (p: THREE.Vector3) => hash01(Math.floor(p.y * 30) * 3 + Math.floor(p.x * 30)) > .82 ? 0x5a5e66 : 0xf4f6f8);
-    owl.oval(0, .6, .02, .32, .28, .3, 0xf6f7f9);
-    for (const side of [-1, 1]) {
-      owl.add(new THREE.SphereGeometry(.06, 10, 8), 0xffc93c, side * .07, .63, .15, 1.4);
-      owl.add(new THREE.SphereGeometry(.03, 6, 4), W.black, side * .07, .63, .19);
-      owl.add(new THREE.ConeGeometry(.04, .1, 4).rotateZ(side * -.4), 0xf6f7f9, side * .1, .76, 0);
-      owl.oval(side * .17, .3, -.02, .1, .36, .24, 0xe8eaee);
-    }
-    owl.add(new THREE.ConeGeometry(.03, .07, 4).rotateX(Math.PI / 2 + .6), 0x3a3a3a, 0, .57, .17);
-    const owlMesh = mesh(root, owl.merged('glade-owl'), paint, 'glade-owl', true);
+    const owlMesh = mesh(root, scenery.owl(), paint, 'glade-owl', true);
     owlMesh.scale.setScalar(.85);
     const stump = { x: -3.9, z: -3.7 };
     const stumpKit = kit(); const sty = groundLocal(site, stump.x, stump.z);
-    stumpKit.cylinder(stump.x, sty + .4, stump.z, .32, .4, .8, W.timberDark, 9);
-    stumpKit.oval(stump.x, sty + .82, stump.z, .66, .1, .66, PALETTE.snow);
+    stumpKit.adopt(scenery.stump().translate(stump.x, sty, stump.z));
     finish(stumpKit, root, site, 'glade-stump');
     let owlFrom = new THREE.Vector3(stump.x, sty + .86, stump.z), owlTo = owlFrom.clone(), owlAt = -9;
     return {
@@ -869,8 +800,7 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     const site = game.site, root = newRoot(site), cell = game.cell, half = BEAM_SIZE * cell / 2, floor = kit();
     for (let y = 0; y < BEAM_SIZE; y++) for (let x = 0; x < BEAM_SIZE; x++) {
       const c = game.centre({ x, y });
-      floor.box(c.x, .03, c.z, cell - .07, .1, cell - .07, mix(W.iceDeep, W.frost, .45 + hash01(x * 5 + y * 11) * .35));
-      floor.add(new THREE.BoxGeometry(cell * .5, .01, .03).rotateY(hash01(x + y * 7) * 3), 0xffffff, c.x + (hash01(x * 3 + y) - .5) * .5, .085, c.z + (hash01(y * 3 + x) - .5) * .5, .3);
+      floor.adopt(scenery.tile(cell, true, x * 5 + y * 11).translate(c.x, 0, c.z));
     }
     snowDrift(floor, half + .2, half + 1.6, .2, 7);
     finish(floor, root, site, 'starlight-ice-floor', true);
@@ -887,10 +817,8 @@ export function buildWonderVisuals(island: IslandData, wonders: WinterlightWonde
     // The fallen star shard that gives the light, and the sleigh star that waits for it.
     const source = game.centre({ x: -1, y: 4 }), target = game.centre({ x: 4, y: -1 });
     const sy = groundLocal(site, source.x, source.z), ty = groundLocal(site, target.x, target.z);
-    k.cylinder(source.x, sy + .35, source.z, .45, .55, .7, W.stone, 8);
-    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; k.rod([source.x, sy + .6, source.z], [source.x + Math.sin(a) * .45, sy + 1.2, source.z + Math.cos(a) * .45], .05, W.silver, 5); }
-    k.cylinder(target.x, ty + .5, target.z, .32, .45, 1.0, W.stone, 8);
-    k.cylinder(target.x, ty + 1.02, target.z, .42, .38, .08, PALETTE.gold, 12, .3);
+    k.adopt(scenery.beamStand(false).translate(source.x, sy, source.z));
+    k.adopt(scenery.beamStand(true).translate(target.x, ty, target.z));
     sign(k, root, site, 'STARLIGHT FOR THE SLEIGH', -2.3, half + 1.9, 0, 2.6);
     finish(k, root, site, 'starlight-set');
     const shard = mesh(root, new THREE.OctahedronGeometry(.34, 0).scale(1, 1.5, 1), lit, 'star-shard');

@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { build } from 'vite';
 import { WINTERLIGHT_ITEMS, WINTERLIGHT_STATIONS, WinterlightEvent } from '../gameplay/winterlight';
+import { WonderLedger, WONDER_IDS } from '../gameplay/winterlight-wonders';
+import { PARCELS } from '../gameplay/snow-pals';
 import { dumpChromeDom } from '../test-utils/chrome';
 
 let bundle = '';
@@ -18,7 +20,7 @@ beforeAll(async () => {
     define: { 'import.meta.url': JSON.stringify(pathToFileURL(resolve('public/assets/winterlight-fixture.js')).href) },
     build: {
       target: 'es2022', write: false, minify: false, sourcemap: false,
-      lib: { entry: resolve('src/core/winterlight-ui.ts'), name: 'WinterlightFixture', formats: ['iife'] },
+      lib: { entry: resolve('src/test-utils/winterlight-components.ts'), name: 'WinterlightFixture', formats: ['iife'] },
     },
   });
   const outputs = Array.isArray(result) ? result : [result];
@@ -67,7 +69,9 @@ function exerciseJournal(width: number, height: number): JournalReport {
     .forEach(station => event.interact(station.id));
   event.interact('winterlight-tree');
   const finished = event.snapshot();
-  const fixture = { initial, tracked, finished };
+  for (const parcel of PARCELS) event.openParcel(parcel.id, () => .99);
+  const fixture = { initial, tracked, finished, pals: event.snapshot(), empty: new WonderLedger().snapshot(),
+    full: new WonderLedger({ waiting: [...WONDER_IDS] }).snapshot() };
   // Install before the component bundle so even parse/bootstrap errors are
   // returned to Vitest instead of being mistaken for a failed Chrome launch.
   const bootstrap = `
@@ -103,6 +107,7 @@ function exerciseJournal(width: number, height: number): JournalReport {
         ui.update(state); ui.close();
       },
       onModeChange(mode) { state = { ...state, mode, active: mode !== 'off' }; ui.update(state); },
+      onPickPal(id) { state.event.parcels.equipped = id; ui.update(state); },
       onSnowChange(snow) { state = { ...state, snow }; ui.update(state); },
     });
     // This represents the owner's later capture listener. Closing must consume
@@ -110,7 +115,7 @@ function exerciseJournal(width: number, height: number): JournalReport {
     window.addEventListener('keydown', event => {
       if (event.code === 'KeyN' || event.code === 'Escape') closeEventLeaked++;
     }, true);
-    const query = selector => ui.root.querySelector(selector);
+    const query = selector => host.querySelector(selector);
     const press = (code, options = {}) => document.activeElement.dispatchEvent(
       new KeyboardEvent('keydown', { code, key: code === 'Tab' ? 'Tab' : code === 'Escape' ? 'Escape' : 'n',
         bubbles: true, cancelable: true, ...options }));
@@ -133,7 +138,12 @@ function exerciseJournal(width: number, height: number): JournalReport {
       return { viewport: [innerWidth, innerHeight], dialogFits: fits(dialog), controlsFit,
         noHorizontalOverflow, controlsReachableByFocus: reachable };
     };
-      ui.update(state); ui.setHudVisible(true); ui.open();
+      ui.update(state); ui.setHudVisible(true);
+      ui.setSaveWarning(true);
+      if (!fits(query('.wl-save-warning'))) errors.push('Save failure warning is missing');
+      ui.setSaveWarning(false);
+      if (fits(query('.wl-save-warning'))) errors.push('Save warning persists after recovery');
+      ui.open();
       const fresh = bounds();
       query('[data-wl-quest="decorations"]').click();
       const selectionChanged = query('[data-wl-quest="decorations"]').getAttribute('aria-pressed') === 'true' &&
@@ -157,12 +167,44 @@ function exerciseJournal(width: number, height: number): JournalReport {
       press('KeyN', { repeat: true }); const repeatedNStaysOpen = ui.isOpen;
       press('KeyN'); const nCloses = !ui.isOpen;
       ui.open(); press('Escape'); const escapeCloses = !ui.isOpen;
-      ui.open(); query('[data-wl-mode="off"]').click();
+      ui.open();
+      if (!query('.wl-settings').hidden) errors.push('Settings should be tucked away');
+      query('[data-wl-action="settings"]').click();
+      if (!fits(query('[data-wl-mode="on"]'))) errors.push('Festival switch is hidden');
+      query('[data-wl-mode="on"]').click();
+      query('[data-wl-mode="off"]').click();
+      if (state.active || !fits(query('[data-wl-focus="close"]'))) errors.push('Cannot switch off and leave settings');
       const offTrackDisabled = query('[data-wl-action="track"]').disabled;
       const off = bounds();
       ui.close(); state = { ...state, active: true, mode: 'on', event: fixture.finished }; ui.update(state); ui.open();
       const completedTrackDisabled = query('[data-wl-action="track"]').disabled;
       const completed = bounds();
+      if (query('[data-wl-action="pals"]')) errors.push('Empty collection was shown');
+      state = { ...state, event: fixture.pals }; ui.update(state);
+      query('[data-wl-action="pals"]').click();
+      const picker = bounds();
+      if (!picker.controlsFit || !picker.noHorizontalOverflow || !picker.controlsReachableByFocus) errors.push('Pals do not fit');
+      const first = query('[data-wl-pal]');
+      first.focus(); press('ArrowDown');
+      if (document.activeElement !== controls().filter(c => c.dataset.wlPal)[5]) errors.push('Pal row navigation');
+      query('[data-wl-pal="sol"]').click();
+      if (state.event.parcels.equipped !== 'sol') errors.push('Cannot select Sol');
+      query('[data-wl-action="rest"]').click();
+      if (state.event.parcels.equipped) errors.push('Play solo failed');
+      // Feed the same frame poll used by the desktop controller.
+      const pad = {connected:true, axes:[0,0], buttons:Array.from({length:16},()=>({pressed:false}))};
+      Object.defineProperty(navigator, 'getGamepads', { configurable:true, value:()=>[pad] });
+      const tickPad = button => {
+        cancelAnimationFrame(ui.padFrame);
+        pad.buttons.forEach((b,i)=>b.pressed = button===i);
+        ui.pollPad(performance.now());
+      };
+      query('[data-wl-pal]').focus();
+      tickPad(-1); tickPad(15); tickPad(-1); tickPad(0);
+      if (state.event.parcels.equipped !== fixture.pals.parcels.pals[1]) errors.push('Controller selection failed');
+      tickPad(-1); tickPad(1);
+      if (!ui.isOpen || !query('[data-wl-quest]')) errors.push('Controller back failed');
+      delete navigator.getGamepads;
       ui.close(); host.style.left = '280px';
       state = { ...state, event: fixture.initial }; ui.update(state); ui.open();
       const insetHost = bounds();
@@ -170,6 +212,42 @@ function exerciseJournal(width: number, height: number): JournalReport {
         lockedFinaleDisabled, offTrackDisabled, completedTrackDisabled, tabWraps, shiftTabWraps,
         repeatedNStaysOpen, nCloses, escapeCloses, closeEventLeaked, ownerCanvasKeepsFocus, errors };
       ui.dispose();
+      host.style.left = '0';
+      const kept = [], pins = [], viewed = [];
+      const wonders = new WinterlightFixture.WonderUI(host, {
+        onViewGift(id) { viewed.push(id); },
+        onOpenChange() {}, onKeep(id, reward) { kept.push(reward); }, onGuide(id) { pins.push(id); }
+      });
+      const check = (pass, reason) => { if (!pass) errors.push(reason); };
+      wonders.update({ snapshot: fixture.empty, distances: { 'holly-maze': 50, 'carol-bells': 12 }, canUse: true });
+      wonders.openPouch();
+      check(query('[data-wd-guide]').dataset.wdGuide === 'carol-bells', 'Nearest game first');
+      query('[data-wd-action="next"]').click();
+      query('[data-wd-guide]').click();
+      check(!wonders.isOpen && pins.join() === 'holly-maze', 'One tap starts guidance');
+      wonders.update({ snapshot: fixture.full, distances: {}, canUse: true });
+      wonders.openPouch();
+      const gifts = [...host.querySelectorAll('[data-wd-open]')];
+      check(gifts.length === 10 && gifts.every(fits), 'All unclaimed gifts reachable');
+      gifts[0].click();
+      check(viewed.join() === gifts[0].dataset.wdOpen, 'Opening from the pouch cancels the pending offer');
+      check(query('[data-wd-action="keep"]').disabled, 'No gift picked by default');
+      query('.wd-gift').click();
+      check(document.activeElement === query('[data-wd-action="keep"]'), 'Selection focuses confirm');
+      const repeat = new KeyboardEvent('keydown', { code: 'Enter', repeat: true, cancelable: true, bubbles: true });
+      document.activeElement.dispatchEvent(repeat);
+      check(repeat.defaultPrevented && !kept.length, 'Holding confirm cannot spend the choice');
+      query('[data-wd-action="later"]').click();
+      check(!wonders.isOpen && !kept.length, 'Deciding later keeps both options');
+      wonders.offerGift('holly-maze');
+      press('ArrowLeft'); press('ArrowRight');
+      const confirm = query('[data-wd-action="keep"]');
+      check(fits(confirm) && !confirm.disabled, 'Keep button in view');
+      confirm.click();
+      check(kept.join() === 'snowflake-halo', 'Save the choice before the reveal ends');
+      check(fits(query('[data-state="kept"]')) && !fits(query('[data-state="melted"]')), 'Only the prize is visible');
+      wonders.close(); wonders.dispose();
+      check(kept.join() === 'snowflake-halo', 'Exactly one gift granted after changing selection');
       window.reportWinterlightFixture(report);
     } catch (error) {
       window.reportWinterlightFixture({ errors: [String(error), error.stack] });

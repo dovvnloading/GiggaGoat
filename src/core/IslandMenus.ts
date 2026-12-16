@@ -10,7 +10,7 @@ import { isMidway, midwayIds } from './MidwayRides';
 import { TRAVEL_TRIALS } from './TravelTrials';
 import { ARTIFACTS, WEARABLES, type ItemId, type Slot } from './Keepsakes';
 import { TOYS } from './Toybox';
-import { giftBox, pouchIcon } from './wonder-icons';
+import { giftBox, pouchIcon, rewardIcon } from './wonder-icons';
 import toyIcons from './assets/toybox.webp?url';
 import romanPortrait from './assets/menu/roman.png?url';
 import pauseBilly from './assets/menu/billy-on-break.webp?url';
@@ -58,7 +58,7 @@ function choice(action: string, title: string, detail: string, icon?: HudSpriteN
 function wonderChoice(game: Game): string {
   const snapshot = game.wonders.ledger.snapshot();
   const waiting = snapshot.wonders.filter(wonder => wonder.status === 'waiting').length;
-  const detail = waiting ? `${waiting} ${waiting === 1 ? 'gift' : 'gifts'} waiting · Z to open` : `${snapshot.solved} / ${snapshot.wonders.length} wonders solved · Z`;
+  const detail = waiting ? `${waiting} ${waiting === 1 ? 'gift' : 'gifts'} waiting · Z to open` : 'Find a game · Z';
   return `<button type="button" class="gg-choice" data-action="wonders" ${menuSkin(MENU_SPRITES.stat)}>${waiting ? giftBox('gg-choice-sticker') : pouchIcon('gg-choice-sticker')}
     <span><strong>Wonder Pouch</strong><small>${esc(detail)}</small></span></button>`;
 }
@@ -106,8 +106,8 @@ export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gam
         'Switch season', HUD_SPRITES.markerTreePine) : '');
   } else {
     cards = choice('guide', 'Field guide', game.exploration.collected.size + ' / ' + game.island.relics.length + ' relics') +
-      (game.winterlight && !gig && !ride ? choice('winterlight', 'Winterlight Festival',
-        game.winterlight.active ? 'Christmas quests · N to open' : 'Visit the Christmas event', HUD_SPRITES.markerTreePine) : '') +
+      (game.winterlight && !gig && !ride ? `<button type="button" class="gg-choice" data-action="winterlight" ${menuSkin(MENU_SPRITES.stat)}>
+        ${rewardIcon('north-star-beacon', 'gg-choice-sticker')}<span><strong>Winterlight Festival</strong><small>Play in the snow · N</small></span></button>` : '') +
       (game.wonders && game.winterlight?.active && !gig && !ride ? wonderChoice(game) : '') +
       (canTravel ? choice('travel', 'Island travel', rideIds.length + ' departures') : '') +
       (ride ? choice('return-station', 'Return to station', RIDES[ride].port, HUD_SPRITES.mapPin) : '') +

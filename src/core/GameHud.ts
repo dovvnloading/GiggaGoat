@@ -150,7 +150,7 @@ const CSS = `
 .gg-gig-title{flex:0 0 auto;font-size:clamp(9px,.77vw,13px);font-weight:1000;line-height:1.04;text-transform:uppercase;letter-spacing:.2px;color:#a55c30;margin:0;min-width:0;overflow-wrap:anywhere}
 .gg-gig-task{flex:0 1 auto;min-height:0;min-width:0;font-size:clamp(11px,.98vw,16px);line-height:1.06;font-weight:1000;margin:0;overflow-wrap:anywhere}
 .gg-gig-detail{flex:0 0 auto;min-width:0;font-size:clamp(10px,.72vw,12px);line-height:1.1;color:#93543e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gg-gig-card[data-festival] .gg-gig-detail{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+
 .gg-gig-footer{position:absolute;left:20%;right:12%;bottom:9%;height:10%;display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;color:#4e312b;font-family:inherit;font-weight:900;font-size:clamp(8px,.7vw,11px);white-space:nowrap;opacity:1;filter:none;transform:none;text-shadow:none}
 .gg-gig-wallet{display:flex;align-items:center;gap:3px;flex-shrink:0;min-width:0}
 .gg-gig-footer [data-mode]{flex-shrink:0;text-align:right}
@@ -511,6 +511,19 @@ const CSS = `
 .gg-hotbar[data-active="false"]{width:max-content;height:auto;aspect-ratio:auto;background:none}
 .gg-hotbar[data-active="false"] .gg-build-controls{position:static;transform:none;max-width:none}
 .gg-hotbar[data-active="false"] :is(.gg-hotbar-header,.gg-hotbar-slots,.gg-hotbar-charge){display:none}
+.gg-gig-card[data-festival] {
+  height:auto; min-height:0; padding:16px 21px 19px; color:#fff5db; text-shadow:none;
+  background:url('${statFrame}') center/100% 100% no-repeat;
+}
+.gg-gig-card[data-festival]::before {
+  inset:-12px auto auto -11px; width:53px; height:53px; transform:rotate(-9deg);
+  background:var(--gg-festivalGift) center/contain no-repeat;
+}
+.gg-gig-card[data-festival] :is(.gg-gig-header,.gg-gig-checkbox-mask,.gg-gig-footer) { display:none }
+.gg-gig-card[data-festival] .gg-gig-paper { position:static; gap:7px; color:inherit }
+.gg-gig-card[data-festival] .gg-gig-title { color:#ffda88; padding-left:27px; font-size:clamp(12px,1vw,15px); line-height:1.24 }
+.gg-gig-card[data-festival] .gg-gig-task { font:700 clamp(17px,1.36vw,22px)/1.1 Georgia,serif; text-wrap:pretty }
+.gg-gig-card[data-festival] .gg-gig-detail { white-space:normal; font-size:clamp(14px,1vw,17px); line-height:1.23; color:#b3f4ef }
 .gg-gig-card[data-guide-face]{
   display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;
   align-items:center;align-content:center;gap:8px 12px;height:auto;min-height:0;padding:12px 14px;
@@ -833,7 +846,7 @@ export class GameHud {
       }
     }
     this.updateHayMap(match ? hayHeistGuidance(match, position, 'player') : hayHaul, point);
-    const festivalTarget = game.winterlightAvailable ? game.winterlight?.destination(position) : undefined;
+    const festivalTarget = game.winterlightAvailable ? game.wonders?.guide ?? game.winterlight?.destination(position) : undefined;
     if (festivalTarget && this.mapObjectives) {
       if (!this.festivalMapMarker) {
         this.festivalMapMarker = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -1076,7 +1089,7 @@ export class GameHud {
     const notice = guide?.notice && guide.notice.until > game.physics.time ? guide.notice : null;
     const guideKey = (device === 'gamepad' ? 'VIEW' : 'M') + ' · FIELD GUIDE';
     const face = notice ? 'find' : destination ? 'route' : undefined;
-    this.gigCard.hidden = !!game.party.match || !(face || happening || run || cart || ride);
+    this.gigCard.hidden = !!game.party.match || (happening?.source === 'wonder' && !!game.wonderRiddle) || !(face || happening || run || cart || ride);
     if (this.gigCard.dataset.guideFace !== face) {
       if (face) this.gigCard.dataset.guideFace = face;
       else delete this.gigCard.dataset.guideFace;

@@ -1,5 +1,5 @@
 import {
-  WONDER_REWARDS, WONDERS, wonderDefinition,
+  wonderDefinition,
   type AuraId, type TreatId, type WonderId, type WonderLedgerSnapshot, type WonderRewardId,
 } from '../gameplay/winterlight-wonders';
 import { MENU_SPRITES, menuSpriteUrl } from './MenuSprites';
@@ -8,8 +8,10 @@ import styles from './wonder-ui.css?inline';
 
 export interface WonderUICallbacks {
   onOpenChange(open: boolean): void;
-  /** Keep one gift for good. Called once the unwrap moment ends, as the dialog closes. */
-  onKeep(wonder: WonderId, reward: WonderRewardId): void;
+  onGuide(id: WonderId): void;
+  /** Commit on confirmation, before the animation. False means the gift is no longer waiting. */
+  onKeep(wonder: WonderId, reward: WonderRewardId): boolean | void;
+  onViewGift?(wonder: WonderId): void;
   onUnwrap(treat: TreatId): void;
   onWear(aura: AuraId | null): void;
   /** The HUD chip asks for the pouch; the owner decides whether it may open now. */
@@ -27,6 +29,7 @@ export interface WonderUIState {
 
 export interface WonderHudState {
   visible: boolean;
+  quiet?: boolean;
   treats: number;
   waiting: number;
   riddle?: RiddleView;
@@ -52,6 +55,8 @@ export class WonderUI {
   private state?: WonderUIState;
   private gift?: { wonder: WonderId; selected?: WonderRewardId; kept?: WonderRewardId };
   private keepTimer = 0;
+  private page = 0;
+  private collection = false;
   private renderKey = '';
   private chipKey = '';
   private riddleKey = '';
@@ -98,7 +103,7 @@ export class WonderUI {
 
   /** Per-frame HUD: cheap, and the DOM only changes when its text does. */
   setHud(hud: WonderHudState): void {
-    const chipVisible = hud.visible && this.mode === 'closed';
+    const chipVisible = hud.visible && !hud.riddle && !hud.quiet && this.mode === 'closed';
     if (this.chip.hidden === chipVisible) this.chip.hidden = !chipVisible;
     const chipKey = `${hud.treats}:${hud.waiting}:${hud.gamepad}`;
     if (chipVisible && chipKey !== this.chipKey) {
@@ -111,12 +116,9 @@ export class WonderUI {
     if (riddle) {
       const key = JSON.stringify(riddle);
       if (key !== this.riddleKey) {
-        const wasWrong = this.riddle.dataset.wrong === 'true';
         this.riddleKey = key;
         this.riddle.innerHTML = riddleMarkup(riddle);
         this.riddle.dataset.wrong = String(riddle.wrong);
-        // Replay the shake on each new mistake.
-        if (riddle.wrong && !wasWrong) { this.riddle.style.animation = 'none'; void this.riddle.offsetWidth; this.riddle.style.animation = ''; }
       }
     } else this.riddleKey = '';
   }
@@ -124,6 +126,7 @@ export class WonderUI {
   /** A wonder was solved: present its two gifts. Only one can be kept. */
   offerGift(wonder: WonderId): void {
     if (this.gift?.kept) return;
+    this.callbacks.onViewGift?.(wonder);
     this.gift = { wonder };
     this.open('gift');
     this.panel.querySelector<HTMLElement>('.wd-gift')?.focus();
@@ -132,15 +135,16 @@ export class WonderUI {
   openPouch(): void {
     if (this.mode === 'pouch') return;
     this.gift = undefined;
+    this.page = 0;
+    this.collection = this.state?.snapshot.wonders.some(e => e.status === 'waiting') ?? false;
     this.open('pouch');
-    (this.panel.querySelector<HTMLElement>('[data-wd-open], [data-wd-unwrap]:not(:disabled), [data-wd-wear]:not(:disabled)') ??
+    (this.panel.querySelector<HTMLElement>('[data-wd-open]:not(:disabled), [data-wd-unwrap]:not(:disabled), [data-wd-wear]:not(:disabled), [data-wd-focus="play"]') ??
       this.panel.querySelector<HTMLElement>('.wd-close'))?.focus();
   }
 
   close(): void {
     if (this.mode === 'closed') return;
-    // The decision is made the moment Keep is pressed; never strand it mid-celebration.
-    if (this.keepTimer) { window.clearTimeout(this.keepTimer); this.keepTimer = 0; this.commitKeep(); }
+    if (this.keepTimer) { window.clearTimeout(this.keepTimer); this.keepTimer = 0; }
     this.mode = 'closed';
     this.gift = undefined;
     this.renderKey = '';
@@ -174,54 +178,44 @@ export class WonderUI {
     if (this.mode === 'closed') return;
     let html: string;
     if (this.mode === 'gift' && this.gift) {
-      const solved = this.state?.snapshot.solved ?? WONDERS.length;
-      const key = JSON.stringify(['gift', this.gift, solved]);
+      const key = JSON.stringify(['gift', this.gift]);
       if (key === this.renderKey) return;
       this.renderKey = key;
-      html = giftMarkup({ ...this.gift, solved });
+      html = giftMarkup(this.gift);
       this.panel.dataset.kept = String(!!this.gift.kept);
     } else if (this.mode === 'pouch' && this.state) {
-      const key = JSON.stringify(['pouch', this.state]);
+      const key = JSON.stringify(['pouch', this.state, this.page, this.collection]);
       if (key === this.renderKey) return;
       this.renderKey = key;
-      html = pouchMarkup(this.state);
+      html = pouchMarkup(this.state, this.page, this.collection);
       delete this.panel.dataset.kept;
     } else return;
     const focused = document.activeElement instanceof HTMLElement && this.panel.contains(document.activeElement)
       ? document.activeElement.dataset.wdFocus : undefined;
-    const scrolls = Array.from(this.panel.querySelectorAll<HTMLElement>('.wd-shelf'), shelf => shelf.scrollTop);
     this.panel.innerHTML = html;
-    this.panel.querySelectorAll<HTMLElement>('.wd-shelf').forEach((shelf, i) => { shelf.scrollTop = scrolls[i] ?? 0; });
     if (focused) this.panel.querySelector<HTMLElement>(`[data-wd-focus="${focused}"]`)?.focus();
   }
 
   private select(reward: WonderRewardId): void {
     const gift = this.gift;
     if (!gift || gift.kept || !wonderDefinition(gift.wonder).rewards.includes(reward)) return;
-    if (gift.selected === reward) {
-      // A second press on the chosen card moves on to the decision.
-      this.panel.querySelector<HTMLButtonElement>('[data-wd-action="keep"]')?.focus();
-      return;
+    if (gift.selected !== reward) {
+      gift.selected = reward;
+      this.callbacks.onCue?.('click');
+      this.render();
     }
-    gift.selected = reward;
-    this.callbacks.onCue?.('click');
-    this.render();
-    this.panel.querySelector<HTMLElement>(`[data-wd-reward="${reward}"]`)?.focus();
+    this.panel.querySelector<HTMLElement>('[data-wd-action="keep"]')?.focus();
   }
 
   private keep(): void {
     const gift = this.gift;
     if (!gift?.selected || gift.kept) return;
     gift.kept = gift.selected;
+    if (this.callbacks.onKeep(gift.wonder, gift.kept) === false) { this.close(); return; }
     this.callbacks.onCue?.('confirm');
     this.render();
     this.panel.focus();
-    this.keepTimer = window.setTimeout(() => { this.keepTimer = 0; this.commitKeep(); this.close(); }, UNWRAP_MS);
-  }
-
-  private commitKeep(): void {
-    const gift = this.gift;
-    if (gift?.kept && WONDER_REWARDS[gift.kept]) this.callbacks.onKeep(gift.wonder, gift.kept);
+    this.keepTimer = window.setTimeout(() => { this.keepTimer = 0; this.close(); }, UNWRAP_MS);
   }
 
   private later(): void {
@@ -238,8 +232,16 @@ export class WonderUI {
     if (data.wdReward) { this.select(data.wdReward as WonderRewardId); return; }
     if (data.wdUnwrap) { this.callbacks.onCue?.('confirm'); this.callbacks.onUnwrap(data.wdUnwrap as TreatId); this.close(); return; }
     if (data.wdWear) { this.callbacks.onCue?.('click'); this.callbacks.onWear(data.wdWear === 'none' ? null : data.wdWear as AuraId); return; }
-    if (data.wdOpen) { this.callbacks.onCue?.('click'); this.gift = { wonder: data.wdOpen as WonderId }; this.open('gift'); this.panel.querySelector<HTMLElement>('.wd-gift')?.focus(); return; }
+    if (data.wdGuide) {
+      this.callbacks.onCue?.('confirm');
+      this.callbacks.onGuide(data.wdGuide as WonderId);
+      this.close();
+      return;
+    }
+    if (data.wdOpen) { this.callbacks.onCue?.('click'); this.offerGift(data.wdOpen as WonderId); return; }
     switch (data.wdAction) {
+      case 'switch': this.collection = !this.collection; this.callbacks.onCue?.('click'); this.render(); break;
+      case 'next': this.page++; this.callbacks.onCue?.('click'); this.render(); break;
       case 'pouch': this.callbacks.onPouchRequest(); break;
       case 'keep': this.keep(); break;
       case 'later': this.later(); break;
@@ -282,6 +284,8 @@ export class WonderUI {
     if (event.code === 'Tab') { stop(); this.moveFocus(event.shiftKey ? -1 : 1); return; }
     if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') { stop(); this.steer(event.code === 'ArrowLeft' ? -1 : 1, 0); return; }
     if (event.code === 'ArrowUp' || event.code === 'ArrowDown') { stop(); this.steer(0, event.code === 'ArrowUp' ? -1 : 1); return; }
+    // Holding confirm while choosing must never commit a permanent gift choice.
+    if (event.repeat && ['Enter', 'NumpadEnter', 'Space'].includes(event.code)) { stop(); return; }
     // Buttons handle Enter and Space natively; keep them from reaching the game behind.
     if (event.code === 'Enter' || event.code === 'Space' || event.code === 'NumpadEnter') event.stopImmediatePropagation();
   };
@@ -319,7 +323,7 @@ export class WonderUI {
   };
 
   dispose(): void {
-    if (this.keepTimer) { window.clearTimeout(this.keepTimer); this.keepTimer = 0; this.commitKeep(); }
+    if (this.keepTimer) { window.clearTimeout(this.keepTimer); this.keepTimer = 0; }
     this.mode = 'closed';
     cancelAnimationFrame(this.padFrame);
     this.root.removeEventListener('click', this.onClick);
