@@ -41,7 +41,9 @@ export type WearableId = typeof WEARABLES[number]['id'];
 export type ItemId = ArtifactId | WearableId;
 export type Slot = typeof WEARABLES[number]['slot'];
 export type ArtifactSite = { id: ArtifactId; position: Vec3; yaw: number };
-export interface KeepsakeSave { purchases?: StockId[]; prizes?: PrizeId[]; landSharkWon?: true; found: ArtifactId[]; equipped: Partial<Record<Slot, WearableId>>; tracked?: ArtifactId; }
+export type CostumeId = PrizeId | 'land-shark';
+export function isCostume(id: unknown): id is CostumeId { return id === 'land-shark' || isPrize(id); }
+export interface KeepsakeSave { purchases?: StockId[]; prizes?: PrizeId[]; landSharkWon?: true; found: ArtifactId[]; equipped: Partial<Record<Slot, WearableId>>; tracked?: ArtifactId | CostumeId; }
 export interface RewardEvidence { bakery: boolean; encore: boolean; postal: boolean; plane: boolean; boat: boolean }
 
 export function placeArtifacts(island: IslandData, sites: readonly HappeningSite[]): ArtifactSite[] {
@@ -87,9 +89,9 @@ export class Keepsakes {
   readonly found = new Set<ArtifactId>();
   readonly earned = new Set<WearableId>();
   readonly equipped: Partial<Record<Slot, WearableId>> = {};
-  tracked?: ArtifactId;
+  tracked?: ArtifactId | CostumeId;
   revision = 0;
-  private receipt?: { name: string; detail: string; until: number };
+  private receipt?: { name: string; detail: string; until: number; costume?: boolean };
 
   constructor(readonly sites: readonly ArtifactSite[], saved: Partial<KeepsakeSave> | undefined, evidence: RewardEvidence) {
     for (const item of ARTIFACTS) if (Array.isArray(saved?.found) && saved.found.includes(item.id)) this.found.add(item.id);
@@ -99,7 +101,8 @@ export class Keepsakes {
     this.award(evidence);
     for (const item of WEARABLES) if (this.earned.has(item.id) && saved?.equipped?.[item.slot] === item.id)
       this.equipped[item.slot] = item.id;
-    this.tracked = ARTIFACTS.find(item => item.id === saved?.tracked && !this.found.has(item.id))?.id;
+    this.tracked = isCostume(saved?.tracked) && !this.earned.has(saved.tracked) ? saved.tracked :
+      ARTIFACTS.find(item => item.id === saved?.tracked && !this.found.has(item.id))?.id;
   }
 
   award(e: RewardEvidence, time?: number): void {
@@ -129,17 +132,15 @@ export class Keepsakes {
     return true;
   }
 
-  winPrize(id: PrizeId,time:number): void {
-    this.earned.add(id);this.equipped.back=id;
-    this.receipt={name:PRIZES.find(p=>p.id===id)!.name,detail:'Yours to use anywhere on the island',until:time+5};this.revision++;
-  }
-
-  winLandShark(time: number): void {
-    this.earned.add('land-shark');
-    this.equipped.back='land-shark';
-    this.receipt={name:'Land Shark Suit',detail:'Yours to wear anywhere on the island',until:time+5};
+  winPrize(id: CostumeId, time: number): void {
+    this.earned.add(id);
+    this.equipped.back = id;
+    if (this.tracked === id) this.tracked = undefined;
+    const name = WEARABLES.find(item => item.id === id)!.name;
+    this.receipt = { name, detail:'You won! It’s yours to keep.', until:time+6, costume:true };
     this.revision++;
   }
+  winLandShark(time: number): void { this.winPrize('land-shark', time); }
 
   collect(at: Vec3, size: number, time: number): boolean {
     for (const site of this.sites) {
@@ -169,8 +170,13 @@ export class Keepsakes {
     this.revision++;
     return true;
   }
+  trackCostume(id: CostumeId): void {
+    if (this.earned.has(id)) return;
+    this.tracked = this.tracked === id ? undefined : id;
+    this.revision++;
+  }
   notice(time: number): HappeningMessage | undefined {
-    if (this.receipt && time < this.receipt.until) return {source:'keepsakes', title:this.receipt.name,task:'Added to your collection',detail:this.receipt.detail};
+    if (this.receipt && time < this.receipt.until) return {source:'keepsakes', title:this.receipt.name,task:this.receipt.costume?'Costume won':'Added to your collection',detail:this.receipt.detail};
   }
   lanternStrength(at: Vec3, range: number): number {
     let nearest=range*range;

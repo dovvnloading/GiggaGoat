@@ -53,6 +53,7 @@ export class GameInput {
   private active = true;
   private mousePrimary = false;
   private mouseSecondary = false;
+  private pendingTongue = false;
   private unlockedMouse: { x: number; y: number } | null = null;
   private readonly unlockedEdge = { x: 0, y: 0 };
   private readonly unlockedRecenter = { x: 0, y: 0 };
@@ -156,7 +157,7 @@ export class GameInput {
         this.mousePrimary = true;
         this.buildPlaceQueued = true;
       }
-      if (event.button === 2) this.mouseSecondary = true;
+      if (event.button === 2) this.pendingTongue = this.mouseSecondary = true;
     });
     listen(window, 'mouseup', event => {
       if (event.button === 0) this.mousePrimary = false;
@@ -306,7 +307,8 @@ export class GameInput {
     let glide = pressed('Space');
     let jump = glide || this.pendingJump;
     let chargeHeadbutt = this.mousePrimary;
-    let tongue = this.mouseSecondary;
+    let tongue = this.mouseSecondary || this.pendingTongue;
+    this.pendingTongue = false;
     let bleat = pressed('KeyE') || this.pendingBleat;
     let flop = pressed('KeyQ') || this.pendingFlop;
     let flingTongue = pressed('KeyF') || this.pendingFling;
@@ -405,7 +407,7 @@ export class GameInput {
     this.pendingCycle = this.padToyMask = 0;
     this.pendingToy = false;
     this.mousePrimary = false;
-    this.mouseSecondary = false;
+    this.pendingTongue = this.mouseSecondary = false;
     this.clearMouseAnchor();
     this.pendingJump = this.pendingBleat = this.pendingFlop = this.pendingFling = false;
     this.pendingGraze = this.pendingInteract = false;

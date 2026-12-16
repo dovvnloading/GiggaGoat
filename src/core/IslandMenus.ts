@@ -8,7 +8,7 @@ import { MENU_SPRITES, menuSkin } from './MenuSprites';
 import { RIDES, rideIds, type Ride } from './IslandTravel';
 import { isMidway, midwayIds } from './MidwayRides';
 import { TRAVEL_TRIALS } from './TravelTrials';
-import { ARTIFACTS, WEARABLES, type ItemId, type Slot } from './Keepsakes';
+import { ARTIFACTS, WEARABLES, isCostume, type ItemId } from './Keepsakes';
 import { TOYS } from './Toybox';
 import { giftBox, pouchIcon, rewardIcon } from './wonder-icons';
 import toyIcons from './assets/toybox.webp?url';
@@ -94,7 +94,7 @@ export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gam
   if (round) {
     cards = choice('leave-party', 'Leave round', 'Return to free roam', HUD_SPRITES.goatBilly);
   } else if (tab === 'Gear') {
-    cards = (game.keepsakes ? choice('keepsakes', 'Wardrobe & keepsakes', (game.keepsakes.earned.size + game.keepsakes.found.size) + ' collected') : '') +
+    cards = (game.keepsakes ? choice('keepsakes', 'Wardrobe & keepsakes', gamepad ? 'Costumes and gear' : 'O · Costumes and gear') : '') +
       (game.toys?.available && !ride ? choice('toybox', 'Toy box', TOYS[game.toys.index]!.name + ' equipped') : '') +
       (game.form ? `<button type="button" class="gg-choice" data-action="switch-form" ${menuSkin(MENU_SPRITES.stat)}>
         ${game.form==='goat' ? '<img alt="" class="gg-choice-sticker" src="'+romanPortrait+'">' : hudSpriteImage(HUD_SPRITES.goatBilly,'gg-choice-sticker')}
@@ -159,9 +159,10 @@ export function toyBody(index: number, origin: string, gamepad: boolean): string
         <span><strong>${esc(toy.name)}</strong><small>${esc(toy.hint)}</small>${i === index ? '<b class="gg-equipped">Equipped</b>' : ''}</span></button>`).join('')}</div></div>`;
 }
 
-export const SHELVES = { head: 'Headwear', neck: 'Neckwear', back: 'Back gear', artifacts: 'Artifacts' } as const;
-export type Shelf = Slot | 'artifacts';
+export const SHELVES = { costumes: 'Costumes', head: 'Headwear', neck: 'Neckwear', back: 'Back gear', artifacts: 'Artifacts' } as const;
+export type Shelf = keyof typeof SHELVES;
 export function shelfFor(id: ItemId): Shelf { return WEARABLES.find(item => item.id === id)?.slot ?? 'artifacts'; }
 export function shelfItems(shelf: Shelf) {
+  if (shelf === 'costumes') return WEARABLES.filter(item => isCostume(item.id));
   return shelf === 'artifacts' ? ARTIFACTS : WEARABLES.filter(item => item.slot === shelf);
 }

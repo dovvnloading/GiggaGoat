@@ -26,7 +26,7 @@ import { DISPATCHES } from './IslandPost';
 import postcardSheet from './assets/island-post/postcards.webp?url';
 import postmasterPortrait from './assets/island-post/marnie.webp?url';
 
-import { KEEPSAKES, type ItemId } from './Keepsakes';
+import { KEEPSAKES, isCostume, type ItemId } from './Keepsakes';
 import { exhibitView } from './KeepsakeVisuals';
 import './keepsakes.css';
 import { TOWN_SECRETS, type TownId } from './TownSites';
@@ -331,6 +331,7 @@ const BINDINGS = {
     { action: 'Turn without mouse capture', keyboard: 'Hold cursor at window edge', gamepad: '—' },
     { action: 'Open party picker', keyboard: 'P', gamepad: 'Pause → Modes' },
     { action: 'Open field guide', keyboard: 'M', gamepad: 'View / Select' },
+    { action: 'Open wardrobe', keyboard: 'O', gamepad: 'Pause → Gear' },
     { action: 'Open Winterlight Festival', keyboard: 'N', gamepad: 'Pause → Island' },
     { action: 'Open Wonder Pouch', keyboard: 'Z', gamepad: 'Pause → Island' },
     { action: 'Pause', keyboard: 'Esc', gamepad: 'Start' },
@@ -379,6 +380,8 @@ export class GameMenu {
   private nextWonderUpdate = 0;
   private wonderCounts = { treats: 0, waiting: 0 };
   private selectedKeepsake: ItemId = 'soda-jumper';
+  private costumeShelf = false;
+  private wardrobeReturn: 'playing' | 'pause' = 'pause';
   private selectedRumour: TownId = 'pumpkin';
   private keepsakeAngle = exhibitView(this.selectedKeepsake)[0];
   private padDirection = 0;
@@ -560,6 +563,7 @@ export class GameMenu {
       const element = event.target as HTMLInputElement | HTMLSelectElement;
       if (element.id === 'gg-guide-district') this.selectDistrict(element.value);
       else if (element.id === 'gg-shelf') {
+        this.costumeShelf = element.value === 'costumes';
         const first = this.collectionItems(element.value as Shelf)[0];
         if (first) this.browseKeepsake(first.id, '#gg-shelf');
       } else if (element.id === 'gg-binding-group') {
@@ -668,7 +672,7 @@ export class GameMenu {
     const message: HappeningMessage | undefined = visible ? this.game.happeningMessage : undefined;
     const activity = message?.source;
     this.wonderPlaying = activity === 'wonder';
-    this.winterlightUI.setHudVisible(visible && activity !== 'wonder' && activity !== 'winterlight' &&
+    this.winterlightUI.setHudVisible(visible && activity !== 'wonder' && activity !== 'winterlight' && activity !== 'costume' &&
       (!!guide || !festival.snapshot.complete));
     this.winterlightUI.update({ event: festival.snapshot, active: festival.active,
       mode: this.settings.winterlight ?? 'auto', snow: this.settings.snowfall ?? 'full',
@@ -760,7 +764,13 @@ export class GameMenu {
       return;
     }
     if (this.screen === 'exit-confirm' && key === 'confirm-exit') key = this.exitAction;
-    if (key === 'keepsakes' && this.screen === 'pause') {
+    if (key === 'keepsakes' && (this.screen === 'pause' || this.screen === 'playing')) {
+      this.wardrobeReturn = this.screen;
+      this.costumeShelf = true;
+      const { tracked, equipped } = this.game.keepsakes;
+      this.selectedKeepsake = this.game.costumeTrial ?? (isCostume(tracked) ? tracked :
+        isCostume(equipped.back) ? equipped.back : this.collectionItems('costumes')[0]!.id);
+      this.keepsakeAngle = exhibitView(this.selectedKeepsake)[0];
       this.setScreen('keepsakes','[data-action="browse-' + this.selectedKeepsake + '"]'); return;
     }
     if(key==='town-book' && this.screen==='keepsakes'){this.setScreen('town-book','[data-action="rumour-'+this.selectedRumour+'"]');return;}
@@ -796,7 +806,20 @@ export class GameMenu {
         this.keepsakeAngle += key === 'turn-right' ? .55 : -.55; this.paintKeepsake(); return;
       }
       if (key === 'use-keepsake') {
-        if(this.game.keepsakes.toggle(this.selectedKeepsake)) { this.save(); this.render('[data-action="use-keepsake"]'); }
+        const book = this.game.keepsakes, id = this.selectedKeepsake;
+        if (isCostume(id) && this.game.costumeTrial === id) {
+          this.game.endCostumeTrial();
+          if (book.tracked === id) book.trackCostume(id);
+        } else if (isCostume(id) && !book.earned.has(id)) {
+          this.game.endCostumeTrial();
+          book.trackCostume(id);
+        } else {
+          if (!book.toggle(id)) return;
+          if (shelfFor(id) === 'back') this.game.endCostumeTrial();
+        }
+        this.save();
+        if (isCostume(id)) this.resume(mouseClick);
+        else this.render('[data-action="use-keepsake"]');
         return;
       }
     }
@@ -996,7 +1019,11 @@ export class GameMenu {
     if (this.screen === 'bindings') { this.setScreen('settings', '[data-action="gameplay-controls"]'); return; }
     if (this.screen === 'toybox' && this.toyReturn === 'pause') { this.setScreen('pause', '[data-action="toybox"]'); return; }
     if (this.screen === 'town-book') { this.setScreen('keepsakes', '[data-action="town-book"]'); return; }
-    if (this.screen === 'keepsakes') { this.setScreen('pause','[data-action="keepsakes"]'); return; }
+    if (this.screen === 'keepsakes') {
+      if (this.wardrobeReturn === 'playing') this.resume(mouseClick);
+      else this.setScreen('pause','[data-action="keepsakes"]');
+      return;
+    }
     if (this.screen === 'trials') { this.setScreen('travel','[data-action="trials"]'); return; }
     if (this.screen === 'post') {
       if (this.postReturn === 'playing') this.resume(mouseClick);
@@ -1036,6 +1063,12 @@ export class GameMenu {
       return;
     }
     if (event.repeat) return;
+    if (event.code === 'KeyO' && !event.ctrlKey && !event.metaKey && !event.altKey &&
+        (this.screen === 'keepsakes' || (this.screen === 'playing' && this.game.ambientLifeEnabled && !this.game.cart.ridden))) {
+      event.preventDefault(); event.stopPropagation();
+      if (this.screen === 'keepsakes') this.resume(); else this.action('keepsakes');
+      return;
+    }
     if (event.code === 'KeyM' && !event.ctrlKey && !event.metaKey && !event.altKey &&
       (this.screen === 'guide' || (this.screen === 'playing' && !this.game.party.match))) {
       event.preventDefault(); event.stopPropagation();
@@ -1256,11 +1289,11 @@ export class GameMenu {
     if (this.screen !== 'playing') return false;
     if (this.game.atWinterlightStation || this.game.wonderPrompt) return false;
     if(this.game.travel?.active){this.game.leaveRide();return true;}
+    if (this.game.costumeTrial) return false;
     if(this.game.interactCart?.())return true;
     const prize=this.game.prizes?.booth;
     if(prize && this.game.prizes.trial!==prize){this.game.prizes.start(prize);return true;}
     if (this.game.tryLandShark?.()) return true;
-    if (this.game.prizes?.trial) return false;
     if (this.game.atPrankCounter) {
       this.selectedKeepsake = SHOP_STOCK[0].id;
       this.keepsakeAngle = exhibitView(this.selectedKeepsake)[0];
@@ -1721,7 +1754,7 @@ export class GameMenu {
     const canvas=this.root.querySelector<HTMLCanvasElement>('canvas[data-keepsake]');
     if(canvas)this.view.keepsakeVisuals.paint(canvas,this.selectedKeepsake,this.keepsakeAngle,exhibitView(this.selectedKeepsake)[1]);
   }
-  private collectionItems(shelf = shelfFor(this.selectedKeepsake)): readonly (typeof KEEPSAKES[number])[] {
+  private collectionItems(shelf: Shelf = this.costumeShelf ? 'costumes' : shelfFor(this.selectedKeepsake)): readonly (typeof KEEPSAKES[number])[] {
     if (this.screen === 'shop') return SHOP_STOCK;
     const book = this.game.keepsakes;
     const owned = (item: typeof KEEPSAKES[number]) => 'slot' in item ? book.earned.has(item.id) : book.found.has(item.id);
@@ -1754,16 +1787,19 @@ export class GameMenu {
     const balance = this.game.rules.wallet.coins;
     const wearable='slot' in item;
     const owned=wearable?book.earned.has(item.id):book.found.has(item.id);
-    const action=wearable?(owned?(book.equipped[item.slot]===item.id?'Take off':'Wear on '+item.slot):''):
+    const costume=isCostume(item.id);
+    const action=costume ? (this.game.costumeTrial===item.id?'End challenge':owned?
+      (book.equipped.back===item.id?'Take off':'Wear it!'):book.tracked===item.id?'Stop tracking':'Show me where to go') :
+      wearable?(owned?(book.equipped[item.slot]===item.id?'Take off':'Wear on '+item.slot):''):
       owned?'':book.tracked===item.id?'Stop tracking':'Follow this clue';
     const items = this.collectionItems();
     const page = Math.floor(items.findIndex(i => i.id === item.id) / KEEPSAKE_PAGE_SIZE);
-    const shelf = shelfFor(item.id);
+    const shelf = this.costumeShelf && !shopping ? 'costumes' : shelfFor(item.id);
     const filter = shopping ? '' : `<label class="gg-select-label gg-filter">Collection<select id="gg-shelf">${(Object.keys(SHELVES) as Shelf[]).map(key =>
       `<option value="${key}"${key === shelf ? ' selected' : ''}>${SHELVES[key]} (${shelfItems(key).length})</option>`).join('')}</select></label>`;
     const list = items.slice(page * KEEPSAKE_PAGE_SIZE, (page + 1) * KEEPSAKE_PAGE_SIZE).map(i=>{
         const collected='slot' in i?book.earned.has(i.id):book.found.has(i.id);
-        const status='slot' in i && book.equipped[i.slot]===i.id?'Worn':collected?'Owned':book.tracked===i.id?'Tracking':'';
+        const status=this.game.costumeTrial===i.id?'Playing':'slot' in i && book.equipped[i.slot]===i.id?'Worn':collected?'Owned':book.tracked===i.id?'Tracking':isCostume(i.id)?'Locked':'';
         return '<button type="button" data-action="browse-'+i.id+'" aria-pressed="'+(i.id===item.id)+'"><span>'+esc(i.name)+'</span><small>'+(shopping && !collected ? shopItem(i.id)!.price+' CC' : status)+'</small></button>';
       }).join('');
     const tally = shopping ? balance.toLocaleString() + ' Cud Coins' :
@@ -1772,12 +1808,12 @@ export class GameMenu {
       ? item.note.replace('split hoofprints','sneaker prints').replace('your hooves','your feet')
         .replace(/\bBleat\b/g,'Whistle').replace(/\bbleat\b/g,'whistle')
       : item.note;
-    return panelHead(shopping ? 'Snot Shop' : 'Wardrobe', shopping ? 'Return to free roam' : 'Back to pause') +
+    return panelHead(shopping ? 'Snot Shop' : 'Wardrobe', shopping || this.wardrobeReturn==='playing' ? 'Return to free roam' : 'Back to pause') +
       '<div class="gg-keepsake-layout gg-catalog-body"><div class="gg-keepsake-browser">'+filter+'<p class="gg-shelf-tally">'+tally+'</p>'+
       '<nav aria-label="Items" class="gg-keepsake-list">'+list+'</nav>'+pager('shelf',page,Math.ceil(items.length/KEEPSAKE_PAGE_SIZE))+'</div>'+
       '<article class="gg-keepsake-exhibit"><div class="gg-keepsake-stage"><canvas data-keepsake width="480" height="290" role="img" aria-label="'+esc(item.name)+'"></canvas><div><button data-action="turn-left" aria-label="Turn item left">↶</button><button data-action="turn-right" aria-label="Turn item right">↷</button></div></div>'+
-      '<small>'+(wearable?'WEARABLE · '+item.slot.toUpperCase():'ISLAND ARTIFACT')+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(owned || shopping ? note : item.clue)+'</p>'+
-      (stock && !owned ? (balance >= stock.price ? menuButton('buy-stock','Buy &amp; wear · '+stock.price+' Cud Coins',true) : '<p>Need '+(stock.price-balance)+' more Cud Coins</p>') : action?menuButton('use-keepsake',action,true):'') + (shopping ? '' : menuButton('town-book', 'Town rumours · ' + (this.game.town?.found.size ?? 0) + '/' + TOWN_SECRETS.length)) + '</article></div>';
+      '<small>'+(costume?(owned?'YOUR COSTUME':'PLAY TO WIN'):wearable?'WEARABLE · '+item.slot.toUpperCase():'ISLAND ARTIFACT')+'</small><h3>'+esc(item.name)+'</h3><p>'+esc(owned || shopping ? note : item.clue)+'</p>'+
+      (stock && !owned ? (balance >= stock.price ? menuButton('buy-stock','Buy &amp; wear · '+stock.price+' Cud Coins',true) : '<p>Need '+(stock.price-balance)+' more Cud Coins</p>') : action?menuButton('use-keepsake',action,true):'') + (shopping || shelf==='costumes' ? '' : menuButton('town-book', 'Town rumours · ' + (this.game.town?.found.size ?? 0) + '/' + TOWN_SECRETS.length)) + '</article></div>';
   }
   private screenBody(): string {
     switch (this.screen) {

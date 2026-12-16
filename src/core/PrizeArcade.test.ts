@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {Game,type PlayerIntent} from './Game';
+import {Game,FIXED_DT,type PlayerIntent} from './Game';
 import {local,type PrizeId} from './PrizeSites';
 import {planar} from './PrizeCargo';
 import type {Vec3} from '../world/types';
@@ -16,7 +16,12 @@ function arrive(g:Game,p:Vec3,r=.55,extra:PlayerIntent={}){
 }
 function trial(g:Game,id:PrizeId){
   const s=g.prizes.sites.find(s=>s.id===id)!;g.teleport(s.at);tick(g,24);
-  expect(g.prizes.booth?.id).toBe(id);g.prizes.start(s);return s;
+  expect(g.prizes.booth?.id).toBe(id);
+  if (g.keepsakes.tracked!==id) g.keepsakes.trackCostume(id);
+  expect(g.happeningMessage).toMatchObject({source:'costume',target:s.at,detail:'READY TO PLAY'});
+  g.prizes.start(s);
+  expect(g.happeningMessage).toMatchObject({source:'costume'});
+  return s;
 }
 const action=(g:Game)=>{g.step({tongue:true});g.step();};
 
@@ -29,6 +34,11 @@ it('rescues the plush with flight controls and then carries and drops a real pie
     arrive(g,local(s,-.5,0,5));arrive(g,local(s,-11.2,0,5));
     arrive(g,q.prize!.body.translation());
     action(g);expect(q.lowering).toBeDefined();tick(g,52);expect(q.cargo.held?.name,JSON.stringify({goat:g.goat.torso.translation(),plush:q.prize?.body.translation(),size:g.goat.size,msg:q.message})).toBe('plush sea monster');
+    action(g);tick(g,40);
+    expect(q.target).toEqual(q.prize!.body.translation());
+    expect(g.keepsakes.earned.has('ufo-claw')).toBe(false);
+    arrive(g,q.target!);action(g);tick(g,60);
+    expect(q.cargo.held?.name).toBe('plush sea monster');
     tick(g,50);arrive(g,local(s,-11.2,0,5));arrive(g,q.goal!);tick(g,94);
     action(g);tick(g,120);
     expect(g.keepsakes.equipped.back,'plush drop '+JSON.stringify(q.prize?.body.translation())+' goal '+JSON.stringify(q.goal)).toBe('ufo-claw');
@@ -69,7 +79,10 @@ it('returns a loan on departure and cancels an extended claw on a mode change',a
 it('wears a real disguise, freezes through the watch and reaches all three safe lanterns',async()=>{
   const g=await Game.create({seed:'billy-isle'}),q=g.prizes;
   try{
-    const s=trial(g,'ghost-sheet');action(g);expect(q.cargo.held).toBeDefined();
+    const s=trial(g,'ghost-sheet');
+    g.advance(FIXED_DT/2,{tongue:true});
+    g.advance(FIXED_DT/2,{tongue:false});
+    expect(q.cargo.held).toBeDefined();
     const shell=q.cargo.held!,origin={...shell.body.translation()};
     for(let i=0;i<3200 && q.trial;i++){
       const p=g.goat.torso.translation(),safe=q.stage?q.ground(s,0,[4,8.5][q.stage-1]!):s.at;
@@ -81,18 +94,25 @@ it('wears a real disguise, freezes through the watch and reaches all three safe 
   }finally{g.dispose();}
 },90000);
 
-it('sweeps the cardboard skyline, catches the tower and delivers it to the toy fire crew',async()=>{
+it('sweeps the skyline, recovers a missed tower and delivers it to the toy fire crew',async()=>{
   const g=await Game.create({seed:'billy-isle'}),q=g.prizes;
   try{
     const s=trial(g,'wreck-a-rex');
     for(let i=0;i<3;i++){arrive(g,q.block(s,i),1.1);g.step({bleat:true});tick(g,36);}
     expect(q.flattened.size).toBe(3);
-    const tower=q.prize!;arrive(g,tower.body.translation(),1.1);
-    for(let i=0;i<260 && !q.cargo.held;i++)g.step({cameraYaw:0,tongue:i%2===0});
+    const tower=q.prize!;
+    expect(g.happeningMessage?.detail).toMatch(/^3 \/ 5/);
+    tick(g,340); // Miss the falling tower. It must still be grabbable on the ground.
+    expect(tower.body.translation().y).toBeLessThan(q.ground(s,.6,10).y+1);
+    arrive(g,tower.body.translation(),1.1);
+    action(g);
     expect(q.cargo.held?.name).toBe('water tower');
+    expect(g.happeningMessage?.detail).toMatch(/^4 \/ 5/);
     const goal=q.goal!;arrive(g,goal,1);tick(g,40);
     g.step();action(g);tick(g,120);
     expect(g.keepsakes.equipped.back,'tower '+JSON.stringify(tower.body.isValid()?tower.body.translation():{})+' goal '+JSON.stringify(goal)).toBe('wreck-a-rex');
+    expect(g.costumeTrial).toBeUndefined();
+    expect(g.keepsakes.tracked).toBeUndefined();
   }finally{g.dispose();}
 },90000);
 
@@ -101,10 +121,30 @@ it('stretches from the bakery and wins only when the launched goat crosses the d
   try{
     const s=trial(g,'slime-sling'),pad=local(s,-3.4,0,.65);
     arrive(g,pad,.65);const towardWall=-s.yaw;
-    tick(g,50,{tongue:true,cameraYaw:towardWall});
+    tick(g,50,{tongue:true,cameraYaw:towardWall+Math.PI});
     expect(q.latch?.bakery).toBe(true);
-    g.step({cameraYaw:towardWall+Math.PI});
+    g.step({cameraYaw:towardWall+Math.PI}); // No camera reversal needed to hit the ring.
     tick(g,115);
     expect(g.keepsakes.equipped.back,'landed at '+JSON.stringify(g.goat.torso.translation())+' goal '+JSON.stringify(q.goal)).toBe('slime-sling');
+    expect(g.costumeTrial).toBeUndefined();
+    expect(g.keepsakes.tracked).toBeUndefined();
   }finally{g.dispose();}
 },60000);
+
+it('can win the bakery suit after growing to GIGGA', async()=>{
+  const g=await Game.create();
+  try {
+    const s=g.prizes.sites.find(s=>s.id==='slime-sling')!;
+    for (let i=0;i<12;i++) g.rules.style.ingest({type:'custom',id:'grow-'+i,basePoints:20});
+    g.step();
+    expect(g.goat.size).toBe(3);
+    g.teleport(local(s,-2.85,0,.65));
+    tick(g,24);
+    expect(g.prizes.booth?.id).toBe(s.id);
+    g.prizes.start(s);
+    tick(g,50,{tongue:true});
+    expect(g.prizes.latch?.bakery).toBe(true);
+    tick(g,115);
+    expect(g.keepsakes.equipped.back,JSON.stringify({size:g.goat.size,at:g.goat.torso.translation(),goal:g.prizes.goal})).toBe('slime-sling');
+  } finally { g.dispose(); }
+},30000);

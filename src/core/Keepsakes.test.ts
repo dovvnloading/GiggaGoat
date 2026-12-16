@@ -4,10 +4,60 @@ import type { GoatCharacter } from '../character/GoatCharacter';
 import { KeepsakeVisuals } from './KeepsakeVisuals';
 import { TOYS } from './Toybox';
 import { Game } from './Game';
+import { GameMenu } from './GameMenu';
 import { ARTIFACTS, KEEPSAKES, Keepsakes, type KeepsakeSave, type RewardEvidence } from './Keepsakes';
+import { PRIZES } from './PrizeSites';
+import { DEFAULT_SETTINGS, loadSave, saveGame } from './Persistence';
 import { makeKeepsakeGeometry } from './KeepsakeModels';
 
 const fresh: RewardEvidence = { bakery:false, encore:false, postal:false, plane:false, boat:false };
+
+it('saves every costume independently of what is worn and restores all five for free play', async () => {
+  const game = await Game.create();
+  const ids = [...PRIZES.map(p=>p.id), 'land-shark'] as const;
+  let data = '';
+  try {
+    const book=game.keepsakes;
+    for (const id of ids) {
+      expect(book.toggle(id)).toBe(false);
+      book.trackCostume(id);
+      expect(game.happeningMessage?.target).toBeDefined();
+      expect(new Keepsakes([],book.snapshot(),fresh).tracked).toBe(id);
+      book.winPrize(id,game.physics.time);
+      expect(book.tracked).toBeUndefined();
+      expect(book.equipped.back).toBe(id);
+      expect(book.toggle(id)).toBe(true);
+      expect(book.equipped.back).toBeUndefined();
+    }
+    expect(saveGame(game,{...DEFAULT_SETTINGS},{setItem:(_,v)=>{data=v;}})).toBe(true);
+  } finally { game.dispose(); }
+  const saved=loadSave({getItem:()=>data});
+  expect(saved).not.toBeNull();
+  const restored=await Game.create({progress:saved!.progress});
+  try {
+    // Exercise the real wardrobe choices and wear action without a renderer.
+    const menu = Object.assign(Object.create(GameMenu.prototype), {
+      game:restored, screen:'playing', render:()=>{}, save:()=>{},
+      setScreen(next:string){ this.screen=next; },
+      resume(){ this.screen='playing'; },
+    });
+    for (const id of ids) {
+      menu.action('keepsakes');
+      const page = menu.keepsakesBody();
+      expect(page).toContain('5 / 5 owned');
+      expect(page).toContain('data-action="browse-'+id+'"');
+      menu.action('browse-'+id);
+      expect(menu.keepsakesBody()).toContain('Wear it!');
+      menu.action('use-keepsake');
+      expect(menu.screen).toBe('playing');
+      restored.step();
+      expect(restored.keepsakes.equipped.back).toBe(id);
+      expect(restored.costumeTrial).toBeUndefined();
+      expect(restored.landShark.loan).toBe(false);
+      expect(restored.prizes.active).toBe(id==='land-shark' ? undefined : id);
+    }
+  } finally { restored.dispose(); }
+},60000);
 
 it('restores only valid finds and earned gear, with one independent choice per slot', () => {
   const damaged={found:['moon-side','moon-side','missing'],equipped:{neck:'lamp-charm',head:'harbour-cap'},tracked:'moon-side'};

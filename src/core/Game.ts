@@ -6,8 +6,8 @@ import type { RiddleView } from './wonder-ui-markup';
 import type { TreatId, WonderId, WonderRewardId } from '../gameplay/winterlight-wonders';
 import { RoadsideBreaks } from './RoadsideBreaks';
 import { IslandPost } from './IslandPost';
-import { Keepsakes, placeArtifacts } from './Keepsakes';
-import type { HappeningId } from './IslandHappenings';
+import { Keepsakes, isCostume, placeArtifacts, WEARABLES, type CostumeId } from './Keepsakes';
+import type { HappeningId, HappeningMessage } from './IslandHappenings';
 import { islandDrivingSurface } from '../world/ambient-navigation';
 import { NpcCapsules } from './NpcCapsules';
 import { IslandTravel, type Ride } from './IslandTravel';
@@ -72,7 +72,7 @@ import { findStockBaleSeat, isLegacyStockBale } from './HoofingtonStock';
 
 export const FIXED_DT = 1 / 60;
 const SODA_POP_IMPULSE = 35;
-const EDGE_BUTTONS = ['jump', 'bleat', 'flop', 'flingTongue'] as const;
+const EDGE_BUTTONS = ['jump', 'bleat', 'flop', 'tongue', 'flingTongue'] as const;
 type EdgeButton = (typeof EDGE_BUTTONS)[number];
 type ButtonTransition = { pressed: boolean; glide?: boolean; tongue?: boolean };
 type ButtonTransitions = { sampled: boolean; applied: boolean; pending: ButtonTransition[] };
@@ -82,6 +82,7 @@ function buttonTransitions(): Record<EdgeButton, ButtonTransitions> {
     jump: { sampled: false, applied: false, pending: [] },
     bleat: { sampled: false, applied: false, pending: [] },
     flop: { sampled: false, applied: false, pending: [] },
+    tongue: { sampled: false, applied: false, pending: [] },
     flingTongue: { sampled: false, applied: false, pending: [] },
   };
 }
@@ -2068,7 +2069,7 @@ export class Game {
   }
 
   tryLandShark(): boolean {
-    if (!this.atSharkStand) return false;
+    if (!this.atSharkStand || this.landShark.trial || this.prizes.trial) return false;
     this.prizes.reset();
     const owned=this.keepsakes.earned.has('land-shark');
     if (owned && this.keepsakes.equipped.back!=='land-shark') this.keepsakes.toggle('land-shark');
@@ -2098,9 +2099,30 @@ export class Game {
   }
   get atPlayground(): boolean { return !!this.playgrounds?.near(this.happeningPosition()); }
 
-  get happeningMessage() {
+  get costumeTrial(): CostumeId | undefined {
+    return this.landShark.trial ? 'land-shark' : this.prizes.trial?.id;
+  }
+
+  endCostumeTrial(): void {
+    if (this.prizes.trial) this.prizes.reset();
+    if (this.landShark.trial) this.landShark.reset();
+  }
+
+  get happeningMessage(): HappeningMessage | undefined {
     if (this.party.match || this.gigs.active?.status === 'running' || this.pendingGigResult || this.buildMode) return;
     const feet = this.happeningPosition(), time = this.physics.time;
+    const shark = this.landShark.message(feet,time,this.keepsakes.earned.has('land-shark'));
+    if (this.prizes.trial) return this.prizes.message;
+    if (this.landShark.trial) return shark;
+    const tracked = this.keepsakes.tracked;
+    if (this.ambientLifeEnabled && !this.cart.ridden && isCostume(tracked)) {
+      const target = tracked === 'land-shark' ? this.landShark.station : this.prizes.sites.find(s=>s.id===tracked)?.at;
+      const ready = tracked === 'land-shark' ? this.atSharkStand : this.prizes.booth?.id===tracked;
+      const item = WEARABLES.find(w=>w.id===tracked)!;
+      if (target) return { source:'costume', title:item.name, target,
+        task:ready?'Press Interact to play!':'Follow the arrow to the costume stand.',
+        detail:ready?'READY TO PLAY':item.clue };
+    }
     // Nearby stations use the interaction footer. Explicit field-guide routes
     // keep the objective card, including while a festive receipt is still live.
     const wonder = this.winterlightAvailable ? this.wonders.message(feet, time, true) : undefined;
@@ -2112,9 +2134,7 @@ export class Game {
     const streetNotice = this.townActivities.notice(time);
     if (streetNotice) return streetNotice;
     const prize=this.ambientLifeEnabled && this.prizes.message;
-    if(prize && this.prizes.trial)return prize;
-    const shark = this.ambientLifeEnabled && this.landShark.message(feet,time,this.keepsakes.earned.has('land-shark'));
-    if (shark) return shark;
+    if (shark && this.ambientLifeEnabled) return shark;
     const post = this.post.message(feet, time);
     const target = this.post.target?.definition.id;
     if (post && this.atPostalStop && (target === 'needle-drop' || target === 'honey-rolls')) {

@@ -79,10 +79,11 @@ export class LandShark {
         this.lastClearAt=time;
         if (this.cleared===this.rings.length) {
           this.trial=this.loan=false; this.deadline=undefined;
-          this.status={text:'Three clean breaches! The Land Shark Suit is yours.',until:time+6};
+          this.status=undefined;
           onWin();
         } else if (this.cleared===1) {
-          this.status=undefined; this.deadline=time+30;
+          this.status=undefined;
+          if (!this.loan) this.deadline=time+30;
         }
       }
       this.launchedFrom=at.y>this.launchedFrom.y ? {...at} : undefined;
@@ -103,13 +104,13 @@ export class LandShark {
 
   message(at: Vec3, time: number, owned: boolean): HappeningMessage | undefined {
     const title='Land Shark Suit', source='keepsakes';
-    if (this.status && time<this.status.until)
-      return {title,source,task:this.status.text,detail:this.trial?'RETURN TO THE GOLD RING':'EQUIPPED · FREE ROAM'};
     const ring=this.rings[this.cleared];
+    if (this.status && time<this.status.until)
+      return {title,source:'costume',target:ring,task:this.status.text,detail:'0 / 3 rings'};
     const aligned=ring && this.diving && Math.hypot(at.x-ring.x,at.z-ring.z) < ring.radius*.88;
-    if (this.trial) return {title,source,task:aligned?'Release Jump now!':'Hold Jump to swim. Release beneath the gold ring to breach.',
-      detail:this.deadline===undefined?'RING 1 OF 3 · FIRST BREACH STARTS THE CLOCK':
-        'RING '+(this.cleared+1)+' OF 3 · '+Math.ceil(this.deadline-time)+' S'};
+    if (this.trial) return {title,source:'costume',target:ring,
+      task:aligned?'Let go of Jump now!':'Hold Jump and swim under the gold ring.',
+      detail:this.cleared+' / '+this.rings.length+' rings'+(this.deadline===undefined?'':' · '+Math.ceil(this.deadline-time)+' s')};
     if (this.near(at)) return {title,source,task:owned?'Try the three-ring run again.':'Borrow the suit here. Breach all three rings to keep it.',
       detail:'INTERACT · '+(owned?'REPLAY':'TRY ON')};
   }
