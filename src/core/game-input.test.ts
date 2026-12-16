@@ -44,6 +44,14 @@ function setup() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('keeps a short right-click until the next sample, then releases it', () => {
+  const { input, press, release } = setup();
+  press(2);
+  release(2);
+  expect(input.sample(1/120, false).tongue).toBe(true);
+  expect(input.sample(1/120, false).tongue).toBe(false);
+});
+
 describe('Roman’s magic hiccups', () => {
   it('switches once per press and leaves the ramp control alone in Build', () => {
     const {input,key,getGamepads}=setup();

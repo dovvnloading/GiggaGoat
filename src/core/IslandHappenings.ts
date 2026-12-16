@@ -42,7 +42,8 @@ export interface HappeningMessage {
   title: string;
   task: string;
   detail: string;
-  source?: 'island-post' | 'keepsakes' | 'playground' | 'town' | 'winterlight' | 'wonder';
+  source?: 'island-post' | 'keepsakes' | 'costume' | 'playground' | 'town' | 'winterlight' | 'wonder';
+  target?: Vec3;
 }
 export const HAPPENING_REACH = 5;
 const RESPONSE_SECONDS = 5;

@@ -13,15 +13,16 @@ export class PrizeCargo {
   private possessing=false;
   constructor(private game:Game){}
 
-  select(id:PrizeId,special:readonly Cargo[]):Cargo|undefined{
+  select(id:PrizeId,special:readonly Cargo[],markedOnly=false):Cargo|undefined{
     const g=this.game,p=g.goat.torso.translation(),size=g.goat.size,face=forward(g.goat.locomotion.heading);
     const claw=id==='ufo-claw',ghost=id==='ghost-sheet';
     let best=Infinity,chosen:Cargo|undefined;
     const inspect=(b:RigidBody,r:number,name:string)=>{
       if(!b.isEnabled() || !b.isDynamic() || r>2.7*size+.55 || b.mass()>190*size)return;
       const q=b.translation(),d=sub(q,p),flat=Math.hypot(d.x,d.z);
-      if(flat>(claw?1.65*size+r*.55:2.5*size+r) || (claw?(d.y>.3 || d.y < -11*Math.max(size,g.island.size/600)-r):Math.abs(d.y)>2.7*size+r))return;
-      if(!claw && !ghost && d.x*face.x+d.z*face.z<-.15*size)return;
+      const reach=markedOnly ? Math.max(1,size) : size;
+      if(flat>(claw?1.65*reach+r*.55:2.5*reach+r) || (claw?(d.y>.3 || d.y < -11*Math.max(size,g.island.size/600)-r):Math.abs(d.y)>2.7*reach+r))return;
+      if(!markedOnly && !claw && !ghost && d.x*face.x+d.z*face.z<-.15*size)return;
       const score=claw?flat+Math.abs(d.y)*.09:flat+Math.abs(d.y)*.18;
       if(score>=best)return;
       const length=Math.hypot(d.x,d.y,d.z);
@@ -29,6 +30,7 @@ export class PrizeCargo {
       best=score;chosen={body:b,radius:r,name};
     };
     for(const item of special)inspect(item.body,item.radius,item.name);
+    if(markedOnly)return chosen;
     for(const [handle,prop] of g.propByBody){
       if(prop.body.type!=='dynamic' || !prop.lickable || g.destroyedProps.has(prop.id))continue;
       const body=g.physics.raw.getRigidBody(handle);

@@ -525,6 +525,10 @@ const CSS = `
 .gg-gig-card[data-festival] .gg-gig-title { color:#ffda88; padding-left:27px; font-size:clamp(12px,1vw,15px); line-height:1.24 }
 .gg-gig-card[data-festival] .gg-gig-task { font:700 clamp(17px,1.36vw,22px)/1.1 Georgia,serif; text-wrap:pretty }
 .gg-gig-card[data-festival] .gg-gig-detail { white-space:normal; font-size:clamp(14px,1vw,17px); line-height:1.23; color:#b3f4ef }
+.gg-gig-card[data-costume]::before { background-image:var(--gg-gigClipboard) }
+.gg-gig-card[data-costume] .gg-gig-title { font-size:clamp(14px,1.1vw,18px) }
+.gg-gig-card[data-costume] .gg-gig-task { font-family:inherit; font-weight:900; line-height:1.2 }
+.gg-gig-card[data-costume] .gg-gig-detail { white-space:pre-line; color:#ffdf85; line-height:1.35 }
 .gg-gig-card[data-guide-face]{
   display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;
   align-items:center;align-content:center;gap:8px 12px;height:auto;min-height:0;padding:12px 14px;
@@ -803,7 +807,7 @@ export class GameHud {
   }
 
   private updateMap(game: Game, location: string, hayHaul: HayHaulGuidance | null,
-    tideTarget?: Vec3): void {
+    tideTarget?: Vec3, costumeTarget?: Vec3): void {
     const position = game.goat.torso.translation();
     const site = game.island.pois.find(poi => poi.name.toUpperCase() === location);
     // In the air the street-level map shows only sea: zoom out so the island stays in view.
@@ -839,7 +843,7 @@ export class GameHud {
     }
     const match = game.party.match;
     if (this.mapWaypoint) {
-      const destination = game.exploring && game.exploration.destination;
+      const destination = costumeTarget ? {position:costumeTarget} : game.exploring && game.exploration.destination;
       this.mapWaypoint.setAttribute('visibility', destination ? 'visible' : 'hidden');
       if (destination) {
         const { x, y } = gigMapPoint(destination.position, this.mapOrigin, this.mapScale);
@@ -847,7 +851,7 @@ export class GameHud {
       }
     }
     this.updateHayMap(match ? hayHeistGuidance(match, position, 'player') : hayHaul, point);
-    const festivalTarget = game.winterlightAvailable ? game.wonders?.guide ?? game.winterlight?.destination(position) : undefined;
+    const festivalTarget = !costumeTarget && game.winterlightAvailable ? game.wonders?.guide ?? game.winterlight?.destination(position) : undefined;
     if (festivalTarget && this.mapObjectives) {
       if (!this.festivalMapMarker) {
         this.festivalMapMarker = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -972,7 +976,7 @@ export class GameHud {
     const ride = game.travel?.active;
     this.hotbar.hidden = !!ride;
     const mailbox = !bleatAtCounter && game.atMailbox;
-    const boardInRange = !game.prizes?.trial && !game.prizes?.booth && !ride && !mailbox && !bleatAtCounter && game.gigs.nearBoard(this.board.hidden ? 8.75 : 9) !== null;
+    const boardInRange = !game.costumeTrial && !game.prizes?.booth && !ride && !mailbox && !bleatAtCounter && game.gigs.nearBoard(this.board.hidden ? 8.75 : 9) !== null;
     const carryStamina = carryStaminaForHud(game.party.match, 'player');
     const stackLiftCue = game.gigs.stackLiftCue;
     const stackLiftPrompt = stackLiftCue === 'ready' ?
@@ -1003,9 +1007,15 @@ export class GameHud {
       if(this.cartLoad.textContent!==load)this.cartLoad.textContent=load;
       if(this.cartKeys.textContent!==keys)this.cartKeys.textContent=keys;
     }
-    const happening: HappeningMessage | undefined = route ?? game.happeningMessage;
-    const receipt=!game.party.match && game.keepsakes?.notice(game.physics.time);
     const pad=device==='gamepad';
+    const messageCard: HappeningMessage | undefined = route ?? game.happeningMessage;
+    const costume = messageCard?.source === 'costume';
+    const happening = costume ? {
+      ...messageCard,
+      task: messageCard.task.replace(/\bLick\b/g,pad?'LB':'right mouse').replace(/\bJump\b/g,pad?'A':'Space')
+        .replace(/\b(Bleat|Interact)\b/g,pad?'X':'E').replace(/\bSprint\b/g,pad?'RB':'Shift'),
+    } : messageCard;
+    const receipt=!game.party.match && game.keepsakes?.notice(game.physics.time);
     const hiccup=pad?'D-pad down':'H';
     const age=game.physics.time-game.formChangedAt;
     const intro=game.form && game.physics.time<9 && !game.party.match && !run && !ride && !game.buildMode;
@@ -1020,7 +1030,8 @@ export class GameHud {
     this.story.hidden=!message || !!receipt || !!game.party.match || rules.style.combo.count>1;
     if(this.storyHeading.textContent!==title)this.storyHeading.textContent=title;
     if(this.storyText.textContent!==message)this.storyText.textContent=message;
-    const announcement=receipt ? receipt.title+' · '+receipt.detail : '';
+    const announcement=receipt ? receipt.title+' · '+receipt.detail+
+      (receipt.task==='Costume won' ? (pad?'  Pause → Gear':'  O · Wardrobe') : '') : '';
     this.receipt.hidden=!announcement;
     if(this.receipt.textContent!==announcement)this.receipt.textContent=announcement;
     const postal = happening?.source === 'island-post';
@@ -1065,7 +1076,7 @@ export class GameHud {
     this.score.textContent = state.score;
     this.place.textContent = state.location;
     this.wallet.textContent = state.coins + ' CUD COINS';
-    this.updateMap(game, state.location, hayHaul, tideTarget);
+    this.updateMap(game, state.location, hayHaul, tideTarget, happening?.target);
 
     this.stamina.style.setProperty('--gg-stamina', state.stamina.toFixed(2) + '%');
     const staminaLow = String(state.staminaLow);
@@ -1111,20 +1122,23 @@ export class GameHud {
       happening?.source === 'playground' ? 'Free-roam playground' : happening?.source === 'town' ? 'Town rumours' : happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
     if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
     // Festival hints and announcements are whole sentences: they get a second line, not an ellipsis.
-    const festival = (header === 'WINTERLIGHT FESTIVAL' || header === 'WINTERLIGHT WONDERS') && !face;
+    this.gigCard.toggleAttribute('data-costume',costume);
+    const festival = (costume || header === 'WINTERLIGHT FESTIVAL' || header === 'WINTERLIGHT WONDERS') && !face;
     if (festival !== (this.gigCard.dataset.festival !== undefined)) {
       if (festival) this.gigCard.dataset.festival = '';
       else delete this.gigCard.dataset.festival;
     }
-    if (cardLabel !== this.gigCard.getAttribute('aria-label')) this.gigCard.setAttribute('aria-label', cardLabel);
+    const labelText = costume ? 'Costume challenge' : cardLabel;
+    if (labelText !== this.gigCard.getAttribute('aria-label')) this.gigCard.setAttribute('aria-label', labelText);
     this.gigTitle.textContent = notice?.heading ?? (destination ?
       (guide?.waypoint?.kind === 'relic' ? 'Tracked relic' : 'District waypoint') : state.gig.title);
     this.gigTask.textContent = notice?.title ?? destination?.district.name ?? hayHaul?.task ?? state.gig.task;
-    this.gigDetail.textContent = notice?.detail ?? (destination
+    this.gigDetail.textContent = costume && happening?.target ?
+      state.gig.detail+'\n'+waypointBearing(game.goat.torso.translation(),happening.target,cameraYaw) : notice?.detail ?? (destination
       ? waypointBearing(game.goat.torso.translation(), destination.position, cameraYaw)
       : guide && !boardInRange ? guideKey : state.gig.detail);
     const discovery = notice ? notice.heading + '. ' + notice.title + '. ' + notice.detail :
-      happening?.source === 'winterlight' || happening?.source === 'wonder' ? happening.title + '. ' + happening.task + '. ' + happening.detail : '';
+      happening?.source === 'winterlight' || happening?.source === 'wonder' || happening?.source==='costume' ? happening.title + '. ' + happening.task + '. ' + happening.detail : '';
     if (discovery !== this.discoveryStatus.textContent) this.discoveryStatus.textContent = discovery;
     const runningGig = run?.status === 'running' && !game.party.match;
     this.gigCheckbox.hidden = !runningGig;
@@ -1136,9 +1150,9 @@ export class GameHud {
     const prize=this.gamePrizePrompt(game);
     const sharkStand=game.atSharkStand && !game.landShark.trial;
     const town = !boardInRange && !bleatAtCounter && game.townPrompt;
-    this.board.hidden = !!cart || !!midway || !(festivalStation || game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
+    this.board.hidden = !!game.costumeTrial || !!cart || !!midway || !(festivalStation || game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
-    const label=wonderPrompt?wonderPrompt:festivalStation?(game.form==='roman'?'WHISTLE':'FESTIVE BAA'):ride?'DISEMBARK':prize?prize:sharkStand?'TRY LAND SHARK':mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
+    const label=wonderPrompt?wonderPrompt:festivalStation?(game.form==='roman'?'WHISTLE':'FESTIVE BAA'):ride?'DISEMBARK':prize?prize:sharkStand?(game.keepsakes.earned.has('land-shark')?'REPLAY LAND SHARK':'TRY LAND SHARK'):mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
       game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
     if (this.boardCopy.textContent !== label) this.boardCopy.textContent = label;
     // One prompt pill at a time: any interaction prompt (board, mail, ride station,
@@ -1162,7 +1176,7 @@ export class GameHud {
   private gamePrizePrompt(game:Game):string|undefined {
     if (game.cartPrompt) return game.cartPrompt;
     const site=game.prizes?.booth;
-    if(site && game.prizes.trial!==site)return 'TRY '+({'ufo-claw':'UFO CLAW','ghost-sheet':'GHOST SHEET','wreck-a-rex':'WRECK-A-REX','slime-sling':'SLIME SLING'} as const)[site.id];
+    if(site && game.prizes.trial!==site)return (game.keepsakes.earned.has(site.id)?'REPLAY ':'TRY ')+({'ufo-claw':'UFO CLAW','ghost-sheet':'GHOST SHEET','wreck-a-rex':'WRECK-A-REX','slime-sling':'SLIME SLING'} as const)[site.id];
   }
 
   setBuildPreview(validation: Validation | null, device: InputDevice, missing = ''): void {

@@ -49,20 +49,23 @@ it('loans locally, swims the whole course on player input and restores the earne
   }finally{g.dispose();}
 },60000);
 
-it('retains the loan after timeout and allows a fresh attempt',async()=>{
+it('lets kids take their time to earn the suit and keeps a timed replay for owners',async()=>{
   const g=await Game.create({seed:'billy-isle'});
   try{
     const s=g.landShark, first=s.rings[0]!, at={...first,y:first.y-2};
     s.start(false);
     const tick=(y:number,time:number,held:boolean,support?:number)=>
-      s.update({...at,y},time,true,false,held,support,()=>{},()=>{throw Error('early award');});
+      s.update({...at,y},time,true,!s.loan,held,support,()=>{},()=>{throw Error('early award');});
     tick(at.y,1,true,at.y);tick(at.y,1.1,false,at.y);tick(first.y+.1,1.4,false);
     expect(s.cleared).toBe(1);
     tick(at.y,31.5,true,at.y);
-    expect(s.cleared).toBe(0);expect(s.loan).toBe(true);
-    tick(at.y,31.6,false,at.y);tick(first.y+.1,31.9,false);
+    expect(s.cleared).toBe(1);expect(s.loan).toBe(true);
+    s.start(true);
+    tick(at.y,32,true,at.y);tick(at.y,32.1,false,at.y);tick(first.y+.1,32.4,false);
     expect(s.cleared).toBe(1);
-    s.update({...at,x:at.x+80},32,true,false,true,at.y,()=>{},()=>{});
+    tick(at.y,63,true,at.y);
+    expect(s.cleared).toBe(0);
+    s.update({...at,x:at.x+80},64,true,true,true,at.y,()=>{},()=>{});
     expect(s.loan).toBe(false);expect(s.trial).toBe(false);
   }finally{g.dispose();}
 },30000);

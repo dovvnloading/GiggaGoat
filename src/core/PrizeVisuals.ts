@@ -161,11 +161,8 @@ export class PrizeVisuals{
       if(target && !held){put(this.crosshair,objectPos(target));this.crosshair.position.y+=target.radius*.8;this.crosshair.scale.setScalar(target.radius+.18);}
     }
     this.beacon.visible=!!trial;if(trial){
-      const item=q.prize,goal=q.goal;
-      let p=goal;
-      if(trial.id==='ufo-claw' && item && held?.body.handle!==item.body.handle && !q.lastDrop)p=item.body.translation();
-      if(trial.id==='wreck-a-rex')p=q.flattened.size<3?q.block(trial,[0,1,2].find(i=>!q.flattened.has(i))!):held?goal:item?.body.translation();
-      if(trial.id==='ghost-sheet' && q.retreat)p=q.stage?q.ground(trial,0,[4,8.5][q.stage-1]!):trial.at;
+      const p=q.target;
+      this.beacon.visible=!!p;
       if(p){put(this.beacon,p);this.beacon.position.y+=(1.85+.17*Math.sin(time*3))*trial.scale;}
     }
     this.sweep.visible=roam && q.active==='wreck-a-rex' && time-q.sweepAt<.31;

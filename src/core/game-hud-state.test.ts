@@ -16,6 +16,12 @@ const input = (): HudInput => ({
 });
 
 describe('in-game HUD state projection', () => {
+  it('keeps the costume step on screen when passing a gig board', () => {
+    const state = input();
+    state.boardInRange = true;
+    state.happening = { source:'costume', title:'Land Shark Suit', task:'Let go of Space now!', detail:'2 / 3 rings' };
+    expect(deriveHudState(state).gig).toMatchObject(state.happening);
+  });
   it('keeps a selected delivery visible at a gig board, including the receipt', () => {
     const state = input();
     state.boardInRange = true;

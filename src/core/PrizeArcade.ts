@@ -28,8 +28,6 @@ export class PrizeArcade {
   private baa=false;
   lowering?:{cargo:Cargo;start:number;end:number};
   private scanAt=0;
-  private fallAt=0;
-  private caughtTower=false;
   private note?:{text:string;until:number};
   constructor(private g:Game,private sound:(type:'prize-grab'|'prize-drop'|'prize-win'|'prize-sling'|'prize-stomp',p:Vec3)=>void){
     this.sites=prizeSites(g.island,g.happenings.sites,g.gigs.boards);
@@ -67,7 +65,7 @@ export class PrizeArcade {
   private clearTrial():void{
     if(this.prize?.body.isValid())this.g.physics.removeBody(this.prize.body);
     this.prize=this.lastDrop=undefined;this.trial=undefined;this.stage=0;this.retreat=false;
-    this.seen=0;this.watched=false;this.caughtTower=false;this.flattened.clear();this.shot=undefined;
+    this.seen=0;this.watched=false;this.flattened.clear();this.shot=undefined;
   }
   reset():void{
     this.cargo.drop();this.clearTrial();this.active=undefined;this.altitude=undefined;
@@ -100,7 +98,7 @@ export class PrizeArcade {
     const t=this.trial;if(!t)return;
     this.cargo.drop();this.g.keepsakes.winPrize(t.id,this.g.physics.time);
     this.sound('prize-win',this.g.goat.torso.translation());this.clearTrial();
-    this.note={text:'Prize won! Equipped for Free Roam.',until:this.g.physics.time+5};
+    this.note=undefined;
   }
   private kick(delta:Vec3):void{
     this.g.goat.applyVelocityChange(delta);
@@ -117,11 +115,14 @@ export class PrizeArcade {
   private pickup(id:PrizeId):void{
     if(this.lowering){this.lowering=undefined;return;}
     if(this.cargo.held){
-      this.lastDrop=this.cargo.drop();this.sound('prize-drop',this.g.goat.torso.translation());return;
+      const deliver = this.readyToDrop;
+      this.lastDrop=this.cargo.drop();this.sound('prize-drop',this.g.goat.torso.translation());
+      if (deliver) this.finish();
+      return;
     }
     const item=this.findTarget(id);
     if(!item){
-      this.note={text:id==='ufo-claw'?'Hover directly above a loose prop and lower the claw again.':'Move closer to a loose prop.',until:this.g.physics.time+1.8};return;
+      this.note={text:id==='ufo-claw'?'Fly closer and try again.':'Move closer and try again.',until:this.g.physics.time+1.8};return;
     }
     if(id==='ufo-claw'){
       const now=this.g.physics.time,reach=Math.max(0,this.g.goat.torso.translation().y-item.body.translation().y);
@@ -136,17 +137,27 @@ export class PrizeArcade {
       item.body.lockTranslations(false,true);item.body.lockRotations(false,true);
     }
     this.cargo.grab(item,id==='ghost-sheet');
-    if(item===this.prize || item.body.handle===this.prize?.body.handle)this.caughtTower=id==='wreck-a-rex';
     this.sound('prize-grab',item.body.translation());
   }
   private findTarget(id:PrizeId):Cargo|undefined{
-    let item=this.prize;
-    if(item && this.trial?.id==='wreck-a-rex' && !this.caughtTower){
-      const floor=this.ground(this.trial,.6,10).y;
-      if(item.body.translation().y<floor+item.radius+.10*this.trial.scale)item=undefined;
+    // Never snatch a nearby crate in place of the marked toy.
+    if (this.trial && id !== 'ghost-sheet') {
+      return this.prize && this.cargo.select(id,[this.prize],true);
     }
-    const extra=item?[item,...this.shells]:this.shells;
-    return this.cargo.select(id,extra);
+    return this.cargo.select(id,this.shells);
+  }
+  private get carryingPrize(): boolean {
+    return !!this.prize && this.cargo.held?.body.handle === this.prize.body.handle;
+  }
+  private get readyToDrop(): boolean {
+    const site = this.trial, goal = this.goal;
+    if (!site || !goal || !this.carryingPrize) return false;
+    // The jaws stick out far beyond the player on a grown goat. Accept a
+    // deliberate release with either the player or the toy over the mark.
+    const radius = (site.id==='ufo-claw'?1.55:2.1)*site.scale;
+    const p = this.prize!.body.translation();
+    return p.y >= goal.y - site.scale && (planar(p,goal)<radius ||
+      planar(this.g.goat.torso.translation(),goal)<radius);
   }
   private stomp():void{
     const g=this.g,at=g.goat.torso.translation(),time=g.physics.time;
@@ -170,7 +181,7 @@ export class PrizeArcade {
     p.y+=4.25*s.scale;
     if(!this.prize)this.prize=this.body('water tower',p,.68*s.scale,6,true);
     else {this.prize.body.setTranslation(p,true);this.prize.body.setLinvel(V(),true);this.prize.body.setAngvel(V(),true);}
-    this.prize.body.setGravityScale(.20,true);this.fallAt=this.g.physics.time;this.lastDrop=undefined;this.caughtTower=false;
+    this.prize.body.setGravityScale(.20,true);this.lastDrop=undefined;
   }
   private cargoTrial(dt:number):void{
     const t=this.trial,item=this.prize,goal=this.goal;if(!t || !item || !goal)return;
@@ -180,7 +191,7 @@ export class PrizeArcade {
     if(t.id==='ufo-claw' && !held && p.y<this.g.water.seaLevel+item.radius*.8){
       const v=item.body.linvel(),dy=this.g.water.seaLevel+item.radius*.8-p.y;
       item.body.applyImpulse(mul(V(-v.x*1.5,clamp(dy*18-v.y*5-this.g.physics.raw.gravity.y,0,48),-v.z*1.5),item.body.mass()*dt),true);
-    }else if(t.id==='wreck-a-rex' && !held && this.g.physics.time-this.fallAt>4 && (!this.caughtTower || planar(p,goal)>2.1*s)){
+    }else if(t.id==='wreck-a-rex' && !held && (planar(p,t.at)>25*s || p.y<t.at.y-3*s)){
       this.dropTower(t);
     }
   }
@@ -196,8 +207,7 @@ export class PrizeArcade {
     else this.seen=0;
     if(this.seen>.36){this.retreat=true;this.seen=0;}
     if(this.retreat){
-      const safe=this.stage===0?t.at:this.ground(t,0,[4,8.5][this.stage-1]!);
-      if(!this.watched && planar(p,safe)<2*t.scale)this.retreat=false;
+      if(!moving && this.cargo.held)this.retreat=false;
       return;
     }
     if(this.cargo.held && !this.watched && planar(p,this.goal!)<1.9*t.scale && ++this.stage===3)this.finish();
@@ -207,9 +217,13 @@ export class PrizeArcade {
     const face=forward(input.cameraYaw??goat.locomotion.heading),bakery=this.sites.find(s=>s.id==='slime-sling'),awning=this.awning;
     if(down){
       const hit=g.physics.raycast(p,face,3.15*size,{predicate:c=>!c.parent() || !!c.parent()?.isFixed()});
-      if(bakery && awning && planar(p,awning)<3.1*bakery.scale && Math.abs(p.y-awning.y)<2.2*size &&
-          (awning.x-p.x)*face.x+(awning.z-p.z)*face.z>-.25){
+      const challenge=this.trial?.id==='slime-sling';
+      if(bakery && awning && planar(p,awning)<3.1*bakery.scale && Math.abs(p.y-awning.y)<2.2*Math.max(1,size) &&
+          (challenge || (awning.x-p.x)*face.x+(awning.z-p.z)*face.z>-.25)){
         this.latch={at:{...p},anchor:awning,normal:V(Math.sin(bakery.yaw),0,Math.cos(bakery.yaw)),since:time,bakery:true};
+        this.note=undefined;
+      }else if(challenge){
+        this.note={text:'Move closer to the gold arrow.',until:time+2};
       }else if(hit && Math.abs(hit.normal.y)<.70){
         this.latch={at:{...p},anchor:hit.point,normal:hit.normal,since:time,bakery:false};
       }else this.note={text:'Face a wall within tongue range, then hold Lick.',until:time+2};
@@ -217,12 +231,17 @@ export class PrizeArcade {
     if(this.latch){
       const l=this.latch,v=goat.torso.linvel(),d=sub(add(l.at,mul(l.normal,clamp((time-l.since)/.72,0,1)*.68*size)),p);
       if(up){
-        const aim=Math.hypot(wish.x,wish.z)>.20?wish:face;
+        const assist = l.bakery && this.trial?.id==='slime-sling';
+        const aim=assist ? sub(this.goal!,p) : Math.hypot(wish.x,wish.z)>.20?wish:face;
         const dot=aim.x*l.normal.x+aim.z*l.normal.z;
         const dir=dot>.25?aim:V(aim.x-2*Math.min(0,dot)*l.normal.x+.45*l.normal.x,0,aim.z-2*Math.min(0,dot)*l.normal.z+.45*l.normal.z);
-        const strength=clamp((time-l.since)/.72,0,1);
+        const strength=assist ? 1 : clamp((time-l.since)/.72,0,1);
         const speed=9+6*strength,len=Math.hypot(dir.x,dir.z)||1;
-        this.kick(sub(V(dir.x/len*speed,6.7+2.8*strength,dir.z/len*speed),v));
+        // The torso starts much higher after growth. Aim at the opening
+        // using the flight time so a GIGGA jump doesn't sail over it.
+        const flight = len/speed;
+        const lift = assist ? aim.y/flight - .5*g.physics.raw.gravity.y*flight : 6.7+2.8*strength;
+        this.kick(sub(V(dir.x/len*speed,lift,dir.z/len*speed),v));
         this.launchAt=time;this.shot=l.bakery?{...p}:undefined;this.latch=undefined;this.sound('prize-sling',p);
       }else this.kick(sub(mul(d,12),v));
     }
@@ -233,9 +252,10 @@ export class PrizeArcade {
       if(a<0 && b>=0){
         const cross=add(this.shot,mul(sub(p,this.shot),-a/(b-a)));
         if(Math.hypot(cross.x-h.x,cross.y-h.y,cross.z-h.z)<1.8*s.scale)this.finish();
+        else this.note={text:'Try again at the bakery awning!',until:time+2};
         this.shot=undefined;
       }else this.shot={...p};
-    }
+    } else if (this.shot) this.shot=undefined;
   }
   step(input:PlayerIntent,dt:number):PlayerIntent{
     const g=this.g,at=g.goat.torso.translation(),time=g.physics.time;
@@ -272,28 +292,75 @@ export class PrizeArcade {
       ...(id==='ufo-claw'||this.latch?{jump:false,glide:false,sprint:false,climb:false}:{}),
       ...(this.latch?{moveX:0,moveZ:0}:{})};
   }
+  /** The gold marker, compass and instructions always follow the same step. */
+  get target(): Vec3 | undefined {
+    const t = this.trial;
+    if (!t) return;
+    switch (t.id) {
+      case 'ufo-claw': return this.carryingPrize ? this.goal : this.prize?.body.translation();
+      case 'wreck-a-rex': {
+        const i = [0,1,2].find(index=>!this.flattened.has(index));
+        return i !== undefined ? this.block(t,i) : this.carryingPrize ? this.goal : this.prize?.body.translation();
+      }
+      case 'ghost-sheet': return this.cargo.held ? this.goal : this.shells[1]?.body.translation();
+      case 'slime-sling': return this.latch?.bakery || this.shot ? this.goal : this.awning;
+    }
+  }
+
+  private challenge(id: PrizeId, title: string): HappeningMessage {
+    const target = this.target, held = this.cargo.held, ready = this.cargo.target;
+    let task: string, detail: string;
+    if (id==='ghost-sheet') {
+      detail = this.stage+' / 3 lanterns';
+      task = !held ? 'Tap Lick by a cone, bin or mailbox to hide.' :
+        this.watched || this.retreat ? 'Freeze! Stop moving.' : 'Go to the gold lantern. Stop in the light!';
+    } else if (id==='slime-sling') {
+      detail = this.latch?.bakery || this.shot ? '1 / 2 · Fly through the doughnut' : '0 / 2 · Stick to the awning';
+      task = this.shot ? 'Through the doughnut!' : this.latch?.bakery ? 'Let go of Lick to fly!' :
+        target && planar(this.g.goat.torso.translation(),target)<3.1*this.trial!.scale ?
+          'Hold Lick, then let go to fly!' : 'Walk to the gold arrow by the bakery.';
+    } else if (id==='wreck-a-rex' && this.flattened.size<3) {
+      detail = this.flattened.size+' / 5 · Smash 3 buildings';
+      task = 'Press Bleat by the marked building.';
+    } else {
+      const claw = id==='ufo-claw', toy = claw?'Nessie':'the tower';
+      const count = claw ? (this.carryingPrize?'1 / 2':'0 / 2') : (this.carryingPrize?'4 / 5':'3 / 5');
+      detail = count + (this.carryingPrize?' · Deliver ':' · Pick up ')+toy;
+      task = this.carryingPrize ? (this.readyToDrop ? 'Tap Lick now to drop!' :
+        claw?'Fly to the striped basket.':'Walk to the little fire truck.') :
+        this.lowering ? 'Hold still while the claw drops!' :
+        ready ? 'Tap Lick to grab '+toy+'!' :
+        claw ? 'Fly over the green toy. Sprint to go down.' : 'Walk up to the water tower.';
+    }
+    if (this.note && this.g.physics.time<this.note.until && !ready && !held && !this.latch) task=this.note.text;
+    return {source:'costume',title,task,detail,target};
+  }
+
   get message():HappeningMessage|undefined{
     const id=this.active??this.booth?.id;
     if(!id)return;
     const def=PRIZES.find(p=>p.id===id)!,held=this.cargo.held?.name,near=this.cargo.target?.name;
+    if (this.trial) return this.challenge(id,def.name);
     let task:string,detail:string;
-    if(!this.active){task=def.clue;detail='INTERACT · TRY THE PRIZE';}
-    else if(id==='ufo-claw'){
-      task=this.trial?(held==='plush sea monster'?'Return Nessie to the striped prize chute. Tap Lick to drop.':'Find the green plush in the water off the prize stall. Hover above it and tap Lick.'):'Jump rises · Sprint descends · Tap Lick to grab or drop.';
+    if(!this.active){
+      const owned=this.g.keepsakes.earned.has(id);
+      task=owned?'You own this costume. Wear it in the Wardrobe.':def.clue;
+      detail=owned?'OWNED · PLAY AGAIN':'INTERACT · TRY THE PRIZE';
+    }else if(id==='ufo-claw'){
+      task='Jump rises · Sprint descends · Tap Lick to grab or drop.';
       detail=this.lowering?'LOWERING CLAW':held?'CLAW · '+held.toUpperCase():near?'IN REACH · '+near.toUpperCase():'MOVE TO FLY · JUMP ↑ · SPRINT ↓';
     }else if(id==='ghost-sheet'){
-      task=this.trial?(this.retreat?'Spotted! Return to the last safe lantern.':this.watched?'Freeze inside your disguise!':'Possess a prop with Lick. Sneak to the marked lantern.'):'Tap Lick to enter a prop or leave your disguise.';
-      detail=this.trial?'LIGHTS '+this.stage+' / 3':held?'POSSESSING · '+held.toUpperCase():'SEEK A LOOSE PROP';
+      task='Tap Lick to enter a prop or leave your disguise.';
+      detail=held?'POSSESSING · '+held.toUpperCase():'SEEK A LOOSE PROP';
     }else if(id==='wreck-a-rex'){
-      task=this.trial?(this.flattened.size<3?'Bleat beside each cardboard building to sweep it flat.':held?'Set the tower down beside the little fire engine.':'Catch the falling water tower with Lick!'):'Bleat for a tail sweep. Tap Lick to grab or release a prop.';
-      detail=held?'JAWS · '+held.toUpperCase():this.trial?'SKYLINE '+this.flattened.size+' / 3':'WRECK-A-REX';
+      task='Bleat for a tail sweep. Tap Lick to grab or release a prop.';
+      detail=held?'JAWS · '+held.toUpperCase():'WRECK-A-REX';
     }else{
-      task=this.latch?'Aim away and release Lick to slingshot.':this.trial?'Face the bakery awning and hold Lick. Sling through the doughnut.':'Face a wall and hold Lick to stick. Turn and release to launch.';
+      task=this.latch?'Aim away and release Lick to slingshot.':'Face a wall and hold Lick to stick. Turn and release to launch.';
       detail=this.latch?'STRETCH '+Math.min(100,Math.round((this.g.physics.time-this.latch.since)/.72*100))+'%':'SLIME SLINGSHOT';
     }
     if(this.note && this.g.physics.time<this.note.until)task=this.note.text;
-    // Leave room for shop, gig and postal messages during ordinary equipped play.
-    if(this.active && !this.trial && !held && !near && !this.latch && !(this.note && this.g.physics.time<this.note.until))return;
+    if(this.active && !held && !near && !this.latch && !(this.note && this.g.physics.time<this.note.until))return;
     return {source:'keepsakes',title:def.name,task,detail};
   }
 }

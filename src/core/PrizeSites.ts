@@ -6,8 +6,8 @@ import type {HappeningSite} from './IslandHappenings';
 export const PRIZES = [
   {id:'ufo-claw',name:'UFO Claw Machine',slot:'back',clue:'Visit the prize stall on Baa-ardwalk and rescue Nessie from the pier.',note:'Fly with Move. Hold Jump to climb or Sprint to descend. Tap Lick above a loose prop to grab it, then tap again to drop it.'},
   {id:'ghost-sheet',name:'Ghost Sheet',slot:'back',clue:'Sneak past the lantern patrol at the Old Lighthouse.',note:'Tap Lick beside a prop to possess it. Move to scoot around inside, then tap Lick to jump out. The lighthouse has three disguises to borrow.'},
-  {id:'wreck-a-rex',name:'Wreck-a-Rex',slot:'back',clue:'Star in the monster movie at Crane Yard.',note:'Bleat to sweep nearby props with your tail. Face a prop and tap Lick to grab it in your jaws. Tap again to set it down.'},
-  {id:'slime-sling',name:'Slime Slingshot Suit',slot:'back',clue:'Beat the jelly doughnut bank shot at EAP’s Bakery.',note:'Look at a wall and hold Lick to stick. Turn and aim away, then release to slingshot. Hold longer for more height and distance.'},
+  {id:'wreck-a-rex',name:'Wreck-a-Rex',slot:'back',clue:'Smash three buildings at Crane Yard and bring the tower to the fire truck.',note:'Bleat to sweep nearby props with your tail. Face a prop and tap Lick to grab it in your jaws. Tap again to set it down.'},
+  {id:'slime-sling',name:'Slime Slingshot Suit',slot:'back',clue:'Fly through the giant doughnut at EAP’s Bakery.',note:'Look at a wall and hold Lick to stick. Turn and aim away, then release to slingshot. Hold longer for more height and distance.'},
 ] as const;
 export type PrizeId=typeof PRIZES[number]['id'];
 export function isPrize(id:unknown):id is PrizeId {return PRIZES.some(p=>p.id===id);}
