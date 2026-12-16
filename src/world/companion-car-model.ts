@@ -89,36 +89,46 @@ class Coachwork {
 
 /** Sculpted shoulder panels have real wheel openings, not white slabs over the tyres. */
 function sidePanel(side: number, far: boolean): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(-1.67, .39);
-  for (const [z, y] of [[-1.59, .62], [-1.24, .73], [-.72, .79], [-.52, .80],
-    [.45, .80], [.94, .74], [1.44, .64], [1.67, .46], [1.65, .26], [1.36, .26]] as const)
-    shape.lineTo(z, y);
-  const arch = (z: number) => {
-    shape.lineTo(z + .345, .305);
-    shape.absarc(z, .305, .345, 0, Math.PI, false);
-    shape.lineTo(z - .345, .26);
+  // Sweep the shoulder from the cockpit out to a full-radius wing, then
+  // turn the wheel opening back into the wheelhouse. No extruded side wall.
+  const sections: [number,number][]=[];
+  const arch=(z:number)=>{
+    const n=far?8:24;
+    sections.push([z-.341,.255]);
+    for(let i=0;i<=n;i++){
+      const a=i*Math.PI/n;
+      sections.push([z-.34*Math.cos(a),.305+.34*Math.sin(a)]);
+    }
+    sections.push([z+.341,.255]);
   };
-  arch(1.01); shape.lineTo(-.665, .26); arch(-1.01);
-  shape.lineTo(-1.65, .26); shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: .10, steps: 1, curveSegments: far ? 6 : 16,
-    bevelEnabled: !far, bevelSegments: 2, bevelSize: .019, bevelThickness: .019,
-  });
-  // Map the drawing's horizontal coordinate to the road's longitudinal axis.
-  const position = geometry.getAttribute('position');
-  for (let i = 0; i < position.count; i++) {
-    const z = position.getX(i), y = position.getY(i), x = side * (.705 + position.getZ(i));
-    position.setXYZ(i, x, y, z);
-  }
-  // The positive side's axis swap is a reflection. Correct triangle winding explicitly.
-  if (side > 0) {
-    for (let i = 0; i < position.count; i += 3) {
-      const x = position.getX(i + 1), y = position.getY(i + 1), z = position.getZ(i + 1);
-      position.setXYZ(i + 1, position.getX(i + 2), position.getY(i + 2), position.getZ(i + 2));
-      position.setXYZ(i + 2, x, y, z);
+  sections.push([-1.661,.287],[-1.594,.254],[-1.49,.253]);
+  arch(-1.01);
+  for(let i=-3;i<=3;i++)sections.push([.186*i,.252]);
+  arch(1.01);
+  sections.push([1.453,.25],[1.592,.251],[1.667,.285]);
+  const xyz:number[]=[],tri:number[]=[];
+  for(const [j,[z,y]] of sections.entries()){
+    const nose=THREE.MathUtils.smoothstep(z,1.116,1.713);
+    const tail=1-THREE.MathUtils.smoothstep(z,-1.71,-1.082);
+    const archHeight=Math.exp(-(((Math.abs(z)-1.01)/.438)**2));
+    const top=.792+.025*archHeight-.261*nose-.208*tail;
+    const outside=.807+.032*archHeight-.139*nose-.108*tail;
+    const loop=[[.673-.21*nose-.156*tail,top-.067],[outside-.129,top-.012],
+      [outside-.089,top+.011],[outside-.053,top+.005],[outside-.024,top-.019],
+      [outside-.013,top-.047],[outside,THREE.MathUtils.lerp(y,top,.524)],
+      [outside-.018,y+.028],[outside-.028,y],[outside-.115,y+.006]] as const;
+    for(const [i,[x,h]] of loop.entries()){
+      const d=xyz.length/3,a=d-loop.length-1;
+      xyz.push(side*x,h,z);
+      if(j&&i) {
+        if(side>0)tri.push(a,d-1,a+1,d-1,d,a+1);
+        else tri.push(a,a+1,d-1,d-1,a+1,d);
+      }
     }
   }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  geometry.setIndex(tri);
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -188,16 +198,19 @@ function build(far: boolean, p: Palette): THREE.Group {
     s.box([side * .692, .62, -.13], [.04, .24, 1.03], p.leather, .045);
     s.box([side * .645, .66, -.20], [.10, .045, .34], p.cream, .019);
     if (!far) {
+      // Twin swept coach lines meet a brass side vent below the windscreen.
+      for(const y of [.485,.517])s.beam([side*.811,y,-.59],[side*.809,y+.039,.519],.007,p.champagne);
+      s.box([side*.817,.579,.618],[.017,.112,.18],p.dark,.012);
+      for(let j=0;j<4;j++)s.box([side*.829,.578,.56+j*.039],[.014,.089,.013],p.champagne,.003,[-.23,0,0]);
       s.box([side * .815, .668, -.38], [.021, .034, .16], p.silver, .014);
       s.beam([side * .818, .38, -.59], [side * .818, .72, -.59], .006, p.dark);
       s.beam([side * .818, .39, .55], [side * .818, .73, .55], .006, p.dark);
-      s.box([side * .793, .58, .61], [.014, .07, .15], p.dark, .015);
-      for (let i = 0; i < 3; i++) s.box([side * .807, .56 + i * .023, .61], [.012, .009, .12], p.silver, 0);
     }
     wheel(s, side, true); wheel(s, side, false);
   }
-  s.part(panel([[.48, .70, .772], [.75, .75, .735], [1.05, .75, .713],
-    [1.41, .66, .625], [1.63, .51, .53]], far), p.pearl);
+  const bonnet: Point[] = [[.48, .70, .772], [.75, .75, .735], [1.05, .75, .713],
+    [1.41, .66, .625], [1.63, .51, .53]];
+  s.part(panel(bonnet, far), p.pearl);
   s.part(panel([[-1.63, .54, .555], [-1.36, .72, .677], [-1.01, .755, .731],
     [-.66, .70, .769]], far), p.pearl);
   s.box([0, .73, -.66], [1.38, .12, .12], p.leather, .055);
@@ -217,10 +230,10 @@ function build(far: boolean, p: Palette): THREE.Group {
   for (const side of [-1, 1]) {
     const front = side < 0 ? p.frontLeft : p.frontRight;
     const rear = side < 0 ? p.rearLeft : p.rearRight;
-    s.box([side * .575, .586, 1.502], [.28, .119, .107], p.dark, .04, [0, side * .22, 0]);
-    s.box([side * .575, .605, 1.552], [.242, .024, .021], front, .011, [0, side * .22, 0]);
-    s.box([side * .575, .565, 1.552], [.215, .019, .021], front, .008, [0, side * .22, 0]);
-    s.box([side * .51, .581, -1.606], [.34, .055, .049], rear, .022, [0, -side * .18, 0]);
+    s.box([side * .54, .579, 1.535], [.255, .108, .129], p.dark, .04, [0, side * .22, 0]);
+    s.box([side * .54, .599, 1.598], [.214, .023, .021], front, .011, [0, side * .22, 0]);
+    s.box([side * .54, .561, 1.598], [.192, .019, .021], front, .008, [0, side * .22, 0]);
+    s.box([side * .488, .573, -1.677], [.274, .051, .041], rear, .022, [0, -side * .18, 0]);
     s.cylinder([side * .52, .27, -1.664], .054, .055, p.silver, [Math.PI / 2, 0, 0]);
     s.cylinder([side * .52, .27, -1.694], .039, .012, p.dark, [Math.PI / 2, 0, 0]);
     // Mirrors sit inside the declared road envelope.
@@ -230,7 +243,11 @@ function build(far: boolean, p: Palette): THREE.Group {
   }
   // A floating crest, hood centreline and bright beltline create a single luxury identity.
   s.box([0, .607, 1.517], [.062, .014, .084], p.champagne, .012, [-.31, 0, Math.PI / 4]);
-  if (!far) s.beam([0, .810, .61], [0, .680, 1.34], .006, p.champagne);
+  if (!far) {
+    const spine: Point[] = bonnet.slice(0,-1).map(([z,,y]) => [0,y+.038,z]);
+    spine.push([0,.622,1.495]);
+    for (let j=1; j<spine.length; j++) s.beam(spine[j-1]!,spine[j]!, .007, p.champagne);
+  }
 
   // Open two-place cabin: individual cushions, sculpted backs, headrests and piping.
   for (const at of Object.values(COMPANION_CAR_SEATS)) {
@@ -265,16 +282,24 @@ function build(far: boolean, p: Palette): THREE.Group {
   s.cylinder([-.39, .862, .173], .034, .018, p.champagne, [Math.PI / 2, 0, 0]);
 
   // Raked one-piece screen and a narrow chrome frame, never an opaque cabin shell.
-  const wind = new THREE.BufferGeometry();
-  wind.setAttribute('position', new THREE.Float32BufferAttribute([
-    -.666, .825, .533, .666, .825, .533, .586, 1.264, .292, -.586, 1.264, .292,
-  ], 3));
-  wind.setIndex([0, 1, 2, 0, 2, 3]); wind.computeVertexNormals();
-  s.part(wind, p.glass);
-  s.beam([-.666, .825, .533], [-.586, 1.264, .292], .019, p.silver);
-  s.beam([.666, .825, .533], [.586, 1.264, .292], .019, p.silver);
-  s.beam([-.586, 1.264, .292], [.586, 1.264, .292], .019, p.silver);
-  s.beam([-.666, .825, .533], [.666, .825, .533], .018, p.silver);
+  const wind=new THREE.BufferGeometry(),coords:number[]=[],indices:number[]=[];
+  const n=far?5:14;
+  for(let i=0;i<=n;i++){
+    const u=2*i/n-1, arc=1-u*u;
+    const low:Point=[.666*u,.825,.474+.068*arc], high:Point=[.586*u,1.238+.026*arc,.218+.077*arc];
+    if(i){
+      const b=i*2;
+      indices.push(b-2,b,b-1,b,b+1,b-1);
+      s.beam([coords[coords.length-6]!,coords[coords.length-5]!,coords[coords.length-4]!],low,.016,p.silver);
+      s.beam([coords[coords.length-3]!,coords[coords.length-2]!,coords[coords.length-1]!],high,.016,p.silver);
+    }
+    if(i===0||i===n)s.beam(low,high,.021,p.silver);
+    coords.push(...low,...high);
+  }
+  wind.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+  wind.setIndex(indices);
+  wind.computeVertexNormals();
+  s.part(wind,p.glass);
   if (!far) {
     for (const x of [-.40, .13]) s.beam([x, .847, .523], [x + .20, .906, .489], .008, p.dark);
     s.beam([0, 1.255, .293], [0, 1.192, .269], .009, p.dark);

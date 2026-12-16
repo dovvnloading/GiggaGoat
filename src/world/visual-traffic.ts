@@ -5,6 +5,10 @@ import type { IslandTraffic, TrafficVehicle } from '../core/IslandTraffic';
 import { angleDelta } from './traffic-lanes';
 import { publicAssetUrl } from './public-assets';
 import { createSpecialtyVehicle } from './specialty-vehicle-models';
+import { passengerModel, isPassengerCar } from './passenger-body';
+import { commercialProfile, formPanels } from './panel-form';
+import { turnedWheel } from './turned-wheel';
+import { cabinAndGrille, lacquer, trimFinish } from './vehicle-finish';
 import { createCompanionCar } from './companion-car-model';
 
 const BRANDS = {
@@ -62,7 +66,7 @@ function taxiBoard(): { geometry: THREE.BoxGeometry; map: THREE.CanvasTexture } 
   const map = new THREE.CanvasTexture(sheet);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  return { geometry: new THREE.BoxGeometry(0.112, 0.208, 0.512), map };
+  return { geometry: new THREE.BoxGeometry(.347,.115,.178), map };
 }
 type Finish = THREE.MeshStandardMaterial;
 interface Rig {
@@ -150,6 +154,9 @@ export class TrafficVisuals {
   private readonly shadowShape = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   private readonly shadows = new Map<string, THREE.MeshBasicMaterial>();
   private readonly assets: THREE.Object3D[] = [];
+  private readonly shells = new Set<THREE.BufferGeometry>();
+  private readonly rims = new Map<boolean, THREE.BufferGeometry>();
+  private readonly fittings = new Map<string, THREE.Mesh>();
   private readonly plates: THREE.Texture[] = [];
   private atlas?: THREE.Texture;
   private taxiSign?: ReturnType<typeof taxiBoard>;
@@ -245,6 +252,11 @@ export class TrafficVisuals {
     if (!this.disposed) this.root.userData.ready = true;
   }
   private install(car: TrafficVehicle, template: THREE.Object3D): void {
+    const formed = isPassengerCar(car.service) && template.children.some(n=>n.userData.detail);
+    if (formed) {
+      template = passengerModel(template,car.service);
+      this.assets.push(template);
+    }
     if (car.service.companions) {
       template = createCompanionCar();
       this.assets.push(template);
@@ -256,6 +268,19 @@ export class TrafficVisuals {
       model = template.clone(true);
     const near = model.children.find((c) => c.userData.detail) ?? model;
     const far = model.children.find((c) => c.userData.distant) ?? near;
+    const commercial = !isPassengerCar(car.service) && !car.service.companions && near!==far;
+    const profile = commercial ? commercialProfile(car.service) : undefined;
+    if (profile) {
+      model.updateMatrixWorld(true);
+      // Form the cab in chassis space while retaining the working axles and hatch.
+      const shape = (node:THREE.Object3D, distant:boolean) => {
+        if (!(node instanceof THREE.Mesh)) return;
+        node.geometry=formPanels(node.geometry,profile,distant?.023:.005,node.matrixWorld);
+        this.shells.add(node.geometry);
+      };
+      near.children.find(child=>child.userData.part==='body')?.traverse(node=>shape(node,false));
+      far.traverse(node=>shape(node,true));
+    }
     const wheels: Rig['wheels'] = [],
       lamps: Rig['lamps'] = new Map();
     const materials = new Map<THREE.Material, Finish>();
@@ -307,6 +332,9 @@ export class TrafficVisuals {
         m.userData.trafficOpacity = 0.38;
       }
       if (/^(front|rear)-/.test(m.name)) lamps.set(m.name, m);
+      if (/^(base$|coachwork$|windscreen$|front-|rear-|specialty-(enamel|accent|brushed|machined)|companion-(pearl|polished|champagne))/.test(m.name))
+        lacquer(m, car.service);
+      trimFinish(m, car.service.specialty==='bass');
       return m;
     };
     let hatch: THREE.Object3D | undefined, arm: THREE.Object3D | undefined;
@@ -351,13 +379,30 @@ export class TrafficVisuals {
       }
     });
     // The donor's wheel origin is on the inner sidewall. Steer at the centre
-    // of the tread while preserving the original mesh and its shared geometry.
+    // of the tread. Fit the new wheel to the unmodified donor bounds.
+    const sport = car.service.model.endsWith('sports');
+    let tyrePaint: Finish | undefined;
     for (const { node, centre, radius, front } of mounts) {
+      const stock = node instanceof THREE.Mesh && node.material.name === 'base';
       const pivot = new THREE.Group();
       pivot.position.copy(node.position).add(centre);
       node.parent!.add(pivot);
       pivot.add(node);
-      node.position.copy(centre).negate();
+      if (stock) {
+        const box = node.geometry.boundingBox!;
+        let rim = this.rims.get(sport);
+        if (!rim) {
+          rim = turnedWheel(sport);
+          this.rims.set(sport,rim);
+        }
+        tyrePaint ??= new THREE.MeshStandardMaterial({vertexColors:true,roughness:.59,metalness:.17});
+        node.geometry = rim;
+        node.material = tyrePaint;
+        node.position.set(0,0,0);
+        node.scale.set(box.max.x-box.min.x,radius/car.scale,radius/car.scale);
+        node.rotation.y = pivot.position.x < 0 ? Math.PI : 0;
+      } else node.position.copy(centre).negate();
+
       wheels.push({ node: pivot, hub: pivot.position.clone(), radius, front });
     }
     if (far !== near)
@@ -375,6 +420,23 @@ export class TrafficVisuals {
       });
     root.add(model);
     const finishes: THREE.Material[] = [...materials.values()];
+    if (tyrePaint) finishes.push(tyrePaint);
+    if (profile && near.children.some(child=>child.userData.part==='body')) {
+      const key = car.service.name;
+      const cached = this.fittings.get(key);
+      const furniture = cached ? cached.clone() : cabinAndGrille(car.service);
+      if (cached) furniture.material = (cached.material as Finish).clone();
+      else {
+        const source=furniture.geometry;
+        furniture.geometry=formPanels(source,profile,.005);
+        source.dispose();
+        this.fittings.set(key,furniture);
+      }
+      if (car.service.specialty === 'royal') furniture.scale.z = 1.19;
+      if (car.service.specialty === 'lawnmageddon') furniture.position.y = .24;
+      near.add(furniture);
+      finishes.push(furniture.material as Finish);
+    }
     if (distantGlass) finishes.push(distantGlass);
     const body = car.service.model === 'taxi' && !car.service.specialty
       ? near.children.find((c) => c.userData.part === 'body') : undefined;
@@ -383,7 +445,7 @@ export class TrafficVisuals {
       const paint = new THREE.MeshStandardMaterial({ map: board.map, roughness: 0.5 });
       const sign = new THREE.Mesh(board.geometry, paint);
       sign.name = 'taxi-roof-sign';
-      sign.position.set(0, 1.252, -0.175);
+      sign.position.set(0, formed ? 1.4 : 1.252, -.168);
       sign.receiveShadow = true;
       body.add(sign);
       finishes.push(paint);
@@ -448,7 +510,10 @@ export class TrafficVisuals {
     if (brand && this.atlas) {
       let geometry = this.panels.get(brand.tile);
       if (!geometry) {
-        geometry = sidePanels(car.service.model === 'van', brand.tile);
+        const flat = sidePanels(car.service.model === 'van', brand.tile);
+        geometry = formPanels(flat,commercialProfile(car.service),.0009);
+        geometry.scale(1.012,1,1);
+        flat.dispose();
         this.panels.set(brand.tile, geometry);
       }
       const material = new THREE.MeshStandardMaterial({
@@ -462,6 +527,21 @@ export class TrafficVisuals {
       print.name = 'painted-service-panels';
       print.receiveShadow = true;
       root.add(print);
+    }
+  }
+
+  // Reuse each car's matching road silhouette under frame pressure. Keep
+  // wheel animation, paint and service details on the nearby cars.
+  fitDistance(camera: THREE.Vector3, quality: GraphicsQuality, boost: number): void {
+    if (!this.root.visible || boost >= 1) return;
+    const reach = (quality === 'low' ? 17 : quality === 'medium' ? 28 : 39) * this.traffic.scale * boost;
+    for (const {root,near,far,car} of this.rigs) {
+      if (!root.visible || near === far || !near.visible) continue;
+      const d = Math.hypot(camera.x-root.position.x,camera.y-root.position.y-car.height*.5,camera.z-root.position.z);
+      if (d > Math.max(17*this.traffic.scale,reach)) {
+        near.visible = false;
+        far.visible = true;
+      }
     }
   }
 
@@ -617,6 +697,12 @@ export class TrafficVisuals {
       rig.car.available = false;
       for (const m of rig.finishes) m.dispose();
     }
+    for (const mesh of this.fittings.values()) mesh.geometry.dispose();
+    this.fittings.clear();
+    for (const rim of this.rims.values()) rim.dispose();
+    this.rims.clear();
+    for (const shell of this.shells) shell.dispose();
+    this.shells.clear();
     for (const p of this.panels.values()) p.dispose();
     this.atlas?.dispose();
     for (const plate of this.plates) plate.dispose();

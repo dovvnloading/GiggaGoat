@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { paintPropFinish } from './material-detail';
 import { kitShape } from './kit-preview';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { IslandData } from './types';
 import { gridSample } from './terrain';
+import { PaintedTrim } from './painted-trim';
 import { DAM_ACCESS_SUPPORT_ID, DAM_BACK_GUARD, DAM_FRONT_GUARD,
   damAccess, damAccessGuards, getDamPlacement, makeDamColliderDescriptors } from './the-dam';
 import { accessArrows, accessPathVisual, mergePaintedParts } from './visual-access-path';
@@ -192,7 +194,22 @@ export function prepareDamModel(root: THREE.Object3D, island: IslandData): DamMe
     bucket.names.push(object.name);
   });
 
+  // Coordinates here are already in authored metres. Keep water and lights
+  // on their own materials and apply each finish once across shared buckets.
+  const treated = new Set<THREE.Material>();
   for (const [i, bucket] of [...buckets.values()].entries()) {
+    const material = bucket.material;
+    if (material instanceof THREE.MeshStandardMaterial && !treated.has(material)) {
+      treated.add(material);
+      if (/^(Concrete|ConcreteBlocks|ConcreteCap|DeckSlab|HouseWall)$/.test(material.name))
+        paintPropFinish(material, 'concrete', 1);
+      else if (/^(PipeSteel|PipeRed|RoofRed|RoofTop|WindowFrame)$/.test(material.name))
+        paintPropFinish(material, 'metal', 1);
+      else if (material.name === 'WindowGlass') {
+        material.emissive.setHex(0x254345);
+        material.roughness = .24;
+      }
+    }
     const merged = bucket.geometries.length > 1
       ? mergeGeometries(bucket.geometries, false) : bucket.geometries[0]!;
     // On an unusual attribute mismatch, render separate meshes instead of
@@ -221,6 +238,28 @@ export function prepareDamModel(root: THREE.Object3D, island: IslandData): DamMe
 export function scrollDamWaterfallUVs(maps: readonly THREE.Texture[], seconds: number): void {
   const offset = -((Math.max(0, seconds) * 0.42) % 1);
   for (const texture of maps) texture.offset.y = offset;
+}
+
+/** Steel gate guides and recessed roller drums in the mouth of each spillway. */
+export function damGateTrim() {
+  const t=new PaintedTrim();
+  for(const x of DAM_SPILLWAY_IMPACTS.x) {
+    t.rod(0x344552,[x-3.45,14.19,3.83],[x+3.45,14.19,3.83],.38,.38,16);
+    for(const side of [-1,1]) {
+      const u=x+side*3.418;
+      t.box(0x324450,u,13.66,3.86,.39,3.77,.49);
+      t.box(0xeaa438,u,13.64,4.13,.244,3.54,.071);
+      for(let j=0;j<5;j++)t.oval(0x54493e,u,12.28+j*.68,4.166,.086,.086,.092);
+      for(let j=0;j<3;j++){
+        const s=x+side*(2.18+j*.44);
+        t.rod(0xc96731,[s,14.19,3.83],[s+.192,14.19,3.83],.406);
+      }
+    }
+  }
+  const mesh=new THREE.Mesh(t.finish(),new THREE.MeshStandardMaterial({vertexColors:true,metalness:.19,roughness:.59}));
+  mesh.name='dam-spillway-guide-rails';
+  mesh.receiveShadow=true;
+  return mesh;
 }
 
 /** A collider-aligned stand-in until the GLB loads (or if it fails). */
@@ -322,7 +361,7 @@ export function buildDamVisuals(island: IslandData,
     ]);
   approach.position.copy(group.position).multiplyScalar(-1 / placement.scale);
   approach.scale.setScalar(1 / placement.scale);
-  group.add(fallback, approach);
+  group.add(fallback, approach, damGateTrim());
   let waterfallMaps: THREE.Texture[] = [];
   let shadowChange = false;
   let disposed = false;

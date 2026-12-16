@@ -1,7 +1,11 @@
 import { timberDeckGeometry } from './visual-timber-decks';
 import { LIGHTHOUSE_BRIDGE_PREFIX } from './roads';
+import { finishVehicleKit } from './vehicle-kit';
+import { districtTrim } from './district-trim';
+import { shadeRelief } from './painted-relief';
 import * as THREE from 'three';
 import { simplifiedWorldGeometry } from './lod';
+import { paintPropFinish } from './material-detail';
 import { kitShape, kitPreview } from './kit-preview';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { IslandData, PropDescriptor, PropKind } from './types';
@@ -408,14 +412,16 @@ export function keeperCottageFoundationGeometry(island: IslandData,
   });
 }
 
-function makeCottage(prop: PropDescriptor): THREE.Group {
+function makeCottage(prop: PropDescriptor, scale: number): THREE.Group {
   const cottage = new THREE.Group();
   cottage.name = 'lighthouse-keeper-cottage';
   cottage.position.copy(prop.transform.position);
   cottage.rotation.y = prop.transform.rotationY;
-  const model = new THREE.Mesh(kitPreview('cottage', prop.size),
+  const model = new THREE.Mesh(districtTrim('cottage',kitPreview('cottage', prop.size)),
     new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: BUILDING_RAMP }));
   model.scale.copy(prop.size);
+  shadeRelief(model.geometry);
+  paintPropFinish(model.material, 'cottage', scale);
   model.name = 'keeper-cottage-kit-house';
   cottage.add(model);
   return cottage;
@@ -903,7 +909,7 @@ export function buildLighthouseVisuals(island: IslandData,
   if (lookout) group.add(makeLookoutBraces(island, lookout));
   const cottage = get('cottage');
   if (cottage) {
-    group.add(makeCottage(cottage));
+    group.add(makeCottage(cottage, scale));
     const footings = new THREE.Group();
     footings.name = 'lighthouse-keeper-cottage-foundation';
     for (const geometry of keeperCottageFoundationGeometry(island, cottage)) {
@@ -1060,7 +1066,7 @@ export function buildLighthouseVisuals(island: IslandData,
   // Bake the full kit ships, dock furniture and rigging into the static cape draw.
   function kitPlacements(kind: Parameters<typeof kitShape>[0], name: string, placements: Placement[]) {
     if (!placements.length) return;
-    const source = new THREE.Mesh(kitShape(kind), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const source = new THREE.Mesh(kind==='tender' ? finishVehicleKit('skiff',kitShape(kind)) : kitShape(kind), new THREE.MeshLambertMaterial({ vertexColors: true }));
     const batch = instantiateLibraryModel(source, placements, name, false, '');
     group.add(batch);
     source.geometry.dispose();

@@ -175,19 +175,61 @@ float paintedJoint(float position, float width) {
     (1.0 - smoothstep(0.10, 0.30, aa));
 }`;
 
-export function paintHoofingtonFacades(material: THREE.MeshToonMaterial, scale: number): void {
+export function paintHoofingtonFacades(material: THREE.MeshToonMaterial, scale: number,
+  night: { value: number } = { value: 0 }): void {
   material.onBeforeCompile = shader => {
     shader.uniforms['uFacadeScale'] = { value: 1 / scale };
+    shader.uniforms.uStreetNight = night;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
 attribute vec4 hoofingtonFacade;
+attribute vec3 windowGlass;
+varying vec3 vPane;
 varying vec4 vHoofingtonFacade;`).replace('#include <begin_vertex>', `#include <begin_vertex>
-vHoofingtonFacade = hoofingtonFacade;`);
+vHoofingtonFacade = hoofingtonFacade;
+vPane = windowGlass;
+#ifdef USE_INSTANCING
+  vec2 address = instanceMatrix[3].xz;
+#else
+  vec2 address = vec2(0.);
+#endif
+if (windowGlass.z > .5) vPane.z = 1.0 + fract(windowGlass.z + dot(address,vec2(.1351,.2837)));`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-uniform float uFacadeScale;
+uniform float uFacadeScale, uStreetNight;
+varying vec3 vPane;
 varying vec4 vHoofingtonFacade;
 ${PAINTED_JOINT}`).replace('#include <color_fragment>', `#include <color_fragment>
+vec3 roomGlow = vec3(0.);
 float facadeStyle = vHoofingtonFacade.w;
-if (facadeStyle > 0.5 && facadeStyle < 3.5) {
+vec3 localM = vHoofingtonFacade.xyz * uFacadeScale;
+float footprint = max(length(dFdx(localM)),length(dFdy(localM)));
+float nearPaint = 1. - smoothstep(.055,.21,footprint);
+if (vPane.z > .99) {
+  vec2 pane = vPane.xy;
+  float tenant = fract(vPane.z);
+  float aa = max(.002,max(fwidth(pane.x),fwidth(pane.y)));
+  float clearPane = 1. - smoothstep(.06,.22,aa);
+  vec3 eye = normalize(vViewPosition), n = normalize(vNormal);
+  float facing = abs(dot(eye,n));
+  vec2 inside = pane - .075 * vec2(dot(eye,cross(viewMatrix[1].xyz,n)),dot(eye,viewMatrix[1].xyz));
+  float inset = min(min(pane.x,1.-pane.x),min(pane.y,1.-pane.y));
+  float edge = smoothstep(.0,.105+aa,inset);
+  // Tied-back fabric sits behind the glass and the projecting sash.
+  float folds = .5 + .5*cos(inside.x*58.);
+  float drape = smoothstep(.38,.40+aa,abs(inside.x-.5) + .22*pow(abs(inside.y-.4),1.45));
+  float blind = smoothstep(.93-.32*tenant-aa,.94-.32*tenant,inside.y);
+  float fabric = max(drape*step(.31,tenant),blind*step(.14,tenant))*clearPane;
+  vec3 cloth = mix(vec3(.49,.24,.15),vec3(.88,.62,.34),tenant)*(.75+.25*folds);
+  vec3 room = mix(vec3(.046,.105,.15),cloth,fabric);
+  float skyline = smoothstep(.23,.72,pane.y+.27*(pane.x-.5));
+  float streak = smoothstep(.86,.94,cos(9.*pane.x-5.*pane.y+tenant*4.))*clearPane;
+  vec3 glass = mix(vec3(.07,.22,.29),vec3(.34,.66,.84),skyline);
+  vec3 surface = mix(room,glass,.32+.51*pow(max(0.,1.-facing),2.))+vec3(.08,.10,.12)*streak;
+  float sash = (1.-smoothstep(.009,.016+aa,abs(pane.x-.5)))*clearPane;
+  diffuseColor.rgb = mix(surface * mix(.55,1.,edge),vec3(.77,.65,.46),sash*.85);
+  float occupied = smoothstep(.08+tenant*.57,.24+tenant*.57,uStreetNight)*step(.21,tenant);
+  roomGlow = occupied * mix(vec3(.89,.38,.10),vec3(1.,.68,.31),tenant) *
+    (1.-sash*.88) * (.53+.47*edge) * (1.-.54*fabric);
+} else if (facadeStyle > 0.5 && facadeStyle < 3.5) {
   vec3 metres = vHoofingtonFacade.xyz * uFacadeScale;
   float wall = 1.0 - smoothstep(0.12, 0.35, abs(dot(normalize(vNormal), viewMatrix[1].xyz)));
   float along = metres.x + metres.z * 0.82;
@@ -196,10 +238,21 @@ if (facadeStyle > 0.5 && facadeStyle < 3.5) {
   float footing = 1.0 - smoothstep(0.14, 0.82, metres.y);
   float siding = 0.0;
   if (facadeStyle < 1.5) {
+    // Offset laps, dark undercuts and a catching edge on the clay roofs.
+    float clay = smoothstep(.15,.35,diffuseColor.r-diffuseColor.g)*(1.-wall);
+    float row = metres.y/.245;
+    vec3 slope = cross(dFdx(metres),dFdy(metres));
+    float ridge = abs(slope.x)>abs(slope.z) ? metres.z : metres.x;
+    float tile = ridge/.49 + mod(floor(row),2.)*.5;
+    float tileTone = fract(floor(tile)*.318+floor(row)*.711);
+    float seam = paintedJoint(row,.036)+.65*paintedJoint(tile,.022);
+    diffuseColor.rgb *= 1. + clay*nearPaint*(.20*(tileTone-.5)-.28*seam+.12*paintedJoint(row-.11,.038));
     // Soft plaster wash and low foundation courses. Dark doors/roofs and blue
     // glass retain their baked palette.
     wall *= smoothstep(0.23, 0.48, dot(diffuseColor.rgb, vec3(0.21, 0.72, 0.07))) *
       smoothstep(-0.02, 0.12, diffuseColor.r - diffuseColor.b);
+    float board = metres.y/.36;
+    diffuseColor.rgb *= 1.+wall*nearPaint*(.06*fract(board)-.085*paintedJoint(board,.024));
     float course = metres.y / 0.30;
     float stagger = mod(floor(course), 2.0) * 0.5;
     siding = (paintedJoint(course, 0.035) +
@@ -210,7 +263,13 @@ if (facadeStyle > 0.5 && facadeStyle < 3.5) {
       max(0.01, diffuseColor.r);
     wall *= smoothstep(0.20, 0.48, redContrast) * smoothstep(0.10, 0.25, diffuseColor.r);
     siding = paintedJoint(along / 0.54, 0.032);
+    float plank = floor(along/.54);
+    diffuseColor.rgb *= 1.+wall*nearPaint*(.15*(fract(plank*.618)-.5)-.19*siding+
+      .048*sin(along*39.+.7*sin(metres.y*1.27+plank)));
   } else {
+    float course = metres.y/.64;
+    float seam = paintedJoint(along/1.22+mod(floor(course),2.)*.5,.014);
+    diffuseColor.rgb *= 1.-wall*nearPaint*.16*max(seam,paintedJoint(course,.023));
     // Courses on mill masonry and subtle ring seams on the silo.
     siding = paintedJoint(metres.y / 0.64, 0.024) *
       (0.32 + 0.68 * (1.0 - smoothstep(1.5, 4.0, metres.y)));
@@ -218,7 +277,9 @@ if (facadeStyle > 0.5 && facadeStyle < 3.5) {
   vec3 footingTint = mix(vec3(1.0), vec3(0.78, 0.74, 0.67), footing * (0.45 + 0.55 * weathering));
   diffuseColor.rgb *= mix(vec3(1.0), footingTint * (0.98 + 0.04 * weathering - 0.09 * siding), wall);
 }
-${DOWNTOWN_FINISH_GLSL}`);
+${DOWNTOWN_FINISH_GLSL}`).replace('#include <opaque_fragment>', `
+outgoingLight += roomGlow;
+#include <opaque_fragment>`);
   };
 }
 

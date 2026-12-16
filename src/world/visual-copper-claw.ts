@@ -1,5 +1,6 @@
 import { startGalley } from './visual-galley';
 import { loadClawStaff } from './claw-staff';
+import { shadeRelief } from './painted-relief';
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { skylineGeometry } from './district-lod';
@@ -304,6 +305,16 @@ export function buildCopperClaw(
   for (const side of [-1, 1])
     for (const z of [4.1, 6.1, 11.2, 12.8]) box(side * 6.38, 2.84, z, 0.14, 0.09, 1.6, cream);
 
+  // Paired life rings and coiled grab ropes flank the dining room entrance.
+  for(const s of [-1,1]){
+    const x=5.628*s;
+    part(new THREE.TorusGeometry(.465,.024,6,32),cream,x,1.984,2.806);
+    for(let k=0;k<8;k++){
+      const hoop=new THREE.TorusGeometry(.358,.086,8,6,Math.PI/4+.004);
+      part(hoop.rotateZ(k*Math.PI/4),k%2?cream:coral,x,1.984,2.819);
+    }
+    for(const a of [-1,1])beam([x+.387*a,2.245,2.815],[x+.387*a,2.65,2.975],.036,.036,brass,true);
+  }
   // Venetian red and sailcloth canvas valances run along the open veranda.
   const awningPitch = Math.atan2(0.61, 5.72);
   for (let j = 0; j < 20; j++) {
@@ -540,6 +551,7 @@ export function buildCopperClaw(
   }
   const house = shop.finish('copper-claw-house-and-pier', paint);
   const closeHouse = house.geometry;
+  shadeRelief(closeHouse);
   let farHouse = closeHouse, disposed = false;
   if (MeshoptSimplifier.supported) void MeshoptSimplifier.ready.then(() => {
     if (!disposed) farHouse = skylineGeometry(closeHouse, .14, .10, false, true);
