@@ -1,0 +1,50 @@
+name: Full game tests
+on:
+  workflow_dispatch:
+    inputs:
+      art_previews:
+        description: Capture world art review screenshots
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  unit:
+    name: Unit ${{ matrix.shard }}/8
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test -- --shard=${{ matrix.shard }}/8
+
+  chrome:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:living-world-qa
+      - name: Test (headless Chrome, serial)
+        env:
+          BROWSER_SMOKE: '1'
+          WORLD_DETAIL_PREVIEWS: ${{ inputs.art_previews && '1' || '0' }}
+        run: npm run test:chrome
+      - name: Upload world art review screenshots
+        if: always() && inputs.art_previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: world-detail-previews
+          path: .world-detail-previews/*.jpg
+          if-no-files-found: ignore
+          include-hidden-files: true

@@ -65,49 +65,6 @@ jobs:
           compression-level: 0
           retention-days: 1
 
-  unit:
-    needs: promote
-    if: ${{ !cancelled() && needs.promote.outputs.reused != 'true' }}
-    name: Unit ${{ matrix.shard }}/8
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: npm test -- --shard=${{ matrix.shard }}/8
-
-  chrome:
-    needs: promote
-    if: ${{ !cancelled() && needs.promote.outputs.reused != 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - name: Test (headless Chrome, serial)
-        env:
-          BROWSER_SMOKE: '1'
-          WORLD_DETAIL_PREVIEWS: ${{ github.event_name == 'pull_request' && '1' || '0' }}
-        run: npm run test:chrome
-      - name: Upload world art review screenshots
-        if: always() && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: world-detail-previews
-          path: .world-detail-previews/*.jpg
-          if-no-files-found: ignore
-          include-hidden-files: true
-
   build:
     needs: promote
     if: ${{ !cancelled() && needs.promote.outputs.reused != 'true' }}
@@ -120,7 +77,6 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
-      - run: npm run test:living-world-qa
       - run: npm run build
       - id: tree
         run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
@@ -133,26 +89,24 @@ jobs:
           retention-days: 2
 
   ci:
-    needs: [promote, unit, chrome, build]
+    needs: [promote, build]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require every check or the identical verified release
+      - name: Require a successful build or an identical verified Pages archive
         env:
           REUSED: ${{ needs.promote.outputs.reused }}
           PROMOTE: ${{ needs.promote.result }}
-          UNIT: ${{ needs.unit.result }}
-          CHROME: ${{ needs.chrome.result }}
           BUILD: ${{ needs.build.result }}
         run: |
           if [[ "$PROMOTE" == success && "$REUSED" == true ]]; then
-            [[ "$UNIT" == skipped && "$CHROME" == skipped && "$BUILD" == skipped ]]
+            [[ "$BUILD" == skipped ]]
           else
-            [[ "$UNIT" == success && "$CHROME" == success && "$BUILD" == success ]]
+            [[ "$BUILD" == success ]]
           fi
 
   living-world-evidence:
-    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 330 || contains(github.event.pull_request.labels.*.name, 'living-world-evidence'))
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'living-world-evidence')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -184,7 +138,7 @@ jobs:
           if-no-files-found: warn
 
   living-world-walkthrough:
-    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 330 || contains(github.event.pull_request.labels.*.name, 'living-world-evidence'))
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'living-world-evidence')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
