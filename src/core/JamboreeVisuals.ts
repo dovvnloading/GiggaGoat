@@ -315,17 +315,22 @@ export function buildJamboreeVisuals(island: IslandData, jamboree: WinterlightJa
     /* ───────────────────────── The Cane Critters' canes ───────────────────────── */
 
     const caneRigs = new Map<Critter, CaneRig>();
-    const shaftMaterial = material(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .6, depthWrite: false,
+    const shaftMaterial = material(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false,
       side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
+    const SHAFT = { width: 2.6, height: 15 };
     function caneRig(site: CaneSite): CaneRig {
       const root = new THREE.Group(); root.name = 'critter-cane-' + site.critter;
       root.position.set(site.position.x, site.position.y, site.position.z); root.rotation.order = 'YXZ';
       mesh(root, critterCaneGeometry(site.critter), paint, 'critter-cane');
-      // A soft column of light in the critter's colour, so the cane can be spotted from across town.
-      const beam = new THREE.CylinderGeometry(.5, 1.15, 18, 16, 8, true).translate(0, 9, 0), p = beam.getAttribute('position');
+      // A soft glow in the critter's colour, so the cane can be spotted from across town. It is a ribbon that
+      // turns to face the camera: bright down the middle, fading to nothing at its edges and at its top,
+      // so it never hides the cane or the street behind it.
+      const beam = new THREE.PlaneGeometry(SHAFT.width, SHAFT.height, 10, 12).translate(0, SHAFT.height / 2, 0), p = beam.getAttribute('position');
       const colours = new Float32Array(p.count * 3), base = new THREE.Color(CRITTERS[site.critter].color);
       for (let i = 0; i < p.count; i++) {
-        const fade = Math.pow(1 - p.getY(i) / 18, 1.8) * .55;
+        const across = Math.cos(Math.min(1, Math.abs(p.getX(i)) / (SHAFT.width / 2)) * Math.PI / 2) ** 3;
+        const up = p.getY(i) / SHAFT.height, rise = Math.min(1, up * 14) * Math.pow(1 - up, 1.7);
+        const fade = across * rise * .3;
         colours[i * 3] = base.r * fade; colours[i * 3 + 1] = base.g * fade; colours[i * 3 + 2] = base.b * fade;
       }
       beam.setAttribute('color', new THREE.BufferAttribute(colours, 3));
@@ -413,6 +418,7 @@ export function buildJamboreeVisuals(island: IslandData, jamboree: WinterlightJa
         rig.shaft.visible = busy;
         rig.root.scale.setScalar(S * Math.max(.001, size));
         rig.root.rotation.set(0, site.yaw, wobble);
+        if (busy) rig.shaft.rotation.y = Math.atan2(frame.view.x - site.position.x, frame.view.z - site.position.z) - site.yaw;
         if (distance < 85 * S && !frame.reducedMotion) caneSparkles(site, busy, time, dt);
       }
     }

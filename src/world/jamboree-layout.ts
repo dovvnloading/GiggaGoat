@@ -4,6 +4,8 @@ import { gigBoardPosition } from './gig-board-sites';
 import { hashString } from './random';
 import { winterlightGround, type WinterlightLayout } from './winterlight-layout';
 import type { WonderLayout } from './wonder-layout';
+import { makeDowntownPlacements } from './visual-downtown';
+import { makeHoofingtonPlacements } from './visual-hoofington';
 import type { IslandData, PoiDescriptor, PoiId, Transform, Vec2, Vec3 } from './types';
 
 export interface SweetSite extends Sweet { position: Vec3; yaw: number }
@@ -160,6 +162,20 @@ export function placeJamboree(island: IslandData, festival: WinterlightLayout, w
     for (const p of parcels) reserve(p.position, 3 * scale);
   } catch {
     // A malformed island still gets whatever the checks below can place.
+  }
+  // The painted districts stand shade trees, bushes, planters and market stalls that are scenery only. They
+  // have no prop or collider, so the ground checks below cannot see them: keep clear of each one by hand.
+  for (const painted of [makeHoofingtonPlacements, makeDowntownPlacements]) {
+    try {
+      for (const piece of painted(island)) {
+        if (piece.source || piece.model === 'lights') continue;
+        // A party may sit under a shade tree's crown, but never around its trunk.
+        reserve(piece.position, /^oak/.test(piece.model) ? Math.max(.9 * scale, piece.size.x * .1)
+          : Math.hypot(piece.size.x, piece.size.z) / 2);
+      }
+    } catch {
+      // An island without that district has none of its scenery to avoid.
+    }
   }
 
   const free = (x: number, z: number, radius: number, gap: number): boolean => {

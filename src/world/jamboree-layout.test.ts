@@ -5,6 +5,8 @@ import { COOKIE_SCENES, COOKIE_SCENE_RADIUS, jamboreeDistrict, jamboreeGroundVie
 import { placeSnowParcels } from './snow-parcels';
 import { terrainFaceHeight } from './terrain';
 import type { IslandData, Vec2 } from './types';
+import { makeDowntownPlacements } from './visual-downtown';
+import { makeHoofingtonPlacements } from './visual-hoofington';
 import { placeWinterlightSites, winterlightGround, type WinterlightLayout } from './winterlight-layout';
 import { placeWonderSites, type WonderLayout } from './wonder-layout';
 
@@ -42,6 +44,23 @@ describe('Jamboree placement on Billy Isle', () => {
       for (const station of festival.stations) expect(apart(site.position, station.position), `${site.id} / ${station.id}`).toBeGreaterThan(site.radius + station.radius);
       for (const wonder of wonders.sites) expect(apart(site.position, wonder.position), `${site.id} / ${wonder.id}`).toBeGreaterThan(site.radius + wonder.radius);
       for (const item of festival.items) expect(apart(site.position, item.position), `${site.id} / ${item.id}`).toBeGreaterThan(site.radius);
+    }
+  }, LONG);
+
+  it('keeps clear of the painted districts’ scenery, which has no prop or collider to warn of it', () => {
+    const { island, layout } = world(), scale = island.size / 600;
+    const painted = [...makeHoofingtonPlacements(island), ...makeDowntownPlacements(island)]
+      .filter(piece => !piece.source && piece.model !== 'lights');
+    // Billy Isle really has such scenery, shade trees included: an empty list would prove nothing.
+    expect(painted.filter(piece => piece.model.startsWith('oak')).length).toBeGreaterThan(2);
+    const room = (piece: typeof painted[number]): number => piece.model.startsWith('oak')
+      ? Math.max(.9 * scale, piece.size.x * .1) : Math.hypot(piece.size.x, piece.size.z) / 2;
+    for (const piece of painted) {
+      // No trunk, bush or stall inside a game: the Peekaboo presents once ringed a shade tree.
+      for (const site of layout.games) expect(apart(site.position, piece.position), `${site.id} / ${piece.model}`).toBeGreaterThan(site.radius + room(piece));
+      for (const cane of layout.canes) expect(apart(cane.position, piece.position), `${cane.critter} / ${piece.model}`).toBeGreaterThan(room(piece));
+      for (const sweet of layout.sweets) expect(apart(sweet.position, piece.position), `${sweet.id} / ${piece.model}`).toBeGreaterThan(room(piece));
+      for (const scene of layout.scenes) expect(apart(scene.position, piece.position), `${scene.kind} / ${piece.model}`).toBeGreaterThan(room(piece));
     }
   }, LONG);
 
