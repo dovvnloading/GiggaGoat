@@ -37,6 +37,7 @@ export const SOUND_IDS = [
   'wonder-rocket', 'wonder-boom', 'wonder-crackle', 'wonder-cracker', 'wonder-unwrap',
   'wonder-sky-lantern', 'wonder-shooting-star', 'wonder-music-box', 'wonder-oracle',
   'wonder-ice-crack', 'wonder-whistle', 'wonder-crunch',
+  'respawn-zip',
 ] as const;
 export type SoundId = (typeof SOUND_IDS)[number];
 export const SURFACES: readonly Surface[] = ['grass', 'sand', 'wood', 'rock', 'metal', 'water'];

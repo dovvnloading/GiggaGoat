@@ -24,7 +24,8 @@ import { SeafoodDelivery } from './SeafoodDelivery';
 import { Toybox } from './Toybox';
 import { IslandExploration } from './IslandExploration';
 import { FreeRoamPlaygrounds } from './FreeRoamPlaygrounds';
-import type { RigidBody, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
+import { findSafeSpot } from '../gameplay/safe-spot';
+import type { RigidBody, Collider, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
 import {
   PhysicsWorld, GoatRagdoll, RAPIER, V, forward, add, sub, mul, rotate, collisionGroups,
   type Vec3, type Quat, type GoatSize, type MovementInput, type PhysicsEvent, type RayHit,
@@ -107,7 +108,11 @@ export interface PlayerIntent extends GoatIntent {
   buildPiece?: PieceType;
   graze?: boolean;
   interact?: boolean;
+  /** Respawn on the nearest clear ground: the player's own way out of a wedge or a bug. */
+  unstick?: boolean;
 }
+/** Seconds before the respawn ability answers again, so a held chord cannot chain it. */
+const UNSTICK_COOLDOWN = 1.5;
 export interface BuildPreview {
   placement: Placement;
   position: Vec3;
@@ -129,6 +134,7 @@ export interface GoatVisualCue { goatId: string; action: 'headbutt' | 'bleat' }
 /** Headless, one-shot cues for contact information removed during simulation callbacks. */
 export type GameVfxCue =
   | { type: 'hiccup'; position: Vec3; size: number }
+  | { type: 'respawn'; from: Vec3; to: Vec3; size: number }
   | { type: 'headbutt-hit'; position: Vec3; direction: Vec3; power: number }
   | { type: 'crate-break'; position: Vec3; direction: Vec3; size: number };
 
@@ -139,6 +145,7 @@ type SceneryAudioMaterial = Exclude<ImpactAudioMaterial, 'soft'> | 'hay';
 /** Contact material retained when the simulation can remove the body in the same tick. */
 export type MaterialAudioContact =
   | { type:'hiccup'; position:Vec3; roman:boolean }
+  | { type: 'respawn'; position: Vec3; from: Vec3 }
   | { type: 'headbutt'; event?: KnockedBodyEvent; material: ImpactAudioMaterial;
       position: Vec3; goatId: string; intensity: number }
   | { type: 'break'; event: DestructionEvent; material: SceneryAudioMaterial; position: Vec3 }
@@ -233,6 +240,9 @@ export class Game {
   buildMode = false;
   buildPiece: PieceType = 'floor';
   respawns = 0;
+  /** Times the player has used the respawn ability. */
+  unsticks = 0;
+  private unstickReadyAt = -Infinity;
   private readonly off: Array<() => void> = [];
   private readonly visualCueListeners = new Set<(cue: GoatVisualCue) => void>();
   private readonly vfxCueListeners = new Set<(cue: GameVfxCue) => void>();
@@ -950,6 +960,7 @@ export class Game {
       this.sendVfxCue({type:'hiccup',position,size:this.goat.size});
       this.sendMaterialAudio({type:'hiccup',position,roman:this.form==='roman'});
     }
+    if (intent.unstick) this.unstick();
     this.intent = intent;
     this.grazePending ||= !!intent.graze;
     // The renderer can sample both edges before physics advances. Keep their
@@ -2002,6 +2013,70 @@ export class Game {
     this.goat.resetForRespawn();
     this.rules.resetForRespawn(this.syncHeldButtons());
     this.respawns++;
+  }
+
+  /** The player's own rescue from a wedge or a bug: a zip to the nearest clear, open ground,
+   * facing the same way. When nowhere nearby is clear the goat goes back to the island's spawn. */
+  unstick(): boolean {
+    const now = this.physics.time;
+    if (now < this.unstickReadyAt) return false;
+    this.unstickReadyAt = now + UNSTICK_COOLDOWN;
+    const g = this.goat, scale = this.island.size / 600;
+    const feet = (): Vec3 => { const p = g.torso.translation(); return V(p.x, p.y - .92 * g.size, p.z); };
+    const from = feet(), facing = forward(g.locomotion.heading);
+    const spot = findSafeSpot(from, {
+      near: 3 * scale + 1.5 * g.size, far: 60 * scale, spacing: 2.5 * scale, facing: Math.atan2(facing.x, facing.z),
+    }, (x, z) => this.standingRoom(x, z));
+    const spawn = this.island.spawns[0]!;
+    this.toys.reset();
+    // teleport() turns the body to its yaw; the walking heading is that yaw's opposite sign.
+    this.teleport(spot ?? V(spawn.position.x, this.spawnGround, spawn.position.z),
+      spot ? -g.locomotion.heading : spawn.heading);
+    g.resetForRespawn();
+    this.rules.resetForRespawn(this.syncHeldButtons());
+    this.respawns++;
+    this.unsticks++;
+    const to = feet();
+    const left = [from.x, from.y, from.z].every(Number.isFinite) ? from : to;
+    this.sendVfxCue({ type: 'respawn', from: left, to, size: g.size });
+    this.sendMaterialAudio({ type: 'respawn', position: to, from: left });
+    return true;
+  }
+
+  /** Open, level ground with elbow room for the goat at a point, or undefined when the
+   * sea, water, a slope, a roof or anything solid is in the way. */
+  private standingRoom(x: number, z: number): Vec3 | undefined {
+    const island = this.island, g = this.goat, scale = island.size / 600;
+    const reach = 1.3 * g.size + .8 * scale;
+    if (Math.max(Math.abs(x), Math.abs(z)) > island.size * .5 - reach - 2 * scale) return undefined;
+    const terrain = heightAt(island, x, z);
+    if (!(terrain > this.water.seaLevel + .35 * scale)) return undefined;
+    // Level footing: no bank or drop inside the goat's own length.
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      if (Math.abs(heightAt(island, x + dx * reach, z + dz * reach) - terrain) > .35 * reach) return undefined;
+    }
+    const notGoat = (collider: Collider): boolean => !g.ownsBody(collider.parent());
+    // Open sky: the first thing under a drop from well overhead has to be the ground itself.
+    const drop = 30 * scale + 4 * g.size;
+    const hit = this.physics.raycast(V(x, terrain + drop, z), V(0, -1, 0), drop + 2 * scale, { predicate: notGoat });
+    if (!hit || hit.normal.y < .94 || Math.abs(hit.point.y - terrain) > .75 * scale) return undefined;
+    const ground = hit.point.y;
+    for (const volume of this.water.listVolumes()) {
+      const inside = Math.abs(x - volume.center.x) <= volume.halfExtents.x + reach &&
+        Math.abs(z - volume.center.z) <= volume.halfExtents.z + reach && (volume.containsXZ?.(x, z) ?? true);
+      if (inside && volume.center.y + volume.halfExtents.y > ground - .2 * scale) return undefined;
+    }
+    // Elbow room: nothing solid but the ground inside a ball around the standing goat.
+    const floor = hit.body?.isDynamic() ? -1 : hit.collider.handle;
+    let clear = true;
+    this.physics.raw.intersectionsWithShape(V(x, ground + reach + .2 * scale, z), Q(0, 0, 0, 1), new RAPIER.Ball(reach), collider => {
+      const body = collider.parent();
+      if (!notGoat(collider) || collider.handle === floor ||
+          (body && this.physics.bodyData(body.handle)?.kind === 'terrain')) return true;
+      clear = false;
+      return false;
+    }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS);
+    return clear ? V(x, ground, z) : undefined;
   }
 
   private syncHeldButtons(): PlayerIntent {

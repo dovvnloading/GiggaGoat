@@ -606,3 +606,26 @@ resource sharing, overflow recycling, reuse and disposal.
 - **Scope:** exclusively `src/vfx/` effect, math/tests, public barrel,
   reference-image reduction and art-review lab. No game/core, goat-model,
   physics or any other lane was edited.
+
+## Respawn poof · call from gameplay
+
+```ts
+import { createRespawnPoof } from '../vfx';
+
+const poof = createRespawnPoof({ capacity: 4 });
+scene.add(poof.group);
+
+// When the goat respawns nearby: ground points and the goat's size.
+poof.emit(whereTheGoatWas, goatSize, 'vanish');
+poof.emit(whereTheGoatLands, goatSize, 'arrive');
+poof.update(dt);   // call every frame with elapsed seconds
+poof.dispose();    // on scene teardown
+```
+
+Not on the approved sheet: it follows the game's purple-and-gold UI instead.
+A `vanish` bursts into fourteen lobes of lilac smoke and ten gold sparkles
+while a bright streak zips skywards. An `arrive` brings the streak down
+first, then the same smoke and sparkles as it lands. Each poof lasts under
+1.3 s, scales with the goat, and uses pooled sprites and four in-memory
+textures. `respawnPoofMath.ts` holds the motion and is tested without a
+renderer in `respawnPoof.test.ts`.
