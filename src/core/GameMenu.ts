@@ -370,6 +370,9 @@ export class GameMenu {
     if (cue.pal) this.winterlightUI?.welcome(cue.pal);
     else this.winterlightUI?.showCoins(cue.coins);
   };
+  private readonly onJamboreeCue = (cue: import('./WinterlightJamboree').JamboreeCue) => {
+    if (cue.type === 'critter' && cue.critter) this.winterlightUI?.welcomeCritter(cue.critter);
+  };
   private winterlightReturn: Screen = 'playing';
   private observedWinterlightRevision = 0;
   private festivalRetryAt?: number;
@@ -413,11 +416,28 @@ export class GameMenu {
     this.root.setAttribute('aria-label', 'Gigga-Goat menus');
     host.appendChild(this.root);
     game.winterlight?.parcelListeners?.add(this.onParcel);
+    game.jamboree?.listeners.add(this.onJamboreeCue);
     if (game.winterlight) this.winterlightUI = new WinterlightUI(host, {
       onPickPal: pal => {
-        if (game.winterlight.event.equipPal(pal)) {
+        // A Snow Pal and a Cane Critter take turns at the goat's side.
+        const picked = game.winterlight.event.equipPal(pal), swapped = !!pal && !!game.jamboree?.equip();
+        if (picked || swapped) {
           this.save(); this.updateWinterlightUI();
         }
+      },
+      onPickCritter: critter => {
+        if (game.jamboree?.equip(critter)) {
+          this.save(); this.updateWinterlightUI();
+        }
+      },
+      onJamboreeGuide: target => {
+        const jamboree = game.jamboree;
+        if (!jamboree || !(target === 'cane' ? jamboree.guideToCane() : jamboree.guideTo(target))) return;
+        if (game.wonders) game.wonders.guide = undefined;
+        game.buildMode = false;
+        this.updateWinterlightUI();
+        if (this.winterlightReturn === 'title') this.view.alignCameraForPlay();
+        this.winterlightReturn = 'playing';
       },
       onOpenChange: open => {
         if (open) {
@@ -432,6 +452,7 @@ export class GameMenu {
       },
       onTrack: quest => {
         if (game.wonders) game.wonders.guide = undefined;
+        if (game.jamboree) game.jamboree.guide = undefined;
         game.winterlight.event.track(quest);
         game.buildMode = false;
         this.save(); this.updateWinterlightUI();
@@ -463,6 +484,7 @@ export class GameMenu {
       },
       onGuide: id => {
         game.wonders.guideTo(id);
+        if (game.jamboree) game.jamboree.guide = undefined;
         this.wonderReturn = 'playing';
         this.updateWinterlightUI();
       },
@@ -620,7 +642,8 @@ export class GameMenu {
 
   private save(): void {
     this.savedExplorationRevision = this.game.exploration.revision;
-    const festival = this.game.winterlight?.revision ?? 0, wonders = this.game.wonders?.revision ?? 0;
+    const festival = (this.game.winterlight?.revision ?? 0) + (this.game.jamboree?.revision ?? 0);
+    const wonders = this.game.wonders?.revision ?? 0;
     const changed = festival !== this.observedWinterlightRevision || wonders !== this.observedWonderRevision;
     this.observedWinterlightRevision = festival;
     this.observedWonderRevision = wonders;
@@ -667,15 +690,17 @@ export class GameMenu {
   private updateWinterlightUI(): void {
     if (!this.winterlightUI || !this.game.winterlight) return;
     const festival = this.game.winterlight;
-    const guide = this.game.wonders?.guide, feet = this.game.goat.torso.translation();
+    const jamboree = this.game.jamboree;
+    const guide = jamboree?.guide ?? this.game.wonders?.guide, feet = this.game.goat.torso.translation();
     const visible = this.screen === 'playing' && this.game.winterlightAvailable;
     const message: HappeningMessage | undefined = visible ? this.game.happeningMessage : undefined;
     const activity = message?.source;
     this.wonderPlaying = activity === 'wonder';
     this.winterlightUI.setHudVisible(visible && activity !== 'wonder' && activity !== 'winterlight' && activity !== 'costume' &&
-      (!!guide || !festival.snapshot.complete));
+      (!!guide || !festival.snapshot.complete || !!jamboree?.open));
     this.winterlightUI.update({ event: festival.snapshot, active: festival.active,
       mode: this.settings.winterlight ?? 'auto', snow: this.settings.snowfall ?? 'full',
+      ...(jamboree && { jamboree: jamboree.view }),
       target: guide ? { label: guide.label, district: '', wonder: true,
         distance: Math.hypot(feet.x - guide.position.x, feet.z - guide.position.z) } : festival.destination(feet) });
   }
@@ -1358,7 +1383,7 @@ export class GameMenu {
   /** Poll menu controls and surface results on every browser animation frame. */
   private frame(): void {
     if (this.festivalRetryAt !== undefined && performance.now() >= this.festivalRetryAt) this.save();
-    const festivalRevision = this.game.winterlight?.revision ?? 0;
+    const festivalRevision = (this.game.winterlight?.revision ?? 0) + (this.game.jamboree?.revision ?? 0);
     if (performance.now() >= this.nextWinterlightUpdate || festivalRevision !== this.observedWinterlightRevision) {
       this.nextWinterlightUpdate = performance.now() + 180;
       this.updateWinterlightUI();
@@ -1882,6 +1907,7 @@ export class GameMenu {
     this.save();
     this.winterlightUI?.dispose();
     this.game.winterlight?.parcelListeners?.delete(this.onParcel);
+    this.game.jamboree?.listeners.delete(this.onJamboreeCue);
     this.wonderUI?.dispose();
     this.resultLayout?.disconnect();
     window.removeEventListener('keydown', this.keyHandler, true);

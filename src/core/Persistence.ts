@@ -29,6 +29,8 @@ export interface GameProgress {
   winterlight?: import('../gameplay/winterlight').WinterlightSave;
   /** Winterlight Wonders: one kept gift per solved puzzle. Absent in older saves. */
   wonders?: import('../gameplay/winterlight-wonders').WonderSave;
+  /** The Snowgoat's Jamboree: sweets found, game stamps and Cane Critters. Absent in older saves. */
+  jamboree?: import('../gameplay/jamboree').JamboreeSave;
   trialBests?: import('./TravelTrials').TrialBests;
   playgroundBests?: import('./FreeRoamPlaygrounds').PlaygroundBests;
   /** Stable IDs of discovered town rumours; absent in older saves. */

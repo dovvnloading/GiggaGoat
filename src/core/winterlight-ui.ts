@@ -4,6 +4,10 @@ import { MENU_SPRITES, menuSkin, menuSpriteUrl } from './MenuSprites';
 import { chapterArt, winterSky } from './winterlight-art';
 import styles from './winterlight-ui.css?inline';
 import { SNOW_PALS, isExtraordinary, type SnowPal } from '../gameplay/snow-pals';
+import { CRITTERS, type Critter } from '../gameplay/jamboree';
+import { critterPortrait, jamboreeEmblem } from './jamboree-art';
+import { JamboreePages, jamboreeHeadline, jamboreeStyles, type JamboreeUICallbacks } from './jamboree-ui';
+import type { JamboreeView } from './WinterlightJamboree';
 
 function portrait(id: SnowPal): string {
   const root = new URL(import.meta.env?.DEV ? '../../' : '../', import.meta.url);
@@ -19,9 +23,11 @@ export interface WinterlightViewState {
   mode: WinterlightMode;
   target?: { label: string; district: string; distance: number; wonder?: boolean } | null;
   snow?: WinterlightSnow;
+  /** The Snowgoat's Jamboree, when the game has one. */
+  jamboree?: JamboreeView;
 }
 
-export interface WinterlightUICallbacks {
+export interface WinterlightUICallbacks extends JamboreeUICallbacks {
   onOpenChange(open: boolean): void;
   onTrack(quest: WinterlightQuestId): void;
   onModeChange(mode: WinterlightMode): void;
@@ -71,6 +77,7 @@ export class WinterlightUI {
   private state: WinterlightViewState | null = null;
   private selectedQuest: WinterlightQuestId = 'snowman';
   private pickingPal = false;
+  private readonly jam = new JamboreePages();
   private revealTimer?: number;
   private coinTimer?: number;
   setSaveWarning(failed: boolean): void {
@@ -94,6 +101,15 @@ export class WinterlightUI {
     window.clearTimeout(this.revealTimer);
     this.revealTimer = window.setTimeout(() => { banner.hidden = true; }, rare ? 6500 : 5000);
   }
+  welcomeCritter(id: Critter): void {
+    const banner = this.root.querySelector<HTMLElement>('.wl-welcome')!, critter = CRITTERS[id];
+    banner.innerHTML = critterPortrait(id) + '<span><strong>New Cane Critter!</strong><b>' + critter.name +
+      ' popped out to play!</b>' + critter.kind + ' · N for the Jamboree</span>';
+    banner.dataset.rare = 'false';
+    banner.hidden = false;
+    window.clearTimeout(this.revealTimer);
+    this.revealTimer = window.setTimeout(() => { banner.hidden = true; }, 6000);
+  }
   private hudVisible = false;
   private opened = false;
   private hintOpen = false;
@@ -108,7 +124,7 @@ export class WinterlightUI {
 
   constructor(host: HTMLElement, private readonly callbacks: WinterlightUICallbacks) {
     this.style = document.createElement('style');
-    this.style.textContent = styles;
+    this.style.textContent = styles + jamboreeStyles;
     document.head.appendChild(this.style);
     this.root = document.createElement('div');
     this.root.className = 'gg-winterlight';
@@ -143,14 +159,20 @@ export class WinterlightUI {
     const quest = state.event.quests.find(entry => entry.id === state.event.selectedQuest) ?? state.event.quests[0];
     if (quest) {
       const wonder = state.target?.wonder;
-      if (this.tracker.dataset.quest !== quest.id || this.tracker.dataset.wonder !== String(!!wonder)) {
+      // Once the tracked chapter is finished, the card points at the party instead.
+      const party = !wonder && state.active && state.jamboree?.open && (quest.complete || state.event.complete)
+        ? jamboreeHeadline(state.jamboree) : undefined;
+      if (this.tracker.dataset.quest !== quest.id || this.tracker.dataset.wonder !== String(!!wonder) ||
+        this.tracker.dataset.party !== String(!!party)) {
         this.tracker.dataset.wonder = String(!!wonder);
+        this.tracker.dataset.party = String(!!party);
         this.tracker.dataset.quest = quest.id;
-        this.tracker.querySelector('[data-wl-art]')!.innerHTML = chapterArt(wonder ? 'presents' : quest.id);
+        this.tracker.querySelector('[data-wl-art]')!.innerHTML = party ? jamboreeEmblem() : chapterArt(wonder ? 'presents' : quest.id);
       }
-      this.trackerTitle.textContent = wonder ? state.target!.label : state.event.complete ? 'The island is glowing!' : quest.title;
-      this.trackerObjective.textContent = wonder ? 'Follow the snowflake on your map!' : invitation(state, quest.id);
-      this.trackerDestination.textContent = wonder ? distanceText(state.target!.distance) : state.target
+      this.trackerTitle.textContent = wonder ? state.target!.label : party ? party.title
+        : state.event.complete ? 'The island is glowing!' : quest.title;
+      this.trackerObjective.textContent = wonder ? 'Follow the snowflake on your map!' : party ? party.objective : invitation(state, quest.id);
+      this.trackerDestination.textContent = wonder ? distanceText(state.target!.distance) : party ? '' : state.target
         ? `${state.target.label} · ${state.target.district} · ${distanceText(state.target.distance)}` : '';
     }
     this.syncVisibility();
@@ -166,6 +188,7 @@ export class WinterlightUI {
     if (this.opened || !this.state) return;
     this.opened = true;
     this.pickingPal = false;
+    this.jam.reset(this.state.jamboree, this.state.event.complete);
     this.root.querySelector<HTMLElement>('.wl-welcome')!.hidden = true;
     this.root.querySelector<HTMLElement>('.wl-coins')!.hidden = true;
     this.selectedQuest = this.state.event.selectedQuest;
@@ -209,7 +232,8 @@ export class WinterlightUI {
   private renderJournal(): void {
     const state = this.state;
     if (!state) return;
-    const key = JSON.stringify([state.event, state.mode, state.active, state.snow, this.selectedQuest, this.hintOpen, this.settingsOpen, this.pickingPal]);
+    const key = JSON.stringify([state.event, state.mode, state.active, state.snow, this.selectedQuest, this.hintOpen, this.settingsOpen, this.pickingPal,
+      state.jamboree, this.jam.key()]);
     if (key === this.renderKey) return;
     this.renderKey = key;
     const focused = document.activeElement instanceof HTMLElement && this.dialog.contains(document.activeElement)
@@ -218,6 +242,11 @@ export class WinterlightUI {
     if (!quest) return;
     const playable = state.active && quest.available && !quest.complete;
     const pals = state.event.parcels?.pals ?? [], equipped = state.event.parcels?.equipped;
+    if (this.jam.showing && state.jamboree) {
+      this.dialog.innerHTML = this.jam.render(state.jamboree, state.active);
+      if (focused) this.dialog.querySelector<HTMLElement>(`[data-wl-focus="${focused}"]:not(:disabled)`)?.focus();
+      return;
+    }
     if (this.pickingPal && pals.length) {
       this.dialog.innerHTML = `<header class="wl-header">${winterSky('pals',true)}
         <div class="wl-heading"><h2 id="wl-journal-title">Snow <em>Pals</em></h2></div>
@@ -256,6 +285,7 @@ export class WinterlightUI {
     <footer class="wl-footer">
       <button data-wl-action="settings" data-wl-focus="settings" aria-expanded="${this.settingsOpen}">Snow settings</button>
       ${pals.length ? `<button class="wl-pal-link" data-wl-action="pals" data-wl-focus="pals">${portrait(equipped ?? pals[0]!)} Snow Pals</button>` : ''}
+      ${state.jamboree ? `<button class="jam-link" data-wl-action="jamboree" data-wl-focus="jamboree">${jamboreeEmblem()} Jamboree</button>` : ''}
       ${playable ? `<button data-wl-action="hint" data-wl-focus="hint" aria-expanded="${this.hintOpen}" aria-controls="wl-hint">${this.hintOpen ? 'Hide hint' : 'Need a hint?'}</button>` : '<button data-wl-action="close" data-wl-focus="back">Close</button>'}
     </footer>
     <div class="wl-settings" ${this.settingsOpen ? '' : 'hidden'}>
@@ -272,6 +302,16 @@ export class WinterlightUI {
     if (event.target === this.backdrop) { this.close(); return; }
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button');
     if (!button || !this.root.contains(button) || button.disabled) return;
+    const party = this.jam.click(button, this.state?.jamboree, this.callbacks);
+    if (party) {
+      if (party === 'close') { this.close(); return; }
+      if (party === 'render') {
+        const focus = button.dataset.wlFocus;
+        this.renderJournal();
+        this.dialog.querySelector<HTMLElement>(this.jam.showing && focus ? `[data-wl-focus="${focus}"]` : '[data-wl-action=jamboree]')?.focus();
+      }
+      return;
+    }
     const pal = button.dataset.wlPal as SnowPal | undefined;
     if (pal && this.state?.event.parcels?.pals.includes(pal)) { this.callbacks.onPickPal?.(pal); return; }
     const quest = button.dataset.wlQuest as WinterlightQuestId | undefined;
@@ -300,6 +340,11 @@ export class WinterlightUI {
         this.callbacks.onPickPal?.();
         this.dialog.querySelector<HTMLButtonElement>('[data-wl-action=pals]')?.focus();
         break;
+      case 'jamboree':
+        this.jam.showing = true;
+        this.renderJournal();
+        this.dialog.querySelector<HTMLButtonElement>('[data-jam-tab][aria-pressed=true]')?.focus();
+        break;
       case 'settings': this.settingsOpen = !this.settingsOpen; this.renderJournal(); break;
       case 'hint': this.hintOpen = !this.hintOpen; this.renderJournal(); break;
       case 'track':
@@ -322,7 +367,12 @@ export class WinterlightUI {
       else this.dialog.querySelector<HTMLButtonElement>(vertical > 0 ? '[data-wl-focus=done]' : '[data-wl-focus=close]')?.focus();
       return;
     }
-    if (horizontal && !vertical && document.activeElement?.matches('[data-wl-quest], [data-wl-action="track"]')) {
+    if (horizontal && !vertical && document.activeElement?.matches('[data-jam-game], [data-jam-action="guide"]')) {
+      // Left and right flick through the party games, like the festival's own chapters.
+      const cards = Array.from(this.dialog.querySelectorAll<HTMLButtonElement>('[data-jam-game]'));
+      const current = cards.findIndex(card => card.getAttribute('aria-pressed') === 'true');
+      cards[(current + horizontal + cards.length) % cards.length]?.click();
+    } else if (horizontal && !vertical && document.activeElement?.matches('[data-wl-quest], [data-wl-action="track"]')) {
       const next = QUEST_ORDER[(QUEST_ORDER.indexOf(this.selectedQuest) + horizontal + QUEST_ORDER.length) % QUEST_ORDER.length];
       this.dialog.querySelector<HTMLButtonElement>(`[data-wl-quest="${next}"]`)?.click();
     } else this.moveFocus(vertical || horizontal);
@@ -340,7 +390,8 @@ export class WinterlightUI {
     if (event.code === 'Escape' || event.code === 'KeyN') {
       event.preventDefault(); event.stopImmediatePropagation();
       if (!event.repeat) {
-        if (event.code === 'Escape' && this.pickingPal) this.dialog.querySelector<HTMLButtonElement>('[data-wl-action=pals]')?.click();
+        if (event.code === 'Escape' && this.jam.showing) this.dialog.querySelector<HTMLButtonElement>('[data-jam-action=back]')?.click();
+        else if (event.code === 'Escape' && this.pickingPal) this.dialog.querySelector<HTMLButtonElement>('[data-wl-action=pals]')?.click();
         else this.close();
       }
       return;
@@ -374,7 +425,8 @@ export class WinterlightUI {
       if (!this.padReady) this.padReady = !confirm && !back && !direction;
       else {
         if (back && !this.lastPadBack) {
-          if (this.pickingPal) this.dialog.querySelector<HTMLButtonElement>('[data-wl-action=pals]')?.click();
+          if (this.jam.showing) this.dialog.querySelector<HTMLButtonElement>('[data-jam-action=back]')?.click();
+          else if (this.pickingPal) this.dialog.querySelector<HTMLButtonElement>('[data-wl-action=pals]')?.click();
           else { this.close(); return; }
         }
         if (direction && (direction !== this.lastPadDirection || now >= this.nextPadMove)) {
