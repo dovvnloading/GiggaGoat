@@ -239,7 +239,7 @@ export class PeekabooPresents extends JamboreeGame {
 
   override act(input: GameInput): boolean {
     if (this.status !== 'playing') return false;
-    let best: PopUp | undefined, nearest = PEEK.front;
+    let best: PopUp | undefined, nearest: number = PEEK.front;
     for (const up of this.ups) {
       if (up.booped !== undefined) continue;
       const box = PEEK_BOXES[up.box]!, dx = box.x - input.x, dz = box.z - input.z, distance = Math.hypot(dx, dz);
