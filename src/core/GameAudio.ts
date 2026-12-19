@@ -14,6 +14,7 @@ import type { HappeningSite } from './IslandHappenings';
 import { LocationFoley, locationCue } from './LocationFoley';
 import { IslandLifeAudio } from './IslandLifeAudio';
 import { wonderSounds } from './wonder-audio';
+import { jamboreeSounds } from './jamboree-audio';
 import { isExtraordinary } from '../gameplay/snow-pals';
 
 /** The narrow audio interface allows a fake AudioEngine in headless core tests. */
@@ -174,6 +175,13 @@ export class GameAudio {
       };
       game.wonders.listeners.add(wonderSound);
       this.off.push(() => game.wonders.listeners.delete(wonderSound));
+    }
+    if (game.jamboree) {
+      const jamboreeSound = (cue: import('./WinterlightJamboree').JamboreeCue): void => {
+        for (const sound of jamboreeSounds(cue)) this.queueCue(sound);
+      };
+      game.jamboree.listeners.add(jamboreeSound);
+      this.off.push(() => game.jamboree.listeners.delete(jamboreeSound));
     }
     for (const type of GAMEPLAY_EVENT_TYPES) {
       this.off.push(game.rules.events.on(type, data => {

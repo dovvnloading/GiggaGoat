@@ -88,6 +88,7 @@ function protectsWorldShadow(mesh: THREE.Mesh): boolean {
 /** All graphics, time sampling, DOM and input live outside the headless Game. */
 import { ToyEffects } from './ToyEffects';
 import { buildWonderVisuals, type WonderVisuals } from './WonderVisuals';
+import { buildJamboreeVisuals, type JamboreeVisuals } from './JamboreeVisuals';
 
 /** Soft additive light column marking a gig objective from a distance. */
 function gigBeaconBeam(color: number): THREE.Mesh {
@@ -106,6 +107,8 @@ export class GameView {
   private readonly stopFestival: () => void;
   private wonderVisuals?: WonderVisuals;
   private readonly stopWonders: () => void;
+  private jamboreeVisuals?: JamboreeVisuals;
+  private readonly stopJamboree: () => void;
   private readonly reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly atmosphere: IslandAtmosphere;
   private clearFogDensity = .0016;
@@ -269,6 +272,9 @@ export class GameView {
       if (cue.action === 'bleat' && cue.goatId === game.goat.id) this.wonderVisuals?.bleat();
     });
     this.stopWonders = () => { game.wonders.listeners.delete(wonderCue); stopBleats(); };
+    const jamboreeCue = (cue: import('./WinterlightJamboree').JamboreeCue): void => this.jamboreeVisuals?.cue(cue);
+    game.jamboree?.listeners.add(jamboreeCue);
+    this.stopJamboree = () => { game.jamboree?.listeners.delete(jamboreeCue); };
     this.atmosphere = new IslandAtmosphere(game);
     this.scene.add(this.world.group, this.atmosphere.group, this.shadowSilhouettes);
     // The ground stays whole; the lens rides above it instead.
@@ -1437,6 +1443,16 @@ export class GameView {
     this.wonderVisuals?.update({ time: weather.time, phase: dayPhase, view: this.camera.position, player: playerPosition,
       heading: goat.locomotion.heading, size: goat.size, grounded: goat.locomotion.grounded,
       active: festivalActive, reducedMotion: this.reducedMotion });
+    const jamboree = this.game.jamboree;
+    if (jamboree && !this.jamboreeVisuals && (festivalActive || jamboree.ledger.equipped)) {
+      this.jamboreeVisuals = buildJamboreeVisuals(this.game.island, jamboree, (sound, position, intensity) =>
+        this.audio?.queueCue({ sound, position, intensity, size: 1 }));
+      this.scene.add(this.jamboreeVisuals.group);
+    }
+    // The Jamboree keeps the rules' own clock, so a round looks exactly as it plays.
+    this.jamboreeVisuals?.update({ time: this.game.physics.time, phase: dayPhase, view: this.camera.position, player: playerPosition,
+      heading: goat.locomotion.heading, size: goat.size, active: festivalActive,
+      companions: !match && this.game.ambientLifeEnabled, reducedMotion: this.reducedMotion });
     const snowfall = this.currentSettings.snowfall === 'off' ? 0 : this.currentSettings.snowfall === 'gentle' ? .3 : 1;
     this.atmosphere.update(weather, this.camera.position, playerPosition, this.currentSettings.graphics === 'low', snowfall);
     if ('isSoftwareRenderer' in this.renderer) {
@@ -1474,6 +1490,7 @@ export class GameView {
     this.traffic.fitDistance(this.camera.position, this.currentSettings.graphics, nearBoost);
     this.festivalVisuals?.updateCulling(this.camera.position, nearBoost, this.camera);
     this.wonderVisuals?.updateCulling(this.camera.position, nearBoost);
+    this.jamboreeVisuals?.updateCulling(this.camera.position, nearBoost);
     this.instancedProps.update(this.camera, range * detailScale);
     this.shadowTimer += sceneDt;
     if (this.shadowTimer >= .1 && this.renderer.shadowMap.enabled) {
@@ -1498,6 +1515,7 @@ export class GameView {
         this.traffic.fitDistance(this.camera.position, this.currentSettings.graphics, boost);
         this.festivalVisuals?.updateCulling(this.camera.position, boost, this.camera);
         this.wonderVisuals?.updateCulling(this.camera.position, boost);
+        this.jamboreeVisuals?.updateCulling(this.camera.position, boost);
         if (sun) {
           this.refreshShadowCasters();
           this.renderer.shadowMap.needsUpdate = true;
@@ -1556,6 +1574,8 @@ export class GameView {
     this.stopWonders();
     this.snowParcels?.dispose();
     this.wonderVisuals?.dispose();
+    this.stopJamboree();
+    this.jamboreeVisuals?.dispose();
     this.atmosphere.dispose();
     this.toyEffects.dispose();
     this.vehicles.dispose();

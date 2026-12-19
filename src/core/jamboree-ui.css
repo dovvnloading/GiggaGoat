@@ -1,0 +1,39 @@
+.wl-header.jam-header { height:116px }
+.jam-emblem { position:absolute; right:30%; bottom:-9px }
+.jam-emblem .winter-icon { width:122px; height:122px; filter:drop-shadow(0 4px 6px #20123188) }
+.jam-tabs { display:flex; justify-content:center; gap:9px; margin:15px 18px 0 }
+.jam-tabs button { background:#30204bcc; color:#fceccd; border-radius:15px; padding:9px 26px; font-size:17px }
+.jam-tabs button[aria-pressed=true] { background:#ffe297; color:#411e43; box-shadow:0 3px #8f5164 }
+.wl-quest-list.jam-games { grid-template-columns:repeat(5,1fr); margin-top:13px; margin-bottom:12px }
+.jam-games .wl-quest { font-size:16px!important; padding:9px 5px 25px }
+.jam-games .winter-icon { width:86px; height:86px }
+.jam-games .wl-quest[data-locked=true] .winter-icon { filter:grayscale(.8) opacity(.72) }
+.wl-quest b.jam-gold { background:#b3741a; color:#fff3b0 }
+.wl-story.jam-story { padding:17px 25px }
+.jam-story .wl-hint { font-size:15px }
+.wl-prize.jam-best { flex-direction:column; gap:1px; font-weight:700; text-align:center }
+.jam-best small { font-weight:600; font-size:13px; color:#8a5a3c }
+.jam-sweets { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:0 22px }
+.jam-sweet { display:grid; justify-items:center; gap:4px; padding:14px 16px 32px; background:var(--gg-sprite) center/100% 100% no-repeat; border-radius:18px; text-align:center }
+.jam-sweet .winter-icon { width:98px; height:98px; filter:drop-shadow(0 5px 2px #331c4566) }
+.jam-sweet b { font-size:19px }
+.jam-sweet strong { font:700 31px/1 Georgia,serif; color:#ffdf94 }
+.jam-sweet strong small { font-size:16px; color:#fff4d6 }
+.jam-sweet > small { font-size:13px; min-height:35px; text-wrap:balance }
+.jam-sweet[data-complete=true] strong { color:#8dffd9 }
+.jam-meter { width:78%; height:11px; border-radius:6px; background:#22153fd0; overflow:hidden; box-shadow:inset 0 0 0 1px #c9a0ff66 }
+.jam-meter i { display:block; height:100%; border-radius:6px; background:linear-gradient(90deg,#ffb347,#ffe27d) }
+.jam-note { text-align:center; margin:13px 0 0; color:#b4f2ec; font-size:14px }
+.wl-pals.jam-critters { grid-template-columns:repeat(6,minmax(0,1fr)) }
+.jam-critters .winter-icon { width:90px; height:90px; filter:drop-shadow(0 4px 3px #18082d66) }
+.jam-critters b { font-size:17px }
+.jam-critters small { text-wrap:balance; padding:0 4px }
+.jam-critters .jam-unmet { color:#d9c9ee }
+.jam-critters button:not(:disabled):hover .winter-icon { transform:scale(1.06) rotate(-4deg) }
+.wl-footer .jam-link,.wl-footer .jam-cane-link { display:flex; align-items:center; gap:7px; background:#8a3d1f; box-shadow:inset 0 0 0 2px #f9ca67 }
+.jam-link .winter-icon { width:42px; height:42px; margin:-11px 0; filter:drop-shadow(0 2px 2px #201032) }
+.wl-welcome .winter-icon { position:absolute; width:132px; height:132px; left:-12px; filter:drop-shadow(0 5px 5px #13052488) }
+@media (prefers-reduced-motion:no-preference) {
+  .wl-welcome .winter-icon { animation:wl-arrive .62s ease-out }
+  .jam-games .wl-quest[aria-pressed=true] .winter-icon,.jam-critters button[aria-pressed=true] .winter-icon { animation:wl-pop .35s ease-out }
+}
