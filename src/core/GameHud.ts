@@ -851,7 +851,7 @@ export class GameHud {
       }
     }
     this.updateHayMap(match ? hayHeistGuidance(match, position, 'player') : hayHaul, point);
-    const festivalTarget = !costumeTarget && game.winterlightAvailable ? game.wonders?.guide ?? game.winterlight?.destination(position) : undefined;
+    const festivalTarget = !costumeTarget && game.winterlightAvailable ? game.jamboree?.guide ?? game.wonders?.guide ?? game.winterlight?.destination(position) : undefined;
     if (festivalTarget && this.mapObjectives) {
       if (!this.festivalMapMarker) {
         this.festivalMapMarker = document.createElementNS('http://www.w3.org/2000/svg', 'g');
