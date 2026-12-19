@@ -5,8 +5,8 @@ import { FOAM_MAX_BLOBS, FOAM_MAX_PUFFS, FOAM_MAX_RIDERS } from './FoamCannon';
 
 const PALETTE: Record<ToyId, number> = {gas:0x9edb42,glob:0x79f735,brew:0xf448a2,sock:0xbe82ff,pogo:0x88cb41,duck:0xffba27,foam:0xff9be0};
 /** Candy tints that stripe the white foam like a squirt of rainbow toothpaste. */
-const FOAM_TINTS = [0xff8fd8, 0x7deaff, 0xfff07a, 0x9dffa0].map(hex => new THREE.Color(hex));
-const FOAM_WHITE = new THREE.Color(0xfffdf4);
+const FOAM_TINTS = [0xff5fc0, 0x38d6f5, 0xffd83a, 0x5fe870].map(hex => new THREE.Color(hex));
+const FOAM_WHITE = new THREE.Color(0xf4f0e6);
 /** Each blob is a core with a ring of lobes and a few small bubbles on top: [x, y, z, size]. */
 const FOAM_LOBES: readonly (readonly [number, number, number, number])[] = [
   [0,0,0,1], [.62,-.12,.18,.62], [-.5,-.08,.42,.66], [-.2,-.1,-.64,.6], [.4,.05,-.5,.55],
@@ -91,7 +91,7 @@ export class ToyEffects {
     }
     this.duck.visible=this.glob.visible=false;
     // All foam is one instanced draw: blobs, flying dollops and the hats on foamed props.
-    this.foam = new THREE.InstancedMesh(this.ball, new THREE.MeshToonMaterial({ color: 0xffffff, emissive: 0x2a2030 }), FOAM_INSTANCES);
+    this.foam = new THREE.InstancedMesh(this.ball, new THREE.MeshToonMaterial({ color: 0xffffff, emissive: 0x15121c }), FOAM_INSTANCES);
     this.foam.name = 'Foam-zooka foam';
     this.foam.frustumCulled = false;
     this.foam.count = 0;
@@ -137,8 +137,8 @@ export class ToyEffects {
     this.zooka.visible=foam.spray>0;
     if(this.zooka.visible) {
       const sn=Math.sin(heading), cs=Math.cos(heading), kick=Math.sin(now*38)*.035;
-      this.zooka.position.set(p.x+(.62*sn+.42*cs)*size,p.y+(.42+kick)*size,p.z+(-.62*cs+.42*sn)*size);
-      this.zooka.scale.setScalar(size*1.15*(1+kick));
+      this.zooka.position.set(p.x+(.95*sn+.7*cs)*size,p.y+(.62+kick)*size,p.z+(-.95*cs+.7*sn)*size);
+      this.zooka.scale.setScalar(size*1.55*(1+kick));
       this.zooka.rotation.set(Math.asin(Math.max(-1,Math.min(1,foam.aim.y))),-heading,Math.sin(now*19)*.06,'YXZ');
     }
     for(const splat of foam.drainSplats()) {
@@ -156,10 +156,11 @@ export class ToyEffects {
       const squash=now-blob.bouncedAt<.4 ? Math.sin((now-blob.bouncedAt)/.4*Math.PI)*.3 : 0;
       const r=blob.size*pop*dying;
       for(const [i,[x,y,z,s]] of FOAM_LOBES.entries()) {
-        const wobble=1+.07*Math.sin(now*5.2+blob.id*1.9+i*2.1);
+        const wobble=1+.1*Math.sin(now*5.2+blob.id*1.9+i*2.1);
         const spin=blob.id*1.37, cx=x*Math.cos(spin)-z*Math.sin(spin), cz=x*Math.sin(spin)+z*Math.cos(spin);
         this.tint.copy(FOAM_WHITE);
-        if((i+blob.id)%3===0) this.tint.lerp(tint,.85); else if(i%2) this.tint.lerp(FOAM_TINTS[(blob.hue+i) % FOAM_TINTS.length]!,.3);
+        // A white core, a rainbow ring of lobes and white bubbles on top.
+        if(i===0) this.tint.lerp(tint,.12); else if(i<7) this.tint.lerp(FOAM_TINTS[(blob.hue+i) % FOAM_TINTS.length]!,i%2?.9:.55);
         n=this.lumpAt(n,blob.position.x+cx*r*(1+squash*.5),blob.position.y+(y*(1-squash)-.08*squash)*r,blob.position.z+cz*r*(1+squash*.5),
           r*s*wobble*(1+squash*.4),r*s*(2-wobble)*(1-squash*.7),this.tint);
       }

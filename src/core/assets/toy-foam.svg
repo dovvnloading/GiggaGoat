@@ -16,16 +16,8 @@
       <stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#fff6e6"/><stop offset="1" stop-color="#e6d3e8"/>
     </radialGradient>
   </defs>
+  <g transform="translate(4 26) scale(.86)">
   <g stroke="#3b1d2a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
-    <!-- foam burst -->
-    <g transform="translate(182 70)">
-      <circle cx="26" cy="-26" r="27" fill="#7deaff"/>
-      <circle cx="-14" cy="-36" r="22" fill="#fff07a"/>
-      <circle cx="40" cy="14" r="21" fill="#ff8fd8"/>
-      <circle cx="4" cy="-4" r="31" fill="url(#foam)"/>
-      <circle cx="-30" cy="-6" r="17" fill="#9dffa0"/>
-      <circle cx="14" cy="30" r="15" fill="url(#foam)"/>
-    </g>
     <g transform="rotate(-28 118 150)">
       <!-- grip -->
       <path d="M98 172 l-16 54 q-3 13 10 14 l20 1 q11 0 13 -11 l9 -52z" fill="url(#grip)"/>
@@ -46,15 +38,25 @@
       <!-- rhino horn sight -->
       <path d="M150 119 q4 -34 28 -46 q-2 28 4 46z" fill="#fff3d6"/>
     </g>
+    <!-- foam burst -->
+    <g transform="translate(226 84)">
+      <circle cx="26" cy="-26" r="27" fill="#7deaff"/>
+      <circle cx="-14" cy="-36" r="22" fill="#fff07a"/>
+      <circle cx="40" cy="14" r="21" fill="#ff8fd8"/>
+      <circle cx="4" cy="-4" r="31" fill="url(#foam)"/>
+      <circle cx="-30" cy="-6" r="17" fill="#9dffa0"/>
+      <circle cx="14" cy="30" r="15" fill="url(#foam)"/>
+    </g>
     <!-- loose bubbles -->
-    <circle cx="232" cy="134" r="10" fill="#fffdf4" stroke-width="5"/>
-    <circle cx="128" cy="26" r="8" fill="#7deaff" stroke-width="5"/>
-    <circle cx="240" cy="20" r="6" fill="#fff07a" stroke-width="4"/>
+    <circle cx="150" cy="30" r="10" fill="#fffdf4" stroke-width="5"/>
+    <circle cx="268" cy="160" r="8" fill="#7deaff" stroke-width="5"/>
+    <circle cx="176" cy="8" r="6" fill="#fff07a" stroke-width="4"/>
   </g>
   <!-- highlights -->
   <g fill="#ffffff" opacity=".85">
     <ellipse cx="86" cy="80" rx="12" ry="7" transform="rotate(-50 86 80)"/>
-    <ellipse cx="176" cy="52" rx="9" ry="5" transform="rotate(-30 176 52)"/>
+    <ellipse cx="218" cy="66" rx="10" ry="5" transform="rotate(-30 218 66)"/>
     <rect x="60" y="150" width="62" height="7" rx="3.5" transform="rotate(-28 118 150)" opacity=".7"/>
+  </g>
   </g>
 </svg>
