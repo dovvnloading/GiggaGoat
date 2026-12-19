@@ -139,6 +139,10 @@ export class RomanRig {
     this.shot = {name,duration,time:0};
   }
 
+  /** Raise the right arm to carry a held toy, the same reach used for the tether. */
+  brace = false;
+  wrist(out:T.Vector3):T.Vector3 { return this.bones.get('WristR')!.getWorldPosition(out); }
+
   sole(index:number,out:T.Vector3):boolean {
     const ankle = this.bones.get(index ? 'AnkleR' : 'AnkleL')!;
     out.set(0,-.115,-.078).applyMatrix4(ankle.matrixWorld);
@@ -202,7 +206,7 @@ export class RomanRig {
     this.mixer.update(dt);
     const tether = g.interactions.tongueAnchorPoint;
     const arm = this.bones.get('ArmR')!;
-    if(tether) arm.quaternion.slerp(this.reach,.88);
+    if(tether || this.brace) arm.quaternion.slerp(this.reach,.88);
     model.updateMatrixWorld(true);
     if(!special && ground && ground.normal.y>.55){
       // Ground the lower contact of the animated shoes, including heel strike.

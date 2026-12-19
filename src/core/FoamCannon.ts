@@ -65,8 +65,12 @@ export class FoamCannon {
         // A fixed wiggle makes the stream wave like a hose without any randomness in the simulation.
         const sway = Math.sin(this.shots * 2.4) * .07, lift = .17 + Math.cos(this.shots * 1.7) * .04;
         const dir = V(facing.x * flat - facing.z * sway, -Math.sin(pitch) + lift, facing.z * flat + facing.x * sway);
-        const n = length(dir) || 1, head = goat.head.translation(), drift = goat.torso.linvel();
+        const n = length(dir) || 1, drift = goat.torso.linvel();
         this.aim = V(dir.x / n, dir.y / n, dir.z / n);
+        // The goat fires from beside its head. Roman carries the cannon at arm's length, higher up.
+        const torso = goat.torso.translation(), roman = g.form === 'roman';
+        const head = roman ? V(torso.x + this.aim.x * .55 * goat.size, torso.y + .5 * goat.size, torso.z + this.aim.z * .55 * goat.size)
+          : goat.head.translation();
         if (this.puffs.length >= FOAM_MAX_PUFFS) this.puffs.shift();
         this.puffs.push({
           position: V(head.x + this.aim.x * .45 * goat.size, head.y + .1 * goat.size, head.z + this.aim.z * .45 * goat.size),

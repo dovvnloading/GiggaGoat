@@ -318,6 +318,7 @@ export class GameView {
     this.postmaster = new PostmasterVisual(game.postmaster, prepareModel);
     this.scene.add(this.postmaster.root);
     this.toyEffects = new ToyEffects(game.toys);
+    this.toyEffects.hand = (active, out) => this.characters.player.holdToy(active, out);
     this.toyEffects.riderPosition = handle => {
       const body = game.physics.raw.getRigidBody(handle);
       return body?.isValid() ? game.physics.getInterpolatedTransform(body).translation : undefined;

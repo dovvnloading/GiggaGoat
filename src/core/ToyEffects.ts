@@ -30,6 +30,10 @@ export class ToyEffects {
   private readonly foamBall = new THREE.SphereGeometry(1, 20, 14);
   /** Where a foamed prop is drawn this frame; supplied by the view, which owns interpolation. */
   riderPosition?: (handle: number) => Vec3 | undefined;
+  /** Roman's right hand while he carries the cannon; false when the goat is the one playing. */
+  hand?: (active: boolean, out: THREE.Vector3) => boolean;
+  private readonly grip = new THREE.Vector3();
+  private readonly gripOffset = new THREE.Vector3();
   private pickleAge = 10;
   private sipAge = 10;
   private readonly motes: { mesh: THREE.Mesh; velocity: THREE.Vector3; age: number; radius: number }[] = [];
@@ -138,7 +142,14 @@ export class ToyEffects {
   private updateFoam(now:number, p:Vec3, size:number, heading:number):void {
     const foam=this.toys.foam;
     this.zooka.visible=foam.spray>0;
-    if(this.zooka.visible) {
+    const held=this.hand?.(foam.spray>0,this.grip) ?? false;
+    if(held) {
+      // Roman grips the handle: the cannon hangs from his raised right hand and points where he aims.
+      const kick=Math.sin(now*38)*.03, scale=size*1.3;
+      this.zooka.scale.setScalar(scale*(1+kick));
+      this.zooka.rotation.set(Math.asin(Math.max(-1,Math.min(1,foam.aim.y))),-heading,Math.sin(now*19)*.05,'YXZ');
+      this.zooka.position.copy(this.grip).sub(this.gripOffset.set(0,-.42,.22).multiplyScalar(scale).applyEuler(this.zooka.rotation));
+    } else if(this.zooka.visible) {
       const sn=Math.sin(heading), cs=Math.cos(heading), kick=Math.sin(now*38)*.035;
       // Shoulder-mounted and toed out a little, so the barrel shows from the chase camera.
       this.zooka.position.set(p.x+(.7*sn+.85*cs)*size,p.y+(.95+kick)*size,p.z+(-.7*cs+.85*sn)*size);
