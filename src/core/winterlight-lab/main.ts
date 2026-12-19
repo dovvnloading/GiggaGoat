@@ -220,7 +220,11 @@ async function start(): Promise<void> {
   const stageJamboree = (): void => {
     const what = jamInput.value, feet = game.goat.torso.translation(), time = game.physics.time;
     if (what === 'cane' || what === 'critters') for (const parcel of PARCELS) game.winterlight.event.openParcel(parcel.id);
-    if (what === 'critters') for (const critter of CRITTER_ORDER) game.jamboree.ledger.adopt(critter);
+    if (what === 'critters') {
+      for (const critter of CRITTER_ORDER) game.jamboree.ledger.adopt(critter);
+      // As in play, a critter at the goat's side sends the Snow Pal home.
+      game.winterlight.event.equipPal(undefined);
+    }
     else if (what) game.jamboree.stage(what as 'cane' | 'shower' | 'conga', feet, { x: 0, z: 1 }, time);
     updateUrl(); refreshJournal(); internals.nextPausedRender = 0;
   };
