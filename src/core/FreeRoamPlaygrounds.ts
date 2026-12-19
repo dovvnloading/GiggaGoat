@@ -28,6 +28,11 @@ export interface PlaygroundTarget {
 
 export const CHAIN_TARGETS = 6;
 const CHAIN_SECONDS = 7;
+const SODA_THRESHOLD = 7;
+/** Seconds between the last target moving and the barrel's finale. */
+const FIZZ_DELAY = .6;
+/** A finished chain trial can be retried from anywhere along its row (site scale units). */
+const CHAIN_RETRY_RANGE = 20;
 const STUNT_SECONDS = 20;
 const groundDistance = (a: Vec3, b: Vec3) => Math.hypot(a.x-b.x,a.z-b.z);
 
@@ -93,7 +98,7 @@ export function placePlaygrounds(island: IslandData, excluded: readonly {x:numbe
 }
 
 type ChainRun = { kind:'chain'; site:PlaygroundSite; armedAt:number; started?:number; teleport:number;
-  affected:Set<number>; popped:boolean; result?:string };
+  affected:Set<number>; popped:boolean; fizzAt?:number; waiting?:boolean; result?:string };
 type StuntRun = { kind:'stunt'; site:PlaygroundSite; armedAt:number; started?:number; teleport:number;
   toy?:StuntToy; previous?:Vec3; gate:number; result?:string };
 type Run = ChainRun | StuntRun;
@@ -107,8 +112,9 @@ export class FreeRoamPlaygrounds {
   private readonly debris = new Set<number>();
   private run?: Run;
   private readonly off: (()=>void)[] = [];
-  private note = '';
-  private noteUntil = 0;
+  /** Soda and breakable registrations wait for the headbutt, so nothing reacts to a stray bump. */
+  private readonly arming: ((struck:number)=>void)[] = [];
+  private soda?: RigidBody;
 
   constructor(private readonly game: Game, saved?: PlaygroundBests) {
     this.best = readPlaygroundBests(saved);
@@ -138,20 +144,18 @@ export class FreeRoamPlaygrounds {
     return this.sites.find(s=>groundDistance(s.position,feet)<=3*s.scale && Math.abs(s.position.y-feet.y)<=2*s.scale);
   }
 
-  /** An accepted bleat at a station starts/restarts a trial instead of shoving the props. */
+  /** An accepted bleat at a station starts/restarts a trial instead of shoving the props.
+   * A finished chain trial also restarts from beside its row, without a walk back to the sign. */
   interact(feet: Vec3): boolean {
-    const site = this.near(feet);
+    const done = this.run?.kind==='chain' && this.run.result && this.game.ambientLifeEnabled &&
+      groundDistance(feet,this.run.site.position)<=CHAIN_RETRY_RANGE*this.run.site.scale ? this.run.site : undefined;
+    const site = this.near(feet) ?? done;
     if (!site) return false;
     this.clear();
-    this.note = '';
     if (site.id==='chain') {
-      if (!this.spawnTargets(site)) {
-        this.note='Clear the trial area and bleat to retry';
-        this.noteUntil=this.game.physics.time+4;
-        return true;
-      }
+      // A goat still standing in the row does not cost the retry: the row returns once it steps clear.
       this.run={kind:'chain',site,armedAt:this.game.physics.time,teleport:this.game.teleportVersion,
-        affected:new Set(),popped:false};
+        affected:new Set(),popped:false,waiting:!this.spawnTargets(site)};
     } else this.run={kind:'stunt',site,armedAt:this.game.physics.time,teleport:this.game.teleportVersion,gate:0};
     return true;
   }
@@ -170,8 +174,10 @@ export class FreeRoamPlaygrounds {
       if (occupied) return false;
     }
     for (const [i,{p,size,barrel}] of plans.entries()) {
+      // The row is held still until the headbutt, so walking up to it cannot spoil the attempt.
       const body=g.physics.raw.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
-        .setTranslation(p.x,p.y,p.z).setCcdEnabled(true).setLinearDamping(.25).setAngularDamping(.35));
+        .setTranslation(p.x,p.y,p.z).setCcdEnabled(true).setLinearDamping(.25).setAngularDamping(.35)
+        .lockTranslations().lockRotations());
       const collider=barrel?RAPIER.ColliderDesc.cylinder(size.y/2,size.x/2):
         RAPIER.ColliderDesc.cuboid(size.x/2,size.y/2,size.z/2);
       g.physics.raw.createCollider(collider.setMass(barrel?8:6).setFriction(.75)
@@ -180,9 +186,16 @@ export class FreeRoamPlaygrounds {
       const id=barrel?'playground-soda-0':'playground-crate-'+i;
       const unregister=[g.chains.registerDomino(body,{neighbourRadius:1.85*k,minKnockSpeed:1.05,
         neighbourKickSpeed:2.4,toppleAngle:.45})];
-      if (barrel) unregister.push(g.chains.registerSoda(body,{impactThreshold:7,radius:2.8*k,shoveImpulse:20}));
-      // Keep the starter crates intact so a powerful headbutt can still start a domino chain.
-      if (i===CHAIN_TARGETS-2) unregister.push(g.breakables.register(body,{impulseThreshold:18,damageThreshold:35,chunks:4,burstImpulse:7}));
+      if (barrel) {
+        this.soda=body;
+        this.arming.push(()=>unregister.push(
+          g.chains.registerSoda(body,{impactThreshold:SODA_THRESHOLD,radius:2.8*k,shoveImpulse:20})));
+      }
+      // Whichever crate takes the headbutt stays intact, so it can still pass the knock along.
+      if (i===CHAIN_TARGETS-2) this.arming.push(struck=>{
+        if (struck!==body.handle) unregister.push(
+          g.breakables.register(body,{impulseThreshold:18,damageThreshold:35,chunks:4,burstImpulse:7}));
+      });
       g.physics.registerBody(body,{kind:'prop',owner:id,data:'playground-target'});
       g.budget.admit(body,{cleanupWhenSleeping:false});
       g.water.track(body);
@@ -193,20 +206,35 @@ export class FreeRoamPlaygrounds {
     return true;
   }
 
-  noteHeadbutt(handle?: number): void {
+  /** The first headbutt that lands on a target releases the row. A miss costs nothing.
+   * `push` is the headbutt's impulse; the held crate absorbed the real one, so it is replayed here. */
+  noteHeadbutt(handle?: number, push?: Vec3): void {
     const run=this.run;
     if (!run || run.kind!=='chain' || run.result) return;
-    if (run.started!==undefined) {run.result='Extra headbutt · retry';return;}
-    if (handle===undefined || !this.targets.has(handle)) return;
+    const struck=handle===undefined?undefined:this.targets.get(handle);
+    if (!struck) return;
+    if (run.started!==undefined) {run.result='Extra headbutt · bleat to retry';return;}
     run.started=this.game.physics.time;
+    for (const arm of this.arming.splice(0)) arm(struck.body.handle);
+    for (const {body} of this.targets.values()) {
+      body.lockTranslations(false,true);body.lockRotations(false,true);
+    }
+    // Even a light tap sets the row going; a full charge throws the crate harder.
+    const along=push?Math.hypot(push.x,push.z):0, mass=struck.body.mass();
+    const dir=push && along>1e-6?{x:push.x/along,z:push.z/along}:run.site.direction;
+    const impulse=Math.min(mass*8,Math.max(mass*2.6,along));
+    const at=struck.body.translation();
+    struck.body.applyImpulseAtPoint({x:dir.x*impulse,y:0,z:dir.z*impulse},
+      {x:at.x,y:at.y+struck.size.y*.3,z:at.z},true);
   }
+  /** Bleats, toys and the tongue only void an attempt while the reaction is being scored. */
   noteInterference(): void {
-    if (this.run?.kind==='chain' && !this.run.result) this.run.result='One headbutt only · retry';
+    const run=this.run;
+    if (run?.kind==='chain' && run.started!==undefined && !run.result) run.result='One headbutt only · bleat to retry';
   }
   private chainEvent(handle:number,popped:boolean):void {
     const run=this.run;
-    if (!run || run.kind!=='chain' || run.result) return;
-    if (run.started===undefined) {run.result='Targets moved early · retry';return;}
+    if (!run || run.kind!=='chain' || run.result || run.started===undefined) return;
     run.affected.add(handle);
     if (popped) run.popped=true;
   }
@@ -233,14 +261,21 @@ export class FreeRoamPlaygrounds {
     if (run.result) return;
     if (run.started===undefined) {
       if (now-run.armedAt>45) this.clear();
+      else if (run.kind==='chain' && run.waiting && this.spawnTargets(run.site)) {run.waiting=false;run.armedAt=now;}
       return;
     }
     const elapsed=now-run.started;
     if (run.kind==='chain') {
+      // Once the whole row is moving, the barrel always fizzes over as the finale.
+      if (run.affected.size===CHAIN_TARGETS && !run.popped) {
+        run.fizzAt??=now+FIZZ_DELAY;
+        if (now>=run.fizzAt && this.soda?.isValid()) g.chains.shakeSoda(this.soda,SODA_THRESHOLD);
+      }
       if (elapsed>=CHAIN_SECONDS || (run.affected.size===CHAIN_TARGETS && run.popped)) {
         const score=run.affected.size;
         if (score>(this.best.chain??0)) this.best.chain=score;
-        run.result=score+'/'+CHAIN_TARGETS+' targets'+(run.popped?' · soda pop!':'');
+        run.result=score===CHAIN_TARGETS && run.popped?'Chain complete · '+score+'/'+CHAIN_TARGETS+' · soda pop!':
+          score+'/'+CHAIN_TARGETS+' targets'+(run.popped?' · soda pop!':'');
       }
       return;
     }
@@ -285,12 +320,11 @@ export class FreeRoamPlaygrounds {
       'POGO '+(this.best.pogo?seconds(this.best.pogo):'—')+' · BREW '+(this.best.brew?seconds(this.best.brew):'—');
     let task=site.id==='chain'?'One headbutt. Set the row in motion.':'Fly through three rings and land.';
     let detail=record+' · E / X TO START';
-    if (!run && this.note && now<this.noteUntil) task=this.note;
     if (run) {
-      if (run.result) {task=run.result;detail=record+' · BLEAT AT SIGN TO RETRY';}
+      if (run.result) {task=run.result;detail=record+(run.kind==='chain'?' · E / X TO RETRY':' · BLEAT AT SIGN TO RETRY');}
       else if (run.kind==='chain') {
-        task=run.started===undefined?'Headbutt a crate once':run.affected.size+'/'+CHAIN_TARGETS+' targets in motion';
-        detail=run.started===undefined?'WATCH THE REACTION · '+record:
+        task=run.waiting?'Step back · the row is resetting':run.started===undefined?'Headbutt any crate in the row':run.affected.size+'/'+CHAIN_TARGETS+' targets in motion';
+        detail=run.waiting?record:run.started===undefined?'HOLD, THEN RELEASE HEADBUTT · '+record:
           Math.max(0,CHAIN_SECONDS-(now-run.started)).toFixed(1)+'s · '+record;
       } else {
         task=run.started===undefined?'Use Pogo Pickle or Toe Jam Brew at the sign':
@@ -314,6 +348,7 @@ export class FreeRoamPlaygrounds {
       if (body.isValid()) g.physics.removeBody(body);
     }
     this.targets.clear();
+    this.arming.length=0;this.soda=undefined;
     for (const handle of this.debris) {
       const body=g.physics.raw.getRigidBody(handle);
       if (body?.isValid()) {g.budget.release(body);g.physics.removeBody(body);}

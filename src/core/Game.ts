@@ -1440,7 +1440,8 @@ export class Game {
         this.party.noteHeadbutt(g.id, facing, struckGoatId ?? null);
       }
       if (player) {
-        this.playgrounds?.noteHeadbutt(struck?.handle);
+        this.playgrounds?.noteHeadbutt(struck?.handle,
+          mul(facing, g.mass * (1.1 + 1.9 * charge) * (rush ? 1.45 : 1)));
         this.gigs.noteAbility({ type: 'headbutt', targetId: target?.owner });
       }
       if (this.materialAudioListeners.size && !g.isRagdoll) {
