@@ -27,6 +27,7 @@ export class ToyEffects {
   private readonly coil = new THREE.TorusGeometry(.19,.035,6,16);
   private readonly cone = new THREE.CylinderGeometry(1,.55,1,16);
   private readonly spike = new THREE.ConeGeometry(1,1,10);
+  private readonly foamBall = new THREE.SphereGeometry(1, 20, 14);
   /** Where a foamed prop is drawn this frame; supplied by the view, which owns interpolation. */
   riderPosition?: (handle: number) => Vec3 | undefined;
   private pickleAge = 10;
@@ -91,7 +92,9 @@ export class ToyEffects {
     }
     this.duck.visible=this.glob.visible=false;
     // All foam is one instanced draw: blobs, flying dollops and the hats on foamed props.
-    this.foam = new THREE.InstancedMesh(this.ball, new THREE.MeshToonMaterial({ color: 0xffffff, emissive: 0x15121c }), FOAM_INSTANCES);
+    // Glossy and smoothly shaded, so each lobe reads as a round wet bubble rather than a flat disc.
+    this.foam = new THREE.InstancedMesh(this.foamBall,
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .3, metalness: 0, emissive: 0x241a2c }), FOAM_INSTANCES);
     this.foam.name = 'Foam-zooka foam';
     this.foam.frustumCulled = false;
     this.foam.count = 0;
@@ -122,7 +125,7 @@ export class ToyEffects {
     const grip = new THREE.Mesh(this.cylinder, this.material(0x6b3fa0));
     grip.position.set(0, -.27, .2); grip.scale.set(.075, .34, .075); grip.rotation.x = .3;
     this.zooka.add(grip);
-    bulb(this.zooka, 0xff5fc0, 0, 0, .46, .2, .2, .1);
+    bulb(this.zooka, 0x0f8f9c, 0, 0, .44, .19, .19, .08);
     this.zooka.visible = false;
     this.root.add(this.zooka);
   }
@@ -137,9 +140,10 @@ export class ToyEffects {
     this.zooka.visible=foam.spray>0;
     if(this.zooka.visible) {
       const sn=Math.sin(heading), cs=Math.cos(heading), kick=Math.sin(now*38)*.035;
-      this.zooka.position.set(p.x+(.95*sn+.7*cs)*size,p.y+(.62+kick)*size,p.z+(-.95*cs+.7*sn)*size);
-      this.zooka.scale.setScalar(size*1.55*(1+kick));
-      this.zooka.rotation.set(Math.asin(Math.max(-1,Math.min(1,foam.aim.y))),-heading,Math.sin(now*19)*.06,'YXZ');
+      // Shoulder-mounted and toed out a little, so the barrel shows from the chase camera.
+      this.zooka.position.set(p.x+(.7*sn+.85*cs)*size,p.y+(.95+kick)*size,p.z+(-.7*cs+.85*sn)*size);
+      this.zooka.scale.setScalar(size*1.6*(1+kick));
+      this.zooka.rotation.set(Math.asin(Math.max(-1,Math.min(1,foam.aim.y))),-heading-.32,Math.sin(now*19)*.06,'YXZ');
     }
     for(const splat of foam.drainSplats()) {
       for(let i=0;i<5;i++) {
@@ -256,7 +260,7 @@ export class ToyEffects {
   }
   dispose():void {
     this.toys.listeners.delete(this.pulse);
-    this.root.removeFromParent();this.ball.dispose(); this.cylinder.dispose(); this.coil.dispose(); this.cone.dispose(); this.spike.dispose();
+    this.root.removeFromParent();this.ball.dispose(); this.cylinder.dispose(); this.coil.dispose(); this.cone.dispose(); this.spike.dispose(); this.foamBall.dispose();
     this.foam.dispose(); (this.foam.material as THREE.Material).dispose();
     for(const m of this.materials.values()) m.dispose();
   }

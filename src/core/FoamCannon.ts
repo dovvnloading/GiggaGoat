@@ -23,8 +23,8 @@ const SPRAY_SECONDS = 1.6;
 const PUFF_INTERVAL = .08;
 const PUFF_SPEED = 15;
 const PUFF_GRAVITY = 13;
-const START_RADIUS = .62;
-const FULL_RADIUS = 1.15;
+const START_RADIUS = .5;
+const FULL_RADIUS = .95;
 const RIDER_SECONDS = 2.6;
 
 const length = (v: Vec3) => Math.hypot(v.x, v.y, v.z);

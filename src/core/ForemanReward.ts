@@ -10,7 +10,7 @@ export const FOREMAN_LINES = [
   { until: 7.8, task: 'Found this on a cargo ship. Way too silly.', detail: 'HE HANDS YOU SOMETHING HUGE' },
   { until: 12.5, task: 'The Rhino-Burp Foam-zooka. Go nuts, kid!', detail: 'NEW TOY EQUIPPED · SPRAY SOME FOAM' },
 ] as const;
-const REACH = 4.6;
+const REACH = 5.5;
 const NOTICE = 48;
 
 /** Crane Yard thank-you: finish the Chain Reaction 6/6 and the port foreman gives the goat the foam toy.
@@ -47,7 +47,7 @@ export class ForemanReward {
     const g = this.game, now = g.physics.time;
     if (!this.pending) { this.pendingSince = undefined; return; }
     this.pendingSince ??= now;
-    if (g.goat.isRagdoll || this.distance(feet) > REACH * g.island.size / 600 ||
+    if (this.distance(feet) > REACH * g.island.size / 600 ||
       Math.abs(this.position!.y - feet.y) > 3 * g.island.size / 600) return;
     this.spokeAt = now;
     g.toys.unlock('foam');
