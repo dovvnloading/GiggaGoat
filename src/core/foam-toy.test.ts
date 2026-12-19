@@ -52,11 +52,13 @@ describe('the port foreman and the Rhino-Burp Foam-zooka', () => {
       expect(game.toys.selected.id).toBe('foam');
       game.teleport(site.position, -yaw);
       for (let i = 0; i < 60; i++) game.step({ cameraYaw: yaw });
-      const bodies = game.bodyCount;
+      // Breakage debris elsewhere on the island comes and goes on its own clock, so it is not counted.
+      const lasting = () => game.bodyCount - game.breakables.debrisCount;
+      const bodies = lasting();
       game.step({ cameraYaw: yaw, cameraPitch: .5, useToy: true });
       for (let i = 0; i < 150; i++) game.step({ cameraYaw: yaw, cameraPitch: .5 });
       expect(foam.blobs.length).toBeGreaterThan(2);
-      expect(game.bodyCount).toBe(bodies + foam.blobs.length);
+      expect(lasting()).toBe(bodies + foam.blobs.length);
 
       const ground = game.goat.torso.translation().y;
       let top = ground;
@@ -74,7 +76,7 @@ describe('the port foreman and the Rhino-Burp Foam-zooka', () => {
       expect(foam.blobs.length).toBeLessThanOrEqual(FOAM_MAX_BLOBS);
       for (let i = 0; i < 60 * 26; i++) game.step({ cameraYaw: yaw });
       expect(foam.blobs.length).toBe(0);
-      expect(game.bodyCount).toBe(bodies);
+      expect(lasting()).toBe(bodies);
     } finally { game.dispose(); }
   }, 40_000);
 });
