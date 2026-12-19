@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Game, type GameVfxCue, type MaterialAudioContact } from './Game';
 import { RAPIER, type Vec3 } from '../physics';
 import { heightAt } from '../world/island';
+import { pavedRoadOverlap } from '../world/road-scenery';
 
 const feet = (game: Game): Vec3 => {
   const p = game.goat.torso.translation();
@@ -23,11 +24,12 @@ function crowding(game: Game): number {
   return count;
 }
 
-/** The goat came down on open ground above the sea and stays put there. */
+/** The goat came down on open ground above the sea, off the road, and stays put there. */
 function expectSafeLanding(game: Game): void {
   const landed = feet(game);
   expect(landed.y).toBeGreaterThan(game.water.seaLevel);
   expect(Math.abs(landed.y - heightAt(game.island, landed.x, landed.z))).toBeLessThan(1);
+  expect(pavedRoadOverlap(game.island)(landed, .5)).toBe(false);
   steps(game, 150);
   const settled = feet(game);
   expect(flat(settled, landed)).toBeLessThan(.6);

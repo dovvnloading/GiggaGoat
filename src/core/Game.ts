@@ -25,6 +25,7 @@ import { Toybox } from './Toybox';
 import { IslandExploration } from './IslandExploration';
 import { FreeRoamPlaygrounds } from './FreeRoamPlaygrounds';
 import { findSafeSpot } from '../gameplay/safe-spot';
+import { pavedRoadOverlap } from '../world/road-scenery';
 import type { RigidBody, Collider, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
 import {
   PhysicsWorld, GoatRagdoll, RAPIER, V, forward, add, sub, mul, rotate, collisionGroups,
@@ -243,6 +244,7 @@ export class Game {
   /** Times the player has used the respawn ability. */
   unsticks = 0;
   private unstickReadyAt = -Infinity;
+  private pavedRoad?: (point: { x: number; z: number }, radius: number) => boolean;
   private readonly off: Array<() => void> = [];
   private readonly visualCueListeners = new Set<(cue: GoatVisualCue) => void>();
   private readonly vfxCueListeners = new Set<(cue: GameVfxCue) => void>();
@@ -2024,9 +2026,12 @@ export class Game {
     const g = this.goat, scale = this.island.size / 600;
     const feet = (): Vec3 => { const p = g.torso.translation(); return V(p.x, p.y - .92 * g.size, p.z); };
     const from = feet(), facing = forward(g.locomotion.heading);
-    const spot = findSafeSpot(from, {
+    const search = {
       near: 3 * scale + 1.5 * g.size, far: 60 * scale, spacing: 2.5 * scale, facing: Math.atan2(facing.x, facing.z),
-    }, (x, z) => this.standingRoom(x, z));
+    };
+    // Keep out of the traffic lanes when anywhere else is clear; a road still beats the long trip home.
+    const spot = findSafeSpot(from, search, (x, z) => this.standingRoom(x, z, true)) ??
+      findSafeSpot(from, search, (x, z) => this.standingRoom(x, z, false));
     const spawn = this.island.spawns[0]!;
     this.toys.reset();
     // teleport() turns the body to its yaw; the walking heading is that yaw's opposite sign.
@@ -2045,12 +2050,16 @@ export class Game {
 
   /** Open, level ground with elbow room for the goat at a point, or undefined when the
    * sea, water, a slope, a roof or anything solid is in the way. */
-  private standingRoom(x: number, z: number): Vec3 | undefined {
+  private standingRoom(x: number, z: number, offRoad: boolean): Vec3 | undefined {
     const island = this.island, g = this.goat, scale = island.size / 600;
     const reach = 1.3 * g.size + .8 * scale;
     if (Math.max(Math.abs(x), Math.abs(z)) > island.size * .5 - reach - 2 * scale) return undefined;
     const terrain = heightAt(island, x, z);
     if (!(terrain > this.water.seaLevel + .35 * scale)) return undefined;
+    if (offRoad) {
+      try { this.pavedRoad ??= pavedRoadOverlap(island); } catch { this.pavedRoad = () => false; }
+      if (this.pavedRoad({ x, z }, reach)) return undefined;
+    }
     // Level footing: no bank or drop inside the goat's own length.
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       if (Math.abs(heightAt(island, x + dx * reach, z + dz * reach) - terrain) > .35 * reach) return undefined;
