@@ -137,6 +137,8 @@ export class FreeRoamPlaygrounds {
   }
 
   get activeId(): PlaygroundId | undefined { return this.run?.site.id; }
+  /** An attempt is armed or being scored; other prompts should stay out of the way. */
+  get busy(): boolean { return !!this.run && !this.run.result; }
   get gateIndex(): number { return this.run?.kind==='stunt'?this.run.gate:0; }
   owns(handle: number): boolean { return this.targets.has(handle) || this.debris.has(handle); }
   near(feet: Vec3): PlaygroundSite | undefined {
@@ -241,6 +243,8 @@ export class FreeRoamPlaygrounds {
   private noteToy(cue:ToyCue):void {
     const run=this.run;
     if (!run || run.result) return;
+    // An old foam blob popping is not a toy use.
+    if (cue.toy==='foam' && cue.strength<1) return;
     if (run.kind==='chain') {this.noteInterference();return;}
     if (cue.toy!=='pogo' && cue.toy!=='brew') {
       if (run.started!==undefined) run.result='Use one stunt toy · retry';

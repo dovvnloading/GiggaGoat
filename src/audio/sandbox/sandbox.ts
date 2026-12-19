@@ -89,10 +89,10 @@ muted.checked = engine.settings.muted;
 muted.addEventListener('change', () => { engine.setSettings({ muted: muted.checked }); });
 
 const groups: readonly { name: string; sounds: readonly SoundId[] }[] = [
-  { name: 'Goat verbs', sounds: SOUND_IDS.slice(0, 19) },
-  { name: 'Chaos and builds', sounds: SOUND_IDS.slice(19, 31) },
-  { name: 'Gigs, party and UI', sounds: SOUND_IDS.slice(31, 44) },
-  { name: 'Island nature', sounds: SOUND_IDS.slice(44).filter(id => !id.startsWith('wonder-')) },
+  { name: 'Goat verbs', sounds: SOUND_IDS.slice(0, 20) },
+  { name: 'Chaos and builds', sounds: SOUND_IDS.slice(20, 32) },
+  { name: 'Gigs, party and UI', sounds: SOUND_IDS.slice(32, 45) },
+  { name: 'Island nature', sounds: SOUND_IDS.slice(45).filter(id => !id.startsWith('wonder-')) },
   { name: 'Winterlight Wonders', sounds: SOUND_IDS.filter(id => id.startsWith('wonder-')) },
 ];
 async function play(id: SoundId, spatial = false): Promise<void> {

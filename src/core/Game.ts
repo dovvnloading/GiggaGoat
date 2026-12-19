@@ -23,6 +23,8 @@ import { SeafoodDelivery } from './SeafoodDelivery';
 import { Toybox } from './Toybox';
 import { IslandExploration } from './IslandExploration';
 import { FreeRoamPlaygrounds } from './FreeRoamPlaygrounds';
+import { ForemanReward } from './ForemanReward';
+import { readToyUnlocks } from './Toybox';
 import type { RigidBody, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
 import {
   PhysicsWorld, GoatRagdoll, RAPIER, V, forward, add, sub, mul, rotate, collisionGroups,
@@ -193,6 +195,7 @@ export class Game {
   readonly landShark: LandShark;
   readonly stuntGear = new StuntGear(this, (type, position) => this.sendMaterialAudio({type,position}));
   readonly playgrounds: FreeRoamPlaygrounds;
+  readonly foreman: ForemanReward;
   readonly water: WaterSystem;
   readonly breakables: BreakableRegistry;
   readonly chains: ChainReactions;
@@ -485,6 +488,8 @@ export class Game {
     this.cart = new MarketCart(physics,island,type => this.sendMaterialAudio({type,position:this.cart.position}),()=>this.cartCargo());
     this.market = new MarketScene(physics, island, colliders, this.budget);
     this.playgrounds = new FreeRoamPlaygrounds(this, options.progress?.playgroundBests);
+    for (const id of readToyUnlocks(options.progress?.toyUnlocks)) this.toys.unlocked.add(id);
+    this.foreman = new ForemanReward(this);
     const festiveExclusions = [...this.happenings.sites.map(site => site.position), ...this.town.sites.map(site => site.at),
       ...this.prizes.sites.map(site => site.at),
       ...Object.values(this.travel.craft).flatMap(craft => [craft.home, craft.stop]),
@@ -1612,6 +1617,7 @@ export class Game {
     } else this.snowGoats.stopWalking();
     this.updateIslandLife(dt);
     this.playgrounds?.tick(this.happeningPosition());
+    this.foreman?.tick(this.happeningPosition());
     if (!rescued) this.winterlight.tick(this.happeningPosition(), g.size, this.physics.time,
       this.winterlightAvailable && !g.isRagdoll);
     this.wonders.tick(this.happeningPosition(), g.locomotion.grounded, g.size, this.physics.time, this.wonderWish(),
@@ -2142,7 +2148,7 @@ export class Game {
       const counter = this.happenings.message(feet, time);
       if (counter) return { ...counter, source: post.source };
     }
-    return this.playgrounds?.message(feet) ?? post ?? (this.ambientLifeEnabled && !this.cart.ridden ? this.town.message : undefined) ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
+    return this.foreman?.message(feet) ?? this.playgrounds?.message(feet) ?? post ?? (this.ambientLifeEnabled && !this.cart.ridden ? this.town.message : undefined) ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
       (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
       (this.season === 'winter' && this.ambientLifeEnabled && !this.exploration.destination
         ? this.snowGoats.message(time, !this.winterlight.active, this.form==='roman') : undefined) ?? this.keepsakes.direction(feet);
@@ -2157,6 +2163,7 @@ export class Game {
       townActivities: this.townActivities.snapshot(),
       keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
     if (this.playgrounds) progress.playgroundBests = this.playgrounds.snapshot();
+    if (this.toys.unlocked.size) progress.toyUnlocks = this.toys.snapshot();
     if (this.town.found.size) progress.townSecrets=this.town.snapshot();
     if (this.snowGoats.sculptures.length) progress.snowGoats = this.snowGoats.sculptures.map(s => ({...s}));
     const run = this.gigs.active;

@@ -148,6 +148,7 @@ export class GameView {
   private readonly playgroundCourse = new THREE.Group();
   private readonly playgroundRings: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[] = [];
   private readonly playgroundProps = new Map<number, THREE.Group>();
+  private foremanGift?: THREE.Sprite;
   private readonly gigMarkers = new THREE.Group();
   private readonly partyMarkers = new THREE.Group();
   private readonly gigProps = new Map<string, THREE.Group>();
@@ -316,6 +317,10 @@ export class GameView {
     this.postmaster = new PostmasterVisual(game.postmaster, prepareModel);
     this.scene.add(this.postmaster.root);
     this.toyEffects = new ToyEffects(game.toys);
+    this.toyEffects.riderPosition = handle => {
+      const body = game.physics.raw.getRigidBody(handle);
+      return body?.isValid() ? game.physics.getInterpolatedTransform(body).translation : undefined;
+    };
     this.scene.add(this.toyEffects.root);
     this.happeningVisuals = new HappeningVisuals(game.island, game.happenings, game.roadsideBreaks, game.life.bakeryDelivery);
     this.scene.add(this.happeningVisuals.root);
@@ -514,6 +519,13 @@ export class GameView {
   }
 
   private createPlaygroundMarkers(): void {
+    const foreman = this.game.foreman;
+    if (foreman?.position) {
+      this.foremanGift = this.textSprite('A GIFT FOR YOU!', 3.1, .78, 0);
+      this.foremanGift.position.copy(vec(foreman.position));
+      this.foremanGift.visible = false;
+      this.scene.add(this.foremanGift);
+    }
     this.playgroundSigns.name = 'free-roam-playground-signs';
     this.playgroundCourse.name = 'toybox-stunt-course';
     this.scene.add(this.playgroundSigns, this.playgroundCourse);
@@ -550,6 +562,11 @@ export class GameView {
     const activities=this.game.playgrounds;
     if (!activities) return;
     this.playgroundSigns.visible=this.game.ambientLifeEnabled;
+    if (this.foremanGift) {
+      const foreman=this.game.foreman;
+      this.foremanGift.visible=foreman.pending;
+      if (foreman.pending) this.foremanGift.position.y=foreman.position!.y+foreman.height+.75+.12*Math.sin(this.game.physics.time*3.2);
+    }
     for (const sign of this.playgroundSigns.children) {
       const label = sign.getObjectByName('station-label');
       if (label) label.visible = sign.name !== activities.activeId;
@@ -1547,6 +1564,7 @@ export class GameView {
     this.characters.dispose();
     this.clearGroup(this.boardMarkers);
     this.clearGroup(this.playgroundSigns);
+    if (this.foremanGift) { this.foremanGift.removeFromParent(); this.foremanGift.material.dispose(); }
     this.clearGroup(this.playgroundCourse);
     for (const root of this.playgroundProps.values()) this.releaseLibraryProp(root);
     this.playgroundProps.clear();

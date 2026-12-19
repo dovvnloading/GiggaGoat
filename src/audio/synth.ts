@@ -349,6 +349,11 @@ export class ProceduralSynth {
         t(0,165,.23,.23,'triangle',470); t(.09,460,.19,.15,'sine',240); break;
       case 'toy-duck':
         t(0,640,.105,.17,'sawtooth',340); t(.125,550,.13,.14,'triangle',280); break;
+      case 'toy-foam':
+        // A rising burp, a fizzy hiss, then three bubbly plops.
+        t(0,92,.3,.24,'sawtooth',215); n(.04,.5,.15,3600,'highpass');
+        for (let i=0;i<3;i++) t(.2+i*.09,300+i*95,.08,.13,'sine',620+i*110);
+        break;
       case 'graze':
         n(0, .09, .13, 1850); n(.07, .06, .08, 2300);
         break;
