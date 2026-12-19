@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="barrel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7ff3ee"/><stop offset=".45" stop-color="#19bfc6"/><stop offset="1" stop-color="#0b7f93"/>
+    </linearGradient>
+    <linearGradient id="muzzle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffc56b"/><stop offset=".5" stop-color="#ff7d1c"/><stop offset="1" stop-color="#c94a0a"/>
+    </linearGradient>
+    <radialGradient id="tank" cx=".35" cy=".3" r=".8">
+      <stop offset="0" stop-color="#ffc4ec"/><stop offset=".55" stop-color="#ff5fc0"/><stop offset="1" stop-color="#b9287f"/>
+    </radialGradient>
+    <linearGradient id="grip" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9a6bd0"/><stop offset="1" stop-color="#55308a"/>
+    </linearGradient>
+    <radialGradient id="foam" cx=".35" cy=".3" r=".9">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#fff6e6"/><stop offset="1" stop-color="#e6d3e8"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(4 26) scale(.86)">
+  <g stroke="#3b1d2a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="rotate(-28 118 150)">
+      <!-- grip -->
+      <path d="M98 172 l-16 54 q-3 13 10 14 l20 1 q11 0 13 -11 l9 -52z" fill="url(#grip)"/>
+      <!-- barrel -->
+      <rect x="34" y="118" width="150" height="60" rx="26" fill="url(#barrel)"/>
+      <!-- back cap -->
+      <ellipse cx="38" cy="148" rx="17" ry="30" fill="#ff5fc0"/>
+      <!-- bands -->
+      <rect x="70" y="113" width="17" height="70" rx="7" fill="#ffd23f"/>
+      <rect x="132" y="113" width="17" height="70" rx="7" fill="#ffd23f"/>
+      <!-- tank -->
+      <circle cx="100" cy="92" r="38" fill="url(#tank)"/>
+      <path d="M86 58 q14 -22 28 0 l-4 10 h-20z" fill="#ffd23f"/>
+      <!-- trumpet muzzle -->
+      <path d="M172 122 q34 -4 54 -32 q10 58 0 116 q-20 -28 -54 -32z" fill="url(#muzzle)"/>
+      <ellipse cx="227" cy="148" rx="13" ry="59" fill="#ffc56b"/>
+      <ellipse cx="228" cy="148" rx="6" ry="42" fill="#fffdf4" stroke-width="5"/>
+      <!-- rhino horn sight -->
+      <path d="M150 119 q4 -34 28 -46 q-2 28 4 46z" fill="#fff3d6"/>
+    </g>
+    <!-- foam burst -->
+    <g transform="translate(226 84)">
+      <circle cx="26" cy="-26" r="27" fill="#7deaff"/>
+      <circle cx="-14" cy="-36" r="22" fill="#fff07a"/>
+      <circle cx="40" cy="14" r="21" fill="#ff8fd8"/>
+      <circle cx="4" cy="-4" r="31" fill="url(#foam)"/>
+      <circle cx="-30" cy="-6" r="17" fill="#9dffa0"/>
+      <circle cx="14" cy="30" r="15" fill="url(#foam)"/>
+    </g>
+    <!-- loose bubbles -->
+    <circle cx="150" cy="30" r="10" fill="#fffdf4" stroke-width="5"/>
+    <circle cx="268" cy="160" r="8" fill="#7deaff" stroke-width="5"/>
+    <circle cx="176" cy="8" r="6" fill="#fff07a" stroke-width="4"/>
+  </g>
+  <!-- highlights -->
+  <g fill="#ffffff" opacity=".85">
+    <ellipse cx="86" cy="80" rx="12" ry="7" transform="rotate(-50 86 80)"/>
+    <ellipse cx="218" cy="66" rx="10" ry="5" transform="rotate(-30 218 66)"/>
+    <rect x="60" y="150" width="62" height="7" rx="3.5" transform="rotate(-28 118 150)" opacity=".7"/>
+  </g>
+  </g>
+</svg>

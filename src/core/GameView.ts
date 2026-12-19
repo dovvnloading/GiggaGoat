@@ -148,6 +148,8 @@ export class GameView {
   private readonly playgroundCourse = new THREE.Group();
   private readonly playgroundRings: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[] = [];
   private readonly playgroundProps = new Map<number, THREE.Group>();
+  private foremanGift?: THREE.Sprite;
+  private foremanActor?: THREE.Object3D;
   private readonly gigMarkers = new THREE.Group();
   private readonly partyMarkers = new THREE.Group();
   private readonly gigProps = new Map<string, THREE.Group>();
@@ -316,6 +318,11 @@ export class GameView {
     this.postmaster = new PostmasterVisual(game.postmaster, prepareModel);
     this.scene.add(this.postmaster.root);
     this.toyEffects = new ToyEffects(game.toys);
+    this.toyEffects.hand = (active, out) => this.characters.player.holdToy(active, out);
+    this.toyEffects.riderPosition = handle => {
+      const body = game.physics.raw.getRigidBody(handle);
+      return body?.isValid() ? game.physics.getInterpolatedTransform(body).translation : undefined;
+    };
     this.scene.add(this.toyEffects.root);
     this.happeningVisuals = new HappeningVisuals(game.island, game.happenings, game.roadsideBreaks, game.life.bakeryDelivery);
     this.scene.add(this.happeningVisuals.root);
@@ -514,6 +521,13 @@ export class GameView {
   }
 
   private createPlaygroundMarkers(): void {
+    const foreman = this.game.foreman;
+    if (foreman?.position) {
+      this.foremanGift = this.textSprite('A GIFT FOR YOU!', 3.1, .78, 0);
+      this.foremanGift.position.copy(vec(foreman.position));
+      this.foremanGift.visible = false;
+      this.scene.add(this.foremanGift);
+    }
     this.playgroundSigns.name = 'free-roam-playground-signs';
     this.playgroundCourse.name = 'toybox-stunt-course';
     this.scene.add(this.playgroundSigns, this.playgroundCourse);
@@ -546,10 +560,24 @@ export class GameView {
     this.playgroundCourse.visible=false;
   }
 
-  private updatePlaygrounds(alpha:number):void {
+  private updatePlaygrounds(alpha:number, dt:number):void {
     const activities=this.game.playgrounds;
     if (!activities) return;
     this.playgroundSigns.visible=this.game.ambientLifeEnabled;
+    if (this.foremanGift) {
+      const foreman=this.game.foreman;
+      // The foreman turns from his loader to face the goat while he has something to say.
+      const actor=this.foremanActor??=this.scene.getObjectByName('port-foreman');
+      if (actor) {
+        const home=(actor.userData.homeYaw??=actor.rotation.y) as number, goat=this.game.goat.torso.translation();
+        const dx=goat.x-actor.position.x, dz=goat.z-actor.position.z;
+        const attentive=foreman.speaking || (foreman.pending && Math.hypot(dx,dz)<14*this.game.island.size/600);
+        const turn=Math.atan2(Math.sin((attentive?Math.atan2(dx,dz):home)-actor.rotation.y),Math.cos((attentive?Math.atan2(dx,dz):home)-actor.rotation.y));
+        actor.rotation.y+=turn*Math.min(1,dt*5);
+      }
+      this.foremanGift.visible=foreman.pending;
+      if (foreman.pending) this.foremanGift.position.y=foreman.position!.y+foreman.height+.75+.12*Math.sin(this.game.physics.time*3.2);
+    }
     for (const sign of this.playgroundSigns.children) {
       const label = sign.getObjectByName('station-label');
       if (label) label.visible = sign.name !== activities.activeId;
@@ -1311,7 +1339,7 @@ export class GameView {
     this.updateBoardMarkers();
     this.updateGigVisuals(alpha);
     this.updateProps(alpha);
-    this.updatePlaygrounds(alpha);
+    this.updatePlaygrounds(alpha, dt);
     this.updateBuildings();
     this.updateDebris(alpha);
     const match = this.game.party.match;
@@ -1547,6 +1575,7 @@ export class GameView {
     this.characters.dispose();
     this.clearGroup(this.boardMarkers);
     this.clearGroup(this.playgroundSigns);
+    if (this.foremanGift) { this.foremanGift.removeFromParent(); this.foremanGift.material.dispose(); }
     this.clearGroup(this.playgroundCourse);
     for (const root of this.playgroundProps.values()) this.releaseLibraryProp(root);
     this.playgroundProps.clear();

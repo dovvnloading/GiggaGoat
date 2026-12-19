@@ -365,6 +365,16 @@ export class GoatCharacter {
     }
   }
 
+  /** Roman carries a held toy in his right hand. Writes his wrist in world space and returns true,
+   * or returns false for the goat, which wears its toys instead. */
+  holdToy(active: boolean, out: THREE.Vector3): boolean {
+    if (!this.roman) return false;
+    this.roman.brace = active && this.isRoman;
+    if (!this.roman.brace) return false;
+    this.roman.wrist(out);
+    return true;
+  }
+
   /** World position for the rig's idle contact marks. The fallback uses Rapier legs. */
   idleSolePosition(index: number, out: THREE.Vector3): boolean {
     if (this.isRoman) return this.roman!.sole(index,out);

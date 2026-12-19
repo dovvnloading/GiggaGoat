@@ -42,7 +42,7 @@ export interface HappeningMessage {
   title: string;
   task: string;
   detail: string;
-  source?: 'island-post' | 'keepsakes' | 'costume' | 'playground' | 'town' | 'winterlight' | 'wonder';
+  source?: 'island-post' | 'keepsakes' | 'costume' | 'playground' | 'foreman' | 'town' | 'winterlight' | 'wonder';
   target?: Vec3;
 }
 export const HAPPENING_REACH = 5;

@@ -1,6 +1,7 @@
 import { RAPIER, V, add, forward, mul, sub } from '../physics';
 import type { Vec3 } from '../physics';
 import type { Game, PlayerIntent } from './Game';
+import { FoamCannon } from './FoamCannon';
 
 export const TOYS = [
   { id: 'gas', name: 'Fart-o-Meter', hint: 'Run to fill the tank. Vent to punt nearby props.' },
@@ -9,8 +10,16 @@ export const TOYS = [
   { id: 'sock', name: 'Lost Sock Magnet', hint: 'Pull nearby loose props into a swirling laundry pile.' },
   { id: 'pogo', name: 'Pogo Pickle', hint: 'Steer three spring hops. Each landing loads the next.' },
   { id: 'duck', name: 'Quacktrack', hint: 'Plant a rubber duck on solid ground. Use again to return.' },
+  { id: 'foam', name: 'Rhino-Burp Foam-zooka', hint: 'Hose rainbow foam. Bounce on the blobs, stack them, float crates.' },
 ] as const;
 export type ToyId = typeof TOYS[number]['id'];
+/** Toys handed over by an islander. Every other toy is in the box from the start. */
+export const GIFT_TOYS: Partial<Record<ToyId, string>> = {
+  foam: 'Ace the Crane Yard Chain Reaction, then see the rhino foreman.',
+};
+export function readToyUnlocks(saved?: unknown): ToyId[] {
+  return Array.isArray(saved) ? TOYS.map(toy => toy.id).filter(id => id in GIFT_TOYS && saved.includes(id)) : [];
+}
 export type ToyCue = { toy: ToyId; position: Vec3; strength: number };
 export type Glob = { position: Vec3; direction: Vec3; life: number; stuck: boolean; target?: number; offset?: Vec3;
   reserveAt?: number; contactNormal?: Vec3 };
@@ -30,8 +39,20 @@ export class Toybox {
   private nextHop = 0;
   private nextPull = 0;
   private readonly globShape = new RAPIER.Ball(.24);
+  readonly unlocked = new Set<ToyId>();
+  readonly foam: FoamCannon;
 
-  constructor(private readonly game: Game) {}
+  constructor(private readonly game: Game) {
+    this.foam = new FoamCannon(game, (position, strength) => this.emit('foam', position, strength));
+  }
+  owns(id: ToyId): boolean { return !(id in GIFT_TOYS) || this.unlocked.has(id); }
+  /** Put a gifted toy in the box and in the goat's hooves. */
+  unlock(id: ToyId): void {
+    this.unlocked.add(id);
+    this.index = TOYS.findIndex(toy => toy.id === id);
+    this.say(this.selected.hint);
+  }
+  snapshot(): ToyId[] { return [...this.unlocked]; }
   get selected() { return TOYS[this.index]!; }
   get available(): boolean {
     return !this.game.party.match && this.game.gigs.active?.status !== 'running';
@@ -55,18 +76,21 @@ export class Toybox {
   }
   reset(): void {
     this.duck = this.glob = null;
+    this.foam.reset();
     this.magnet = this.brew = this.hops = 0;
     this.messageUntil = 0;
   }
   input(intent: PlayerIntent): void {
     if (!this.available || this.game.buildMode) return;
     if (intent.cycleToy) {
-      this.index = (this.index + TOYS.length + Math.sign(intent.cycleToy)) % TOYS.length;
+      const step = Math.sign(intent.cycleToy);
+      do this.index = (this.index + TOYS.length + step) % TOYS.length; while (!this.owns(this.selected.id));
       this.say(this.selected.hint);
     }
     if (!intent.useToy) return;
     const g = this.game, goat = g.goat, p = goat.torso.translation(), now = g.physics.time;
     const id = this.selected.id, facing = forward(intent.cameraYaw ?? goat.locomotion.heading);
+    if (!this.owns(id)) { this.say(GIFT_TOYS[id] ?? 'Locked'); return; }
     if ((this.readyAt.get(id) ?? 0) > now) { this.say('Recharging · ' + this.status()); return; }
     if (goat.isRagdoll) { this.say('Get back on your hooves'); return; }
     let cooldown = 0;
@@ -126,6 +150,9 @@ export class Toybox {
         this.say('Duck planted · use again to return'); cooldown = .5;
         break;
       }
+      case 'foam':
+        this.foam.fire(); cooldown = 3.2;
+        this.say('FOAM! Bounce on the blobs'); break;
     }
     this.readyAt.set(id, now + cooldown);
     if (id !== 'pogo') this.emit(id, p);
@@ -186,6 +213,7 @@ export class Toybox {
       this.emit('pogo', goat.torso.translation(), 1.2);
     }
     if (this.glob) this.updateGlob(dt);
+    if (this.foam.active) this.foam.tick(dt, input);
   }
 
   private updateGlob(dt: number): void {
