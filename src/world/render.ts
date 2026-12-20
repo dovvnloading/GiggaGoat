@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { rooftopCatwalk } from './visual-rooftop-course';
 import powderUrl from './assets/wind-packed-snow.webp?url';
 import { winterSurface, type TrailPowder } from './winter-surfaces';
+import { createWinterPowder } from './winter-powder';
 import { buildDowntownLifeVisuals } from './visual-downtown-life';
 import type { Biome, IslandData, PropKind, Vec2, Vec3 } from './types';
 import { BIOMES } from './types';
@@ -617,9 +618,11 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   const capeLighting = makeCapeLighting(island);
   const sky = buildSkyVisuals();
   const wind = createWindUniforms(island.seed);
-  const summerGrain = groundGrainTexture(), grain = { value: summerGrain as THREE.Texture };
-  const powderReady = {value:0};
-  let powder: THREE.Texture | undefined, requestedPowder = false, sceneDisposed = false;
+  const summerGrain = groundGrainTexture();
+  const winterPowder = createWinterPowder(summerGrain,
+    typeof document !== 'undefined' && typeof document.createElementNS === 'function'
+      ? () => new THREE.TextureLoader().loadAsync(powderUrl) : undefined);
+  const { grain, powderReady } = winterPowder;
   const chunks = buildTerrain(island, segments, capeLighting, sky.atmosphere, grain, powderReady);
   for (const chunk of chunks) group.add(chunk.mesh);
   const finish = buildDistrictGround(island, options.bitmapGroundTextures);
@@ -863,18 +866,7 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     townDetails.setSummer(summer);
     finish.group.visible = orchardSoil.visible = summer;
     meadow.visible = flowers.group.visible = pollinators.group.visible = verges.group.visible = beds.summer.visible = summer;
-    if (!summer && !requestedPowder && typeof document !== 'undefined' && typeof document.createElementNS === 'function') {
-      requestedPowder = true;
-      new THREE.TextureLoader().load(powderUrl, texture => {
-        if (sceneDisposed) { texture.dispose(); return; }
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
-        texture.anisotropy = 4;
-        powder = texture;
-      });
-    }
-    grain.value = !summer && powder ? powder : summerGrain;
-    powderReady.value = !summer && powder ? 1 : 0;
+    winterPowder.update(!summer);
     daylight = state.daylight;
     roadLighting.setLighting(daylight);
     rain = weather?.rain ?? 0;
@@ -1021,8 +1013,8 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
     return shadowCastersChanged;
   }
   function dispose(): void {
-    sceneDisposed = true;
-    summerGrain.dispose(); powder?.dispose();
+    winterPowder.dispose();
+    summerGrain.dispose();
     restaurant.dispose();
     townDetails.dispose();
     delivery?.dispose();
