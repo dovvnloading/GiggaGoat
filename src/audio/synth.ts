@@ -555,6 +555,16 @@ export class ProceduralSynth {
       case 'wonder-sleighbells':
         jingle(0, .35 + intensity * .75, .15);
         break;
+      case 'respawn-zip':
+        // A zing that whips upwards, a snap of air, then a bright ping where the goat lands.
+        t(0, 340, .17, .15, 'sine', 2900, .006);
+        t(.012, 680, .15, .05, 'triangle', 5400, .006);
+        n(0, .19, .075, 5200, 'highpass');
+        n(.15, .05, .1, 2400, 'bandpass', 1.2);
+        t(.18, 1760, .26, .13, 'sine', 1744, .002);
+        t(.18, 2637, .2, .06, 'sine', 2637, .002);
+        t(.215, 3520, .16, .035, 'sine', 3520, .002);
+        break;
       case 'wonder-poof':
         // A soft fwump of powder snow.
         n(0, .32, .13, 480, 'lowpass');

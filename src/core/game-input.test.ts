@@ -52,6 +52,31 @@ it('keeps a short right-click until the next sample, then releases it', () => {
   expect(input.sample(1/120, false).tongue).toBe(false);
 });
 
+describe('respawning nearby', () => {
+  it('asks once per press of U, and once per press of both sticks together', () => {
+    const {input,key,getGamepads}=setup();
+    expect(input.sample(0,false).unstick).toBe(false);
+    key('keydown','KeyU');
+    expect(input.sample(0,false).unstick).toBe(true);
+    key('keydown','KeyU',{repeat:true});
+    expect(input.sample(0,false).unstick).toBe(false);
+    key('keyup','KeyU');
+    const buttons=Array.from({length:16},()=>({pressed:false,touched:false,value:0}));
+    getGamepads.mockReturnValue([{connected:true,axes:[],buttons}]);
+    buttons[10]!.pressed=true;
+    expect(input.sample(0,false)).toMatchObject({unstick:false,flingTongue:true});
+    buttons[10]!.pressed=false;
+    input.sample(0,false);
+    buttons[10]!.pressed=buttons[11]!.pressed=true;
+    expect(input.sample(0,false)).toMatchObject({unstick:true,flingTongue:false});
+    expect(input.sample(0,false).unstick).toBe(false);
+    buttons[10]!.pressed=buttons[11]!.pressed=false;
+    expect(input.sample(0,true).unstick).toBe(false);
+    buttons[10]!.pressed=buttons[11]!.pressed=true;
+    expect(input.sample(0,true).unstick).toBe(true);
+  });
+});
+
 describe('Roman’s magic hiccups', () => {
   it('switches once per press and leaves the ramp control alone in Build', () => {
     const {input,key,getGamepads}=setup();

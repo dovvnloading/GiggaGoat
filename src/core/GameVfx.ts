@@ -3,11 +3,11 @@ import {
   createRunningDustPuffs, createLandingImpactRing, createHeadbuttImpactStars,
   createWaterSplash, createCrateBreakDebris, createTrampolineBoing,
   createLaunchPadBurst, createComboPopText, createGiggaGrowthPurpleAura,
-  createCoinPickupSparkle,
+  createCoinPickupSparkle, createRespawnPoof,
   type RunningDustPuffs, type LandingImpactRing, type HeadbuttImpactStars,
   type WaterSplash, type CrateBreakDebris, type TrampolineBoing,
   type LaunchPadBurst, type ComboPopText, type GiggaGrowthPurpleAura,
-  type CoinPickupSparkle,
+  type CoinPickupSparkle, type RespawnPoof,
 } from '../vfx';
 import type { Game } from './Game';
 import type { GoatCharacter } from '../character';
@@ -26,6 +26,7 @@ export interface GameVfxEffects {
   combo: Pick<ComboPopText, 'group' | 'emit' | 'update' | 'dispose'>;
   aura: Pick<GiggaGrowthPurpleAura, 'group' | 'attach' | 'setTier' | 'triggerGrow' | 'update' | 'dispose'>;
   coin: Pick<CoinPickupSparkle, 'group' | 'emit' | 'update' | 'dispose'>;
+  respawn: Pick<RespawnPoof, 'group' | 'emit' | 'update' | 'dispose'>;
 }
 
 export function createGameVfxEffects(): GameVfxEffects {
@@ -41,6 +42,7 @@ export function createGameVfxEffects(): GameVfxEffects {
     combo: createComboPopText({ capacity: 6 }),
     aura: createGiggaGrowthPurpleAura({ capacity: 3 }),
     coin: createCoinPickupSparkle({ capacity: 6, visualScale: .40 }),
+    respawn: createRespawnPoof({ capacity: 4, seed: 7 }),
   };
 }
 
@@ -90,7 +92,7 @@ export class GameVfx {
     this.pools = [
       effects.dust, effects.landing, effects.headbutt, effects.water,
       effects.crate, effects.trampoline, effects.launch, effects.combo,
-      effects.aura, effects.coin,
+      effects.aura, effects.coin, effects.respawn,
     ];
     this.lastHoofBeat = Math.floor(game.goat.phase / (Math.PI / 2));
     this.comboStage = Math.min(4, game.rules.style.combo.count);
@@ -119,6 +121,10 @@ export class GameVfx {
         effects.aura.triggerGrow(TIER[game.rules.style.tier]);
         effects.headbutt.emit(cue.position,{x:0,y:1,z:0},cue.size);
         effects.landing.emit({...cue.position,y:cue.position.y-.86*cue.size},cue.size);
+      } else if (cue.type === 'respawn') {
+        // The goat is what the camera follows, so both ends of a respawn always play.
+        effects.respawn.emit(cue.from, cue.size, 'vanish');
+        effects.respawn.emit(cue.to, cue.size, 'arrive');
       } else if (cue.type === 'headbutt-hit') {
         if (this.onScreen(cue.position)) effects.headbutt.emit(cue.position, cue.direction, cue.power);
       } else if (cue.type === 'crate-break') {

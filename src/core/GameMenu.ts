@@ -308,6 +308,7 @@ const BINDINGS = {
     { action: 'On a wall', keyboard: 'Across or away. Release to hold', gamepad: 'Across or away. Centre to hold' },
     { action: 'Kick off wall', keyboard: 'Space while climbing', gamepad: 'A while climbing' },
     { action: 'Glide (unlock in Gear)', keyboard: 'Hold Space to sail, WASD to steer', gamepad: 'Hold A, steer with left stick' },
+    { action: 'Respawn nearby if stuck', keyboard: 'U', gamepad: 'Press both sticks together' },
   ],
   Actions: [
     { action: 'Lick', keyboard: 'Hold right mouse', gamepad: 'Hold LB or LT', quick: true },
