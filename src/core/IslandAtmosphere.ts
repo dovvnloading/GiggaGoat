@@ -4,6 +4,7 @@ import type { Game } from './Game';
 import type { Vec3 } from '../physics';
 
 const COUNT = 440;
+const BLIZZARD_COUNT = 10500;
 // Showers need a dense curtain of longer streaks; flurries keep their own lighter count.
 const RAIN_COUNT = 1400;
 const SPAN = 36;
@@ -17,19 +18,23 @@ export class IslandAtmosphere {
   private readonly rain = new THREE.LineSegments(new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ color: 0xc3dfec, transparent: true, depthWrite: false, opacity: 0 }));
   private readonly flakes = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
-    transparent:true, depthWrite:false, uniforms:{ uBrightness:{value:1} },
-    vertexShader:`varying float vFade;
+    transparent:true, depthWrite:false, uniforms:{ uBrightness:{value:1}, uStorm:{value:0} },
+    vertexShader:`varying float vFade; uniform float uStorm;
       void main() { vec4 eye = modelViewMatrix * vec4(position,1.0);
         gl_Position = projectionMatrix * eye;
-        gl_PointSize = clamp(27.0/max(.7,-eye.z),1.35,5.4);
+        gl_PointSize = clamp((27.0+uStorm*135.0)/max(.7,-eye.z),1.35,5.4+uStorm*19.0);
         vFade = smoothstep(.5,2.0,-eye.z)*(1.0-smoothstep(12.0,24.0,-eye.z)); }`,
-    fragmentShader:`uniform float uBrightness; varying float vFade;
-      void main() { float a=1.0-smoothstep(.12,.5,length(gl_PointCoord-.5));
+    fragmentShader:`uniform float uBrightness,uStorm; varying float vFade;
+      void main() {
+        vec2 q = gl_PointCoord-.5;
+        q.x -= q.y*uStorm*.55;
+        q.x *= 1.0+uStorm*.6;
+        float a=1.0-smoothstep(.12,.5,length(q));
         gl_FragColor=vec4(vec3(.83,.92,1.0)*uBrightness,a*vFade*.85);
         #include <colorspace_fragment>
       }`
   }));
-  private readonly seeds = new Float32Array(RAIN_COUNT * 3);
+  private readonly seeds = new Float32Array(BLIZZARD_COUNT * 3);
   private readonly lamps: THREE.Vector3[];
   private readonly lights = [new THREE.PointLight(0xffb45e, 0, 13, 2), new THREE.PointLight(0xffb45e, 0, 13, 2)];
   private nextCheck = -1;
@@ -51,9 +56,10 @@ export class IslandAtmosphere {
       return new THREE.Vector3(x, y + .34*p.size.y, z);
     });
     this.flakes.name = 'island-flurries';
+    this.flakes.renderOrder = 6;
     this.flakes.frustumCulled = false;
     this.flakes.visible = false;
-    this.flakes.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(COUNT*3),3).setUsage(THREE.DynamicDrawUsage));
+    this.flakes.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BLIZZARD_COUNT*3),3).setUsage(THREE.DynamicDrawUsage));
     this.group.add(this.rain, this.flakes, ...this.lights);
   }
 
@@ -64,7 +70,7 @@ export class IslandAtmosphere {
     });
   }
 
-  update(weather: IslandWeather, camera: THREE.Vector3, player: Vec3, low: boolean, snowfall = 1): void {
+  update(weather: IslandWeather, camera: THREE.Vector3, player: Vec3, low: boolean, snowfall = 1, storm = 0): void {
     const { time, rain, phase } = weather;
     const dusk = THREE.MathUtils.smoothstep(-Math.cos(phase * Math.PI * 2), -.40, .22);
     const lightPower = 115 * (1 - dusk);
@@ -85,21 +91,24 @@ export class IslandAtmosphere {
       }
     }
     for (const light of this.lights) light.intensity = lightPower;
-    this.flakes.visible = !!weather.snow && snowfall > 0 && !this.cameraUnderCover;
+    this.flakes.visible = (!!storm || (!!weather.snow && !this.cameraUnderCover)) && snowfall > 0;
     if (this.flakes.visible) {
       const snow = weather.snow!;
-      const count = Math.round(COUNT * (.26 + .74*snow) * (low ? .48 : 1) * Math.min(1, Math.max(0, snowfall)));
+      const density = storm ? BLIZZARD_COUNT*(.5+.5*storm) : COUNT*(.26+.74*snow);
+      const count = Math.round(density * (low ? .48 : 1) * Math.min(1, Math.max(0, snowfall)));
       const pts = this.flakes.geometry.getAttribute('position') as THREE.BufferAttribute;
       const gust = .80*Math.sin(time*.37) + .48*Math.sin(time*.61);
+      const wind = storm ? time*5+4*Math.sin(time*1.24) : 0;
       for (let i=0;i<count;i++) {
         const k=i*3, seed=this.seeds[k]!, spin=time*(.75+seed)+seed*48;
-        pts.setXYZ(i, camera.x + wrap(seed*SPAN + time*1.13 + gust + .49*Math.sin(spin)-camera.x,SPAN)-SPAN/2,
-          camera.y + wrap(this.seeds[k+1]!*16-time*(.67+seed*.75)-camera.y,16)-6,
+        pts.setXYZ(i, camera.x + wrap(seed*SPAN + time*1.13 + gust + wind + .49*Math.sin(spin)-camera.x,SPAN)-SPAN/2,
+          camera.y + wrap(this.seeds[k+1]!*16-time*(.67+seed*.75)*(storm ? 4 : 1)-camera.y,16)-(storm ? 11 : 6),
           camera.z + wrap(this.seeds[k+2]!*SPAN-time*.34+.46*Math.cos(spin)-camera.z,SPAN)-SPAN/2);
       }
       pts.needsUpdate=true;
       this.flakes.geometry.setDrawRange(0,count);
-      this.flakes.material.uniforms.uBrightness!.value=.35+.65*dusk;
+      this.flakes.material.uniforms.uBrightness!.value=storm ? 1.2 : .35+.65*dusk;
+      this.flakes.material.uniforms.uStorm!.value=storm;
     }
     this.rain.visible = rain > .012 && !this.cameraUnderCover;
     if (!this.rain.visible) return;

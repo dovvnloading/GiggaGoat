@@ -8,6 +8,7 @@ import { CRITTERS, type Critter } from '../gameplay/jamboree';
 import { critterPortrait, jamboreeEmblem } from './jamboree-art';
 import { JamboreePages, jamboreeHeadline, jamboreeStyles, type JamboreeUICallbacks } from './jamboree-ui';
 import type { JamboreeView } from './WinterlightJamboree';
+import { FLIGHTS, type MailSave } from './SleighMail';
 
 function portrait(id: SnowPal): string {
   const root = new URL(import.meta.env?.DEV ? '../../' : '../', import.meta.url);
@@ -25,10 +26,13 @@ export interface WinterlightViewState {
   snow?: WinterlightSnow;
   /** The Snowgoat's Jamboree, when the game has one. */
   jamboree?: JamboreeView;
+  sleigh?: MailSave;
+  canVisit?: boolean;
 }
 
 export interface WinterlightUICallbacks extends JamboreeUICallbacks {
   onOpenChange(open: boolean): void;
+  onSleigh?(): void;
   onTrack(quest: WinterlightQuestId): void;
   onModeChange(mode: WinterlightMode): void;
   onSnowChange?(snow: WinterlightSnow): void;
@@ -233,7 +237,7 @@ export class WinterlightUI {
     const state = this.state;
     if (!state) return;
     const key = JSON.stringify([state.event, state.mode, state.active, state.snow, this.selectedQuest, this.hintOpen, this.settingsOpen, this.pickingPal,
-      state.jamboree, this.jam.key()]);
+      state.jamboree, state.sleigh, state.canVisit, this.jam.key()]);
     if (key === this.renderKey) return;
     this.renderKey = key;
     const focused = document.activeElement instanceof HTMLElement && this.dialog.contains(document.activeElement)
@@ -241,6 +245,7 @@ export class WinterlightUI {
     const quest = state.event.quests.find(entry => entry.id === this.selectedQuest) ?? state.event.quests[0];
     if (!quest) return;
     const playable = state.active && quest.available && !quest.complete;
+    const mail = state.sleigh, flight = mail && FLIGHTS[mail.route];
     const pals = state.event.parcels?.pals ?? [], equipped = state.event.parcels?.equipped;
     if (this.jam.showing && state.jamboree) {
       this.dialog.innerHTML = this.jam.render(state.jamboree, state.active);
@@ -282,6 +287,10 @@ export class WinterlightUI {
       <div class="wl-prize">${hudSpriteImage(HUD_SPRITES.cudCoin, 'wl-coin')}${quest.complete ? 'You won ' : ''}${quest.reward} Cud Coins</div>
       <button type="button" class="wl-primary" data-wl-action="track" data-wl-focus="track" ${playable ? '' : 'disabled'}>${quest.complete ? 'You did it!' : !state.active ? 'Festival off' : !quest.available ? 'Coming up' : 'Let’s play!'}</button>
     </section>
+    ${mail && flight ? `<div class="wl-mail">${chapterArt('presents')}
+      <div><strong>Wave 3 · ${flight.title}</strong><br>Route ${mail.route+1} of 3 · ${mail.stop}/${flight.stops.length} stops · ${mail.medals.includes(mail.route) ? 'Replay' : flight.prize+' Cud Coins'}</div>
+      <button data-wl-action="sleigh" data-wl-focus="sleigh" ${state.canVisit ? '' : 'disabled'}>${state.canVisit ? 'Visit summit sleigh' : 'Christmas free roam'}</button>
+    </div>` : ''}
     <footer class="wl-footer">
       <button data-wl-action="settings" data-wl-focus="settings" aria-expanded="${this.settingsOpen}">Snow settings</button>
       ${pals.length ? `<button class="wl-pal-link" data-wl-action="pals" data-wl-focus="pals">${portrait(equipped ?? pals[0]!)} Snow Pals</button>` : ''}
@@ -329,6 +338,7 @@ export class WinterlightUI {
     }
     switch (button.dataset.wlAction) {
       case 'open': this.open(); break;
+      case 'sleigh': this.callbacks.onSleigh?.(); break;
       case 'close': this.close(); break;
       case 'pals':
         this.pickingPal = !this.pickingPal;
