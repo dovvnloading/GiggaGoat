@@ -156,7 +156,7 @@ export class GameView {
   private readonly playgroundProps = new Map<number, THREE.Group>();
   private foremanGift?: THREE.Sprite;
   private rescueRhinos?: RescueRhinos;
-  /** A bobbing "BUST ME!" tag over each crate that still holds a little rhino. */
+  /** A bobbing gold arrow over each crate that still holds a little rhino. */
   private readonly crateTags: THREE.Sprite[] = [];
   private foremanActor?: THREE.Object3D;
   private readonly gigMarkers = new THREE.Group();
@@ -609,10 +609,10 @@ export class GameView {
     for (const crate of rescue.crates.values()) {
       if (!crate.body.isValid()) continue;
       let tag=this.crateTags[tagged];
-      if (!tag) {tag=this.crateTags[tagged]=this.textSprite('BUST ME!',2.3,.58,0);this.scene.add(tag);}
+      if (!tag) {tag=this.crateTags[tagged]=this.arrowSprite(.95*this.game.island.size/600);this.scene.add(tag);}
       const at=crate.body.translation();
       tag.visible=true;
-      tag.position.set(at.x,at.y+crate.size.y*.5+.75+.14*Math.sin(now*3.4+tagged*1.3),at.z);
+      tag.position.set(at.x,at.y+crate.size.y*.5+.8+.2*Math.sin(now*4.2+tagged*1.3),at.z);
       tagged++;
     }
     for (let i=tagged;i<this.crateTags.length;i++) this.crateTags[i]!.visible=false;
@@ -647,6 +647,25 @@ export class GameView {
   private releaseLibraryProp(root: THREE.Group): void {
     this.instancedProps.remove(root);
     this.propFactory.release(root);
+  }
+
+  /** A small downward gold arrow. It stays readable when several stand close together. */
+  private arrowSprite(size: number): THREE.Sprite {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.beginPath();
+      ctx.moveTo(46, 10); ctx.lineTo(82, 10); ctx.lineTo(82, 58); ctx.lineTo(114, 58);
+      ctx.lineTo(64, 118); ctx.lineTo(14, 58); ctx.lineTo(46, 58); ctx.closePath();
+      ctx.fillStyle = '#ffd833'; ctx.fill();
+      ctx.lineJoin = 'round'; ctx.lineWidth = 9; ctx.strokeStyle = '#32254f'; ctx.stroke();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    this.textTextures.add(texture);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+    sprite.scale.set(size, size, 1);
+    return sprite;
   }
 
   private textSprite(label: string, width: number, height: number, y: number): THREE.Sprite {
@@ -1647,7 +1666,7 @@ export class GameView {
     this.clearGroup(this.playgroundSigns);
     if (this.foremanGift) { this.foremanGift.removeFromParent(); this.foremanGift.material.dispose(); }
     this.rescueRhinos?.dispose();
-    for (const tag of this.crateTags) { tag.removeFromParent(); tag.material.map?.dispose(); tag.material.dispose(); }
+    for (const tag of this.crateTags) { tag.removeFromParent(); tag.material.dispose(); }
     this.clearGroup(this.playgroundCourse);
     for (const root of this.playgroundProps.values()) this.releaseLibraryProp(root);
     this.playgroundProps.clear();
