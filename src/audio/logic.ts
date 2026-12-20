@@ -37,6 +37,7 @@ export const SOUND_IDS = [
   'wonder-rocket', 'wonder-boom', 'wonder-crackle', 'wonder-cracker', 'wonder-unwrap',
   'wonder-sky-lantern', 'wonder-shooting-star', 'wonder-music-box', 'wonder-oracle',
   'wonder-ice-crack', 'wonder-whistle', 'wonder-crunch',
+  'rhino-kid', 'rhino-cheer',
 ] as const;
 export type SoundId = (typeof SOUND_IDS)[number];
 export const SURFACES: readonly Surface[] = ['grass', 'sand', 'wood', 'rock', 'metal', 'water'];
@@ -117,7 +118,7 @@ export type VoiceDecision = { allowed: true; steal: number | null } |
 export function soundPriority(sound: SoundId): number {
   if (sound === 'tide-warning' || sound === 'victory' || sound === 'elimination' ||
       sound === 'gigga-grow' || sound === 'gigga-shrink' || sound === 'winterlight-finale' ||
-      sound === 'wonder-fanfare') return 100;
+      sound === 'wonder-fanfare' || sound === 'rhino-cheer') return 100;
   if (sound === 'wonder-gift' || sound === 'wonder-cracker') return 86;
   if (sound === 'wonder-boom' || sound === 'wonder-handbell') return 60;
   if (sound === 'headbutt-impact' || sound === 'gig-success' ||

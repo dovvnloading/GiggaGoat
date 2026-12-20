@@ -87,6 +87,7 @@ function protectsWorldShadow(mesh: THREE.Mesh): boolean {
 
 /** All graphics, time sampling, DOM and input live outside the headless Game. */
 import { ToyEffects } from './ToyEffects';
+import { RescueRhinos } from './RescueRhinos';
 import { buildWonderVisuals, type WonderVisuals } from './WonderVisuals';
 import { buildJamboreeVisuals, type JamboreeVisuals } from './JamboreeVisuals';
 
@@ -152,6 +153,9 @@ export class GameView {
   private readonly playgroundRings: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[] = [];
   private readonly playgroundProps = new Map<number, THREE.Group>();
   private foremanGift?: THREE.Sprite;
+  private rescueRhinos?: RescueRhinos;
+  /** A bobbing "BUST ME!" tag over each crate that still holds a little rhino. */
+  private readonly crateTags: THREE.Sprite[] = [];
   private foremanActor?: THREE.Object3D;
   private readonly gigMarkers = new THREE.Group();
   private readonly partyMarkers = new THREE.Group();
@@ -534,6 +538,8 @@ export class GameView {
       this.foremanGift.visible = false;
       this.scene.add(this.foremanGift);
     }
+    this.rescueRhinos = new RescueRhinos(foreman?.height || 1.92 * this.game.island.size / 600);
+    this.scene.add(this.rescueRhinos.group);
     this.playgroundSigns.name = 'free-roam-playground-signs';
     this.playgroundCourse.name = 'toybox-stunt-course';
     this.scene.add(this.playgroundSigns, this.playgroundCourse);
@@ -541,7 +547,7 @@ export class GameView {
       const sign = new THREE.Group();
       sign.position.copy(vec(site.position));
       sign.name = site.id;
-      const label = this.textSprite(site.id === 'chain' ? 'CHAIN REACTION' : 'TOYBOX STUNTS', 3.2, .8, 2.4);
+      const label = this.textSprite(site.id === 'chain' ? 'RHINO RESCUE' : 'TOYBOX STUNTS', 3.2, .8, 2.4);
       label.name = 'station-label';
       sign.add(label);
       const mat = new THREE.MeshBasicMaterial({color:0x43d8e8,transparent:true,opacity:.65,depthWrite:false});
@@ -592,13 +598,27 @@ export class GameView {
     for (const [index,ring] of this.playgroundRings.entries()) {
       ring.material.color.setHex(index<activities.gateIndex?0x61e997:index===activities.gateIndex?0xffd833:0x74d8ff);
     }
+    const rescue=this.game.rescue, now=this.game.physics.time;
+    if (!rescue) return;
+    this.rescueRhinos?.update(rescue.rhinos,this.game.goat.torso.translation(),now,dt);
+    let tagged=0;
+    for (const crate of rescue.crates.values()) {
+      if (!crate.body.isValid()) continue;
+      let tag=this.crateTags[tagged];
+      if (!tag) {tag=this.crateTags[tagged]=this.textSprite('BUST ME!',2.3,.58,0);this.scene.add(tag);}
+      const at=crate.body.translation();
+      tag.visible=true;
+      tag.position.set(at.x,at.y+crate.size.y*.5+.75+.14*Math.sin(now*3.4+tagged*1.3),at.z);
+      tagged++;
+    }
+    for (let i=tagged;i<this.crateTags.length;i++) this.crateTags[i]!.visible=false;
     for (const [handle,root] of this.playgroundProps) {
-      const target=activities.targets.get(handle);
+      const target=rescue.crates.get(handle);
       if (!target || !target.body.isValid() || root.userData.playgroundBody!==target.body) {
         this.releaseLibraryProp(root);this.playgroundProps.delete(handle);
       }
     }
-    for (const [handle,target] of activities.targets) {
+    for (const [handle,target] of rescue.crates) {
       if (!target.body.isValid()) continue;
       let root=this.playgroundProps.get(handle);
       if (!root) {
@@ -1596,6 +1616,8 @@ export class GameView {
     this.clearGroup(this.boardMarkers);
     this.clearGroup(this.playgroundSigns);
     if (this.foremanGift) { this.foremanGift.removeFromParent(); this.foremanGift.material.dispose(); }
+    this.rescueRhinos?.dispose();
+    for (const tag of this.crateTags) { tag.removeFromParent(); tag.material.map?.dispose(); tag.material.dispose(); }
     this.clearGroup(this.playgroundCourse);
     for (const root of this.playgroundProps.values()) this.releaseLibraryProp(root);
     this.playgroundProps.clear();

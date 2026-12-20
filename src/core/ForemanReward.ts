@@ -4,17 +4,17 @@ import { CHAIN_TARGETS } from './FreeRoamPlaygrounds';
 import type { Game } from './Game';
 import type { HappeningMessage } from './IslandHappenings';
 
-/** The rhino foreman's lines once the goat walks up after a perfect chain reaction. */
+/** The big rhino's lines once the goat walks up after freeing every little rhino. */
 export const FOREMAN_LINES = [
-  { until: 3.8, task: 'HA! Six crates, one headbutt. Smashing!', detail: 'THE RHINO FOREMAN IS IMPRESSED' },
-  { until: 7.8, task: 'Found this on a cargo ship. Way too silly.', detail: 'HE HANDS YOU SOMETHING HUGE' },
+  { until: 3.8, task: 'HOO-HOO! You busted my little ones out!', detail: 'THE BIG RHINO TRUMPETS WITH JOY' },
+  { until: 7.8, task: 'Stuck in those crates since lunch. Thank you!', detail: 'HE HANDS YOU SOMETHING HUGE' },
   { until: 12.5, task: 'The Rhino-Burp Foam-zooka. Go nuts, kid!', detail: 'NEW TOY EQUIPPED · SPRAY SOME FOAM' },
 ] as const;
 const REACH = 5.5;
 const NOTICE = 48;
 
-/** Crane Yard thank-you: finish the Chain Reaction 6/6 and the port foreman gives the goat the foam toy.
- * A save that already holds a perfect record collects it on the next visit. */
+/** Crane Yard thank-you: free all the little rhinos in the Rhino Rescue and the big rhino foreman
+ * gives the goat the foam toy. A save that already holds the full record collects it on the next visit. */
 export class ForemanReward {
   /** The foreman's standing mark, or undefined on an island with no Crane Yard guest. */
   readonly position?: Vec3;
@@ -51,6 +51,7 @@ export class ForemanReward {
       Math.abs(this.position!.y - feet.y) > 3 * g.island.size / 600) return;
     this.spokeAt = now;
     g.toys.unlock('foam');
+    g.rescue?.emit({ type: 'reward', position: this.position! });
   }
 
   message(feet: Vec3): HappeningMessage | undefined {
@@ -61,10 +62,10 @@ export class ForemanReward {
       const line = FOREMAN_LINES.find(l => now - this.spokeAt < l.until)!;
       return { title: 'Port Foreman', task: line.task, detail: line.detail, source: 'foreman' };
     }
-    // Let the trial's own result card land before the foreman calls the goat over.
+    // Let the rescue's own "all free" card land before the big rhino calls the goat over.
     if (!this.pending || this.pendingSince === undefined || now - this.pendingSince < 2.5 ||
-      this.game.playgrounds?.busy || this.distance(feet) > NOTICE * scale) return;
-    return { title: 'Port Foreman', task: 'The rhino foreman is waving you over!',
-      detail: 'HE SAW THAT CHAIN REACTION · GO SEE HIM', source: 'foreman', target: this.position };
+      this.distance(feet) > NOTICE * scale) return;
+    return { title: 'Port Foreman', task: 'The big rhino is waving you over!',
+      detail: 'YOU FREED HIS LITTLE RHINOS · GO SEE HIM', source: 'foreman', target: this.position };
   }
 }

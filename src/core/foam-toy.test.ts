@@ -11,7 +11,7 @@ describe('the port foreman and the Rhino-Burp Foam-zooka', () => {
     expect(readToyUnlocks(['foam', 'gas', 'jetpack', 7])).toEqual(['foam']);
   });
 
-  it('hands the toy over after a perfect chain reaction and saves it', async () => {
+  it('hands the toy over once every little rhino is free and saves it', async () => {
     const game = await Game.create();
     try {
       const at = game.foreman.position!;

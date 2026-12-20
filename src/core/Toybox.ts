@@ -15,7 +15,7 @@ export const TOYS = [
 export type ToyId = typeof TOYS[number]['id'];
 /** Toys handed over by an islander. Every other toy is in the box from the start. */
 export const GIFT_TOYS: Partial<Record<ToyId, string>> = {
-  foam: 'Ace the Crane Yard Chain Reaction, then see the rhino foreman.',
+  foam: 'Free the little rhinos at the Crane Yard, then see the big rhino.',
 };
 export function readToyUnlocks(saved?: unknown): ToyId[] {
   return Array.isArray(saved) ? TOYS.map(toy => toy.id).filter(id => id in GIFT_TOYS && saved.includes(id)) : [];

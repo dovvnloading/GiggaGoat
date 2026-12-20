@@ -37,7 +37,7 @@ Look for animated roadside vignettes around Billy Isle, from the Hoofington brea
 
 ## Free-roam playgrounds (FR-001 first slice)
 
-Look for the Chain Reaction and Toybox Stunts signs near Crane Yard and the Boardwalk. Bleat to start or retry. Knock a domino row with one headbutt, or use Pogo Pickle / Toe Jam Brew to fly through three rings and land. Each trial keeps a local personal record without repeat coin payouts. Knock over all six Chain Reaction targets and the rhino foreman at the Crane Yard loader hands over the Rhino-Burp Foam-zooka: it hoses rainbow foam that swells into bouncy blobs and floats loose props. See [the feature request report](docs/feature-requests/FR-001.md).
+Look for the Rhino Rescue and Toybox Stunts signs near Crane Yard and the Boardwalk. At the Crane Yard, little rhinos are stuck in six crates: headbutt or charge into each crate to bust it open and a little rhino hops out. There is no timer and nothing to fail. Free all six and the big rhino foreman trumpets, then hands over the Rhino-Burp Foam-zooka at the loader: it hoses rainbow foam that swells into bouncy blobs and floats loose props. See [the feature request report](docs/feature-requests/FR-001.md).
 
 ## Living Downtown
 

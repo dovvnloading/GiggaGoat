@@ -354,6 +354,14 @@ export class ProceduralSynth {
         t(0,92,.3,.24,'sawtooth',215); n(.04,.5,.15,3600,'highpass');
         for (let i=0;i<3;i++) t(.2+i*.09,300+i*95,.08,.13,'sine',620+i*110);
         break;
+      case 'rhino-kid':
+        // A squeaky two-note toot from a very small rhino.
+        t(0,520,.09,.2,'square',760); t(.1,690,.15,.18,'triangle',930); break;
+      case 'rhino-cheer':
+        // A big rhino's bellow: a low brassy swell, a snort, then three happy honks.
+        t(0,82,.62,.3,'sawtooth',148); t(.02,123,.55,.16,'square',196); n(.5,.2,.16,700,'lowpass');
+        for (let i=0;i<3;i++) t(.72+i*.17,165+i*28,.14,.24,'sawtooth',235+i*34);
+        break;
       case 'graze':
         n(0, .09, .13, 1850); n(.07, .06, .08, 2300);
         break;

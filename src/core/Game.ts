@@ -24,6 +24,7 @@ import { SeafoodDelivery } from './SeafoodDelivery';
 import { Toybox } from './Toybox';
 import { IslandExploration } from './IslandExploration';
 import { FreeRoamPlaygrounds } from './FreeRoamPlaygrounds';
+import { RhinoRescue } from './RhinoRescue';
 import { ForemanReward } from './ForemanReward';
 import { readToyUnlocks } from './Toybox';
 import type { RigidBody, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
@@ -196,6 +197,7 @@ export class Game {
   readonly landShark: LandShark;
   readonly stuntGear = new StuntGear(this, (type, position) => this.sendMaterialAudio({type,position}));
   readonly playgrounds: FreeRoamPlaygrounds;
+  readonly rescue: RhinoRescue;
   readonly foreman: ForemanReward;
   readonly water: WaterSystem;
   readonly breakables: BreakableRegistry;
@@ -402,7 +404,7 @@ export class Game {
           size: Math.max(prop.size.x, prop.size.y, prop.size.z) });
       }
       if (prop) this.forgetWorldProp(prop.id);
-      if (!this.playgrounds?.owns(event.bodyHandle) && this.nearPlayer(event.position, 24) && this.recentChaos()) {
+      if (!this.rescue?.owns(event.bodyHandle) && this.nearPlayer(event.position, 24) && this.recentChaos()) {
         this.award('destruction', 1 + Math.min(1, event.mass / 50));
       }
     }));
@@ -412,14 +414,14 @@ export class Game {
         // A full barrel pops first. Its empty shell breaks like ordinary stock.
         this.breakables.register(body, { impulseThreshold: 12, damageThreshold: 30, chunks: 6 });
       }
-      if (this.playgrounds?.owns(event.bodyHandle) || !body || !this.nearPlayer(body.translation(), 20) || !this.recentChaos()) return;
+      if (this.rescue?.owns(event.bodyHandle) || !body || !this.nearPlayer(body.translation(), 20) || !this.recentChaos()) return;
       if (this.life && this.ambientLifeEnabled)
         this.life.react('chaos', body.translation(), this.physics.time, event.type === 'sodaPop' ? 1.5 : .7);
       if (event.type === 'topple') this.award('topple', Math.min(2, event.tiltRadians));
       else if (event.type === 'sodaPop') this.award('destruction', 1.6);
     }));
     this.off.push(this.water.events.on(event => {
-      if (event.type !== 'splash' || this.playgrounds?.owns(event.bodyHandle)) return;
+      if (event.type !== 'splash' || this.rescue?.owns(event.bodyHandle)) return;
       const body = physics.raw.getRigidBody(event.bodyHandle);
       if (body && (this.goat.ownsBody(body) || this.nearPlayer(body.translation(), 15))) {
         this.award('big-splash', Math.min(2, event.impactSpeed / 6));
@@ -492,6 +494,7 @@ export class Game {
     this.market = new MarketScene(physics, island, colliders, this.budget);
     this.playgrounds = new FreeRoamPlaygrounds(this, options.progress?.playgroundBests);
     for (const id of readToyUnlocks(options.progress?.toyUnlocks)) this.toys.unlocked.add(id);
+    this.rescue = new RhinoRescue(this, this.playgrounds.sites.find(site => site.id === 'chain'), this.playgrounds.best);
     this.foreman = new ForemanReward(this);
     const festiveExclusions = [...this.happenings.sites.map(site => site.position), ...this.town.sites.map(site => site.at),
       ...this.prizes.sites.map(site => site.at),
@@ -1354,7 +1357,7 @@ export class Game {
     return () => { this.vfxCueListeners.delete(listener); };
   }
 
-  private sendVfxCue(cue: GameVfxCue): void {
+  sendVfxCue(cue: GameVfxCue): void {
     for (const listener of this.vfxCueListeners) listener(cue);
   }
 
@@ -1451,7 +1454,7 @@ export class Game {
         this.party.noteHeadbutt(g.id, facing, struckGoatId ?? null);
       }
       if (player) {
-        this.playgrounds?.noteHeadbutt(struck?.handle,
+        this.rescue?.noteHeadbutt(struck?.handle,
           mul(facing, g.mass * (1.1 + 1.9 * charge) * (rush ? 1.45 : 1)));
         this.gigs.noteAbility({ type: 'headbutt', targetId: target?.owner });
       }
@@ -1506,7 +1509,6 @@ export class Game {
       if (cmd.action === 'attach') {
         if (g.interactions.attachTongue(tongueAim)) {
           if (player) {
-            this.playgrounds?.noteInterference();
             this.lastTongueTime = this.physics.time;
             const body = g.interactions.tongueBody;
             this.gigs.noteAbility({ type: 'tongue', targetId: body ?
@@ -1546,7 +1548,6 @@ export class Game {
         return;
       }
       if (player && this.playgrounds?.interact(this.happeningPosition())) return;
-      if (player) this.playgrounds?.noteInterference();
       if (player) {
         this.lastActionTime = this.physics.time;
         this.gigs.noteAbility({ type: 'bleat' });
@@ -1628,6 +1629,7 @@ export class Game {
     } else this.snowGoats.stopWalking();
     this.updateIslandLife(dt);
     this.playgrounds?.tick(this.happeningPosition());
+    this.rescue?.tick(this.happeningPosition());
     this.foreman?.tick(this.happeningPosition());
     if (!rescued) this.winterlight.tick(this.happeningPosition(), g.size, this.physics.time,
       this.winterlightAvailable && !g.isRagdoll);
@@ -1757,7 +1759,7 @@ export class Game {
         break;
       case 'tongueAttach':
         this.marketFruitTether = this.physics.bodyData(event.bodyHandle)?.data === MARKET_FRUIT_BODY_TAG ||
-          !!this.playgrounds?.owns(event.bodyHandle);
+          !!this.rescue?.owns(event.bodyHandle);
         break;
       case 'tongueDetach': {
         // Remember the attachment classification even if cleanup removed the body
@@ -1773,7 +1775,7 @@ export class Game {
       case 'knockedBody':
         // Physical knock events still reach audio/VFX and retain their impulses.
         // Only the player's progression side effect is excluded for fruit.
-        if (event.impulse > 2.5 && !this.playgrounds?.owns(event.bodyHandle) &&
+        if (event.impulse > 2.5 && !this.rescue?.owns(event.bodyHandle) &&
           this.physics.bodyData(event.bodyHandle)?.data !== MARKET_FRUIT_BODY_TAG)
           this.award('knockback', Math.min(2, event.impulse / 20));
         break;
@@ -2168,7 +2170,7 @@ export class Game {
       const counter = this.happenings.message(feet, time);
       if (counter) return { ...counter, source: post.source };
     }
-    return this.foreman?.message(feet) ?? this.playgrounds?.message(feet) ?? post ?? (this.ambientLifeEnabled && !this.cart.ridden ? this.town.message : undefined) ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
+    return this.foreman?.message(feet) ?? this.rescue?.message(feet) ?? this.playgrounds?.message(feet) ?? post ?? (this.ambientLifeEnabled && !this.cart.ridden ? this.town.message : undefined) ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
       (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
       (this.season === 'winter' && this.ambientLifeEnabled && !this.exploration.destination
         ? this.snowGoats.message(time, !this.winterlight.active, this.form==='roman') : undefined) ?? this.keepsakes.direction(feet);
@@ -2232,6 +2234,7 @@ export class Game {
     this.traffic.dispose();
     this.crew.dispose();
     this.postmaster.dispose();
+    this.rescue?.dispose();
     this.playgrounds?.dispose();
     this.market.dispose();
     this.party.dispose();
