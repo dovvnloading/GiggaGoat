@@ -27,7 +27,8 @@ describe('free-roam playgrounds',()=>{
       const first=[...game.playgrounds.targets.keys()][0]!;
       game.playgrounds.noteHeadbutt(first);
       game.playgrounds.noteHeadbutt(first);
-      expect(game.playgrounds.message(chain.position)?.task).toContain('Extra headbutt');
+      // A second headbutt no longer voids the attempt: the row keeps falling.
+      expect(game.playgrounds.message(chain.position)?.task).toContain('crates tipping');
       expect(game.playgrounds.best.chain).toBeUndefined();
       game.teleport(stunt.position,0);
       game.playgrounds.tick(stunt.position);
