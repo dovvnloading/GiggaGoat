@@ -3,6 +3,7 @@ import { SnowGoats } from './SnowGoats';
 import { WinterlightFestival } from './WinterlightFestival';
 import { WinterlightWonders } from './WinterlightWonders';
 import { WinterlightJamboree } from './WinterlightJamboree';
+import { SleighMail } from './SleighMail';
 import type { RiddleView } from './wonder-ui-markup';
 import type { TreatId, WonderId, WonderRewardId } from '../gameplay/winterlight-wonders';
 import { RoadsideBreaks } from './RoadsideBreaks';
@@ -217,6 +218,7 @@ export class Game {
   readonly wonders: WinterlightWonders;
   /** The party the finished Snowgoat throws: sweets to find, five games and the Cane Critters. */
   readonly jamboree: WinterlightJamboree;
+  readonly sleigh: SleighMail;
   readonly roadsideBreaks: RoadsideBreaks;
   readonly happenings: IslandHappenings;
   readonly prankCounter: ReturnType<typeof shopSite>;
@@ -296,6 +298,7 @@ export class Game {
     this.physics = physics;
     this.residentCapsules = new NpcCapsules(physics);
     this.island = island;
+    this.sleigh = new SleighMail(island, options.progress?.sleigh);
     this.townActivities = new TownActivities(island, options.progress?.townActivities);
     this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps,
       (type,position)=>this.sendMaterialAudio({type,position:{...position}}),islandDrivingSurface(island),
@@ -954,7 +957,14 @@ export class Game {
     }
     if (this.travel.active && (this.party.match || this.gigs.active?.status === 'running')) this.leaveRide(true);
     if (this.cart.ridden && !this.travelAvailable) this.leaveCart(false);
-    if (intent.switchForm) {
+    if (this.sleigh.flying && (!this.winterlight.active || !this.freeRoam || intent.interact)) {
+      this.leaveSleigh();
+      intent = {};
+    } else if (intent.interact && this.atSleigh) {
+      this.sleigh.board(this.goat.size);
+      this.mountPassenger(this.sleigh.seat,this.sleigh.heading,true);
+    }
+    if (intent.switchForm && !this.sleigh.flying) {
       this.form = this.form === 'goat' ? 'roman' : 'goat';
       this.formChangedAt = this.physics.time;
       this.formUnavailableUntil = -Infinity;
@@ -979,7 +989,7 @@ export class Game {
       state.sampled = pressed;
     }
     if (!this.ambientLifeEnabled) this.playgrounds?.clear();
-    if (this.travel.active || this.cart.ridden) return this.physics.step(seconds);
+    if (this.travel.active || this.cart.ridden || this.sleigh.flying) return this.physics.step(seconds);
     if (intent.toggleBuild) this.buildMode = !this.buildMode;
     if (intent.buildPiece) this.buildPiece = intent.buildPiece;
     if (intent.placeBuild && this.buildMode) this.placeBuild();
@@ -1040,6 +1050,17 @@ export class Game {
         if (button === 'flingTongue') intent.tongue = transition.tongue;
       }
       intent[button] = state.applied;
+    }
+    if (this.sleigh.flying) {
+      this.rules.update(dt);
+      const prize = this.sleigh.tick(dt,intent);
+      if (prize !== undefined) {
+        if (prize) this.rules.wallet.credit(prize,'winterlight');
+        this.leaveSleigh();
+      } else {
+        this.movePassenger(this.sleigh.seat,this.sleigh.heading,yawQuaternion(-this.sleigh.heading));
+      }
+      return;
     }
     if (this.cart.ridden) {
       this.rules.update(dt);
@@ -1656,6 +1677,7 @@ export class Game {
   /** The bleat prompt when a Winterlight Wonder would answer it here. */
   get wonderPrompt(): string | undefined {
     const enabled = this.winterlightAvailable && !this.goat.isRagdoll;
+    if (this.atSleigh) return this.sleigh.stop ? 'RESUME SLEIGH' : 'DRIVE SLEIGH';
     return this.wonders.prompt(this.happeningPosition(), this.physics.time, enabled) ??
       this.jamboree?.prompt(this.happeningPosition(), this.physics.time, enabled);
   }
@@ -1692,7 +1714,7 @@ export class Game {
   }
 
   get ambientLifeEnabled(): boolean {
-    return !this.travel.active && !this.party.match && this.gigs.active?.status !== 'running' && !this.pendingGigResult && !this.buildMode;
+    return !this.travel.active && this.travelAvailable;
   }
 
   private rewardEvidence() {
@@ -1823,7 +1845,7 @@ export class Game {
   }
 
   get exploring(): boolean {
-    return !this.party.match && this.gigs.director.status !== 'running' && !this.hasGigResult;
+    return !this.sleigh?.flying && !this.party.match && this.gigs.director.status !== 'running' && !this.hasGigResult;
   }
 
   districtAt(p: Vec3) {
@@ -1839,6 +1861,10 @@ export class Game {
   }
 
   get travelAvailable(): boolean {
+    return !this.sleigh?.flying && this.freeRoam;
+  }
+
+  private get freeRoam(): boolean {
     return !this.party.match && this.gigs.active?.status !== 'running' && !this.pendingGigResult && !this.buildMode;
   }
 
@@ -1914,6 +1940,16 @@ export class Game {
     }
   }
 
+  get atSleigh(): boolean {
+    return !!this.sleigh && this.winterlightAvailable && !this.goat.isRagdoll && this.sleigh.near(this.happeningPosition());
+  }
+
+  leaveSleigh(): void {
+    if (!this.sleigh?.flying) return;
+    this.sleigh.park();
+    this.releasePassenger(this.sleigh.landing,this.sleigh.heading);
+  }
+
   private mountPassenger(seat: Vec3, heading: number, seated: boolean): void {
     // Balloon basket and cable car cabin riders stand at the rail; every other ride seats the goat.
     this.goat.seated = seated;
@@ -1964,6 +2000,7 @@ export class Game {
 
   /** Reposition a whole linked ragdoll without destroying its joints. Also used by rescue. */
   teleport(position: Vec3, uprightHeading?: number): void {
+    this.leaveSleigh();
     if(this.cart?.ridden)this.leaveCart(false);
     if(this.travel.active)this.leaveRide(true);
     this.positionGoat(position,uprightHeading);
@@ -2209,6 +2246,11 @@ export class Game {
   }
 
   get happeningMessage(): HappeningMessage | undefined {
+    if (this.atSleigh) {
+      const mail = this.sleigh;
+      return { source:'winterlight', title:mail.flight.title, task:mail.flight.how,
+        detail:mail.receipt || `Wave 3 · Route ${mail.route+1}/3 · ${mail.stop}/${mail.flight.stops.length} stops` };
+    }
     if (this.party.match || this.gigs.active?.status === 'running' || this.pendingGigResult || this.buildMode) return;
     const feet = this.happeningPosition(), time = this.physics.time;
     const shark = this.landShark.message(feet,time,this.keepsakes.earned.has('land-shark'));
@@ -2259,6 +2301,7 @@ export class Game {
       winterlight: this.winterlight.event.toJSON(),
       wonders: this.wonders.ledger.toJSON(),
       ...(this.jamboree && { jamboree: this.jamboree.ledger.toJSON() }),
+      ...(this.sleigh && { sleigh: this.sleigh.toJSON() }),
       townActivities: this.townActivities.snapshot(),
       keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
     if (this.playgrounds) progress.playgroundBests = this.playgrounds.snapshot();

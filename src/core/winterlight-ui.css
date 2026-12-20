@@ -52,6 +52,11 @@
 .wl-story .wl-primary:disabled { filter:saturate(.45) }
 .wl-footer,.wl-settings { display:flex; align-items:center; gap:10px; margin:13px 24px 0 }
 .wl-footer { justify-content:space-between }
+.wl-mail { display:flex; align-items:center; gap:13px; margin:15px 24px 0; color:#ffefd5; font-size:14px }
+.wl-mail strong { color:#ffda82; font:700 21px Georgia,serif }
+.wl-mail .winter-icon { width:56px; height:56px }
+.wl-mail button { margin-left:auto; background:var(--wl-button-gold) center/100% 100% no-repeat; padding:14px 25px 19px; color:#542038!important; font-size:17px!important }
+.wl-mail button:disabled { filter:saturate(.4) }
 .wl-footer button,.wl-settings :is(button,select) { background:#30204bcc; color:#fceccd; border-radius:14px; padding:9px 18px }
 .wl-settings button[aria-pressed=true] { background:#ffe297; color:#411e43 }
 .wl-settings label { margin-left:auto }

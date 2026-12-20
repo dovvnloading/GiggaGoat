@@ -581,6 +581,11 @@ const CART_HUD_CSS = `
 .gg-form-story b{display:block;font-size:1.25em;line-height:1.25;color:#ffdf68}
 .gg-form-story span{font-weight:750}
 .gg-cart-dash{display:none}
+.gg-mail-course{position:absolute;top:3%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:url('${statFrame}') center/100% 100% no-repeat;padding:15px 29px;color:#fff5db;font-size:clamp(16px,1.25vw,23px);font-weight:850;filter:drop-shadow(0 4px 3px #30163677)}
+.gg-mail-course[hidden]{display:none}
+.gg-mail-course b{font-size:2em;color:#ffda5b;line-height:1}
+.gg-mail-course strong{display:block;color:#ffda75}
+.gg-mail-course[data-lock] strong{color:#85ffcd}
 .gg-driving-cart .gg-meter,.gg-driving-cart .gg-combo,.gg-driving-cart .gg-gig-card,.gg-driving-cart .gg-stamina,.gg-driving-cart .gg-hotbar{display:none}
 .gg-driving-cart .gg-map-panel{width:clamp(132px,12vw,190px);height:auto;aspect-ratio:311/337}
 .gg-driving-cart .gg-cart-dash{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 16px;align-items:center;min-width:clamp(300px,24vw,420px);max-width:min(560px,calc(100% - 32px));box-sizing:border-box;padding:6px 22px 8px;border:22px solid transparent;border-image:var(--gg-promptPill) 46 fill/22px stretch;color:#5a352c;text-shadow:none;filter:drop-shadow(0 5px 2px #281b4890);font-family:inherit;font-weight:900}
@@ -654,6 +659,7 @@ export class GameHud {
   private readonly cartSpeed:HTMLElement;
   private readonly cartLoad:HTMLElement;
   private readonly cartKeys:HTMLElement;
+  private readonly course:HTMLElement;
   private readonly gigHeader: HTMLElement;
   private readonly gigCard: HTMLElement;
   private readonly discoveryStatus: HTMLElement;
@@ -716,6 +722,7 @@ export class GameHud {
       '<div class="gg-map-north" aria-label="North">' +
       hudSpriteImage(HUD_SPRITES.compassN, 'gg-compass') + '</div>' +
       '<div class="gg-map-location"><strong data-place>HOOFINGTON</strong></div></section>' +
+      '<section class="gg-mail-course" data-course hidden><b>➤</b><div><strong></strong><span></span></div></section>' +
       '<section class="gg-cart-dash" aria-label="Driving instruments"><span class="gg-cart-speed"><b data-cart-speed></b><small>km/h</small></span>' +
       '<strong class="gg-cart-load" data-cart-load></strong><span class="gg-cart-keys" data-cart-keys></span></section>' +
       '<section class="gg-gig-card" data-sprite="' + HUD_SPRITES.gigCard +
@@ -800,6 +807,7 @@ export class GameHud {
     this.debug = get('debug'); this.wallet = get('wallet');
     this.gigHeader = get('gig-header');
     this.cartSpeed=get('cart-speed');this.cartLoad=get('cart-load');this.cartKeys=get('cart-keys');
+    this.course=get('course');
     this.gigCard = get('gig-card'); this.gigCheckbox = get('gig-checkbox');
     this.gigTitle = get('gig-title'); this.gigTask = get('gig-task');
     this.gigDetail = get('gig-detail'); this.board = get('board-hint'); this.boardKey = get('board-key'); this.boardCopy = get('board-copy');
@@ -851,7 +859,8 @@ export class GameHud {
       }
     }
     this.updateHayMap(match ? hayHeistGuidance(match, position, 'player') : hayHaul, point);
-    const festivalTarget = !costumeTarget && game.winterlightAvailable ? game.jamboree?.guide ?? game.wonders?.guide ?? game.winterlight?.destination(position) : undefined;
+    const mail = game.sleigh?.flying ? game.sleigh : undefined;
+    const festivalTarget = mail ? mail.target : !costumeTarget && game.winterlightAvailable ? game.jamboree?.guide ?? game.wonders?.guide ?? game.winterlight?.destination(position) : undefined;
     if (festivalTarget && this.mapObjectives) {
       if (!this.festivalMapMarker) {
         this.festivalMapMarker = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -988,9 +997,24 @@ export class GameHud {
     const route = ride ? game.travel.trials?.message(instruments) ?? { title: RIDES[ride].name,
       task: game.travel.controls(device === 'gamepad', game.physics.time), detail: instruments } : undefined;
     const cart=game.cart?.ridden ? game.cart : undefined;
+    const mail=game.sleigh?.flying ? game.sleigh : undefined;
     const midway=ride && isMidway(ride) ? ride : undefined;
-    this.root.classList.toggle('gg-driving-cart',!!cart || !!midway);
-    if (midway) {
+    this.root.classList.toggle('gg-driving-cart',!!cart || !!midway || !!mail);
+    this.course.hidden = !mail;
+    if (mail) {
+      const pad = device==='gamepad';
+      this.course.toggleAttribute('data-lock',mail.locked);
+      this.course.querySelector('b')!.style.transform = 'rotate('+(mail.turn-Math.PI/2)+'rad)';
+      this.course.querySelector('strong')!.textContent = mail.shot?.hit ? 'Present away!' :
+        mail.burst && mail.burst.age<.6 ? (mail.burst.ice ? 'Ice cracked!' : 'Nice work!') :
+        mail.locked ? (pad ? 'RT' : 'Space')+(mail.iced ? ' · Blast the ice!' : ' · Fire a present!') :
+        mail.ring ? 'Fly through the wreath' : 'Follow the star';
+      this.course.querySelector('span')!.textContent = mail.target.name+' · '+Math.round(mail.range)+' m';
+      this.cartSpeed.textContent = String(Math.round(Math.abs(mail.speed)*3.6));
+      this.cartLoad.textContent = mail.flight.title+' · '+mail.stop+' / '+mail.flight.stops.length;
+      this.cartKeys.textContent = (pad ? 'Stick drive · RB boost' : 'WASD drive · Shift boost') +
+        (mail.ring ? '' : pad ? ' · RT fire' : ' · Space fire') + (pad ? ' · X park' : ' · E park');
+    } else if (midway) {
       const [reading,status]=instruments.split(' · ');
       const speed=reading?.split(' ')[0]??'0';
       const load=[RIDES[midway].name,status].filter(Boolean).join(' · ');
@@ -1027,7 +1051,7 @@ export class GameHud {
         'Run with '+(pad?'RB and tap A':'Shift and tap Space')+' to leap higher. '+(pad?'X':'E')+' whistles!' :
         'Hold '+(pad?'RB and release RT':'Shift and release left mouse')+' to dash forward and send crates flying!' :
       intro && !Number.isFinite(age) ? 'I blew the goat whistle backwards. Now I have hooves! Press '+hiccup+' to hiccup me back.' : '';
-    this.story.hidden=!message || !!receipt || !!game.party.match || rules.style.combo.count>1;
+    this.story.hidden=!!mail || !message || !!receipt || !!game.party.match || rules.style.combo.count>1;
     if(this.storyHeading.textContent!==title)this.storyHeading.textContent=title;
     if(this.storyText.textContent!==message)this.storyText.textContent=message;
     const announcement=receipt ? receipt.title+' · '+receipt.detail+
@@ -1150,14 +1174,14 @@ export class GameHud {
     const prize=this.gamePrizePrompt(game);
     const sharkStand=game.atSharkStand && !game.landShark.trial;
     const town = !boardInRange && !bleatAtCounter && game.townPrompt;
-    this.board.hidden = !!game.costumeTrial || !!cart || !!midway || !(festivalStation || game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
+    this.board.hidden = !!mail || !!game.costumeTrial || !!cart || !!midway || !(festivalStation || game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
     const label=wonderPrompt?wonderPrompt:festivalStation?(game.form==='roman'?'WHISTLE':'FESTIVE BAA'):ride?'DISEMBARK':prize?prize:sharkStand?(game.keepsakes.earned.has('land-shark')?'REPLAY LAND SHARK':'TRY LAND SHARK'):mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
       game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
     if (this.boardCopy.textContent !== label) this.boardCopy.textContent = label;
     // One prompt pill at a time: any interaction prompt (board, mail, ride station,
     // driver, town) stands in for the look hint until it clears.
-    this.setPointerLockHint(pointerLocked, !this.board.hidden, device, pointerLockUnavailable, runningGig, lookHintNeeded && !cart && !ride && !game.prizes?.active);
+    this.setPointerLockHint(pointerLocked, !this.board.hidden || !!mail, device, pointerLockUnavailable, runningGig, lookHintNeeded && !cart && !ride && !game.prizes?.active);
     this.debug.hidden = !debugVisible;
     if (debugVisible) this.debug.textContent = 'F3 · PERFORMANCE\n' +
       'FPS: ' + (perf?.fps ?? fps).toFixed(0) + '\n' +
