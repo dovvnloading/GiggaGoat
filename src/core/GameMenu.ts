@@ -84,6 +84,7 @@ const CSS = `
 }
 .gg-toy-card:hover,.gg-toy-card:focus-visible{outline:2px solid #ffda66;background:#583269}
 .gg-toy-card[aria-pressed=true]{border-color:#ffd766}
+.gg-toy-card[data-locked]{cursor:default;opacity:.72}.gg-toy-card[data-locked] i{filter:brightness(0) opacity(.55)}
 .gg-toy-card i{width:46px;height:46px;border-radius:7px;background:var(--toy-icons) 0 0/300% 200%}
 .gg-toy-card strong,.gg-toy-card small{display:block}.gg-toy-card strong{color:#ffe494}.gg-toy-card small{font-size:clamp(13px,.8vw,15px);line-height:1.28;font-weight:500;margin-top:3px}
 @media(max-width:540px){.gg-toy-card{grid-template-columns:30px 1fr;padding:5px;gap:4px}.gg-toy-card i{width:30px;height:30px}.gg-toy-card small{font-size:10px}}
@@ -946,7 +947,7 @@ export class GameMenu {
     }
     if (key.startsWith('toy-') && this.screen === 'toybox') {
       const i = Number(key.slice(4));
-      if (TOYS[i] && this.game.toys.available) {
+      if (TOYS[i] && this.game.toys.available && this.game.toys.owns(TOYS[i].id)) {
         this.game.toys.index = i;
         this.game.buildMode = false;
         this.resume(mouseClick);
@@ -1866,7 +1867,8 @@ export class GameMenu {
       case 'town-book': return this.townBookBody();
       case 'settings': return this.settingsBody();
       case 'bindings': return this.bindingsBody();
-      case 'toybox': return toyBody(this.game.toys.index, this.toyReturn === 'pause' ? 'pause' : 'free roam', this.view.input.device === 'gamepad');
+      case 'toybox': return toyBody(this.game.toys.index, this.toyReturn === 'pause' ? 'pause' : 'free roam', this.view.input.device === 'gamepad',
+        id => this.game.toys.owns(id));
       case 'party': return this.partyBody();
       case 'party-confirm': return this.partyConfirmBody();
       case 'exit-confirm': return this.exitBody();

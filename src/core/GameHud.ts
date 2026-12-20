@@ -574,6 +574,7 @@ export interface FramePerformance {
 }
 
 import toyIcons from './assets/toybox.webp?url';
+import { toyIconBackground } from './ToyIcons';
 
 const CART_HUD_CSS = `
 .gg-form-story{position:absolute;top:6.4%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;width:clamp(400px,36vw,570px);background:url('${statFrame}') center/100% 100% no-repeat;padding:12px 24px 12px 16px;color:#fff4db;font-size:clamp(13px,1.04vw,18px);line-height:1.23;filter:drop-shadow(0 4px 3px #30163677)}
@@ -972,7 +973,10 @@ export class GameHud {
       if (!this.gasDial.hidden) this.gasDial.value = toys.gas;
       this.toyName.textContent = toys.selected.name + ' · ' + toys.status();
       this.toyState.textContent = pad ? '↑ USE   ↔ SWAP' : 'X USE   V SWAP   T TOYS';
-      this.toyIcon.style.backgroundPosition = (toys.index % 3 * 50) + '% ' + (Math.floor(toys.index / 3) * 100) + '%';
+      if (this.toyIcon.dataset.toy !== toys.selected.id) {
+        this.toyIcon.dataset.toy = toys.selected.id;
+        this.toyIcon.style.background = toyIconBackground(toys.index);
+      }
       if (!this.toyHint.hidden) this.toyHint.textContent = toys.message;
     }
     const inventory = rules.inventory.all;
@@ -1140,10 +1144,10 @@ export class GameHud {
     }
     const header = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' :
       happening?.source === 'winterlight' ? 'WINTERLIGHT FESTIVAL' : happening?.source === 'wonder' ? 'WINTERLIGHT WONDERS' :
-      happening?.source === 'playground' ? 'PLAYGROUND' : happening?.source === 'town' ? 'TOWN RUMOURS' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : face ? 'FIELD GUIDE' : 'CURRENT GIG';
+      happening?.source === 'playground' ? 'PLAYGROUND' : happening?.source === 'foreman' ? 'CRANE YARD' : happening?.source === 'town' ? 'TOWN RUMOURS' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : face ? 'FIELD GUIDE' : 'CURRENT GIG';
     const cardLabel = cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' :
       happening?.source === 'winterlight' ? 'Winterlight Festival' : happening?.source === 'wonder' ? 'Winterlight Wonders' :
-      happening?.source === 'playground' ? 'Free-roam playground' : happening?.source === 'town' ? 'Town rumours' : happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
+      happening?.source === 'playground' ? 'Free-roam playground' : happening?.source === 'foreman' ? 'Port foreman' : happening?.source === 'town' ? 'Town rumours' : happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
     if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
     // Festival hints and announcements are whole sentences: they get a second line, not an ellipsis.
     this.gigCard.toggleAttribute('data-costume',costume);

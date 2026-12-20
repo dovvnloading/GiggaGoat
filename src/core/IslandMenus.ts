@@ -9,9 +9,9 @@ import { RIDES, rideIds, type Ride } from './IslandTravel';
 import { isMidway, midwayIds } from './MidwayRides';
 import { TRAVEL_TRIALS } from './TravelTrials';
 import { ARTIFACTS, WEARABLES, isCostume, type ItemId } from './Keepsakes';
-import { TOYS } from './Toybox';
+import { GIFT_TOYS, TOYS, type ToyId } from './Toybox';
+import { toyIconBackground } from './ToyIcons';
 import { giftBox, pouchIcon, rewardIcon } from './wonder-icons';
-import toyIcons from './assets/toybox.webp?url';
 import romanPortrait from './assets/menu/roman.png?url';
 import pauseBilly from './assets/menu/billy-on-break.webp?url';
 import pauseIcons from './assets/menu/pause-objects.webp?url';
@@ -150,13 +150,16 @@ export function travelBody(game: Game, tab: TravelTab, page: number, origin: str
       <button type="button" data-action="trials">Travel trials</button></div>`;
 }
 
-export function toyBody(index: number, origin: string, gamepad: boolean): string {
+export function toyBody(index: number, origin: string, gamepad: boolean, owns: (id: ToyId) => boolean = () => true): string {
   return `${panelHead('Toy box', 'Back to ' + origin)}<div class="gg-catalog-body">
     <p class="gg-catalog-intro">Choose a toy to equip and return to play. Press ${gamepad ? 'D-pad up' : 'X'} to use it.</p>
-    <div class="gg-toy-catalog" data-nav-grid style="--toy-icons:url('${toyIcons}')">${TOYS.map((toy, i) =>
-      `<button type="button" class="gg-toy-card" data-action="toy-${i}" aria-pressed="${i === index}">
-        <i aria-hidden="true" style="background-position:${(i % 3) * 50}% ${Math.floor(i / 3) * 100}%"></i>
-        <span><strong>${esc(toy.name)}</strong><small>${esc(toy.hint)}</small>${i === index ? '<b class="gg-equipped">Equipped</b>' : ''}</span></button>`).join('')}</div></div>`;
+    <div class="gg-toy-catalog" data-nav-grid>${TOYS.map((toy, i) => {
+      const locked = !owns(toy.id);
+      return `<button type="button" class="gg-toy-card" data-action="toy-${i}" aria-pressed="${i === index}"${locked ? ' aria-disabled="true" data-locked' : ''}>
+        <i aria-hidden="true" style="background:${toyIconBackground(i)}"></i>
+        <span><strong>${esc(locked ? 'Mystery toy' : toy.name)}</strong><small>${esc(locked ? GIFT_TOYS[toy.id] ?? 'Locked' : toy.hint)}</small>${
+          i === index ? '<b class="gg-equipped">Equipped</b>' : locked ? '<b class="gg-equipped">Locked</b>' : ''}</span></button>`;
+    }).join('')}</div></div>`;
 }
 
 export const SHELVES = { costumes: 'Costumes', head: 'Headwear', neck: 'Neckwear', back: 'Back gear', artifacts: 'Artifacts' } as const;

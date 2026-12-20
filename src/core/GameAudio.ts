@@ -152,6 +152,19 @@ export class GameAudio {
       if (event.reason === 'island-post') this.playPostalRecording('postmark', .9);
     }));
     this.off.push(game.onMaterialAudio(this.onMaterialContact));
+    if (game.rescue) {
+      const rescueSound = (cue: import('./RhinoRescue').RescueCue): void => {
+        if (cue.type === 'bust') {
+          this.queueCue({ sound: 'crate-break', position: cue.position, intensity: .85 });
+          this.queueCue({ sound: 'rhino-kid', position: cue.position, delay: .18, intensity: .85 });
+        } else {
+          // The big rhino's bellow, when the last little one is out and again as he hands over his gift.
+          this.queueCue({ sound: 'rhino-cheer', position: cue.position, delay: cue.type === 'complete' ? .45 : 0, intensity: 1 });
+        }
+      };
+      game.rescue.listeners.add(rescueSound);
+      this.off.push(() => game.rescue.listeners.delete(rescueSound));
+    }
     if (game.winterlight) {
       const festiveSound = (cue: import('./WinterlightFestival').WinterlightCue): void => {
         const kind = cue.change.kind;

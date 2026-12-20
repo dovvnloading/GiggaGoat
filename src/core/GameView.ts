@@ -87,6 +87,7 @@ function protectsWorldShadow(mesh: THREE.Mesh): boolean {
 
 /** All graphics, time sampling, DOM and input live outside the headless Game. */
 import { ToyEffects } from './ToyEffects';
+import { RescueRhinos } from './RescueRhinos';
 import { buildWonderVisuals, type WonderVisuals } from './WonderVisuals';
 import { buildJamboreeVisuals, type JamboreeVisuals } from './JamboreeVisuals';
 import { SleighVisuals } from './SleighVisuals';
@@ -153,6 +154,11 @@ export class GameView {
   private readonly playgroundCourse = new THREE.Group();
   private readonly playgroundRings: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[] = [];
   private readonly playgroundProps = new Map<number, THREE.Group>();
+  private foremanGift?: THREE.Sprite;
+  private rescueRhinos?: RescueRhinos;
+  /** A bobbing "BUST ME!" tag over each crate that still holds a little rhino. */
+  private readonly crateTags: THREE.Sprite[] = [];
+  private foremanActor?: THREE.Object3D;
   private readonly gigMarkers = new THREE.Group();
   private readonly partyMarkers = new THREE.Group();
   private readonly gigProps = new Map<string, THREE.Group>();
@@ -326,6 +332,11 @@ export class GameView {
     this.postmaster = new PostmasterVisual(game.postmaster, prepareModel);
     this.scene.add(this.postmaster.root);
     this.toyEffects = new ToyEffects(game.toys);
+    this.toyEffects.hand = (active, out) => this.characters.player.holdToy(active, out);
+    this.toyEffects.riderPosition = handle => {
+      const body = game.physics.raw.getRigidBody(handle);
+      return body?.isValid() ? game.physics.getInterpolatedTransform(body).translation : undefined;
+    };
     this.scene.add(this.toyEffects.root);
     this.happeningVisuals = new HappeningVisuals(game.island, game.happenings, game.roadsideBreaks, game.life.bakeryDelivery);
     this.scene.add(this.happeningVisuals.root);
@@ -524,6 +535,15 @@ export class GameView {
   }
 
   private createPlaygroundMarkers(): void {
+    const foreman = this.game.foreman;
+    if (foreman?.position) {
+      this.foremanGift = this.textSprite('A GIFT FOR YOU!', 3.1, .78, 0);
+      this.foremanGift.position.copy(vec(foreman.position));
+      this.foremanGift.visible = false;
+      this.scene.add(this.foremanGift);
+    }
+    this.rescueRhinos = new RescueRhinos(foreman?.height || 1.92 * this.game.island.size / 600);
+    this.scene.add(this.rescueRhinos.group);
     this.playgroundSigns.name = 'free-roam-playground-signs';
     this.playgroundCourse.name = 'toybox-stunt-course';
     this.scene.add(this.playgroundSigns, this.playgroundCourse);
@@ -531,7 +551,7 @@ export class GameView {
       const sign = new THREE.Group();
       sign.position.copy(vec(site.position));
       sign.name = site.id;
-      const label = this.textSprite(site.id === 'chain' ? 'CHAIN REACTION' : 'TOYBOX STUNTS', 3.2, .8, 2.4);
+      const label = this.textSprite(site.id === 'chain' ? 'RHINO RESCUE' : 'TOYBOX STUNTS', 3.2, .8, 2.4);
       label.name = 'station-label';
       sign.add(label);
       const mat = new THREE.MeshBasicMaterial({color:0x43d8e8,transparent:true,opacity:.65,depthWrite:false});
@@ -556,10 +576,24 @@ export class GameView {
     this.playgroundCourse.visible=false;
   }
 
-  private updatePlaygrounds(alpha:number):void {
+  private updatePlaygrounds(alpha:number, dt:number):void {
     const activities=this.game.playgrounds;
     if (!activities) return;
     this.playgroundSigns.visible=this.game.ambientLifeEnabled;
+    if (this.foremanGift) {
+      const foreman=this.game.foreman;
+      // The foreman turns from his loader to face the goat while he has something to say.
+      const actor=this.foremanActor??=this.scene.getObjectByName('port-foreman');
+      if (actor) {
+        const home=(actor.userData.homeYaw??=actor.rotation.y) as number, goat=this.game.goat.torso.translation();
+        const dx=goat.x-actor.position.x, dz=goat.z-actor.position.z;
+        const attentive=foreman.speaking || (foreman.pending && Math.hypot(dx,dz)<14*this.game.island.size/600);
+        const turn=Math.atan2(Math.sin((attentive?Math.atan2(dx,dz):home)-actor.rotation.y),Math.cos((attentive?Math.atan2(dx,dz):home)-actor.rotation.y));
+        actor.rotation.y+=turn*Math.min(1,dt*5);
+      }
+      this.foremanGift.visible=foreman.pending;
+      if (foreman.pending) this.foremanGift.position.y=foreman.position!.y+foreman.height+.75+.12*Math.sin(this.game.physics.time*3.2);
+    }
     for (const sign of this.playgroundSigns.children) {
       const label = sign.getObjectByName('station-label');
       if (label) label.visible = sign.name !== activities.activeId;
@@ -568,13 +602,27 @@ export class GameView {
     for (const [index,ring] of this.playgroundRings.entries()) {
       ring.material.color.setHex(index<activities.gateIndex?0x61e997:index===activities.gateIndex?0xffd833:0x74d8ff);
     }
+    const rescue=this.game.rescue, now=this.game.physics.time;
+    if (!rescue) return;
+    this.rescueRhinos?.update(rescue.rhinos,this.game.goat.torso.translation(),now,dt);
+    let tagged=0;
+    for (const crate of rescue.crates.values()) {
+      if (!crate.body.isValid()) continue;
+      let tag=this.crateTags[tagged];
+      if (!tag) {tag=this.crateTags[tagged]=this.textSprite('BUST ME!',2.3,.58,0);this.scene.add(tag);}
+      const at=crate.body.translation();
+      tag.visible=true;
+      tag.position.set(at.x,at.y+crate.size.y*.5+.75+.14*Math.sin(now*3.4+tagged*1.3),at.z);
+      tagged++;
+    }
+    for (let i=tagged;i<this.crateTags.length;i++) this.crateTags[i]!.visible=false;
     for (const [handle,root] of this.playgroundProps) {
-      const target=activities.targets.get(handle);
+      const target=rescue.crates.get(handle);
       if (!target || !target.body.isValid() || root.userData.playgroundBody!==target.body) {
         this.releaseLibraryProp(root);this.playgroundProps.delete(handle);
       }
     }
-    for (const [handle,target] of activities.targets) {
+    for (const [handle,target] of rescue.crates) {
       if (!target.body.isValid()) continue;
       let root=this.playgroundProps.get(handle);
       if (!root) {
@@ -1332,7 +1380,7 @@ export class GameView {
     this.updateBoardMarkers();
     this.updateGigVisuals(alpha);
     this.updateProps(alpha);
-    this.updatePlaygrounds(alpha);
+    this.updatePlaygrounds(alpha, dt);
     this.updateBuildings();
     this.updateDebris(alpha);
     const match = this.game.party.match;
@@ -1597,6 +1645,9 @@ export class GameView {
     this.characters.dispose();
     this.clearGroup(this.boardMarkers);
     this.clearGroup(this.playgroundSigns);
+    if (this.foremanGift) { this.foremanGift.removeFromParent(); this.foremanGift.material.dispose(); }
+    this.rescueRhinos?.dispose();
+    for (const tag of this.crateTags) { tag.removeFromParent(); tag.material.map?.dispose(); tag.material.dispose(); }
     this.clearGroup(this.playgroundCourse);
     for (const root of this.playgroundProps.values()) this.releaseLibraryProp(root);
     this.playgroundProps.clear();

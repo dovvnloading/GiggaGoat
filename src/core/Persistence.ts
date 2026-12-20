@@ -34,6 +34,8 @@ export interface GameProgress {
   sleigh?: import('./SleighMail').MailSave;
   trialBests?: import('./TravelTrials').TrialBests;
   playgroundBests?: import('./FreeRoamPlaygrounds').PlaygroundBests;
+  /** Toys handed over by islanders; absent in older saves. */
+  toyUnlocks?: import('./Toybox').ToyId[];
   /** Stable IDs of discovered town rumours; absent in older saves. */
   townSecrets?: import('./TownSites').TownId[];
   /** Stable IDs of one-time local discoveries; absent in older saves. */
