@@ -210,6 +210,13 @@ export class GameAudio {
       this.queueCue({sound:contact.roman?'roman-hiccup':'bleat',position,intensity:.57,pitch:1.22});
       return;
     }
+    if (contact.type === 'respawn') {
+      // Smoke where the goat was, the zip across, and a second puff as it lands.
+      this.queueCue({ sound: 'wonder-poof', position: contact.from, intensity: .7 });
+      this.queueCue({ sound: 'respawn-zip', position, intensity: .9 });
+      this.queueCue({ sound: 'wonder-poof', position, intensity: .75, delay: .17 });
+      return;
+    }
     if(contact.type==='town-secret'){
       const voices:Record<typeof contact.id,SoundId>={pumpkin:'domino',sock:'toy-sock',tractor:'build-snap',egg:'market-rustle',sunflower:'splash',
         scarecrow:'footstep-grass',striker:'footstep-metal',churn:'toy-brew',apple:'footstep-wood',regatta:'splash',

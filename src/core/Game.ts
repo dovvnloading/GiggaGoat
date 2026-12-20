@@ -3,6 +3,7 @@ import { SnowGoats } from './SnowGoats';
 import { WinterlightFestival } from './WinterlightFestival';
 import { WinterlightWonders } from './WinterlightWonders';
 import { WinterlightJamboree } from './WinterlightJamboree';
+import { SleighMail } from './SleighMail';
 import type { RiddleView } from './wonder-ui-markup';
 import type { TreatId, WonderId, WonderRewardId } from '../gameplay/winterlight-wonders';
 import { RoadsideBreaks } from './RoadsideBreaks';
@@ -27,7 +28,9 @@ import { FreeRoamPlaygrounds } from './FreeRoamPlaygrounds';
 import { RhinoRescue } from './RhinoRescue';
 import { ForemanReward } from './ForemanReward';
 import { readToyUnlocks } from './Toybox';
-import type { RigidBody, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
+import { findSafeSpot } from '../gameplay/safe-spot';
+import { pavedRoadOverlap } from '../world/road-scenery';
+import type { RigidBody, Collider, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
 import {
   PhysicsWorld, GoatRagdoll, RAPIER, V, forward, add, sub, mul, rotate, collisionGroups,
   type Vec3, type Quat, type GoatSize, type MovementInput, type PhysicsEvent, type RayHit,
@@ -110,7 +113,11 @@ export interface PlayerIntent extends GoatIntent {
   buildPiece?: PieceType;
   graze?: boolean;
   interact?: boolean;
+  /** Respawn on the nearest clear ground: the player's own way out of a wedge or a bug. */
+  unstick?: boolean;
 }
+/** Seconds before the respawn ability answers again, so a held chord cannot chain it. */
+const UNSTICK_COOLDOWN = 1.5;
 export interface BuildPreview {
   placement: Placement;
   position: Vec3;
@@ -132,6 +139,7 @@ export interface GoatVisualCue { goatId: string; action: 'headbutt' | 'bleat' }
 /** Headless, one-shot cues for contact information removed during simulation callbacks. */
 export type GameVfxCue =
   | { type: 'hiccup'; position: Vec3; size: number }
+  | { type: 'respawn'; from: Vec3; to: Vec3; size: number }
   | { type: 'headbutt-hit'; position: Vec3; direction: Vec3; power: number }
   | { type: 'crate-break'; position: Vec3; direction: Vec3; size: number };
 
@@ -142,6 +150,7 @@ type SceneryAudioMaterial = Exclude<ImpactAudioMaterial, 'soft'> | 'hay';
 /** Contact material retained when the simulation can remove the body in the same tick. */
 export type MaterialAudioContact =
   | { type:'hiccup'; position:Vec3; roman:boolean }
+  | { type: 'respawn'; position: Vec3; from: Vec3 }
   | { type: 'headbutt'; event?: KnockedBodyEvent; material: ImpactAudioMaterial;
       position: Vec3; goatId: string; intensity: number }
   | { type: 'break'; event: DestructionEvent; material: SceneryAudioMaterial; position: Vec3 }
@@ -214,6 +223,7 @@ export class Game {
   readonly wonders: WinterlightWonders;
   /** The party the finished Snowgoat throws: sweets to find, five games and the Cane Critters. */
   readonly jamboree: WinterlightJamboree;
+  readonly sleigh: SleighMail;
   readonly roadsideBreaks: RoadsideBreaks;
   readonly happenings: IslandHappenings;
   readonly prankCounter: ReturnType<typeof shopSite>;
@@ -238,6 +248,10 @@ export class Game {
   buildMode = false;
   buildPiece: PieceType = 'floor';
   respawns = 0;
+  /** Times the player has used the respawn ability. */
+  unsticks = 0;
+  private unstickReadyAt = -Infinity;
+  private pavedRoad?: (point: { x: number; z: number }, radius: number) => boolean;
   private readonly off: Array<() => void> = [];
   private readonly visualCueListeners = new Set<(cue: GoatVisualCue) => void>();
   private readonly vfxCueListeners = new Set<(cue: GameVfxCue) => void>();
@@ -289,6 +303,7 @@ export class Game {
     this.physics = physics;
     this.residentCapsules = new NpcCapsules(physics);
     this.island = island;
+    this.sleigh = new SleighMail(island, options.progress?.sleigh);
     this.townActivities = new TownActivities(island, options.progress?.townActivities);
     this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps,
       (type,position)=>this.sendMaterialAudio({type,position:{...position}}),islandDrivingSurface(island),
@@ -950,7 +965,14 @@ export class Game {
     }
     if (this.travel.active && (this.party.match || this.gigs.active?.status === 'running')) this.leaveRide(true);
     if (this.cart.ridden && !this.travelAvailable) this.leaveCart(false);
-    if (intent.switchForm) {
+    if (this.sleigh.flying && (!this.winterlight.active || !this.freeRoam || intent.interact)) {
+      this.leaveSleigh();
+      intent = {};
+    } else if (intent.interact && this.atSleigh) {
+      this.sleigh.board(this.goat.size);
+      this.mountPassenger(this.sleigh.seat,this.sleigh.heading,true);
+    }
+    if (intent.switchForm && !this.sleigh.flying) {
       this.form = this.form === 'goat' ? 'roman' : 'goat';
       this.formChangedAt = this.physics.time;
       this.formUnavailableUntil = -Infinity;
@@ -958,6 +980,7 @@ export class Game {
       this.sendVfxCue({type:'hiccup',position,size:this.goat.size});
       this.sendMaterialAudio({type:'hiccup',position,roman:this.form==='roman'});
     }
+    if (intent.unstick) this.unstick();
     this.intent = intent;
     this.grazePending ||= !!intent.graze;
     // The renderer can sample both edges before physics advances. Keep their
@@ -974,7 +997,7 @@ export class Game {
       state.sampled = pressed;
     }
     if (!this.ambientLifeEnabled) this.playgrounds?.clear();
-    if (this.travel.active || this.cart.ridden) return this.physics.step(seconds);
+    if (this.travel.active || this.cart.ridden || this.sleigh.flying) return this.physics.step(seconds);
     if (intent.toggleBuild) this.buildMode = !this.buildMode;
     if (intent.buildPiece) this.buildPiece = intent.buildPiece;
     if (intent.placeBuild && this.buildMode) this.placeBuild();
@@ -1035,6 +1058,17 @@ export class Game {
         if (button === 'flingTongue') intent.tongue = transition.tongue;
       }
       intent[button] = state.applied;
+    }
+    if (this.sleigh.flying) {
+      this.rules.update(dt);
+      const prize = this.sleigh.tick(dt,intent);
+      if (prize !== undefined) {
+        if (prize) this.rules.wallet.credit(prize,'winterlight');
+        this.leaveSleigh();
+      } else {
+        this.movePassenger(this.sleigh.seat,this.sleigh.heading,yawQuaternion(-this.sleigh.heading));
+      }
+      return;
     }
     if (this.cart.ridden) {
       this.rules.update(dt);
@@ -1651,6 +1685,7 @@ export class Game {
   /** The bleat prompt when a Winterlight Wonder would answer it here. */
   get wonderPrompt(): string | undefined {
     const enabled = this.winterlightAvailable && !this.goat.isRagdoll;
+    if (this.atSleigh) return this.sleigh.stop ? 'RESUME SLEIGH' : 'DRIVE SLEIGH';
     return this.wonders.prompt(this.happeningPosition(), this.physics.time, enabled) ??
       this.jamboree?.prompt(this.happeningPosition(), this.physics.time, enabled);
   }
@@ -1687,7 +1722,7 @@ export class Game {
   }
 
   get ambientLifeEnabled(): boolean {
-    return !this.travel.active && !this.party.match && this.gigs.active?.status !== 'running' && !this.pendingGigResult && !this.buildMode;
+    return !this.travel.active && this.travelAvailable;
   }
 
   private rewardEvidence() {
@@ -1818,7 +1853,7 @@ export class Game {
   }
 
   get exploring(): boolean {
-    return !this.party.match && this.gigs.director.status !== 'running' && !this.hasGigResult;
+    return !this.sleigh?.flying && !this.party.match && this.gigs.director.status !== 'running' && !this.hasGigResult;
   }
 
   districtAt(p: Vec3) {
@@ -1834,6 +1869,10 @@ export class Game {
   }
 
   get travelAvailable(): boolean {
+    return !this.sleigh?.flying && this.freeRoam;
+  }
+
+  private get freeRoam(): boolean {
     return !this.party.match && this.gigs.active?.status !== 'running' && !this.pendingGigResult && !this.buildMode;
   }
 
@@ -1909,6 +1948,16 @@ export class Game {
     }
   }
 
+  get atSleigh(): boolean {
+    return !!this.sleigh && this.winterlightAvailable && !this.goat.isRagdoll && this.sleigh.near(this.happeningPosition());
+  }
+
+  leaveSleigh(): void {
+    if (!this.sleigh?.flying) return;
+    this.sleigh.park();
+    this.releasePassenger(this.sleigh.landing,this.sleigh.heading);
+  }
+
   private mountPassenger(seat: Vec3, heading: number, seated: boolean): void {
     // Balloon basket and cable car cabin riders stand at the rail; every other ride seats the goat.
     this.goat.seated = seated;
@@ -1959,6 +2008,7 @@ export class Game {
 
   /** Reposition a whole linked ragdoll without destroying its joints. Also used by rescue. */
   teleport(position: Vec3, uprightHeading?: number): void {
+    this.leaveSleigh();
     if(this.cart?.ridden)this.leaveCart(false);
     if(this.travel.active)this.leaveRide(true);
     this.positionGoat(position,uprightHeading);
@@ -2010,6 +2060,77 @@ export class Game {
     this.goat.resetForRespawn();
     this.rules.resetForRespawn(this.syncHeldButtons());
     this.respawns++;
+  }
+
+  /** The player's own rescue from a wedge or a bug: a zip to the nearest clear, open ground,
+   * facing the same way. When nowhere nearby is clear the goat goes back to the island's spawn. */
+  unstick(): boolean {
+    const now = this.physics.time;
+    if (now < this.unstickReadyAt) return false;
+    this.unstickReadyAt = now + UNSTICK_COOLDOWN;
+    const g = this.goat, scale = this.island.size / 600;
+    const feet = (): Vec3 => { const p = g.torso.translation(); return V(p.x, p.y - .92 * g.size, p.z); };
+    const from = feet(), facing = forward(g.locomotion.heading);
+    const search = {
+      near: 3 * scale + 1.5 * g.size, far: 60 * scale, spacing: 2.5 * scale, facing: Math.atan2(facing.x, facing.z),
+    };
+    // Keep out of the traffic lanes when anywhere else is clear; a road still beats the long trip home.
+    const spot = findSafeSpot(from, search, (x, z) => this.standingRoom(x, z, true)) ??
+      findSafeSpot(from, search, (x, z) => this.standingRoom(x, z, false));
+    const spawn = this.island.spawns[0]!;
+    this.toys.reset();
+    // teleport() turns the body to its yaw; the walking heading is that yaw's opposite sign.
+    this.teleport(spot ?? V(spawn.position.x, this.spawnGround, spawn.position.z),
+      spot ? -g.locomotion.heading : spawn.heading);
+    g.resetForRespawn();
+    this.rules.resetForRespawn(this.syncHeldButtons());
+    this.respawns++;
+    this.unsticks++;
+    const to = feet();
+    const left = [from.x, from.y, from.z].every(Number.isFinite) ? from : to;
+    this.sendVfxCue({ type: 'respawn', from: left, to, size: g.size });
+    this.sendMaterialAudio({ type: 'respawn', position: to, from: left });
+    return true;
+  }
+
+  /** Open, level ground with elbow room for the goat at a point, or undefined when the
+   * sea, water, a slope, a roof or anything solid is in the way. */
+  private standingRoom(x: number, z: number, offRoad: boolean): Vec3 | undefined {
+    const island = this.island, g = this.goat, scale = island.size / 600;
+    const reach = 1.3 * g.size + .8 * scale;
+    if (Math.max(Math.abs(x), Math.abs(z)) > island.size * .5 - reach - 2 * scale) return undefined;
+    const terrain = heightAt(island, x, z);
+    if (!(terrain > this.water.seaLevel + .35 * scale)) return undefined;
+    if (offRoad) {
+      try { this.pavedRoad ??= pavedRoadOverlap(island); } catch { this.pavedRoad = () => false; }
+      if (this.pavedRoad({ x, z }, reach)) return undefined;
+    }
+    // Level footing: no bank or drop inside the goat's own length.
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      if (Math.abs(heightAt(island, x + dx * reach, z + dz * reach) - terrain) > .35 * reach) return undefined;
+    }
+    const notGoat = (collider: Collider): boolean => !g.ownsBody(collider.parent());
+    // Open sky: the first thing under a drop from well overhead has to be the ground itself.
+    const drop = 30 * scale + 4 * g.size;
+    const hit = this.physics.raycast(V(x, terrain + drop, z), V(0, -1, 0), drop + 2 * scale, { predicate: notGoat });
+    if (!hit || hit.normal.y < .94 || Math.abs(hit.point.y - terrain) > .75 * scale) return undefined;
+    const ground = hit.point.y;
+    for (const volume of this.water.listVolumes()) {
+      const inside = Math.abs(x - volume.center.x) <= volume.halfExtents.x + reach &&
+        Math.abs(z - volume.center.z) <= volume.halfExtents.z + reach && (volume.containsXZ?.(x, z) ?? true);
+      if (inside && volume.center.y + volume.halfExtents.y > ground - .2 * scale) return undefined;
+    }
+    // Elbow room: nothing solid but the ground inside a ball around the standing goat.
+    const floor = hit.body?.isDynamic() ? -1 : hit.collider.handle;
+    let clear = true;
+    this.physics.raw.intersectionsWithShape(V(x, ground + reach + .2 * scale, z), Q(0, 0, 0, 1), new RAPIER.Ball(reach), collider => {
+      const body = collider.parent();
+      if (!notGoat(collider) || collider.handle === floor ||
+          (body && this.physics.bodyData(body.handle)?.kind === 'terrain')) return true;
+      clear = false;
+      return false;
+    }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS);
+    return clear ? V(x, ground, z) : undefined;
   }
 
   private syncHeldButtons(): PlayerIntent {
@@ -2133,6 +2254,11 @@ export class Game {
   }
 
   get happeningMessage(): HappeningMessage | undefined {
+    if (this.atSleigh) {
+      const mail = this.sleigh;
+      return { source:'winterlight', title:mail.flight.title, task:mail.flight.how,
+        detail:mail.receipt || `Wave 3 · Route ${mail.route+1}/3 · ${mail.stop}/${mail.flight.stops.length} stops` };
+    }
     if (this.party.match || this.gigs.active?.status === 'running' || this.pendingGigResult || this.buildMode) return;
     const feet = this.happeningPosition(), time = this.physics.time;
     const shark = this.landShark.message(feet,time,this.keepsakes.earned.has('land-shark'));
@@ -2183,6 +2309,7 @@ export class Game {
       winterlight: this.winterlight.event.toJSON(),
       wonders: this.wonders.ledger.toJSON(),
       ...(this.jamboree && { jamboree: this.jamboree.ledger.toJSON() }),
+      ...(this.sleigh && { sleigh: this.sleigh.toJSON() }),
       townActivities: this.townActivities.snapshot(),
       keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
     if (this.playgrounds) progress.playgroundBests = this.playgrounds.snapshot();

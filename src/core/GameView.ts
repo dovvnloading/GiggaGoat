@@ -90,6 +90,7 @@ import { ToyEffects } from './ToyEffects';
 import { RescueRhinos } from './RescueRhinos';
 import { buildWonderVisuals, type WonderVisuals } from './WonderVisuals';
 import { buildJamboreeVisuals, type JamboreeVisuals } from './JamboreeVisuals';
+import { SleighVisuals } from './SleighVisuals';
 
 /** Soft additive light column marking a gig objective from a distance. */
 function gigBeaconBeam(color: number): THREE.Mesh {
@@ -109,6 +110,7 @@ export class GameView {
   private wonderVisuals?: WonderVisuals;
   private readonly stopWonders: () => void;
   private jamboreeVisuals?: JamboreeVisuals;
+  private sleighVisuals?: SleighVisuals;
   private readonly stopJamboree: () => void;
   private readonly reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly atmosphere: IslandAtmosphere;
@@ -278,6 +280,8 @@ export class GameView {
     this.stopWonders = () => { game.wonders.listeners.delete(wonderCue); stopBleats(); };
     const jamboreeCue = (cue: import('./WinterlightJamboree').JamboreeCue): void => this.jamboreeVisuals?.cue(cue);
     game.jamboree?.listeners.add(jamboreeCue);
+    if (game.sleigh) game.sleigh.sound = sound =>
+      this.audio?.queueCue({ sound, position:{...game.sleigh.position}, intensity:.85, size:1 });
     this.stopJamboree = () => { game.jamboree?.listeners.delete(jamboreeCue); };
     this.atmosphere = new IslandAtmosphere(game);
     this.scene.add(this.world.group, this.atmosphere.group, this.shadowSilhouettes);
@@ -1193,6 +1197,17 @@ export class GameView {
   }
 
   private updateCamera(alpha: number, dt: number): void {
+    const mail = this.game.sleigh;
+    if (mail?.flying) {
+      const {heading, position:p, size:s} = mail;
+      this.input.yaw = heading;
+      this.input.pitch = PLAY_CAMERA_PITCH;
+      this.cameraTarget.set(p.x,p.y+2.3*s,p.z);
+      this.camera.position.set(3.7*s,3.3*s,7.4*s).applyAxisAngle(THREE.Object3D.DEFAULT_UP,-heading).add(this.cameraTarget);
+      this.camera.lookAt(p.x+Math.sin(heading)*4*s,p.y+2.65*s,p.z-Math.cos(heading)*4*s);
+      this.updateFieldOfView(this.currentSettings.fov,dt);
+      return;
+    }
     const ride = this.game.cart?.ridden ? 'cart' : this.game.travel?.active;
     if (ride) {
       const midway = isMidway(ride);
@@ -1385,10 +1400,16 @@ export class GameView {
     this.world.setShopLighting(baking, recordGlow);
     const ambientPlayer = !this.paused && !this.titleCamera && this.game.ambientLifeEnabled ? playerPosition : undefined;
     this.world.update(this.game.physics.time, ambientPlayer, this.game.delivery.renderTime);
+    const mail = this.game.sleigh;
+    const snowfall = this.currentSettings.snowfall === 'off' ? 0 : this.currentSettings.snowfall === 'gentle' ? .3 : 1;
+    const storm = mail?.flying && snowfall ? mail.lift * (this.reducedMotion ? .35 :
+      (.68+.32*Math.cos(weather.time*1.24))*snowfall) : 0;
     if (this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.density = this.clearFogDensity + weather.mist * .0062 + weather.cloud * .0009;
+      this.scene.fog.density = storm ? (.012+.029*storm)/Math.max(1,mail.size) :
+        this.clearFogDensity + weather.mist * .0062 + weather.cloud * .0009;
+      if (storm) this.scene.fog.color.setHex(0xb0c9e2);
+      else this.scene.fog.color.copy(this.world.fogColor);
     }
-    if (this.scene.fog) this.scene.fog.color.copy(this.world.fogColor);
     this.renderer.setClearColor(this.world.fogColor);
     this.updateCamera(alpha, sceneDt);
     // Move the shadow frame in whole texels across the light, so distant roofs and
@@ -1473,8 +1494,15 @@ export class GameView {
     this.jamboreeVisuals?.update({ time: this.game.physics.time, phase: dayPhase, view: this.camera.position, player: playerPosition,
       heading: goat.locomotion.heading, size: goat.size, active: festivalActive,
       companions: !match && this.game.ambientLifeEnabled, reducedMotion: this.reducedMotion });
-    const snowfall = this.currentSettings.snowfall === 'off' ? 0 : this.currentSettings.snowfall === 'gentle' ? .3 : 1;
-    this.atmosphere.update(weather, this.camera.position, playerPosition, this.currentSettings.graphics === 'low', snowfall);
+    if (festivalActive && mail && !this.sleighVisuals) {
+      this.sleighVisuals = new SleighVisuals();
+      this.scene.add(this.sleighVisuals.root);
+    }
+    if (this.sleighVisuals) {
+      this.sleighVisuals.root.visible = festivalActive;
+      if (festivalActive) this.sleighVisuals.update(mail,weather.time,this.reducedMotion,storm);
+    }
+    this.atmosphere.update(weather, this.camera.position, playerPosition, this.currentSettings.graphics === 'low', snowfall,storm);
     if ('isSoftwareRenderer' in this.renderer) {
       this.renderer.setEnvironment(weather, this.world.sun.position, this.world.sun.target.position);
     }
@@ -1595,6 +1623,8 @@ export class GameView {
     this.snowParcels?.dispose();
     this.wonderVisuals?.dispose();
     this.stopJamboree();
+    if (this.game.sleigh) this.game.sleigh.sound = undefined;
+    this.sleighVisuals?.dispose();
     this.jamboreeVisuals?.dispose();
     this.atmosphere.dispose();
     this.toyEffects.dispose();

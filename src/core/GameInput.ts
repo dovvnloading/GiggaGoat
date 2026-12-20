@@ -7,7 +7,7 @@ const BUILD_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
 const KEYBOARD_CONTROLS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
   'KeyI', 'KeyJ', 'KeyK', 'KeyL', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyF',
-  'KeyQ', 'KeyR', 'KeyV', 'KeyX', 'KeyG', 'KeyH', 'KeyB', 'KeyC', 'F3', ...BUILD_KEYS,
+  'KeyQ', 'KeyR', 'KeyV', 'KeyX', 'KeyG', 'KeyH', 'KeyB', 'KeyC', 'KeyU', 'F3', ...BUILD_KEYS,
 ]);
 const STICK_ACTION_DELTA = .2;
 const STICK_REST_MAGNITUDE = .12;
@@ -78,6 +78,8 @@ export class GameInput {
   private pendingSwitch = false;
   private pendingGraze = false;
   private pendingInteract = false;
+  private pendingUnstick = false;
+  private padUnstickWasDown = false;
   private readonly unsubscribers: Array<() => void> = [];
   private currentDevice: InputDevice = 'keyboard-mouse';
   private readonly lookTravel: Record<InputDevice, number> = { 'keyboard-mouse': 0, gamepad: 0 };
@@ -120,6 +122,7 @@ export class GameInput {
       if (code === 'KeyV') this.pendingCycle = event.shiftKey ? -1 : 1;
       if (code === 'KeyX') this.pendingToy = true;
       if (code === 'KeyH') this.pendingSwitch = true;
+      if (code === 'KeyU') this.pendingUnstick = true;
       if (code === 'KeyG') this.pendingGraze = true;
       if (code === 'KeyQ') this.pendingFlop = true;
       if (code === 'KeyF') this.pendingFling = true;
@@ -321,6 +324,7 @@ export class GameInput {
     this.pendingSwitch = false;
     let graze = this.pendingGraze;
     let interact = this.pendingInteract;
+    let unstick = this.pendingUnstick;
 
     const pad = navigator.getGamepads?.().find(p => p?.connected) ?? null;
     if (pad) {
@@ -348,8 +352,12 @@ export class GameInput {
       this.padInteractWasDown = down(pad, 2);
       flop ||= down(pad, 1);
       const padFling = down(pad, 10);
-      flingTongue ||= padFling && !this.padFlingWasDown;
+      // Both sticks pressed together is the respawn, not a fling.
+      const padUnstick = padFling && down(pad, 11);
+      flingTongue ||= padFling && !this.padFlingWasDown && !padUnstick;
       this.padFlingWasDown = padFling;
+      unstick ||= padUnstick && !this.padUnstickWasDown;
+      this.padUnstickWasDown = padUnstick;
       reelTongue ||= down(pad, 11);
       const padToggle = down(pad, 3);
       if (padToggle && !this.padToggleWasDown) toggleBuild = true;
@@ -377,6 +385,7 @@ export class GameInput {
       this.padPlaceWasDown = false;
       this.padFlingWasDown = false;
       this.padInteractWasDown = false;
+      this.padUnstickWasDown = false;
     }
 
     const magnitude = Math.hypot(moveX, moveZ);
@@ -392,12 +401,13 @@ export class GameInput {
     this.pendingToy = false;
     this.pendingGraze = false;
     this.pendingInteract = false;
+    this.pendingUnstick = false;
     return {
       moveX, moveZ, cameraYaw: this.yaw, cameraPitch: this.pitch, sprint, jump, glide,
       cycleToy, useToy, switchForm,
       chargeHeadbutt: !buildMode && chargeHeadbutt, tongue,
       reelTongue, flingTongue, bleat, flop,
-      toggleBuild, placeBuild: buildMode && placeBuild, buildPiece, graze, interact,
+      toggleBuild, placeBuild: buildMode && placeBuild, buildPiece, graze, interact, unstick,
     };
   }
 
@@ -410,7 +420,7 @@ export class GameInput {
     this.pendingTongue = this.mouseSecondary = false;
     this.clearMouseAnchor();
     this.pendingJump = this.pendingBleat = this.pendingFlop = this.pendingFling = false;
-    this.pendingGraze = this.pendingInteract = false;
+    this.pendingGraze = this.pendingInteract = this.pendingUnstick = false;
     this.buildToggleQueued = this.buildPlaceQueued = false;
     this.selected = undefined;
   }

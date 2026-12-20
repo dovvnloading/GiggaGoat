@@ -31,6 +31,22 @@ audio settings. The original winter hoofprints and snow-goat sculpting still wor
 
 Implementation and validation notes: [Winterlight Festival review](docs/art/qa/winterlight-festival.md).
 
+### Wave 3 · Summit sleigh
+
+Find the candy-cane arch beside the dish on Mt. Gigga, or press **N → Visit summit sleigh**
+in Christmas free roam. Press **E / gamepad X** to board or park. Drive with **WASD / left stick**,
+boost with **Shift / RB**, and fire the Box-O-Blaster with **Space, left mouse or RT**.
+The sleigh handles altitude. Turn until the arrow points up and the distance starts falling.
+
+- **Midnight Mail** has nine deliveries. When the star turns green, fire a present into the chimney.
+- **Wreath Rally** sends you through fourteen wreaths across Billy Isle.
+- **The Big Thaw** alternates eight wreaths with eight frozen chimneys. Fire twice to crack the
+  ice and deliver the gift.
+
+The blizzard builds and eases during flight. Use **Snow settings → Snowfall → Gentle** for
+better visibility. Each stop saves, misses cost nothing, and there’s no timer. Board again
+after each finish to fly the next route. First clears award 90, 120 and 160 Cud Coins.
+
 ## Local discoveries
 
 Look for animated roadside vignettes around Billy Isle, from the Hoofington breakfast bell to the keeper's signal lantern. Get close and bleat (E / gamepad X) to trigger a little scene and earn Cud Coins on your first discovery. You can revisit for another reaction after a short cooldown; discoveries persist with your normal save. They are optional and stay out of active gigs and party modes.

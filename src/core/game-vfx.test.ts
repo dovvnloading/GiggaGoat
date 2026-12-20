@@ -33,7 +33,7 @@ function fakeEffects() {
   const effects = {
     dust: effect(), landing: effect(), headbutt: effect(),
     water: effect(), crate: effect(), trampoline: effect(),
-    launch: effect(), combo: effect(), aura, coin: effect(),
+    launch: effect(), combo: effect(), aura, coin: effect(), respawn: effect(),
   };
   return effects;
 }
@@ -159,6 +159,17 @@ describe('GameVfx gameplay integration', () => {
     }
   });
 
+  it('plays a poof where a respawning goat left and another where it lands', () => {
+    const f = fixture();
+    f.vfxCues.emit({ type: 'respawn', from: { x: 1, y: 2, z: 3 }, to: { x: 9, y: 4, z: -6 }, size: .6 });
+    expect(f.effects.respawn.emit.mock.calls).toEqual([
+      [{ x: 1, y: 2, z: 3 }, .6, 'vanish'],
+      [{ x: 9, y: 4, z: -6 }, .6, 'arrive'],
+    ]);
+    f.owner.dispose();
+    expect(f.effects.respawn.dispose).toHaveBeenCalledOnce();
+  });
+
   it('ignores ineligible/repeated events and handles built launch pads and tier downgrades', () => {
     const f = fixture();
     try {
@@ -206,8 +217,8 @@ describe('GameVfx gameplay integration', () => {
   it('updates each pool once per render frame, never drains audio queues, and cleans up', () => {
     const f = fixture();
     const names = ['dust', 'landing', 'headbutt', 'water', 'crate',
-      'trampoline', 'launch', 'combo', 'aura', 'coin'] as const;
-    expect(f.scene.children).toHaveLength(9);
+      'trampoline', 'launch', 'combo', 'aura', 'coin', 'respawn'] as const;
+    expect(f.scene.children).toHaveLength(10);
     expect(f.effects.aura.attach).toHaveBeenCalledTimes(1);
     expect(f.effects.aura.setTier).toHaveBeenCalledWith(0);
     f.owner.frame(1 / 60);

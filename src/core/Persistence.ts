@@ -31,6 +31,7 @@ export interface GameProgress {
   wonders?: import('../gameplay/winterlight-wonders').WonderSave;
   /** The Snowgoat's Jamboree: sweets found, game stamps and Cane Critters. Absent in older saves. */
   jamboree?: import('../gameplay/jamboree').JamboreeSave;
+  sleigh?: import('./SleighMail').MailSave;
   trialBests?: import('./TravelTrials').TrialBests;
   playgroundBests?: import('./FreeRoamPlaygrounds').PlaygroundBests;
   /** Toys handed over by islanders; absent in older saves. */

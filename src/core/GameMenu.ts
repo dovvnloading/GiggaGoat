@@ -309,6 +309,7 @@ const BINDINGS = {
     { action: 'On a wall', keyboard: 'Across or away. Release to hold', gamepad: 'Across or away. Centre to hold' },
     { action: 'Kick off wall', keyboard: 'Space while climbing', gamepad: 'A while climbing' },
     { action: 'Glide (unlock in Gear)', keyboard: 'Hold Space to sail, WASD to steer', gamepad: 'Hold A, steer with left stick' },
+    { action: 'Respawn nearby if stuck', keyboard: 'U', gamepad: 'Press both sticks together' },
   ],
   Actions: [
     { action: 'Lick', keyboard: 'Hold right mouse', gamepad: 'Hold LB or LT', quick: true },
@@ -419,6 +420,13 @@ export class GameMenu {
     game.winterlight?.parcelListeners?.add(this.onParcel);
     game.jamboree?.listeners.add(this.onJamboreeCue);
     if (game.winterlight) this.winterlightUI = new WinterlightUI(host, {
+      onSleigh: () => {
+        if (!game.winterlightAvailable) return;
+        game.teleport(game.sleigh.landing,.78);
+        this.view.alignCameraForPlay();
+        this.winterlightReturn = 'playing';
+        this.winterlightUI?.close();
+      },
       onPickPal: pal => {
         // A Snow Pal and a Cane Critter take turns at the goat's side.
         const picked = game.winterlight.event.equipPal(pal), swapped = !!pal && !!game.jamboree?.equip();
@@ -643,7 +651,7 @@ export class GameMenu {
 
   private save(): void {
     this.savedExplorationRevision = this.game.exploration.revision;
-    const festival = (this.game.winterlight?.revision ?? 0) + (this.game.jamboree?.revision ?? 0);
+    const festival = this.festivalRevision;
     const wonders = this.game.wonders?.revision ?? 0;
     const changed = festival !== this.observedWinterlightRevision || wonders !== this.observedWonderRevision;
     this.observedWinterlightRevision = festival;
@@ -655,6 +663,10 @@ export class GameMenu {
       this.festivalRetryAt = saved ? undefined : performance.now() + 5000;
       this.winterlightUI?.setSaveWarning(!saved);
     }
+  }
+
+  private get festivalRevision(): number {
+    return (this.game.winterlight?.revision ?? 0) + (this.game.jamboree?.revision ?? 0) + (this.game.sleigh?.revision ?? 0);
   }
 
   /** Latch the closing press so holding B / Start cannot activate the
@@ -702,6 +714,7 @@ export class GameMenu {
     this.winterlightUI.update({ event: festival.snapshot, active: festival.active,
       mode: this.settings.winterlight ?? 'auto', snow: this.settings.snowfall ?? 'full',
       ...(jamboree && { jamboree: jamboree.view }),
+      ...(this.game.sleigh && { sleigh:this.game.sleigh.toJSON(), canVisit:this.game.winterlightAvailable }),
       target: guide ? { label: guide.label, district: '', wonder: true,
         distance: Math.hypot(feet.x - guide.position.x, feet.z - guide.position.z) } : festival.destination(feet) });
   }
@@ -966,6 +979,7 @@ export class GameMenu {
     }
     else if (key === 'pause') this.pause();
     else if (key === 'title') {
+      this.game.leaveSleigh?.();
       if(this.game.travel?.active)this.game.leaveRide(true);
       if(this.game.cart?.ridden)this.game.interactCart();
       this.game.party.returnToFreeRoam();
@@ -1313,7 +1327,7 @@ export class GameMenu {
   }
   private interact(): boolean {
     if (this.screen !== 'playing') return false;
-    if (this.game.atWinterlightStation || this.game.wonderPrompt) return false;
+    if (this.game.sleigh?.flying || this.game.atWinterlightStation || this.game.wonderPrompt) return false;
     if(this.game.travel?.active){this.game.leaveRide();return true;}
     if (this.game.costumeTrial) return false;
     if(this.game.interactCart?.())return true;
@@ -1384,7 +1398,7 @@ export class GameMenu {
   /** Poll menu controls and surface results on every browser animation frame. */
   private frame(): void {
     if (this.festivalRetryAt !== undefined && performance.now() >= this.festivalRetryAt) this.save();
-    const festivalRevision = (this.game.winterlight?.revision ?? 0) + (this.game.jamboree?.revision ?? 0);
+    const festivalRevision = this.festivalRevision;
     if (performance.now() >= this.nextWinterlightUpdate || festivalRevision !== this.observedWinterlightRevision) {
       this.nextWinterlightUpdate = performance.now() + 180;
       this.updateWinterlightUI();

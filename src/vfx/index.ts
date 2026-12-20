@@ -83,6 +83,15 @@ export {
 } from './growthAuraMath';
 
 export {
+  RespawnPoof, createRespawnPoof, type RespawnPoofOptions,
+} from './RespawnPoof';
+export {
+  RESPAWN_POOF_SECONDS, RESPAWN_SMOKE_COUNT, RESPAWN_SPARKLE_COUNT,
+  makeRespawnPoofBurst, sampleRespawnFlash, sampleRespawnSmoke, sampleRespawnSparkle, sampleRespawnStreak,
+  type RespawnPoofBurst, type RespawnPoofKind, type RespawnSpriteFrame, type RespawnStreakFrame,
+} from './respawnPoofMath';
+
+export {
   CoinPickupSparkle, createCoinPickupSparkle, type CoinPickupSparkleOptions,
 } from './CoinPickupSparkle';
 export {
