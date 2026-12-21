@@ -48,6 +48,9 @@ export class RhinoRescue {
   private readonly standing = new Map<number, number>();
   /** Slots whose crate has not been set out yet because the goat is standing there. */
   private readonly waiting = new Set<number>();
+  /** Crates a headbutt has landed on, busted on the next tick. The game is still using the struck
+   * body while it reports a headbutt, so a crate is never removed from inside that report. */
+  private readonly struckCrates = new Set<number>();
   private open = false;
   private completedAt?: number;
 
@@ -115,7 +118,7 @@ export class RhinoRescue {
       g.budget.release(body);
       if (body.isValid()) g.physics.removeBody(body);
     }
-    this.crates.clear(); this.standing.clear(); this.waiting.clear();
+    this.crates.clear(); this.standing.clear(); this.waiting.clear(); this.struckCrates.clear();
     this.rhinos.length = 0;
     this.open = false; this.completedAt = undefined;
   }
@@ -125,6 +128,8 @@ export class RhinoRescue {
     const g = this.game, index = this.standing.get(handle), crate = this.crates.get(handle);
     if (index === undefined || !crate) return;
     const now = g.physics.time, at = this.crateCentre(index);
+    const held = g.goat.interactions.tongueBody;
+    if (held?.handle === handle) g.goat.interactions.detachTongue('replaced', false);
     g.budget.release(crate.body);
     if (crate.body.isValid()) g.physics.removeBody(crate.body);
     this.crates.delete(handle); this.standing.delete(handle);
@@ -158,12 +163,13 @@ export class RhinoRescue {
     return found;
   }
 
-  /** Every player headbutt is offered here. `push` is the headbutt's impulse, used for its heading. */
+  /** Every player headbutt is offered here. `push` is the headbutt's impulse, used for its heading.
+   * The crate it counts against is only marked; `tick` busts it once the headbutt has been handled. */
   noteHeadbutt(handle?: number, push?: Vec3): void {
     if (!this.open || this.complete) return;
     const along = push ? Math.hypot(push.x, push.z) : 0;
     const target = this.struck(handle, push && along > 1e-6 ? { x: push.x / along, z: push.z / along } : undefined);
-    if (target !== undefined) this.bust(target);
+    if (target !== undefined) this.struckCrates.add(target);
   }
 
   tick(feet: Vec3): void {
@@ -171,6 +177,8 @@ export class RhinoRescue {
     const g = this.game, k = this.scale, away = groundDistance(feet, this.centre);
     if (!g.ambientLifeEnabled || away > LEAVE * k) { if (this.open) this.clear(); return; }
     if (!this.open) { if (away <= ARRIVE * k) this.begin(); return; }
+    for (const handle of this.struckCrates) this.bust(handle);
+    this.struckCrates.clear();
     if (this.complete) return;
     if (this.waiting.size) {
       for (const index of [...this.waiting]) if (this.setOut(index)) this.waiting.delete(index);
