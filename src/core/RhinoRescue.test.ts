@@ -13,13 +13,18 @@ describe('Crane Yard Rhino Rescue', () => {
       for (let i = 0; i < 30; i++) game.step();
       expect(rescue.crates.size).toBe(CHAIN_TARGETS);
       expect(rescue.message(site.position)?.task).toContain('stuck in the crates');
-      // A headbutt nowhere near a crate frees nothing.
-      rescue.noteHeadbutt();
+      // A headbutt aimed away from the crates frees nothing.
+      rescue.noteHeadbutt(undefined, { x: -site.direction.x, y: 0, z: -site.direction.z });
+      rescue.tick(site.position);
       expect(rescue.freed).toBe(0);
       const bodies = game.bodyCount;
       for (const [n, handle] of [...rescue.crates.keys()].entries()) {
         expect(rescue.complete).toBe(false);
         rescue.noteHeadbutt(handle);
+        // The crate stays in the world until the headbutt has been handled, then the tick busts it.
+        expect(rescue.owns(handle)).toBe(true);
+        expect(rescue.freed).toBe(n);
+        rescue.tick(site.position);
         expect(rescue.freed).toBe(n + 1);
       }
       expect(game.bodyCount).toBe(bodies - CHAIN_TARGETS);
