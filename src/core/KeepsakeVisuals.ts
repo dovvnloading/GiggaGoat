@@ -17,6 +17,10 @@ import { keepsakeFinishMap } from './WearableSurfaces';
 import type {PrizeId} from './PrizeSites';
 import { WEARABLES, type ItemId, type Keepsakes, type Slot, type WearableId } from './Keepsakes';
 
+import { DRAPED, WING_HINGE, type WearPart } from '../missions/MissionWear';
+const LOOSE:ReadonlySet<string>=new Set<WearableId>(['butterfly-wings','hero-cape']);
+/** Where the cape clasps onto its collar. */
+const CAPE_PIN={y:.08,z:-.12} as const;
 // Offsets from the neutral rig's accessory mounts. The sockets rotate with their bones.
 const pose: Record<WearableId,[number,number,number]> = {
   'sneeze-tank':[0,.011,.065], 'burp-helmet':[0,.115,.032],
@@ -32,6 +36,8 @@ const pose: Record<WearableId,[number,number,number]> = {
   'saltwind-goggles':[0,.005,-.095], 'harbour-cap':[0,.115,.032],
   'lamp-charm':[0,-.085,-.075], 'backstage-rosette':[0,-.085,-.11],
   'honey-panniers':[0,.011,.065], 'dispatch-satchel':[0,.011,.065], 'surveyor-roll':[0,.012,.07],
+  'chef-tower':[0,.115,.032], 'captain-bicorne':[0,.115,.032], 'astro-bubble':[0,.115,.032], 'party-afro':[0,.1,.04], 'clam-crown':[0,.115,.032],
+  'goat-chain':[0,-.085,-.11], 'flower-lei':[0,-.085,-.11], 'hero-cape':[0,.011,.03], 'butterfly-wings':[0,.011,.065],
 };
 
 // Bone origins in the skinned model differ from the procedural fallback sockets.
@@ -49,6 +55,8 @@ const fitted: Record<WearableId,[number,number,number,number]> = {
   'saltwind-goggles':[0,-.29,.405,.92], 'harbour-cap':[0,-.14,.53,.89],
   'lamp-charm':[.16,-.21,.16,.67], 'backstage-rosette':[.14,-.23,.15,.79],
   'honey-panniers':[0,-.34,.07,.92], 'dispatch-satchel':[0,-.34,.07,.92], 'surveyor-roll':[0,-.34,.07,.92],
+  'chef-tower':[0,-.14,.53,.89], 'captain-bicorne':[0,-.14,.53,.92], 'astro-bubble':[0,-.14,.53,.89], 'party-afro':[0,-.17,.54,.95], 'clam-crown':[0,-.14,.53,.92],
+  'goat-chain':[0,-.23,.15,.92], 'flower-lei':[0,-.23,.15,.96], 'hero-cape':[0,-.34,.04,1], 'butterfly-wings':[0,-.34,.07,1],
 };
 
 /** Show the character faces, turntable controls and side pockets on first inspection. */
@@ -105,6 +113,8 @@ export class KeepsakeVisuals {
   private wings?:T.Mesh;
   private readonly pinned = new Map<WearableId,T.BufferGeometry>();
   private readonly adapted = new Map<WearableId,T.BufferGeometry>();
+  private readonly loose = new Map<string,T.BufferGeometry>();
+  private wind=0;
   private readonly lanternPosition=new T.Vector3();
   private stuntVisuals?:StuntVisuals;
   private capShell?:T.BufferGeometry;
@@ -156,6 +166,45 @@ export class KeepsakeVisuals {
     }
     drawKeepsake(canvas,this.geometry(id),angle,elevation,this.exhibitAtlas);
   }
+  /** Wings and capes keep still on the shoulders while their loose pieces move. */
+  private flutterer(id:'butterfly-wings'|'hero-cape'):T.Mesh {
+    const piece=(part:WearPart):T.Mesh=>{
+      const key=id+':'+part;
+      let geometry=this.loose.get(key);
+      if(!geometry){geometry=makeKeepsakeGeometry(id,part);this.loose.set(key,geometry);}
+      const mesh=new T.Mesh(geometry,this.material);
+      mesh.name=part;mesh.castShadow=mesh.receiveShadow=true;
+      return mesh;
+    };
+    const shell=piece('shell');
+    shell.name=id;
+    for(const part of id==='hero-cape' ? ['cloth'] as const : ['left','right'] as const){
+      const mesh=piece(part);
+      if(part==='cloth')mesh.position.set(0,CAPE_PIN.y,CAPE_PIN.z);
+      else mesh.position.set(part==='left'?-WING_HINGE.x:WING_HINGE.x,WING_HINGE.y,WING_HINGE.z);
+      if(part==='cloth' && !mesh.geometry.userData['hung']){
+        // Swing from the clasps instead of the middle of the back.
+        mesh.geometry.translate(0,-CAPE_PIN.y,-CAPE_PIN.z);
+        mesh.geometry.userData['hung']=true;
+      }
+      shell.add(mesh);
+    }
+    return shell;
+  }
+  private flutter(back:T.Mesh,time:number):void {
+    const speed=this.game ? Math.min(1,Math.hypot(this.game.goat.torso.linvel().x,this.game.goat.torso.linvel().z)/8) : 0;
+    const airborne=!!this.game && !this.game.goat.locomotion.grounded;
+    this.wind+=((airborne?1:speed)-this.wind)*.12;
+    const w=this.wind;
+    if(back.name==='hero-cape'){
+      const sheet=back.children[0]!;
+      sheet.rotation.set(-.05-.34*w+Math.sin(time*(3+9*w))*(.025+.06*w),0,Math.sin(time*(2+6*w)+1)*(.02+.035*w));
+      sheet.scale.set(1+.04*w*Math.sin(time*11),1,1+.05*w*Math.sin(time*9+.7));
+    }else{
+      const beat=Math.sin(time*(3.2+22*w));
+      back.children.forEach((wing,i)=>{wing.rotation.z=(i?1:-1)*(.62+beat*(.16+.5*w));});
+    }
+  }
   private mesh(id: ItemId): T.Mesh {
     if(id==='lamp-charm' && !this.lampMaterial){
       this.lampMaterial=this.material.clone();
@@ -167,6 +216,7 @@ export class KeepsakeVisuals {
       };
     }
     const geometry=id==='ghost-sheet' ? (this.ghostCoat ??= makeKeepsakeGeometry(id,'coat')) : id==='wreck-a-rex' ? (this.rexCoat ??= makeKeepsakeGeometry(id,'coat')) : id==='land-shark' ? (this.sharkCoat ??= makeKeepsakeGeometry(id,'coat')) : id==='pinwheel-cap' ? (this.capShell ??= makeKeepsakeGeometry(id,'helmet')) : this.geometry(id);
+    if(id==='butterfly-wings' || id==='hero-cape')return this.flutterer(id);
     const finish=geometry.groups.length ? [this.material,this.glass] : (id==='lamp-charm' ? this.lampMaterial : this.material);
     const mesh=new T.Mesh(geometry,finish);
     if(id==='pinwheel-cap'){
@@ -230,7 +280,7 @@ export class KeepsakeVisuals {
             if(!this.pinned.has(item.id))this.pinned.set(item.id,makeKeepsakeGeometry(item.id,'pinned'));
             mesh.geometry=this.pinned.get(item.id)!;
           }
-          if(item.id==='saltwind-goggles' || item.slot==='back'){
+          if(item.id==='saltwind-goggles' || (item.slot==='back' && !LOOSE.has(item.id))){
             if(this.roman && !this.adapted.has(item.id))this.adapted.set(item.id,isCostume(item.id) && !isWorkwear(item.id)?costumeBack(item.id):makeKeepsakeGeometry(item.id,'aviator'));
             mesh.geometry=this.roman ? this.adapted.get(item.id)! :
               item.id==='ghost-sheet'?this.ghostCoat! : item.id==='wreck-a-rex'?this.rexCoat! :
@@ -298,7 +348,11 @@ export class KeepsakeVisuals {
     if(this.flightSaddle)this.flightSaddle.visible=flying && !this.roman;
     if(this.rigged && !this.roman){
       this.goat.fitWearables(flying ? this.flightSaddle : back?.visible ? back : undefined,neck);
-      if(neck && this.goat.variant==='hero' && neck.name!=='lamp-charm'){
+      if(neck && this.goat.variant==='hero' && DRAPED.has(neck.name)){
+        // A necklace hangs centred, just proud of the scarf.
+        neck.translateY(-.05);
+        neck.translateZ(-.045);
+      }else if(neck && this.goat.variant==='hero' && neck.name!=='lamp-charm'){
         // Pin to the lower fold of the scarf, outside the arc of the muzzle.
         neck.translateY(-.113);
         neck.translateX(.098);
@@ -308,6 +362,7 @@ export class KeepsakeVisuals {
       }
     }
     if(flying && sail)this.fitSail(sail);
+    if(back && LOOSE.has(back.name))this.flutter(back,time);
     const head=this.worn.get('head');
     if(state && (this.stuntVisuals || back?.name==='chalk-saddle' || back?.name==='meteor-mail' || head?.name==='beacon-crown' || back?.name==='scratch-deck' || back?.name==='soda-jumper' || back?.name==='bubble-organ' || head?.name==='pinwheel-cap')){
       this.stuntVisuals ??= new StuntVisuals(this.root);
@@ -394,6 +449,7 @@ export class KeepsakeVisuals {
 
   dispose(): void {
     this.pinned.forEach(g=>g.dispose());this.pinned.clear();
+    this.loose.forEach(g=>g.dispose());this.loose.clear();
     this.flightSaddle?.removeFromParent();this.flightSaddle?.geometry.dispose();
     this.outfitStraps.forEach(g=>g.dispose());this.outfitStraps.clear();
     this.harness?.removeFromParent();this.plate?.dispose();this.straps?.dispose();this.wings?.removeFromParent();

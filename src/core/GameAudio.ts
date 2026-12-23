@@ -59,7 +59,7 @@ function observeGoat(game: Game, goat: GoatRagdoll): WalkingGoat {
   const position = { ...goat.torso.translation() };
   const velocity = goat.torso.linvel();
   return {
-    id: goat.id, position, size: goat.size, roman: goat===game.goat && game.form==='roman',
+    id: goat.id, position, size: goat.size, roman: goat===game.goat && game.avatar==='roman',
     speed: goat.locomotion.isClinging ? Math.abs(dot(velocity, goat.locomotion.climbStride)) : Math.hypot(velocity.x, velocity.z),
     grounded: goat.locomotion.grounded && !goat.isRagdoll && !goat.locomotion.isClinging,
     gait: goat.locomotion.isClinging ? 'climb' : goat.pose === 'gallop' ? 'gallop' : goat.pose === 'walk' ? 'walk' : 'still',

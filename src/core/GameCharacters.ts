@@ -70,7 +70,10 @@ export class GameCharacters {
       this.scene.add(character.root);
       this.bots.set(id, character);
     }
-    this.player.setRoman(this.game.form === 'roman',this.game.prizes?.active==='ufo-claw');
+    const driver = this.game.driver;
+    // Every ride needs him, so fetch him once the goat is on screen rather than at the first door handle.
+    if (driver || (this.player.isReady && this.game.physics.time > 3)) this.player.prepareRoman();
+    this.player.setRoman(!!driver || this.game.form === 'roman',this.game.prizes?.active==='ufo-claw',driver);
     for (const { goatId, action } of this.pendingCues) {
       const character = goatId === this.game.goat.id ? this.player : this.bots.get(goatId);
       character?.play(action, action === 'headbutt' ? .5 : .7);

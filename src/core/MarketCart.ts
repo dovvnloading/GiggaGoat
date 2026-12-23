@@ -46,7 +46,7 @@ export class MarketCart {
   wheelAngle = 0;
   private pitch = 0;
   private bank = 0;
-  private riderSize = 0.6;
+  riderSize = 0.6;
   private readonly footplate: Collider;
   ridden = false;
   private lickHeld = false;

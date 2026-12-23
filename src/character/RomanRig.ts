@@ -6,6 +6,7 @@ import type { LegacyGoatCharacter } from './LegacyGoatCharacter';
 import { placeSaucer } from './saucer-pose';
 import { updateSail } from './mesh';
 import { SEATED_DROP } from './skinned-seat-pose';
+import { RomanDriver, type DriverSeat } from './RomanDriver';
 
 const clips = ['Idle','Walk','Run','Jump','Land','Climb','Glide','Barge','Hiccup','Ride','Flop'] as const;
 type Clip = typeof clips[number];
@@ -29,6 +30,11 @@ export class RomanRig {
   private restore?: () => void;
   private airborne = false;
   private stride = 0;
+  private readonly driver: RomanDriver;
+  private driving = false;
+  private clock = 0;
+  /** Set while he is at the controls of something. */
+  seat?: DriverSeat;
   private shot?: { name: 'Barge'|'Hiccup'|'Land'; time:number; duration:number };
   private readonly v = new T.Vector3();
   private readonly reach = new T.Quaternion().setFromEuler(new T.Euler(1.12,0,-1.24));
@@ -93,6 +99,8 @@ export class RomanRig {
         canvas.emissive.setRGB(.19,.17,.155);
       }
     });
+    // Measured before any clip has touched the joints.
+    this.driver = new RomanDriver(this.model,this.bones);
     this.line.name = 'Roman • whistle cord';
     this.line.visible = false;
     this.model.add(this.line);
@@ -150,6 +158,9 @@ export class RomanRig {
   }
 
   update(g:GoatRagdoll, dt:number, alpha:number, mounts:Mounts, pilot:boolean):void {
+    if(this.seat && !pilot){this.drive(this.seat,g,dt,alpha);return;}
+    // Clips do not key every finger, so hand the joints back exactly as they were built.
+    if(this.driving){this.driving=false;this.driver.release();}
     const {model,actions} = this;
     const loc = g.locomotion, size = g.size;
     const pose = g.world.getInterpolatedTransform(g.torso,alpha);
@@ -239,6 +250,15 @@ export class RomanRig {
       this.line.position.addScaledVector(this.v,.5);
       this.line.quaternion.setFromUnitVectors(UP,this.v.normalize());
     }
+  }
+
+  private drive(seat:DriverSeat, g:GoatRagdoll, dt:number, alpha:number):void {
+    const pose=g.world.getInterpolatedTransform(g.torso,alpha);
+    this.clock+=dt;
+    this.shot=undefined;this.airborne=false;this.line.visible=false;
+    if(!this.driving){this.driving=true;this.driver.settle();}
+    this.v.set(0,-.92*g.size,0).applyQuaternion(pose.rotation as T.Quaternion).add(pose.translation as T.Vector3);
+    this.driver.apply(seat,this.v,pose.rotation as T.Quaternion,dt,this.clock);
   }
 
   dispose():void{

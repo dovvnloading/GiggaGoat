@@ -18,6 +18,12 @@ function mailCoach() {
     candyCane(k,side*.97,1.33,1.79,1.15,-side*.55);
     for (let i=-2;i<=2;i++) k.oval(side*1.29,.84,i*.71,.15,.15,.15,i%2 ? c.gold : c.ivory);
   }
+  // Ribbon reins with a peppermint grip for each hand.
+  for (const side of [-1,1]) {
+    k.rod([side*.95,1.1,-1.5],[side*.5,1.5,-.8],.03,c.red);
+    k.rod([side*.5,1.5,-.8],[side*.22,1.64,-.22],.03,c.red);
+    k.rod([side*.22,1.58,-.13],[side*.22,1.74,-.15],.042,c.ivory);
+  }
   k.adopt(wreathGeometry(.45,3).translate(0,1.21,2.29));
   k.cylinder(0,1.09,-1.52,.37,.58,.76,c.iron,12);
   k.cylinder(0,1.47,-1.52,.51,.51,.13,c.gold,16);

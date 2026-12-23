@@ -2,6 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { ItemId } from './Keepsakes';
+import { DRAPED, buildMissionWear, isMissionWear, type WearPart } from '../missions/MissionWear';
 import { shapedSweep, smoothMeridian, type Point, type Section } from './WearableSurfaces';
 
 const gold=0xe9b85e, brass=0xa16b37, iron=0x374553, dark=0x332e38, leather=0x75452e,
@@ -28,7 +29,7 @@ export function sharkFinGeometry(): T.BufferGeometry {
 }
 
 /** All dimensions are local metres. Bake pigment and transforms once for a single draw per object. */
-export function makeKeepsakeGeometry(id: ItemId | 'roman-harness' | 'flight-wings' | 'flight-deck' | 'flight-saddle', part?: 'helmet' | 'rotor' | 'coat' | 'hood' | 'jaw' | 'hub' | 'aviator' | 'pinned' | 'integrated'): T.BufferGeometry {
+export function makeKeepsakeGeometry(id: ItemId | 'roman-harness' | 'flight-wings' | 'flight-deck' | 'flight-saddle', part?: 'helmet' | 'rotor' | 'coat' | 'hood' | 'jaw' | 'hub' | 'aviator' | 'pinned' | 'integrated' | WearPart): T.BufferGeometry {
   const parts:T.BufferGeometry[]=[];
   const shape=(geometry:T.BufferGeometry, color:number, p:Point, rotation:Point=[0,0,0], size:Point=[1,1,1])=>{
     geometry.scale(...size);
@@ -271,7 +272,9 @@ export function makeKeepsakeGeometry(id: ItemId | 'roman-harness' | 'flight-wing
       }
     }
   };
-  switch(id){
+  if(isMissionWear(id))buildMissionWear({parts,shape,box,ball,ring,lathe,rod,star,vein,sweep,plaque,glass},id,
+    part==='shell' || part==='left' || part==='right' || part==='cloth' ? part : undefined);
+  else switch(id){
     case 'flight-saddle': {
       saddle(.276,-.092,.362,navy);
       for(const x of [-.137,.137]){
@@ -1432,7 +1435,7 @@ export function makeKeepsakeGeometry(id: ItemId | 'roman-harness' | 'flight-wing
       break;
     }
   }
-  if(part==='pinned'){
+  if(part==='pinned' && !DRAPED.has(id)){
     // The backplate and pin bridge the thickness of the straps and
     // jacket. The smaller return loop carries the lamp's leather tab.
     if(id==='lamp-charm'){

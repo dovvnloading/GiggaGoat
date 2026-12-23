@@ -56,7 +56,9 @@ function outline(
 
 export function cartFrame(material: T.Material) {
   const a = new ToyPaint();
-  // A wishbone frame, continuous wraparound bumper and two open push grips leave the rider's face clear.
+  // A push bar joins the two grips across the back, at the height of a driver standing on the deck.
+  bend(a, enamel, [[-0.78, 1.03, 1.08], [-0.66, 1.22, 1.05], [-0.4, 1.33, 1], [0.4, 1.33, 1], [0.66, 1.22, 1.05], [0.78, 1.03, 1.08]], 0.04);
+  // A wishbone frame and continuous wraparound bumper.
   for (const side of [-1, 1]) {
     const x = (n: number) => side * n;
     bend(

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TownVisuals } from './TownVisuals';
+import { MissionScene } from '../missions/MissionScene';
 import { NpcCapsules } from './NpcCapsules';
 import { PrizeVisuals } from './PrizeVisuals';
 import { LandSharkVisuals } from './LandSharkVisuals';
@@ -131,6 +132,7 @@ export class GameView {
   private readonly crew: IslandCrewVisual;
   private framedClawDepth=0;
   readonly townVisuals: TownVisuals;
+  readonly missionScene: MissionScene;
   readonly prizeVisuals: PrizeVisuals;
   readonly sharkVisuals: LandSharkVisuals;
   private readonly snotCounter?: ReturnType<typeof buildSnotCounter>;
@@ -354,6 +356,9 @@ export class GameView {
     this.townVisuals=new TownVisuals(game.island,game.town);
     this.scene.add(this.townVisuals.root);
     this.scene.add(this.keepsakeVisuals.root,this.sharkVisuals.root,this.prizeVisuals.root);
+    this.missionScene = new MissionScene(game, (sound, position, intensity, size = 1) =>
+      this.audio?.queueCue({ sound, position, intensity, size }));
+    this.scene.add(this.missionScene.root);
     this.vfx = new GameVfx(this.scene, game,
       this.characters.player.root, this.characters.player.mounts.neck);
     this.bindWorldProps();
@@ -1462,6 +1467,9 @@ export class GameView {
     this.townVisuals.update(this.camera.position, playerPosition, sharkRoam, this.game.physics.time,
       this.perfStats.triangles > triangleBudget * .88);
     this.prizeVisuals.update(this.camera.position,sharkRoam,alpha);
+    this.missionScene.update({ time: this.game.physics.time, dt: sceneDt, camera: this.camera.position,
+      player: { x: playerPosition.x, y: playerPosition.y - .92 * goat.size, z: playerPosition.z }, heading: goat.locomotion.heading,
+      size: goat.size, head: this.characters.player.mounts.head, active: sharkRoam, reducedMotion: this.reducedMotion });
     this.sharkVisuals.update(sharkRoam,this.game.physics.getInterpolatedTransform(goat.torso,alpha).translation,
       goat.locomotion.heading,goat.size,this.game.physics.time,this.camera.position);
     this.happeningVisuals.update(this.game.physics.time, this.camera.position, !match, this.game.ambientLifeEnabled);
@@ -1653,6 +1661,7 @@ export class GameView {
     this.crew.dispose();
     this.postmaster.dispose();
     this.townVisuals.dispose();
+    this.missionScene.dispose();
     this.prizeVisuals.dispose();
     this.sharkVisuals.dispose();
     this.snotCounter?.dispose();

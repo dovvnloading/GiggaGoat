@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { WHEELS } from '../character/RomanDriver';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { formPanels, type Form } from '../world/panel-form';
@@ -179,13 +180,7 @@ function boat(a: Assembly) {
     a.add(new T.TorusGeometry(r,.026,6,30).rotateX(Math.PI/2+.084),cream,0,.749,-2.135);
   for (const x of [-.08,.08]) a.rod(brass,v(x,.694,-2.135),v(x,.836,-2.135),.037);
   a.rod(brass,v(-.195,.836,-2.135),v(.195,.836,-2.135),.038);
-  a.rod(dark,v(0,.84,-.74),v(0,.94,-.49),.044);
-  a.add(new T.TorusGeometry(.185,.027,6,24).rotateX(-.4),wood,0,.94,-.49);
-  for (let i=0;i<3;i++) {
-    const angle=i*Math.PI*2/3;
-    a.rod(brass,v(0,.94,-.49),v(.186*Math.sin(angle),.94+.17*Math.cos(angle),-.49-.072*Math.cos(angle)),.014);
-  }
-  a.oval(cream,0,.94,-.47,.056,.056,.033);
+  helm(a,WHEELS.boat,v(0,.84,-.74),wood);
   for (const x of [-.46,.46]) {
     a.rod(brass,v(x,.84,-.676),v(x,.84,-.63),.082);
     a.rod(dark,v(x,.84,-.632),v(x,.84,-.62),.066);
@@ -263,7 +258,20 @@ function pontoon(a: Assembly, side: number) {
   }
 }
 
+/** A wheel on a column. Roman's hands are fitted to the same numbers. */
+function helm(a: Assembly, {at,r,tilt}: {at:readonly [number,number,number];r:number;tilt:number}, foot: T.Vector3, rim: number) {
+  const hub=v(...at);
+  a.rod(dark,foot,hub,.04);
+  a.add(new T.TorusGeometry(r,r*.146,6,24).rotateX(tilt),rim,hub.x,hub.y,hub.z);
+  for (let i=0;i<3;i++) {
+    const angle=i*Math.PI*2/3+Math.PI, up=r*Math.cos(angle);
+    a.rod(brass,hub,v(hub.x+r*Math.sin(angle),hub.y+up*Math.cos(tilt),hub.z+up*Math.sin(tilt)),.014);
+  }
+  a.oval(cream,hub.x,hub.y,hub.z+.02,.056,.056,.033);
+}
+
 function plane(a: Assembly) {
+  helm(a,WHEELS.plane,v(0,1.96,-.56),dark);
   wing(a,true);
   wing(a,false);
   // Round firewall, broad cockpit shoulders, then a rising tapered tail.
@@ -439,6 +447,9 @@ function balloon(a: Assembly) {
   for (const x of [-0.18, 0.18]) a.add(new T.TorusGeometry(0.13, 0.04, 6, 14), dark, x, 2.38, 0, [1, 1, 1], new T.Quaternion().setFromAxisAngle(v(1, 0, 0), Math.PI / 2));
   for (const s of [-1, 1]) for (const t of [-1, 1]) a.rod(brass, v(s * 0.5, 3.2, t * 0.42), v(s * 0.36, 2.3, t * 0.3), 0.025);
   a.add(new T.CylinderGeometry(0.17, 0.17, 0.5, 12), brass, 0.55, 0.53, 0.45);
+  // The blast cord hangs from the burner frame where the pilot can pull it.
+  a.rod(red, v(0.02, 2.26, -0.3), v(0.14, 2.12, -0.3), 0.014);
+  a.oval(red, 0.14, 2.1, -0.3, 0.05, 0.035, 0.05);
 }
 
 /**
@@ -566,6 +577,11 @@ function tram(a: Assembly) {
     a.box(0x993539,1.282,.662,.943*s,.018,.387,.501);
     a.oval(cream,1.298,.662,.943*s,.03,.092,.092);
   }
+  // The conductor's stand: an iron column with a brass drive lever.
+  a.rod(dark,v(-.1,.28,-.9),v(-.1,1.3,-.9),.07);
+  a.oval(brass,-.1,1.33,-.9,.15,.05,.15);
+  a.rod(brass,v(-.1,1.35,-.9),v(-.1,1.47,-.74),.026);
+  a.oval(red,-.1,1.49,-.72,.05,.05,.05);
   // Bench and backrest along the closed side.
   a.box(wood, -0.92, 0.6, 0, 0.42, 0.12, 2.1);
   a.box(wood, -1.1, 0.86, 0, 0.08, 0.42, 2.1);
@@ -815,7 +831,8 @@ export class TravelVisuals {
         rig = this.rigs[id],
         active = this.travel.active === id;
       rig.position.set(pose.position.x, pose.position.y, pose.position.z);
-      rig.visible = rig.position.distanceToSquared(camera) < (isMidway(id)?80:240) ** 2 || active;
+      // A car nobody has earned yet is only a shape under a dust sheet, drawn with the garage.
+      rig.visible = !this.travel.locked.has(id) && (rig.position.distanceToSquared(camera) < (isMidway(id)?80:240) ** 2 || active);
       if(isMidway(id)){
         rig.scale.setScalar(pose.scale);
         rig.position.y += pose.lift * pose.scale;

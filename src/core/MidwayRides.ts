@@ -4,11 +4,14 @@ import type { PlayerIntent } from './Game';
 import type { Craft } from './IslandTravel';
 import type { StuntSound } from './StuntGear';
 import { axleFooting } from '../world/vehicle-footing';
+import { CAR_IDS, type CarId } from '../missions/catalogue';
 
 // Half track, rear axle Z, front axle Z, front half track. The pizza has a single nose wheel.
 const runningGear = {
   tub: [.71, 1.03, -1.03, .71], pizza: [1.05, .82, -1.26, 0],
   duck: [.65, .89, -.86, .65], sofa: [1.06, .89, -.78, 1.06], roller: [.83, .78, -1.27, .94],
+  hotrod: [.86, 1.02, -1.3, .74], banana: [.74, 1.02, -1.08, .74], icecream: [.8, 1.04, -1.12, .8],
+  monster: [1.12, 1.2, -1.2, 1.12], limo: [.82, 1.78, -1.86, .82],
 } as const;
 
 export function midwayFooting(c: Craft, surface: (x: number, z: number) => number) {
@@ -115,9 +118,86 @@ export const MIDWAY = {
     speed: 10,
     radius: 1.19,
   },
+  // The goat's own cars. They stay under a dust sheet at home until a mission hands over the keys.
+  hotrod: {
+    name: 'Flame Grilled',
+    port: 'Your garage',
+    hint: 'Aunt Gertrude’s hot rod. Hold the nitro and cook the road.',
+    action: 'hold for flame nitro',
+    poi: 'hoofington',
+    dx: -58,
+    dz: -36,
+    seat: 0.74,
+    speed: 17,
+    radius: 1.25,
+  },
+  banana: {
+    name: 'Banana Splitter',
+    port: 'Your garage',
+    hint: 'Peel through a corner, then let go for a slippery boost.',
+    action: 'hold through a turn to peel out',
+    poi: 'hoofington',
+    dx: -62,
+    dz: -36,
+    seat: 0.78,
+    speed: 16,
+    radius: 1.2,
+  },
+  icecream: {
+    name: 'Brain Freeze',
+    port: 'Your garage',
+    hint: 'Fire a scoop. Anything in front of the van gets dessert.',
+    action: 'fire a scoop',
+    poi: 'hoofington',
+    dx: -66,
+    dz: -36,
+    seat: 0.92,
+    speed: 14,
+    radius: 1.3,
+  },
+  monster: {
+    name: 'Hoof Crusher',
+    port: 'Your garage',
+    hint: 'Drives over things other cars drive round. Tap to leap.',
+    action: 'monster leap',
+    poi: 'hoofington',
+    dx: -70,
+    dz: -36,
+    seat: 1.62,
+    speed: 15,
+    radius: 1.5,
+  },
+  saucer: {
+    name: 'Grazing Saucer',
+    port: 'Your garage',
+    hint: 'Floats over grass, roads and the open sea. Hold to rise.',
+    action: 'hold to rise',
+    poi: 'hoofington',
+    dx: -74,
+    dz: -36,
+    seat: 0.7,
+    speed: 17,
+    radius: 1.4,
+  },
+  limo: {
+    name: 'Disco Limo',
+    port: 'Your garage',
+    hint: 'Too long, too shiny, too loud. Tap to change the lights.',
+    action: 'hit the lights',
+    poi: 'hoofington',
+    dx: -78,
+    dz: -36,
+    seat: 0.72,
+    speed: 16,
+    radius: 1.35,
+  },
 } as const;
 export type MidwayId = keyof typeof MIDWAY;
 export const midwayIds = Object.keys(MIDWAY) as MidwayId[];
+/** The six cars that live at the goat's house. */
+export const isGarage = (id: string | null): id is CarId => (CAR_IDS as readonly (string | null)[]).includes(id);
+/** Rides anybody can borrow from their stands around the island. */
+export const fairIds = midwayIds.filter((id): id is Exclude<MidwayId, CarId> => !isGarage(id));
 export const isMidway = (id: string | null): id is MidwayId => id !== null && Object.hasOwn(MIDWAY, id);
 export const paintPot = [0xf36367, 0xffbc46, 0x58cbbb, 0x72abeb, 0xda83db] as const;
 const approach = (a: number, b: number, d: number) => a + clamp(b - a, -d, d);
@@ -159,10 +239,12 @@ export class MidwayDrive {
   private startStroke = true;
   private kick = false;
 
-  reset() {
+  /** A fresh hot rod starts with a full tank. */
+  reset(id?: MidwayId) {
     this.charge = this.pulse = this.wheel = this.cooldown = this.sliding = this.boost = 0;
     this.held = this.kick = this.submerged = false;
     this.startStroke = true;
+    if (id === 'hotrod') this.charge = 1;
   }
   takeKick() {
     const k = this.kick;
@@ -196,13 +278,14 @@ export class MidwayDrive {
     const floorHere = ground(p.x, p.z);
     const radius = spec.radius * scale;
     const roadAt = (x: number, z: number) => top(x, z, radius, p.y + 1.5 * scale);
-    const stepHeight = Math.max(floorHere, p.y) + 0.38;
+    // Monster tyres roll straight over crates, kerbs and garden walls.
+    const stepHeight = Math.max(floorHere, p.y) + (id === 'monster' ? 1.2 : 0.38);
     const supportAt = (x: number, z: number, terrain: number, r: number) => {
       const roof = top(x, z, r, p.y + 1.5 * scale);
       return Math.max(terrain, roof <= stepHeight ? roof : -Infinity);
     };
     const supportHere = supportAt(p.x, p.z, floorHere, radius);
-    const afloat = id === 'duck' && supportHere < sea;
+    const afloat = id === 'duck' && supportHere < sea, crossesWater = id === 'duck' || id === 'saucer';
     const grounded = p.y <= Math.max(supportHere, sea) + 0.085 && c.vertical <= 0;
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.boost = Math.max(0, this.boost - dt);
@@ -244,6 +327,7 @@ export class MidwayDrive {
         pitch = clamp(c.vertical * 0.022, -0.19, 0.24);
         break;
       case 'pizza':
+      case 'banana':
         if (action && Math.abs(steer) > 0.16 && Math.abs(c.speed) > 4) {
           this.charge = Math.min(1, this.charge + dt * Math.abs(steer));
           this.sliding = approach(this.sliding, steer * 0.75, dt * 2.1);
@@ -307,12 +391,64 @@ export class MidwayDrive {
           sound('bubble-pop', p);
         }
         break;
+      case 'hotrod':
+        // The tank empties in about two seconds and refills while it coasts.
+        if (tap && this.cooldown === 0 && this.charge > 0.2) sound('jet-burst', p);
+        if (action && this.charge > 0 && this.cooldown === 0) {
+          this.charge = Math.max(0, this.charge - dt * 0.45);
+          if (!this.charge) this.cooldown = 1.4;
+          target = 27;
+          c.speed = Math.max(c.speed, Math.min(20, c.speed + dt * 22));
+          this.pulse = 1;
+          pitch = 0.075;
+        } else this.charge = Math.min(1, this.charge + dt * 0.24);
+        break;
+      case 'icecream':
+        if (tap && !this.cooldown) {
+          this.pulse = 1;
+          this.cooldown = 0.7;
+          this.kick = true;
+          this.color = (this.color + 1) % paintPot.length;
+          sound('bubble-pop', p);
+        }
+        break;
+      case 'monster':
+        if (tap && grounded) {
+          c.vertical = 10.5;
+          this.pulse = 1;
+          sound('jet-burst', p);
+        }
+        if (!grounded) target = Math.max(target, c.speed);
+        pitch = clamp(c.vertical * 0.03, -0.26, 0.3);
+        break;
+      case 'saucer': {
+        const height = p.y - Math.max(supportHere, sea);
+        if (tap) sound('beacon-call', p);
+        gravity = 6;
+        if (action) {
+          // It climbs gently to a hover about seven metres up.
+          c.vertical = approach(c.vertical, clamp((7 - height) * 1.4, -2, 5.5), dt * 26);
+          gravity = 0;
+          this.pulse = Math.max(this.pulse, 0.7);
+        } else c.vertical = Math.max(-4.5, c.vertical);
+        lean = steer * 0.2;
+        pitch = clamp(-c.speed * 0.006, -0.12, 0.08);
+        break;
+      }
+      case 'limo':
+        if (tap) {
+          this.color = (this.color + 1) % paintPot.length;
+          this.pulse = 1;
+          sound('beacon-call', p);
+        }
+        break;
     }
     this.held = action;
     c.speed = approach(c.speed, target, dt * (input.sprint ? 18 : throttle || this.boost ? 8 : 10));
     if (input.sprint) c.speed = approach(c.speed, 0, dt * 25);
     const turning =
-      (id === 'bumper' ? 2.6 : id === 'frog' ? 2.15 : 1.55) * (id === 'pizza' && action ? 1.32 : 1);
+      (id === 'bumper' ? 2.6 : id === 'frog' ? 2.15 : id === 'limo' ? 1.32 : id === 'saucer' ? 1.9 : 1.55) *
+      ((id === 'pizza' || id === 'banana') && action ? 1.32 : 1);
     c.heading += steer * dt * turning * Math.min(1, 0.43 + Math.abs(c.speed) / 4) * (c.speed < -0.2 ? -1 : 1);
     const yaw = c.heading - this.sliding,
       dx = Math.sin(yaw) * c.speed * dt,
@@ -325,7 +461,7 @@ export class MidwayDrive {
     const blocked =
       nextRoof > stepHeight ||
       nextGround > stepHeight ||
-      (nextSupport < sea - 0.14 && id !== 'duck' && p.y < sea + 0.9);
+      (nextSupport < sea - 0.14 && !crossesWater && p.y < sea + 0.9);
     if (blocked) {
       if (id === 'bumper' && Math.abs(c.speed) > 3) {
         const hitX = roadAt(nx, p.z) > stepHeight || ground(nx, p.z) > stepHeight;
@@ -343,8 +479,15 @@ export class MidwayDrive {
     const support = blocked ? supportHere : nextSupport;
     const floor = Math.max(support, sea);
     this.submerged = id === 'duck' && support < sea;
+    const falling = c.vertical;
     c.vertical -= gravity * dt;
     p.y = Math.max(floor, p.y + c.vertical * dt);
+    if (id === 'monster' && falling < -4 && p.y <= floor + 0.001) {
+      // A proper landing flattens whatever is loose nearby.
+      this.pulse = 1;
+      this.kick = true;
+      sound('bubble-pop', p);
+    }
     if (p.y <= floor + 0.001) c.vertical = 0;
     let slopePitch = 0;
     if (p.y <= floor + 0.12 && !this.submerged) {
@@ -365,7 +508,7 @@ export class MidwayDrive {
         );
       }
     }
-    if (id === 'pizza') lean -= steer * Math.min(1, Math.abs(c.speed) / 12) * 0.075;
+    if (id === 'pizza' || id === 'banana') lean -= steer * Math.min(1, Math.abs(c.speed) / 12) * 0.075;
     c.bank = approach(c.bank, lean, dt * 1.4);
     c.pitch = approach(c.pitch, pitch, dt * 1.8);
     c.lift =
@@ -373,6 +516,8 @@ export class MidwayDrive {
         ? -clamp((sea - support) / scale, 0, 0.35)
         : id === 'sofa'
           ? Math.max(0, Math.sin(Math.min(0.47, c.pitch - slopePitch)) * 0.89)
+          // The saucer rides on a cushion of air and settles when it is parked.
+          : id === 'saucer' ? approach(c.lift ?? 0, 0.34 + 0.05 * Math.sin(time * 2.3), dt * 0.9)
           : 0;
     this.wheel += (c.speed * dt) / scale;
     if (id === 'roller' && Math.abs(c.speed) > 0.35 && p.y <= support + 0.085) {

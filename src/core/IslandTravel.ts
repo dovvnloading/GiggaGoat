@@ -3,11 +3,12 @@ import { TUNING } from '../gameplay/config';
 import { gridSample, segmentProjection, terrainFaceHeight } from '../world/terrain';
 import { boardwalkBerths } from '../world/boardwalk';
 import { LANTERN_HEIGHT } from '../world/lantern';
-import { MIDWAY, midwayIds, isMidway, MidwayDrive, midwayFooting, rideRotation, type MidwayId } from './MidwayRides';
+import { MIDWAY, midwayIds, isGarage, isMidway, MidwayDrive, midwayFooting, rideRotation, type MidwayId } from './MidwayRides';
 import { add, rotate, V, type Quat } from '../physics/math';
 import type { StuntSound } from './StuntGear';
 import type { PlayerIntent } from './Game';
 import { TravelTrials, type TrialBests } from './TravelTrials';
+import type { CarId } from '../missions/catalogue';
 
 export const RIDES = {
   boat: {
@@ -34,6 +35,8 @@ export const RIDES = {
 } as const;
 export type Ride = keyof typeof RIDES;
 export const rideIds = Object.keys(RIDES) as Ride[];
+/** Departures anybody can take from the travel menu. The goat's own cars are kept at home. */
+export const stationIds = rideIds.filter((id): id is Exclude<Ride, CarId> => !isGarage(id));
 export interface Craft {
   kind: Ride;
   position: Vec3;
@@ -77,6 +80,8 @@ const rideScale = (goatSize: number) => Math.max(1, goatSize / 1.15);
 const largestRideScale = rideScale(TUNING.size.GIGGA.scale);
 // Include every query footprint in the broad phase, including the four-metre balloon meadow.
 const obstacleMargin = Math.max(4, ...midwayIds.map(id => MIDWAY[id].radius * largestRideScale));
+/** Where the rider's weight rests above the craft's origin, in model units. */
+export const seatOf = (id: Ride): number => isMidway(id) ? MIDWAY[id].seat : seatHeight[id];
 const seatHeight = { boat: 0.71, plane: 1.38, balloon: 0.34, tram: 0.29 };
 
 function cableProfile(t: number): number {
@@ -96,6 +101,8 @@ export class IslandTravel {
   readonly summit: Vec3;
   readonly cableLift: number;
   active: Ride | null = null;
+  /** Cars still under their dust sheets. They cannot be boarded, and stations ignore them. */
+  readonly locked = new Set<Ride>(rideIds.filter(isGarage));
   cableT = 0;
   /** Counts warps of the occupied craft (a splashdown return), so the rider can snap with it. */
   warps = 0;
@@ -109,7 +116,7 @@ export class IslandTravel {
     string,
     Array<{ x: number; z: number; hx: number; hz: number; top: number; base: number; breakableId?: string }>
   >();
-  constructor(private readonly island: IslandData, best?: TrialBests, private readonly destroyed?: ReadonlySet<string>, private readonly sound:(s:StuntSound,p:Vec3)=>void = ()=>{}, readonly terrain=(x:number,z:number)=>gridSample(island,x,z),private readonly trafficRoof:(x:number,z:number,r:number,y:number)=>number=()=>-Infinity) {
+  constructor(private readonly island: IslandData, best?: TrialBests, private readonly destroyed?: ReadonlySet<string>, private readonly sound:(s:StuntSound,p:Vec3)=>void = ()=>{}, readonly terrain=(x:number,z:number)=>gridSample(island,x,z),private readonly trafficRoof:(x:number,z:number,r:number,y:number)=>number=()=>-Infinity,garage?:Readonly<Record<CarId,{x:number;z:number;heading:number}>>) {
     this.trials = new TravelTrials(best);
     for (const p of island.props) {
       if (!p.collidable || p.body.type === 'dynamic') continue;
@@ -128,21 +135,7 @@ export class IslandTravel {
         base,
         breakableId: p.breakable ? p.id : undefined,
       };
-      for (
-        let i = Math.floor((box.x - hx - obstacleMargin) / this.cell);
-        i <= Math.floor((box.x + hx + obstacleMargin) / this.cell);
-        i++
-      )
-        for (
-          let j = Math.floor((box.z - hz - obstacleMargin) / this.cell);
-          j <= Math.floor((box.z + hz + obstacleMargin) / this.cell);
-          j++
-        ) {
-          const key = i + ',' + j;
-          const list = this.obstacles.get(key);
-          if (list) list.push(box);
-          else this.obstacles.set(key, [box]);
-        }
+      this.block(box);
     }
     const poi = (id: string) => island.pois.find((p) => p.id === id)!.center;
     const openGround = (x: number, z: number, radius: number, canDepart?: (x: number, z: number) => boolean) => {
@@ -195,6 +188,17 @@ export class IslandTravel {
     const upper = this.summit;
     const midway = {} as Record<MidwayId,Craft>;
     for(const id of midwayIds){
+      const bay=isGarage(id)?garage?.[id]:undefined;
+      if(bay){
+        const {x,z,heading}=bay,home={x,y:this.terrain(x,z),z};
+        // Step out behind the car, clear of its neighbours in the next bays.
+        const off={x:x-Math.sin(heading)*3.4*k,y:0,z:z+Math.cos(heading)*3.4*k};
+        off.y=this.terrain(off.x,off.z);
+        midway[id]=craft(id,home,off,heading);
+        this.parkWheels(midway[id]);
+        home.y=midway[id].position.y;
+        continue;
+      }
       const spec=MIDWAY[id],site=poi(spec.poi);
       const near={x:site.x+spec.dx*k,z:site.z+spec.dz*k};
       const road=id==='tub'?island.roads.find(r=>r.id==='downtown-bleatsville--the-dam'):undefined;
@@ -260,6 +264,28 @@ export class IslandTravel {
     }
     this.cableLift = lift;
     for (const id of rideIds) this.settle(this.craft[id]);
+  }
+
+  /** Register something solid that rides must steer round. */
+  block(box: { x: number; z: number; hx: number; hz: number; top: number; base: number; breakableId?: string }): void {
+    const { x, z, hx, hz } = box, margin = obstacleMargin;
+    for (let i = Math.floor((x - hx - margin) / this.cell); i <= Math.floor((x + hx + margin) / this.cell); i++)
+      for (let j = Math.floor((z - hz - margin) / this.cell); j <= Math.floor((z + hz + margin) / this.cell); j++) {
+        const key = i + ',' + j, list = this.obstacles.get(key);
+        if (list) list.push(box);
+        else this.obstacles.set(key, [box]);
+      }
+  }
+
+  /** The closest road-going ride the goat can take from where it was left. */
+  nearestDrivable(from: Vec3): Craft | undefined {
+    let best: Craft | undefined, near = Infinity;
+    for (const id of midwayIds) {
+      if (this.locked.has(id) || id === 'frog') continue;
+      const d = distance(from, this.craft[id].position);
+      if (d < near) { near = d; best = this.craft[id]; }
+    }
+    return best;
   }
 
   /** Forget a craft's motion history after a warp, so it is not drawn sliding from its old spot. */
@@ -389,6 +415,7 @@ export class IslandTravel {
     let nearest: Ride | null = null;
     let nearDistance = 4.6;
     for (const id of rideIds) {
+      if (this.locked.has(id)) continue;
       const c = this.craft[id];
       const stops = id === 'tram' ? [c.stop, this.summit] : isMidway(id) ? [c.position, this.moored[id] ?? c.position] : [c.stop, this.moored[id] ?? c.stop];
       for (const stop of stops) {
@@ -413,7 +440,7 @@ export class IslandTravel {
     } else if (!reboard)
       Object.assign(c.position, c.home);
     if (!reboard) { c.heading = c.homeHeading; c.lift = 0; }
-    if(isMidway(id)){this.midway.reset();c.scale=rideScale(goatSize);}
+    if(isMidway(id)){this.midway.reset(id);c.scale=rideScale(goatSize);}
     delete this.moored[id];
     this.active = id;
     c.speed = c.vertical = c.pitch = c.bank = 0;
@@ -456,7 +483,9 @@ export class IslandTravel {
       const d=this.midway;
       const status=c.kind==='frog'?'Spring '+Math.round(d.charge*100)+'%':c.kind==='pizza'?'Drift '+Math.round(d.charge*100)+'%':
         c.kind==='duck'?(d.submerged?'Afloat':'On land'):c.kind==='roller'?['Coral','Marigold','Mint','Sky','Orchid'][d.color]:
-        c.kind==='tub'||c.kind==='bumper'?(d.cooldown>0?'Ready in '+d.cooldown.toFixed(1)+' s':'Ready'):'';
+        c.kind==='tub'||c.kind==='bumper'||c.kind==='icecream'?(d.cooldown>0?'Ready in '+d.cooldown.toFixed(1)+' s':'Ready'):
+        c.kind==='hotrod'?'Nitro '+Math.round(d.charge*100)+'%':c.kind==='banana'?'Peel '+Math.round(d.charge*100)+'%':
+        c.kind==='saucer'?Math.max(0,Math.round(c.position.y-Math.max(this.terrain(c.position.x,c.position.z),this.island.seaLevel)))+' m up':'';
       return [speed,status].filter(Boolean).join(' · ');
     }
     const altitude = Math.round(c.position.y - this.island.seaLevel) + ' m';
@@ -511,12 +540,12 @@ export class IslandTravel {
     this.settle(c);
     if(isMidway(c.kind)){
       this.midway.tick(c.kind,c,dt,input,sea,time,this.island.size*.71,this.terrain,this.obstacle,this.sound);
-      if(c.kind!=='duck' && c.position.y<=sea+.04 && this.terrain(c.position.x,c.position.z)<sea-.18){
+      if(c.kind!=='duck' && c.kind!=='saucer' && c.position.y<=sea+.04 && this.terrain(c.position.x,c.position.z)<sea-.18){
         Object.assign(c.position,c.home);c.heading=c.homeHeading;c.lift=c.speed=c.bank=c.pitch=c.vertical=0;
         this.parkWheels(c);
         this.settle(c);
         this.warps++;
-        this.midway.reset();this.say('Splashdown! Back at '+MIDWAY[c.kind].port,time);
+        this.midway.reset(c.kind);this.say('Splashdown! Back at '+MIDWAY[c.kind].port,time);
       }
       return 0;
     }
@@ -602,6 +631,7 @@ export class IslandTravel {
   }
 
   private parkWheels(c: Craft) {
+    if (c.kind === 'saucer') c.lift = 0;
     if ((c.lift ?? 0) < 0) return;
     const floor = c.position.y;
     const fit = midwayFooting(c, (x,z) => {

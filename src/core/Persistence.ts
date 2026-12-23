@@ -36,6 +36,8 @@ export interface GameProgress {
   playgroundBests?: import('./FreeRoamPlaygrounds').PlaygroundBests;
   /** Toys handed over by islanders; absent in older saves. */
   toyUnlocks?: import('./Toybox').ToyId[];
+  /** Islander jobs, trails and garden pieces; absent in older saves. */
+  missions?: import('../missions/Missions').MissionSave;
   /** Stable IDs of discovered town rumours; absent in older saves. */
   townSecrets?: import('./TownSites').TownId[];
   /** Stable IDs of one-time local discoveries; absent in older saves. */
@@ -52,6 +54,8 @@ export interface GameSettings {
   winterlight: import('../gameplay/winterlight').WinterlightMode;
   snowfall: 'full' | 'gentle' | 'off';
   graphics: 'low' | 'medium' | 'high';
+  /** Sat-Nanny: spoken hints, captions only, or quiet until asked. */
+  helper: 'voice' | 'captions' | 'off';
   /** Master, music and effects gains are stored with the same versioned game save. */
   volume: number;
   musicVolume: number;
@@ -65,7 +69,7 @@ export interface GameSave {
 export const SAVE_KEY = 'gigga-goat/save/v1';
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = Object.freeze({
   mouseSensitivity: 1, invertY: false, fov: DEFAULT_FIELD_OF_VIEW, graphics: 'high',
-  season: 'summer', winterlight: 'auto', snowfall: 'full', volume: .8, musicVolume: .52, effectsVolume: .88,
+  season: 'summer', winterlight: 'auto', snowfall: 'full', helper: 'voice', volume: .8, musicVolume: .52, effectsVolume: .88,
 });
 
 export function validateSettings(raw: unknown): GameSettings {
@@ -80,6 +84,7 @@ export function validateSettings(raw: unknown): GameSettings {
     season: s.season === 'winter' ? 'winter' : 'summer',
     winterlight: s.winterlight === 'on' || s.winterlight === 'off' ? s.winterlight : 'auto',
     snowfall: s.snowfall === 'gentle' || s.snowfall === 'off' ? s.snowfall : 'full',
+    helper: s.helper === 'captions' || s.helper === 'off' ? s.helper : 'voice',
     graphics: s.graphics === 'low' || s.graphics === 'medium' || s.graphics === 'high'
       ? s.graphics : DEFAULT_SETTINGS.graphics,
     volume: between(s.volume, 0, 1, DEFAULT_SETTINGS.volume),
