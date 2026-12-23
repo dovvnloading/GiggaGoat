@@ -1,0 +1,68 @@
+.gg-missions { position:absolute; inset:0; z-index:18; pointer-events:none; font:600 17px/1.32 "Trebuchet MS",sans-serif; color:#fff8df }
+.gg-missions * { box-sizing:border-box }
+.gg-missions [hidden] { display:none!important }
+.gg-missions button { font:inherit; color:inherit; border:0; cursor:pointer }
+.gg-missions button:hover { filter:brightness(1.1) }
+.gg-missions button:focus-visible { outline:3px solid #81fbff; outline-offset:3px }
+.ms-backdrop { position:absolute; inset:0; display:grid; place-items:center; background:radial-gradient(ellipse at top,#34326f66,#120a28c8); pointer-events:auto }
+.ms-panel { --scale:1; zoom:var(--scale); width:min(860px,calc((100vw - 36px)/var(--scale))); max-height:calc((100vh - 30px)/var(--scale)); display:flex; flex-direction:column; padding:14px 16px 24px; background:var(--ms-panel) center/100% 100% no-repeat; filter:drop-shadow(0 18px 28px #18062f99); outline:none }
+.ms-header { flex:none; min-height:92px; background:#302058; display:flex; align-items:center; padding:12px 66px 12px 26px; border-radius:18px 18px 5px 5px; border-bottom:3px solid #e9b86c; position:relative }
+.ms-header h2 { font:700 36px/1.05 Georgia,serif; letter-spacing:-1px; color:#ffdb8f; text-shadow:0 3px #1b1539; margin:0 }
+.ms-header p { margin:5px 0 0; font-size:18px }
+.gg-missions .ms-close { position:absolute; right:12px; top:12px; width:42px; height:42px; background:var(--ms-close) center/contain no-repeat; color:transparent }
+.ms-words { margin:18px 22px 0; padding:18px 24px; font-size:21px; line-height:1.36; color:#432442; background:radial-gradient(ellipse at top,#fffcf0,#f8e9c9 85%,#e7bd83); border:3px solid #e9b674; border-radius:22px; box-shadow:0 5px #8c4c5c; text-wrap:pretty }
+.ms-words cite { display:block; font:700 17px Georgia,serif; color:#883752; margin-bottom:4px }
+.ms-deal { display:grid; grid-template-columns:1fr 1.08fr; gap:22px; margin:18px 24px 0; min-height:0; overflow:auto }
+.gg-missions h3 { font:700 20px/1.1 Georgia,serif; color:#ffdb8f; margin:0 0 9px }
+.ms-deal ol { list-style:none; margin:0 0 14px; padding:0; display:grid; gap:8px; counter-reset:step }
+.ms-deal li { counter-increment:step; padding:9px 12px 9px 44px; background:#43306f; border-radius:13px; position:relative }
+.ms-deal li::before { content:counter(step); position:absolute; left:9px; top:7px; width:26px; line-height:26px; text-align:center; border-radius:50%; background:#ffc62e; color:#432442 }
+.ms-deal li[data-state=done] { opacity:.75 }
+.ms-deal li[data-state=done]::before { content:"✓"; background:#7fd8b0 }
+.ms-deal li[data-state=now] { outline:3px solid #ffd34d }
+.ms-deal li b { color:#ffdb8f; white-space:nowrap }
+.ms-deal p { margin:0 }
+.ms-prize { display:flex; align-items:center; gap:14px; padding:10px 14px; margin-bottom:10px; color:#432442; background:linear-gradient(#fffcf0,#f8e3b8); border:3px solid #e9b674; border-radius:18px }
+.ms-art { flex:none; width:82px; height:82px; filter:drop-shadow(0 3px 2px #56243b55) }
+.ms-prize small { color:#883752; font-size:14px }
+.ms-prize strong { display:block; font:700 21px/1.1 Georgia,serif }
+.ms-prize p { margin:4px 0 0; font-size:15px }
+.ms-prize em { display:block; margin-top:5px; font-style:normal; color:#5a35c9; font-size:15px }
+.ms-coins { display:flex; align-items:center; gap:9px; font-size:18px }
+.ms-coins strong { font-size:23px; color:#ffdb8f }
+.ms-coin { width:32px; height:32px }
+.ms-warning { margin:12px 24px 0; color:#ffc9b0 }
+.ms-haul { margin:18px 24px 0; display:grid; gap:4px; justify-items:center; overflow:auto }
+.ms-haul .ms-prize { width:min(560px,100%) }
+.ms-haul .ms-art { width:116px; height:116px }
+.ms-haul .ms-prize strong { font-size:27px }
+.ms-level { margin:12px 24px 0; padding:11px 18px; background:#43306f; border-radius:14px; text-align:center }
+.ms-level strong { color:#ffdb8f; display:block }
+.ms-panel footer { flex:none; display:flex; justify-content:flex-end; gap:14px; margin:18px 24px 0 }
+.gg-missions .ms-button { background:var(--ms-purple) center/100% 100% no-repeat; padding:11px 24px 15px; font-size:18px; min-width:132px }
+.gg-missions .ms-primary { background-image:var(--ms-gold); color:#542038 }
+.ms-tabs { display:flex; gap:10px; margin:14px 24px 0 }
+.ms-scroll { margin:12px 18px 0 24px; overflow:auto; min-height:220px }
+.ms-jobs { list-style:none; margin:0; padding:3px 8px 3px 3px; display:grid; gap:8px }
+.gg-missions .ms-row { width:100%; display:flex; align-items:center; gap:13px; padding:9px 14px; text-align:left; background:#43306f; border-radius:14px }
+.ms-row i { flex:none; width:32px; line-height:32px; text-align:center; border-radius:50%; background:#ffc62e; color:#432442; font-style:normal; font-weight:900 }
+.ms-jobs li[data-state=done] i { background:#7fd8b0 }
+.ms-jobs li[data-state=now] .ms-row { box-shadow:inset 0 0 0 3px #ffd34d }
+.ms-row strong { display:block; font-size:18px }
+.ms-row small { color:#d9c9f5; font-size:15px }
+.ms-detail { display:flex; align-items:center; gap:16px; padding:10px 16px 6px 60px }
+.ms-detail p { flex:1; margin:0 }
+.ms-chips { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:20px; padding:3px }
+.ms-locked { padding:11px 18px; border-radius:14px; background:#2a1c4c; color:#a99bc9 }
+.ms-nanny { position:absolute; left:50%; bottom:clamp(118px,15vh,176px); transform:translateX(-50%); width:max-content; max-width:min(640px,50vw); padding:12px 22px 14px; border-radius:20px; background:#302058f0; border:3px solid #e9b86c; box-shadow:0 5px #1b153988; font-size:18px; text-align:center; text-wrap:balance }
+.ms-nanny b { color:#ffdb8f; display:block; font:700 15px Georgia,serif }
+.ms-nanny[data-mood=cheer] { border-color:#7fd8b0 }
+.ms-nanny[data-mood=oops] { border-color:#ff8f79 }
+@media (min-width:1440px) and (min-height:840px) { .ms-panel { --scale:1.14 } }
+@media (min-width:1700px) and (min-height:980px) { .ms-panel { --scale:1.32 } .ms-nanny { font-size:22px } }
+@media (prefers-reduced-motion:no-preference) {
+  .ms-panel { animation:ms-in .18s ease-out }
+  @keyframes ms-in { from { transform:translateY(16px) scale(.98); opacity:0 } }
+  .ms-haul .ms-art { animation:ms-pop .7s ease-out }
+  @keyframes ms-pop { 0% { transform:scale(.2) rotate(-25deg) } 60% { transform:scale(1.2) rotate(7deg) } }
+}

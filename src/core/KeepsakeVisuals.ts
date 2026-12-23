@@ -36,7 +36,7 @@ const pose: Record<WearableId,[number,number,number]> = {
   'saltwind-goggles':[0,.005,-.095], 'harbour-cap':[0,.115,.032],
   'lamp-charm':[0,-.085,-.075], 'backstage-rosette':[0,-.085,-.11],
   'honey-panniers':[0,.011,.065], 'dispatch-satchel':[0,.011,.065], 'surveyor-roll':[0,.012,.07],
-  'chef-tower':[0,.115,.032], 'captain-bicorne':[0,.115,.032], 'astro-bubble':[0,.115,.032], 'party-afro':[0,.1,.04], 'clam-crown':[0,.115,.032],
+  'chef-tower':[0,.115,.032], 'captain-bicorne':[0,.115,.032], 'astro-bubble':[0,.115,.032], 'party-afro':[0,.1,.04],
   'goat-chain':[0,-.085,-.11], 'flower-lei':[0,-.085,-.11], 'hero-cape':[0,.011,.03], 'butterfly-wings':[0,.011,.065],
 };
 
@@ -55,7 +55,7 @@ const fitted: Record<WearableId,[number,number,number,number]> = {
   'saltwind-goggles':[0,-.29,.405,.92], 'harbour-cap':[0,-.14,.53,.89],
   'lamp-charm':[.16,-.21,.16,.67], 'backstage-rosette':[.14,-.23,.15,.79],
   'honey-panniers':[0,-.34,.07,.92], 'dispatch-satchel':[0,-.34,.07,.92], 'surveyor-roll':[0,-.34,.07,.92],
-  'chef-tower':[0,-.14,.53,.89], 'captain-bicorne':[0,-.14,.53,.92], 'astro-bubble':[0,-.14,.53,.89], 'party-afro':[0,-.17,.54,.95], 'clam-crown':[0,-.14,.53,.92],
+  'chef-tower':[0,-.14,.53,.89], 'captain-bicorne':[0,-.14,.53,.92], 'astro-bubble':[0,-.14,.53,.89], 'party-afro':[0,-.17,.54,.95],
   'goat-chain':[0,-.23,.15,.92], 'flower-lei':[0,-.23,.15,.96], 'hero-cape':[0,-.34,.04,1], 'butterfly-wings':[0,-.34,.07,1],
 };
 

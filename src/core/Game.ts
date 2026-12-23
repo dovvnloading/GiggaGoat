@@ -30,7 +30,6 @@ import { RhinoRescue } from './RhinoRescue';
 import { ForemanReward } from './ForemanReward';
 import { readToyUnlocks } from './Toybox';
 import { GoatHome, homeBays, placeHome } from '../missions/GoatHome';
-import { CrabCove, placeCove } from '../missions/CrabCove';
 import { Missions } from '../missions/Missions';
 import { Nanny } from '../missions/Nanny';
 import { findSafeSpot } from '../gameplay/safe-spot';
@@ -215,8 +214,6 @@ export class Game {
   readonly foreman: ForemanReward;
   /** Aunt Gertrude's old place. Missing only on an island with no level meadow left. */
   readonly home?: GoatHome;
-  /** King Clawd's beach. Missing only when no empty sand is left. */
-  readonly cove?: CrabCove;
   readonly missions: Missions;
   readonly nanny: Nanny;
   readonly water: WaterSystem;
@@ -525,11 +522,9 @@ export class Game {
     this.rescue = new RhinoRescue(this, this.playgrounds.sites.find(site => site.id === 'chain'), this.playgrounds.best);
     this.foreman = new ForemanReward(this);
     if (homeSite) this.home = new GoatHome(this, homeSite);
-    const coveSite = placeCove(island);
-    if (coveSite) this.cove = new CrabCove(this, coveSite);
     this.missions = new Missions(this, options.progress?.missions);
     this.nanny = new Nanny(this, this.missions);
-    const festiveExclusions = [...(this.home ? [this.home.position, this.home.yard] : []), ...(coveSite ? [coveSite.tree, coveSite.stand] : []),
+    const festiveExclusions = [...(this.home ? [this.home.position, this.home.yard] : []),
       ...this.happenings.sites.map(site => site.position), ...this.town.sites.map(site => site.at),
       ...this.prizes.sites.map(site => site.at),
       ...Object.values(this.travel.craft).flatMap(craft => [craft.home, craft.stop]),
@@ -1458,7 +1453,6 @@ export class Game {
       if (player && !g.isRagdoll) {
         this.missions?.noteHeadbutt(this.happeningPosition(), facing, range);
         this.home?.noteHeadbutt(this.happeningPosition(), range);
-        if (this.ambientLifeEnabled) this.cove?.noteHeadbutt(this.happeningPosition(), facing, range);
       }
       if (player && this.winterlightAvailable && !g.isRagdoll) {
         const feet = this.happeningPosition();
@@ -1703,7 +1697,6 @@ export class Game {
     const missionsLive = this.travelAvailable && !this.costumeTrial && !this.playgrounds?.activeId;
     this.missions?.tick(this.happeningPosition(), dt, missionsLive && !rescued);
     this.home?.tick(this.happeningPosition(), this.ambientLifeEnabled);
-    this.cove?.tick(this.happeningPosition(), dt, this.missions?.active?.giver === 'king-clawd');
     this.nanny?.tick(this.happeningPosition(), this.intent.cameraYaw ?? g.locomotion.heading, missionsLive);
     if (!rescued) this.winterlight.tick(this.happeningPosition(), g.size, this.physics.time,
       this.winterlightAvailable && !g.isRagdoll);
@@ -2238,6 +2231,8 @@ export class Game {
   private readonly snowExposed = (p: Vec3): boolean => !this.physics.raycast(
     V(p.x,p.y+.08,p.z), V(0,1,0), 36, { predicate: c => c.parent()?.isFixed() ?? true });
 
+  /** Where the goat's hooves are. */
+  get feet(): Vec3 { return this.happeningPosition(); }
   private happeningPosition(): Vec3 {
     const p = this.goat.torso.translation();
     return { x: p.x, y: p.y - .92 * this.goat.size, z: p.z };

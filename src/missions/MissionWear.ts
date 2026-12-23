@@ -228,27 +228,6 @@ const PIECES: Record<MissionWearId, (b: WearBench, part?: WearPart) => void> = {
     }
     for (const side of [-1, 1]) if (!part || (part === 'left') === (side < 0)) wing(b, side, part ? 0 : .62);
   },
-  'clam-crown': b => {
-    b.lathe([0, 0, 0], [[.172, 0], [.196, .004], [.204, .035], [.2, .075], [.18, .08]], bullion);
-    b.ring([0, .008, 0], .199, .012, bullionDark, [half, 0, 0]);
-    b.ring([0, .075, 0], .199, .009, bullionDark, [half, 0, 0]);
-    for (let i = 0; i < 7; i++) {
-      const a = i * Math.PI * 2 / 7, front = i === 0, s = front ? 1.5 : 1, start = b.parts.length;
-      // Scallop shells instead of spikes. The biggest one faces forward.
-      for (let k = -2; k <= 2; k++) b.ball([k * .021 * s, .062 * s - Math.abs(k) * .008 * s, 0], [.0155 * s, .058 * s, .017 * s], front ? 0xff9fc0 : k % 2 ? 0xffd3e0 : flat, [0, 0, -k * .24]);
-      b.ball([0, .008, -.006], [.022 * s, .016 * s, .018 * s], bullionDark);
-      if (front) b.ball([0, .03, -.03], [.026, .026, .026], 0xf4ecff);
-      for (const g of b.parts.slice(start)) g.translate(0, .078, -.193).rotateY(-a);
-      const c = a + Math.PI / 7;
-      b.ball([Math.sin(c) * .2, .042, -Math.cos(c) * .2], [.02, .02, .02], i % 2 ? 0x57d8e8 : 0xf4ecff);
-    }
-    for (const [x, z, lean] of [[-.13, .1, -.3], [.14, .08, .35]] as const) {
-      b.vein([[x, .07, z], [x + lean * .06, .16, z + .01], [x + lean * .2, .235, z]], .013, 0xff6f86, 12);
-      b.vein([[x + lean * .06, .15, z + .01], [x - lean * .08, .215, z + .025]], .01, 0xff6f86, 8);
-      b.ball([x + lean * .2, .24, z], [.016, .016, .016], 0xffb3c0);
-      b.ball([x - lean * .08, .22, z + .025], [.013, .013, .013], 0xffb3c0);
-    }
-  },
 };
 
 /** A monarch wing: dark frame, two glowing panels and a dotted rim. It lies flat and hinges along the spine. */

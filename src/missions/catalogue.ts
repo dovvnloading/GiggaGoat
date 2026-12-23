@@ -8,8 +8,7 @@ import type { PoiId } from '../world/types';
 export type ThingModel =
   | 'junk' | 'radish' | 'melon' | 'honey-roll' | 'doughnut' | 'record' | 'heart' | 'battery' | 'antenna'
   | 'grocery' | 'bottle' | 'lemon' | 'crab' | 'fish-dish' | 'fish' | 'splat' | 'chicken' | 'suitcase'
-  | 'spot' | 'gull' | 'lantern' | 'microphone' | 'snow-billy' | 'gate' | 'road-gate' | 'parcel' | 'speaker'
-  | 'sandcastle' | 'baby-crab';
+  | 'spot' | 'gull' | 'lantern' | 'microphone' | 'snow-billy' | 'gate' | 'road-gate' | 'parcel' | 'speaker';
 
 export type DanceMove = 'jump' | 'bleat' | 'headbutt' | 'lick' | 'flop';
 
@@ -88,7 +87,6 @@ export const MISSION_WEAR = [
   { id: 'flower-lei', name: 'Road Trip Lei', slot: 'neck', clue: 'Take Beth’s scenic route.', note: 'Smells of hibiscus and warm car seats.' },
   { id: 'hero-cape', name: 'Slightly Super Cape', slot: 'back', clue: 'Outrun the jogger on the seafront.', note: 'It does not make you fly. It makes you look like you might.' },
   { id: 'butterfly-wings', name: 'Monarch Wings', slot: 'back', clue: 'Help the recordist in Whispering Pines.', note: 'They flap when you run. The butterflies are flattered.' },
-  { id: 'clam-crown', name: 'Crown of the Tides', slot: 'head', clue: 'Wake the king of the beach.', note: 'Pearls, coral and one small claw mark. Pinchy says sorry.' },
 ] as const;
 export type MissionWearId = typeof MISSION_WEAR[number]['id'];
 
@@ -97,20 +95,14 @@ export type Reward =
   | { kind: 'toy'; id: ToyId }
   | { kind: 'wear'; id: MissionWearId }
   | { kind: 'trail'; id: TrailId }
-  | { kind: 'yard'; id: YardId }
-  | { kind: 'pet'; id: PetId };
-
-export const PETS = {
-  pinchy: { name: 'Pinchy the Baby Crab', hint: 'Follows you everywhere, fetches things, and rides on your head in cars.' },
-} as const;
-export type PetId = keyof typeof PETS;
+  | { kind: 'yard'; id: YardId };
 
 export type GuestGiverId =
   | 'dinner-reservation' | 'supper-club-penguin' | 'harbor-pilot' | 'striped-deckhand' | 'bandana-tabby'
   | 'ferry-passenger' | 'pier-painter' | 'sailor-gull' | 'field-recordist' | 'trail-scout' | 'boardwalk-skater'
   | 'paddle-club-regular' | 'bell-collar-kitten' | 'garden-forager' | 'gingham-mouse' | 'produce-mascot'
   | 'port-foreman' | 'boardwalk-listener' | 'seafront-jogger' | 'junior-paddler';
-export type GiverId = CrewId | GuestGiverId | 'marnie' | 'king-clawd';
+export type GiverId = CrewId | GuestGiverId | 'marnie';
 
 export interface Mission {
   giver: GiverId;
@@ -309,13 +301,6 @@ export const MISSIONS: readonly Mission[] = [
     thanks: 'HAH! Did you see their faces? They dropped all their pocket money. Finders keepers, that’s the law of the sea.',
     steps: [{ kind: 'bleat', model: 'gull', count: 5, reach: 24, task: 'Bleat at the chip thieves' }],
     coins: 45, reward: { kind: 'trail', id: 'coins' } },
-  { giver: 'king-clawd', name: 'King Clawd', where: 'Coconut Cove, off the boardwalk beach', title: 'There Can Be Only One King',
-    pitch: 'WHO HEADBUTTS MY TREE? Oh. A goat. Finally, somebody useful. I am Clawd, King of the Beach, and people keep building CASTLES on it. Flatten them. All of them.',
-    nag: 'I can feel turrets. I have very sensitive feet. All eight of them.',
-    thanks: 'My enemies are flat AND you caught Pinchy! He’s run away nine times since breakfast. He bit me and he hugged you, so he’s yours now. Take the crown too. I have forty.',
-    steps: [{ kind: 'smash', model: 'sandcastle', count: 6, reach: 24, task: 'Headbutt the rival sandcastles' },
-      { kind: 'chase', model: 'baby-crab', count: 1, speed: 6.4, task: 'Pinchy has escaped! Catch the baby crab' }],
-    coins: 120, reward: { kind: 'pet', id: 'pinchy' }, bonus: { kind: 'wear', id: 'clam-crown' } },
 
   // Lighthouse, woods and mountain
   { giver: 'lux', name: 'Lux Wick', where: 'Old Lighthouse', title: 'Lights Out',

@@ -62,7 +62,7 @@ float fRelief(vec3 p, int kind) {
 }`;
 
 export type LivingMaterial = T.MeshStandardMaterial & { readonly wet: { value: number } };
-/** One material for everything in the cove. Shell pits, bark, brushed gold and wet shine are all drawn from the
+/** One material for everything a job puts into the world. Shell pits, bark, brushed gold and wet shine are all drawn from the
  * model's own coordinates, so there are no textures to load and the detail stays put while the piece moves. */
 export function livingMaterial(): LivingMaterial {
   const wet = { value: 0 };

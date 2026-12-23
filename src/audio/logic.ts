@@ -15,6 +15,7 @@ export const DEFAULT_AUDIO_SETTINGS: Readonly<AudioSettings> = Object.freeze({
 });
 export const SOUND_IDS = [
   'toy-gas', 'toy-glob', 'toy-brew', 'toy-sock', 'toy-pogo', 'toy-duck', 'toy-foam',
+  'toy-chicken', 'toy-boombox', 'toy-balloons', 'toy-confetti',
   'roman-whistle', 'roman-hiccup', 'roman-brace', 'roman-leap', 'roman-land', 'roman-tumble',
   'roman-cast', 'roman-reel', 'roman-catch', 'roman-release', 'roman-climb', 'roman-bite', 'footstep-sneaker',
   'graze', 'checkpoint', 'bleat', 'headbutt-charge', 'headbutt-impact',

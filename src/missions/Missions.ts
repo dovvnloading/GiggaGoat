@@ -9,7 +9,6 @@ import {
   type CarId, type DanceMove, type GiverId, type Mission, type Objective, type Reward, type ThingModel, type TrailId, type YardId,
 } from './catalogue';
 import { MissionGround, seeded, type Gate } from './ground';
-import { CLAWD, PetCrab } from './CrabCove';
 
 export interface MissionSave {
   done: GiverId[];
@@ -19,8 +18,6 @@ export interface MissionSave {
   jobs?: number;
   /** Everyone the goat has already met, so their words can be read again in the job book. */
   met?: GiverId[];
-  /** Pinchy has been left at home. */
-  petHome?: true;
 }
 
 /** Something a running job has put into the world. It has no physics body: the view draws it and the goat touches it. */
@@ -84,7 +81,7 @@ const THING_NAMES: Partial<Record<ThingModel, [one: string, many: string]>> = {
   grocery: ['bit of shopping', 'bits of shopping'], bottle: ['bottle', 'bottles'], lemon: ['lemon', 'lemons'], crab: ['crab', 'crabs'],
   fish: ['fish', 'fish'], splat: ['splat', 'splats'], chicken: ['chicken', 'chickens'], suitcase: ['suitcase', 'suitcases'],
   gull: ['gull', 'gulls'], lantern: ['lantern', 'lanterns'], microphone: ['microphone', 'microphones'], 'snow-billy': ['snow goat', 'snow goats'],
-  spot: ['mark', 'marks'], sandcastle: ['sandcastle', 'sandcastles'], 'baby-crab': ['baby crab', 'baby crabs'],
+  spot: ['mark', 'marks'],
 };
 export const thingName = (model: ThingModel, count = 1): string => THING_NAMES[model]?.[count === 1 ? 0 : 1] ?? 'target';
 
@@ -105,9 +102,6 @@ export class Missions {
   ready = false;
   /** The islander the job book is pointing at while no job is running. */
   tracked?: GiverId;
-  /** The baby crab, while he is out and about. */
-  pet?: PetCrab;
-  petHome = false;
   /** The last prize handed over. The menu shows it until it is dismissed. */
   payout?: Payout;
   revision = 0;
@@ -132,7 +126,6 @@ export class Missions {
     if (Number.isSafeInteger(saved?.jobs) && saved!.jobs! > 0) this.oddJobs = saved!.jobs!;
     if (TRAIL_IDS.some(id => id === saved?.trail) && this.ownsTrail(saved!.trail!)) this.trail = saved!.trail;
     for (const mission of MISSIONS) if (this.done.has(mission.giver) && mission.reward.kind === 'toy') game.toys.unlocked.add(mission.reward.id);
-    this.petHome = saved?.petHome === true;
     this.openGarage();
     const running = saved?.active && missionFor(saved.active.giver);
     if (running && !this.done.has(running.giver)) {
@@ -160,13 +153,6 @@ export class Missions {
     return id === 'golden' ? this.jobsDone >= JOB_TOTAL : id === 'notes' ? this.oddJobs >= ODD_JOB_PRIZE : this.earned('trail', id);
   }
   ownsYard(id: YardId): boolean { return this.bought.has(id) || this.earned('yard', id); }
-  get ownsPet(): boolean { return this.earned('pet', 'pinchy'); }
-  /** Take Pinchy along, or leave him in the hot tub. */
-  bringPet(out: boolean): void {
-    if (!this.ownsPet) return;
-    this.petHome = !out;
-    this.revision++;
-  }
   setTrail(id: TrailId | undefined): boolean {
     if (id && !this.ownsTrail(id)) return false;
     this.trail = id;
@@ -186,8 +172,6 @@ export class Missions {
   /** Where an islander stands right now, or undefined while they are out for a drive or off the island. */
   where(id: GiverId): Vec3 | undefined {
     if (id === 'marnie') return this.game.postmaster?.position;
-    // Until somebody wakes him, the way to King Clawd is through his coconut tree.
-    if (id === 'king-clawd') return this.game.cove && (this.game.cove.up ? this.game.cove.position : this.game.cove.site.tree);
     if (isCrew(id)) {
       const member = this.game.crew?.members.find(m => m.id === id);
       return member && !member.riding ? member.position : undefined;
@@ -196,16 +180,11 @@ export class Missions {
   }
   private heightOf(id: GiverId): number {
     if (id === 'marnie') return 1.7 * this.scale;
-    if (id === 'king-clawd') return CLAWD.height * this.scale;
     return isCrew(id) ? CREW[id].height * this.scale : this.guests.get(id)?.height ?? 1.5 * this.scale;
   }
   /** Distance to an islander, counting anywhere along the path of the few who stroll. */
   private reach(id: GiverId, feet: Vec3): number {
     const at = this.where(id);
-    if (id === 'king-clawd') {
-      // He is the size of a van, so talking starts at his shell and not at his middle.
-      return at && this.game.cove!.up && Math.abs(at.y - feet.y) < 4 * this.scale ? Math.max(0, flat(at, feet) - (CLAWD.radius + .9) * this.scale) : Infinity;
-    }
     if (!at || Math.abs(at.y - feet.y) > 2.6 * this.scale) return Infinity;
     const to = this.guests.get(id)?.walkTo;
     if (!to) return flat(at, feet);
@@ -318,8 +297,6 @@ export class Missions {
     const poi = at && g.island.pois.find(p => p.id === at);
     if (poi) return poi.center;
     // The first step starts where the talking happens. Later ones follow on from wherever the goat got to.
-    // His jobs happen up on the dry sand, a step inland of the tree.
-    if (this.active?.giver === 'king-clawd' && g.cove) return g.cove.sand;
     return this.active?.giver ? this.where(this.active.giver) ?? this.feet : this.feet;
   }
   private thing(model: ThingModel, position: Vec3, state: Thing['state'] = 'idle'): Thing {
@@ -335,7 +312,7 @@ export class Missions {
     const anchor = this.anchorFor(objective);
     const state: StepState = { objective, things: [], gates: [], done: 0, goal: 1, hold: 0, misses: 0 };
     const spread = (model: ThingModel, count: number, reach = 20) => {
-      const avoid = [...(job.giver ? [anchor] : []), ...(this.game.cove ? [this.game.cove.site.tree] : [])];
+      const avoid = job.giver ? [anchor] : [];
       state.things = this.ground.scatter(anchor, count, reach, random, avoid).map(at => this.thing(model, at));
       state.goal = state.things.length;
     };
@@ -379,8 +356,6 @@ export class Missions {
     thing.at = this.game.physics.time;
     this.score(thing.position, thing.model);
   }
-  /** Pinchy brings one back. */
-  fetch(thing: Thing): void { if (this.idle(thing) && this.step?.things.includes(thing)) this.take(thing); }
   private finishStep(): void {
     const job = this.active!;
     if (this.stepIndex + 1 < job.steps.length) {
@@ -413,7 +388,6 @@ export class Missions {
         if (prize?.kind === 'toy') g.toys.unlock(prize.id);
         else if (prize?.kind === 'wear') g.keepsakes.gift(prize.id);
         else if (prize?.kind === 'trail') this.trail = prize.id;
-        else if (prize?.kind === 'pet') this.petHome = false;
       }
     } else {
       this.oddJobs++;
@@ -529,8 +503,6 @@ export class Missions {
       const person = this.helpWanted.find(p => p.id === this.snoozed)?.position ?? this.where(this.snoozed as GiverId);
       if (!person || flat(person, feet) > 8 * this.scale) this.snoozed = undefined;
     }
-    if (this.ownsPet && !this.petHome && enabled) (this.pet ??= new PetCrab(this.game)).tick(feet, dt);
-    else this.pet = undefined;
     if (!this.active || !enabled) return;
     if (this.resumeStep !== undefined) {
       const step = this.resumeStep;
@@ -705,8 +677,7 @@ export class Missions {
     if (!job) {
       const mission = this.tracked && missionFor(this.tracked);
       if (!mission || !this.where(this.tracked!)) return;
-      const asleep = this.tracked === 'king-clawd' && !this.game.cove?.up;
-      return { source: 'mission', title: mission.name, task: asleep ? 'Headbutt the coconut tree to wake him' : 'Has a job for you', detail: mission.where, target: this.where(this.tracked!) };
+      return { source: 'mission', title: mission.name, task: 'Has a job for you', detail: mission.where, target: this.where(this.tracked!) };
     }
     const target = this.target(feet);
     if (this.ready) return { source: 'mission', title: job.title, task: 'Go back to ' + job.name + ' for your prize', detail: 'JOB DONE', target };
@@ -732,7 +703,6 @@ export class Missions {
     if (this.bought.size) save.bought = YARD_IDS.filter(id => this.bought.has(id));
     if (this.oddJobs) save.jobs = this.oddJobs;
     if (this.met.size) save.met = [...this.met];
-    if (this.petHome) save.petHome = true;
     return save;
   }
   /** Worth writing to disk at all. */

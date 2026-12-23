@@ -68,8 +68,7 @@ export class Nanny {
       if (m.tracked && target) return `${missionFor(m.tracked)!.name} is ${route}.`;
       const next = this.nextGiver(feet);
       if (!next) return 'Every job is done. Go home and admire your gnomes.';
-      const asleep = next.name === 'King Clawd' && !this.game.cove?.up ? ' He’s asleep. Headbutt the coconut tree.' : ' Look for the gold mark on the map.';
-      return `${next.name} has a job for you, ${compass(feet, next.at, yaw)}, ${metres(next.d)}.${asleep}`;
+      return `${next.name} has a job for you, ${compass(feet, next.at, yaw)}, ${metres(next.d)}. Look for the gold mark on the map.`;
     }
     if (m.ready) return target ? `You’ve done it! ${m.active.name} is ${route}. Go and get your prize.` : `You’ve done it! Find ${m.active.name} for your prize.`;
     const state = m.step;
@@ -162,7 +161,6 @@ export class Nanny {
         const reward = m.payout?.reward;
         if (reward?.kind === 'car') this.say('A new car! It’s parked at your house. Do wipe your hooves.', 'cheer');
         else if (reward?.kind === 'trail') this.say(`${TRAILS[reward.id].name}! You’re wearing it now. Very sparkly.`, 'cheer');
-        else if (reward?.kind === 'pet') this.say('You have a crab now. He fetches things. He also bites, so keep him off the upholstery.', 'cheer');
         else if (reward?.kind === 'yard') this.say('That’s been delivered to your garden. Go home and have a play.', 'cheer');
         break;
       }

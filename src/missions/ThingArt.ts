@@ -1,6 +1,5 @@
 import * as T from 'three';
 import { ToyPaint } from '../core/PrizeArt';
-import { limb } from './CoveArt';
 import { seg } from './fidelity';
 import { made, type Finish } from './finish';
 import { trim } from './GarageModels';
@@ -10,8 +9,34 @@ import type { ThingModel } from './catalogue';
 type P = [number, number, number];
 const half = Math.PI / 2, tau = Math.PI * 2;
 const ink = 0x2a1c2c, white = 0xfffaf0, cream = 0xffedc4, gold = 0xffc62e, brass = 0xc98a24, red = 0xe8452c, orange = 0xff891e;
-const pink = 0xff7fb0, purple = 0x7a4cff, violet = 0x4b2c9e, sky = 0x57c4f2, mint = 0x7fe0b8, lime = 0x9be23c, green = 0x4fa845, leaf = 0x3c8a3e;
-const wood = 0xb07a46, woodDark = 0x7b5233, steel = 0xb9c3d1, steelDark = 0x6b7489, sand = 0xf2cf86, sandDark = 0xd9ad5f;
+const pink = 0xff7fb0, purple = 0x7a4cff, violet = 0x4b2c9e, sky = 0x57c4f2, lime = 0x9be23c, green = 0x4fa845, leaf = 0x3c8a3e;
+const wood = 0xb07a46, woodDark = 0x7b5233, steel = 0xb9c3d1, steelDark = 0x6b7489, sand = 0xf2cf86;
+
+/** Bend a tapering tube along a path: limbs, stalks, trunks and seaweed. */
+export function limb(a: ToyPaint, colour: number, path: P[], radii: number[], sides = 10, squash = 1): void {
+  const curve = new T.CatmullRomCurve3(path.map(p => new T.Vector3(...p))), rings = (path.length - 1) * seg(6);
+  sides = seg(sides);
+  const frames = curve.computeFrenetFrames(rings), points: number[] = [], index: number[] = [];
+  for (let j = 0; j <= rings; j++) {
+    const t = j / rings, at = curve.getPoint(t), f = t * (radii.length - 1), i = Math.min(radii.length - 2, Math.floor(f));
+    const r = radii[i]! + (radii[i + 1]! - radii[i]!) * (f - i), n = frames.normals[j]!, b = frames.binormals[j]!;
+    for (let s = 0; s < sides; s++) {
+      const angle = s / sides * Math.PI * 2, c = Math.cos(angle) * r, d = Math.sin(angle) * r * squash;
+      points.push(at.x + n.x * c + b.x * d, at.y + n.y * c + b.y * d, at.z + n.z * c + b.z * d);
+      if (!j) continue;
+      const here = j * sides + s, next = j * sides + (s + 1) % sides;
+      index.push(here - sides, next - sides, here, next - sides, next, here);
+    }
+  }
+  const last = points.length / 3 - sides;
+  for (let s = 1; s < sides - 1; s++) index.push(0, s + 1, s, last, last + s, last + s + 1);
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(points.length / 3 * 2), 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  a.add(g, colour);
+}
 
 function eyes(a: ToyPaint, x: number, y: number, z: number, r: number, cross = false): void {
   for (const side of [-1, 1]) {
@@ -46,7 +71,7 @@ const heartShape = (r: number): T.Shape => {
 export const heartGeometry = (r: number, depth: number): T.BufferGeometry =>
   new T.ExtrudeGeometry(heartShape(r), { depth, bevelSize: r * .12, bevelThickness: depth * .3, bevelSegments: 2, curveSegments: 10 }).translate(0, 0, -depth / 2);
 
-const DRAW: Record<Exclude<ThingModel, 'baby-crab'>, (a: ToyPaint) => void> = {
+const DRAW: Record<ThingModel, (a: ToyPaint) => void> = {
   junk: a => {
     // A dead telly, a tyre, a boot and a lamp that has given up.
     a.box(0xd2694b, [0, .42, .05], [.95, .72, .66], [0, .2, .07]);
@@ -226,26 +251,13 @@ const DRAW: Record<Exclude<ThingModel, 'baby-crab'>, (a: ToyPaint) => void> = {
     a.ball(gold, [0, .64, 0], [.05, .05, .05]);
   },
   speaker: a => { a.box(violet, [0, .5, 0], [.62, 1, .5]); for (const [y, r] of [[.32, .22], [.75, .14]] as const) { a.ring(gold, [0, y, -.26], r, .03, [0, 0, 0]); a.ball(ink, [0, y, -.25], [r * .9, r * .9, .05]); a.ball(steelDark, [0, y, -.29], [r * .35, r * .35, .04]); } },
-  sandcastle: a => {
-    a.tube(sandDark, [0, .06, 0], .78, .12, .92); a.box(sand, [0, .36, 0], [.95, .55, .95]);
-    for (const x of [-.44, .44]) for (const z of [-.44, .44]) {
-      a.tube(sand, [x, .46, z], .19, .8, .24); a.tube(sandDark, [x, .87, z], .225, .07, .2);
-      for (let i = 0; i < 5; i++) { const t = i * tau / 5; a.box(sand, [x + Math.cos(t) * .175, .96, z + Math.sin(t) * .175], [.1, .13, .08], [0, -t, 0]); }
-    }
-    a.tube(sand, [0, .85, 0], .23, .55, .29); cone(a, sandDark, [0, 1.27, 0], .32, .36, [0, 0, 0], 16);
-    a.rod(wood, [0, 1.4, 0], [0, 1.85, 0], .02); a.box(purple, [.16, 1.72, 0], [.3, .2, .02], [0, .15, 0]); a.ball(gold, [0, 1.87, 0], [.035, .035, .035]);
-    a.ball(woodDark, [0, .27, -.475], [.14, .22, .03]);
-    for (const x of [-.23, .23]) { a.ball(pink, [x, .46, -.485], [.07, .06, .025]); a.ball(white, [x, .85, -.44], [.05, .05, .03]); }
-    // A smaller, even smugger crown on top of the door.
-    for (const x of [-.08, 0, .08]) cone(a, gold, [x, .6, -.48], .035, .12, [0, 0, 0], 6);
-  },
 };
 /** What each prop is mostly made of. */
 const FINISH: Partial<Record<ThingModel, Finish>> = {
   radish: 'belly', melon: 'gloss', doughnut: 'husk', record: 'gloss', heart: 'gloss', battery: 'gloss', bottle: 'gloss', lemon: 'belly',
-  crab: 'shell', fish: 'weed', splat: 'gloss', suitcase: 'husk', lantern: 'gloss', microphone: 'gloss', sandcastle: 'stone', junk: 'stone',
+  crab: 'shell', fish: 'weed', splat: 'gloss', suitcase: 'husk', lantern: 'gloss', microphone: 'gloss', junk: 'stone',
 };
-export function thingArt(model: Exclude<ThingModel, 'baby-crab'>): T.BufferGeometry {
+export function thingArt(model: ThingModel): T.BufferGeometry {
   const a = made(trim(new ToyPaint()), FINISH[model] ?? 'matte');
   DRAW[model](a);
   const mesh = a.mesh(new T.MeshBasicMaterial());

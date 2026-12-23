@@ -7,7 +7,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { KEEPSAKES } from './Keepsakes';
-import { rideIds } from './IslandTravel';
+import { stationIds } from './IslandTravel';
 import { launchChromeDevTools } from '../test-utils/chrome';
 
 const webglError = /GL_INVALID_|CONTEXT_LOST_WEBGL|WebGL.*(?:error|invalid|failed)|WebGLRenderer.*error|using legacy sculpt/i;
@@ -340,7 +340,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       departures.push(...await departureIds());
       await page.click('[data-action="rides-next"]');
       departures.push(...await departureIds());
-      expect(departures.sort()).toEqual([...rideIds].sort());
+      expect(departures.sort()).toEqual([...stationIds].sort());
       await page.click('[data-action="post"]');
       expect(await page.evaluate('document.querySelectorAll("#gg-dispatch option").length')).toBe(8);
       expect(await page.evaluate('document.querySelectorAll(".gg-post-card").length')).toBe(1);

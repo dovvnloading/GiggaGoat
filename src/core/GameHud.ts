@@ -1178,10 +1178,14 @@ export class GameHud {
     const prize=this.gamePrizePrompt(game);
     const sharkStand=game.atSharkStand && !game.landShark.trial;
     const town = !boardInRange && !bleatAtCounter && game.townPrompt;
-    this.board.hidden = !!mail || !!game.costumeTrial || !!cart || !!midway || !(festivalStation || game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
+    // The same order the interact key follows: people with news first, then counters, then a friendly chat.
+    const speaker = !festivalStation && game.travelAvailable ? game.missions?.talkable(game.feet) : undefined;
+    const news = !!speaker && game.missions.urgent(speaker, game.feet);
+    const talk = speaker && (news || !bleatAtCounter) ? speaker.giver ? 'TALK TO ' + speaker.name.toUpperCase() : 'SAY HELLO' : '';
+    this.board.hidden = !!mail || !!game.costumeTrial || !!cart || !!midway || !(festivalStation || game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town || talk);
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
-    const label=wonderPrompt?wonderPrompt:festivalStation?(game.form==='roman'?'WHISTLE':'FESTIVE BAA'):ride?'DISEMBARK':prize?prize:sharkStand?(game.keepsakes.earned.has('land-shark')?'REPLAY LAND SHARK':'TRY LAND SHARK'):mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
-      game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
+    const label=wonderPrompt?wonderPrompt:festivalStation?(game.form==='roman'?'WHISTLE':'FESTIVE BAA'):ride?'DISEMBARK':news?talk:prize?prize:sharkStand?(game.keepsakes.earned.has('land-shark')?'REPLAY LAND SHARK':'TRY LAND SHARK'):mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
+      game.atPrankCounter?'SNOT SHOP':talk?talk:dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
     if (this.boardCopy.textContent !== label) this.boardCopy.textContent = label;
     // One prompt pill at a time: any interaction prompt (board, mail, ride station,
     // driver, town) stands in for the look hint until it clears.

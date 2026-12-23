@@ -8,7 +8,6 @@ import {
 } from '../index';
 import { applyBookmarkCamera, ART_BOOKMARKS, findBookmark } from './bookmarks';
 import { updateOrbitCamera } from './orbit-terrain';
-import { paintingAssetUrl } from './reference-art';
 import { createStaticShadowCache } from './shadow-cache';
 import { createAdaptiveViewerResolution, MAX_VIEWER_PIXEL_RATIO } from './adaptive-resolution';
 import { groundLayers } from '../district-materials';
@@ -42,12 +41,8 @@ const stats = element<HTMLDivElement>('stats');
 const poiToggle = element<HTMLInputElement>('show-pois');
 const colliderToggle = element<HTMLInputElement>('show-colliders');
 const bookmarkInput = element<HTMLSelectElement>('bookmark');
-const compareToggle = element<HTMLInputElement>('compare');
 const presetInput = element<HTMLSelectElement>('preset');
 const resolutionInput = element<HTMLSelectElement>('resolution');
-const reference = element<HTMLElement>('reference');
-const referenceImage = element<HTMLImageElement>('reference-image');
-const referenceCaption = element<HTMLElement>('reference-caption');
 const performance = element<HTMLElement>('perf');
 const captureButton = element<HTMLButtonElement>('capture-all');
 for (const bookmark of ART_BOOKMARKS) {
@@ -316,15 +311,10 @@ function applyBookmark(id: string): void {
   presetInput.value = mark.day < 0.1 ? 'night' : mark.day < 0.35 ? 'golden-hour' : 'day';
   tideInput.value = String(mark.tide);
   worldView.setTideLevel(mark.tide);
-  referenceImage.src = paintingAssetUrl(mark.image);
-  referenceImage.alt = mark.label + ' environment concept art';
-  referenceCaption.textContent = mark.label + ' · concept art';
-  reference.hidden = !compareToggle.checked;
   updateStats();
 }
 /**
- * A single downloadable contact sheet: at 1024×768 each, all 11 rendered
- * bookmarks at left and the original paintings at right. This deliberately
+ * A single downloadable contact sheet of all 11 bookmarks at 1024×768 each. This deliberately
  * uses the actual WebGLRenderer/camera rather than an unrendered mockup.
  */
 async function captureAllBookmarks(): Promise<void> {
@@ -346,13 +336,12 @@ async function captureAllBookmarks(): Promise<void> {
     day: dayInput.value,
     tide: tideInput.value,
     preset: presetInput.value,
-    compare: compareToggle.checked,
     pixelRatio: renderer.getPixelRatio(),
   };
   const width = 1024, height = 768, captionHeight = 35;
   const rowHeight = height + captionHeight;
   const sheet = document.createElement('canvas');
-  sheet.width = width * 2;
+  sheet.width = width;
   sheet.height = rowHeight * ART_BOOKMARKS.length;
   const ctx = sheet.getContext('2d');
   try {
@@ -368,20 +357,11 @@ async function captureAllBookmarks(): Promise<void> {
       const y = row * rowHeight;
       // Copy immediately after render, before WebGL clears its backbuffer.
       ctx.drawImage(renderer.domElement, 0, y, width, height);
-      const painting = new Image();
-      painting.src = paintingAssetUrl(mark.image);
-      await painting.decode();
-      const factor = Math.min(width / painting.naturalWidth, height / painting.naturalHeight);
-      const w = painting.naturalWidth * factor, h = painting.naturalHeight * factor;
-      ctx.fillStyle = '#172b39';
-      ctx.fillRect(width, y, width, height);
-      ctx.drawImage(painting, width + (width - w) / 2, y + (height - h) / 2, w, h);
       ctx.fillStyle = '#132235';
-      ctx.fillRect(0, y + height, width * 2, captionHeight);
+      ctx.fillRect(0, y + height, width, captionHeight);
       ctx.fillStyle = '#f1f8ff';
       ctx.font = '18px sans-serif';
       ctx.fillText(mark.label + ' — live / seed ' + seedInput.value, 15, y + height + 24);
-      ctx.fillText('Concept painting · ' + mark.image, width + 15, y + height + 24);
     }
     const blob = await new Promise<Blob>((resolve, reject) => sheet.toBlob(
       output => output ? resolve(output) : reject(new Error('PNG encoding failed')), 'image/png'));
@@ -389,12 +369,12 @@ async function captureAllBookmarks(): Promise<void> {
     const link = document.createElement('a');
     link.href = url;
     link.download = 'billy-isle-' + seedInput.value.replace(/[^a-z0-9_-]/gi, '_') +
-      '-bookmark-comparison.png';
+      '-bookmarks.png';
     link.click();
     // Browsers must have time to consume the object URL after the click.
     window.setTimeout(() => URL.revokeObjectURL(url), 3000);
   } catch (error) {
-    console.error('Bookmark comparison capture failed:', error);
+    console.error('Bookmark capture failed:', error);
     captureButton.textContent = 'Capture failed (see console)';
   } finally {
     applyBookmark(saved.id);
@@ -411,8 +391,6 @@ async function captureAllBookmarks(): Promise<void> {
     dayInput.value = saved.day;
     tideInput.value = saved.tide;
     presetInput.value = saved.preset;
-    compareToggle.checked = saved.compare;
-    reference.hidden = !saved.compare;
     applyDayNight(Number(saved.day));
     shadowCache.invalidate();
     worldView.setTideLevel(Number(saved.tide));
@@ -442,12 +420,9 @@ cameraInput.addEventListener('change', () => {
   fly.enabled = !inOrbit;
   streetGoat.visible = inOrbit &&
     (bookmarkInput.value === '08' || bookmarkInput.value === '11');
-  // Preserve the current reference-art camera target on return to Orbit.
+  // Preserve the current bookmark's camera target on return to Orbit.
 });
 bookmarkInput.addEventListener('change', () => applyBookmark(bookmarkInput.value));
-compareToggle.addEventListener('change', () => {
-  reference.hidden = !compareToggle.checked;
-});
 presetInput.addEventListener('change', () => {
   const preset = presetInput.value as 'day' | 'golden-hour' | 'night';
   worldView.setLightingPreset(preset);

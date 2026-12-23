@@ -7,7 +7,6 @@ import { buildRapierColliders, createWorldScene, generateIsland, heightAt } from
 import type { PropDescriptor } from './types';
 import { ART_BOOKMARKS } from './viewer/bookmarks';
 import { BOARDWALK_SHORE_ID, boardwalkShoreEntry, SPLASH_DIVE_BOARD_ID } from './boardwalk';
-import { paintingAssetUrl } from './viewer/reference-art';
 import { gridSample } from './terrain';
 
 function floorOf(prop: PropDescriptor): number {
@@ -414,11 +413,7 @@ describe('Baa-ardwalk approved painting / shore-to-pier regression', () => {
       }
     });
 
-  it('has visible planking and rail meshes and a resolvable original painting', () => {
-    for (const bookmark of ART_BOOKMARKS) {
-      expect(() => paintingAssetUrl(bookmark.image), bookmark.image).not.toThrow();
-      expect(paintingAssetUrl(bookmark.image)).toBeTruthy();
-    }
+  it('has visible planking and rail meshes', () => {
     const boardwalkCamera = ART_BOOKMARKS.find(b => b.id === '09')!;
     expect(boardwalkCamera.camera.z).toBeLessThan(boardwalkCamera.target.z);
     const island = generateIsland({ seed: 'billy-isle', resolution: 65 });

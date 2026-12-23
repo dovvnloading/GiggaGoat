@@ -32,7 +32,6 @@ export const romanCuts:Record<WearableId,Cut> = {
   'captain-bicorne': [0,-.006,0,.745,.76,.83,.02],
   'astro-bubble': [0,-.012,0,.74,.74,.8,.02],
   'party-afro': [0,-.03,.01,.78,.78,.86],
-  'clam-crown': [0,-.006,0,.745,.78,.83,.02],
   'goat-chain': [0,.075,.03,.62,.62,.52],
   'flower-lei': [0,.075,.03,.66,.64,.54],
   'hero-cape': [0,.05,.105,.8,.72,.98,1.36],

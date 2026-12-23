@@ -3,7 +3,8 @@ import type { Toybox, ToyCue, ToyId } from './Toybox';
 import type { Vec3 } from '../physics';
 import { FOAM_MAX_BLOBS, FOAM_MAX_PUFFS, FOAM_MAX_RIDERS } from './FoamCannon';
 
-const PALETTE: Record<ToyId, number> = {gas:0x9edb42,glob:0x79f735,brew:0xf448a2,sock:0xbe82ff,pogo:0x88cb41,duck:0xffba27,foam:0xff9be0};
+const PALETTE: Record<ToyId, number> = {gas:0x9edb42,glob:0x79f735,brew:0xf448a2,sock:0xbe82ff,pogo:0x88cb41,duck:0xffba27,foam:0xff9be0,
+  chicken:0xffd53a,boombox:0x57d8e8,balloons:0xff5d8f,confetti:0xffc62e};
 /** Candy tints that stripe the white foam like a squirt of rainbow toothpaste. */
 const FOAM_TINTS = [0xff5fc0, 0x38d6f5, 0xffd83a, 0x5fe870].map(hex => new THREE.Color(hex));
 const FOAM_WHITE = new THREE.Color(0xf4f0e6);

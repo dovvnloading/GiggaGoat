@@ -10,7 +10,7 @@ import type { PoiId } from '../world';
 import { HUD_SPRITES, hudSpriteImage } from './HudSprites';
 import { gigBoardGoal, gigBoardIcon } from './GigBoardPresentation';
 import { MENU_SPRITES, menuButtonSkin, menuSkin, menuSpriteUrl, type MenuSpriteName } from './MenuSprites';
-import titleArt from '../../docs/art/hifi/07_key_art.png?url';
+import titleArt from './assets/menu/07_key_art.png?url';
 import { drawGuideMap, fieldGuideBody, guideArt } from './FieldGuide';
 import guideStyles from './field-guide.css?inline';
 import menuStyles from './island-menus.css?inline';
@@ -33,8 +33,9 @@ import { TOWN_SECRETS, type TownId } from './TownSites';
 import type { HappeningMessage } from './IslandHappenings';
 import { WinterlightUI } from './winterlight-ui';
 import { WonderUI } from './wonder-ui';
+import { MissionUI } from '../missions/MissionUI';
 
-type Screen = 'winterlight' | 'wonders' | 'town-book' | 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
+type Screen = 'winterlight' | 'wonders' | 'missions' | 'town-book' | 'shop' | 'dinner' | 'guide' | 'keepsakes' | 'trials' | 'post' | 'travel' | 'toybox' | 'title' | 'playing' | 'pause' | 'party' | 'party-confirm' | 'settings' |
   'board' | 'gig-results' | 'party-results' | 'exit-confirm' | 'bindings';
 const CSS = `
 /* Paint each frame as one texture. Fractional desktop scales reveal gaps between CSS border-image tiles. */
@@ -381,6 +382,9 @@ export class GameMenu {
   private nextWinterlightUpdate = 0;
   private readonly wonderUI?: WonderUI;
   private wonderReturn: Screen = 'playing';
+  private readonly missionUI?: MissionUI;
+  private missionReturn: Screen = 'playing';
+  private padAsk = false;
   private observedWonderRevision = 0;
   private nextWonderUpdate = 0;
   private wonderCounts = { treats: 0, waiting: 0 };
@@ -513,6 +517,21 @@ export class GameMenu {
         this.updateWonderUI();
       },
       onPouchRequest: () => this.action('wonders'),
+      onCue: cue => this.audio?.playMenuCue(cue === 'click' ? 'ui-click' : cue === 'confirm' ? 'ui-confirm' : 'ui-back'),
+    });
+    if (game.missions) this.missionUI = new MissionUI(host, game, {
+      onOpenChange: open => {
+        if (open) {
+          this.missionReturn = this.screen === 'pause' ? 'pause' : 'playing';
+          this.setScreen('missions');
+          this.audio?.playMenuCue('ui-confirm');
+        } else {
+          this.latchPad();
+          this.setScreen(this.missionReturn, '[data-action="missions"]');
+        }
+      },
+      onChange: () => this.save(),
+      onPost: () => { this.postReturn = 'playing'; this.setScreen('post'); },
       onCue: cue => this.audio?.playMenuCue(cue === 'click' ? 'ui-click' : cue === 'confirm' ? 'ui-confirm' : 'ui-back'),
     });
     this.root.addEventListener('click', event => {
@@ -780,6 +799,7 @@ export class GameMenu {
   private travelReturn: 'title' | 'pause' = 'title';
   private postReturn: 'travel' | 'playing' = 'travel';
   private action(key: string, mouseClick = false): void {
+    if (key === 'missions') { this.missionUI?.book(); return; }
     if (key === 'wonders') {
       if (this.wondersOpenable) { this.updateWonderUI(true); this.wonderUI!.openPouch(); }
       return;
@@ -1087,7 +1107,7 @@ export class GameMenu {
     else this.setScreen('title');
   }
   private onKey(event: KeyboardEvent): void {
-    if (this.winterlightUI?.isOpen || this.wonderUI?.isOpen) return;
+    if (this.winterlightUI?.isOpen || this.wonderUI?.isOpen || this.missionUI?.isOpen) return;
     if (event.code === 'KeyZ' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey &&
       (this.screen === 'playing' || this.screen === 'pause') && this.wondersOpenable) {
       event.preventDefault(); event.stopPropagation(); this.action('wonders'); return;
@@ -1131,6 +1151,12 @@ export class GameMenu {
     if (this.screen === 'playing') {
       if (event.code === 'KeyT' && !this.game.travel?.active && this.game.toys?.available && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault(); this.action('toybox'); return;
+      }
+      if (event.code === 'KeyY' && this.missionUI && this.game.travelAvailable && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault(); this.action('missions'); return;
+      }
+      if (event.code === 'Tab' && this.missionUI && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault(); this.askNanny(); return;
       }
       if (event.code === 'KeyP' && !this.game.party.match) {
         event.preventDefault(); this.action('party');
@@ -1325,12 +1351,39 @@ export class GameMenu {
     if (element.type !== 'range') this.audio?.playMenuCue('ui-click');
     this.save();
   }
+  /** Start a chat with whoever is closest. People with news come before counters and bells. */
+  private talk(urgent: boolean): boolean {
+    const { missions, travelAvailable } = this.game;
+    if (!missions || !this.missionUI || !travelAvailable) return false;
+    const speaker = missions.talkable(this.game.feet);
+    if (!speaker || (urgent && !missions.urgent(speaker, this.game.feet))) return false;
+    this.missionUI.talk(speaker);
+    return true;
+  }
+  private askNanny(): void {
+    if (this.game.travelAvailable) this.game.nanny?.ask(this.game.feet, this.view.input.yaw);
+  }
+  private missionFrame(): void {
+    const { missions, nanny } = this.game, ui = this.missionUI;
+    if (!missions || !ui) return;
+    const playing = this.screen === 'playing' && this.game.travelAvailable;
+    if (nanny) { nanny.awake = playing; nanny.gamepad = this.view.input.device === 'gamepad'; }
+    ui.frame(playing);
+    // Prizes handed over where the job ends wait until the goat is back on its feet.
+    if (playing && missions.payout && !this.game.goat.isRagdoll && !ui.isOpen && !this.wonderUI?.isOpen && !this.winterlightUI?.isOpen) {
+      const { payout } = missions;
+      missions.payout = undefined;
+      ui.reward(payout);
+    }
+  }
   private interact(): boolean {
     if (this.screen !== 'playing') return false;
     if (this.game.sleigh?.flying || this.game.atWinterlightStation || this.game.wonderPrompt) return false;
     if(this.game.travel?.active){this.game.leaveRide();return true;}
     if (this.game.costumeTrial) return false;
     if(this.game.interactCart?.())return true;
+    if (this.game.missions?.wantsBleat(this.game.feet)) return false;
+    if (this.talk(true)) return true;
     const prize=this.game.prizes?.booth;
     if(prize && this.game.prizes.trial!==prize){this.game.prizes.start(prize);return true;}
     if (this.game.tryLandShark?.()) return true;
@@ -1355,6 +1408,7 @@ export class GameMenu {
       const station=this.game.travel.station(this.game.goat.torso.translation());
       if(station && this.game.boardRide(station,true))return true;
     }
+    if (this.talk(false)) return true;
     const poi = this.game.gigs.nearBoard();
     if (!poi && this.game.atDinnerCounter) {
       this.audio?.playMenuCue('ui-confirm');
@@ -1405,7 +1459,8 @@ export class GameMenu {
     }
     if (festivalRevision !== this.observedWinterlightRevision) this.save();
     if (this.wonderUI) this.wonderFrame();
-    if (this.winterlightUI?.isOpen || this.wonderUI?.isOpen) return;
+    this.missionFrame();
+    if (this.winterlightUI?.isOpen || this.wonderUI?.isOpen || this.missionUI?.isOpen) return;
     const pad = navigator.getGamepads?.().find(p => p?.connected);
     if (pad) {
       const buttons = pad.buttons;
@@ -1420,6 +1475,9 @@ export class GameMenu {
       const scroll = pad.axes[3] ?? 0;
       if ((menu || this.screen !== 'playing' && (dir || horizontal || select || back || guide)) && this.root.dataset.padFocus === undefined)
         this.root.dataset.padFocus = '';
+      const ask = !!buttons[11]?.pressed;
+      if (ask && !this.padAsk && this.screen === 'playing') this.askNanny();
+      this.padAsk = ask;
       if (Math.abs(scroll) > .2) this.menuScrollRegion()?.scrollBy(0, scroll * 14);
       if (guide && !this.padGuide && (this.screen === 'guide' || (this.screen === 'playing' && !this.game.party.match))) {
         if (this.screen === 'guide') this.back(); else this.action('guide');
@@ -1453,7 +1511,7 @@ export class GameMenu {
       this.save();
       this.setScreen('gig-results');
     }
-    const revision=(this.game.keepsakes?.revision ?? 0)+(this.game.town?.found.size ?? 0);
+    const revision=(this.game.keepsakes?.revision ?? 0)+(this.game.town?.found.size ?? 0)+(this.game.missions?.revision ?? 0);
     if (revision !== this.savedKeepsakesRevision || (this.game.exploration?.revision ?? 0) !== this.savedExplorationRevision || this.game.physics.stepCount - this.lastSavedTick >= 600) {
       this.savedKeepsakesRevision=revision;
       this.lastSavedTick = this.game.physics.stepCount;
@@ -1857,7 +1915,7 @@ export class GameMenu {
   }
   private screenBody(): string {
     switch (this.screen) {
-      case 'winterlight': case 'wonders': return '';
+      case 'winterlight': case 'wonders': case 'missions': return '';
       case 'title': return this.titleBody();
       case 'pause': return pauseBody(this.game, this.settings, this.pauseTab, this.root.dataset.padFocus !== undefined);
       case 'guide': return fieldGuideBody(this.game, this.guideDistrict);
@@ -1891,7 +1949,7 @@ export class GameMenu {
   private render(focus = 'button'): void {
     this.resultLayout?.disconnect();
     this.root.setAttribute('data-screen', this.screen);
-    if (this.screen === 'playing' || this.screen === 'winterlight' || this.screen === 'wonders') { this.root.hidden = true; this.root.style.display='none'; return; }
+    if (this.screen === 'playing' || this.screen === 'winterlight' || this.screen === 'wonders' || this.screen === 'missions') { this.root.hidden = true; this.root.style.display='none'; return; }
     this.root.hidden = false; this.root.style.display = 'grid';
     const body = this.screenBody();
     const partyResults = this.screen === 'party-results';

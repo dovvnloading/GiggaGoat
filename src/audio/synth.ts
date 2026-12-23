@@ -354,6 +354,17 @@ export class ProceduralSynth {
         t(0,92,.3,.24,'sawtooth',215); n(.04,.5,.15,3600,'highpass');
         for (let i=0;i<3;i++) t(.2+i*.09,300+i*95,.08,.13,'sine',620+i*110);
         break;
+      case 'toy-chicken':
+        // A rubber squawk: two pinched honks and a wheeze on the way out.
+        t(0,520,.12,.2,'sawtooth',980); t(.12,1040,.2,.18,'sawtooth',430); n(.1,.22,.05,2600,'bandpass',3); break;
+      case 'toy-boombox':
+        t(0,150,.24,.34,'sine',46); n(0,.05,.12,2400,'lowpass'); t(.24,98,.2,.16,'square',98); n(.24,.06,.1,6200,'highpass'); break;
+      case 'toy-balloons':
+        for (let i=0;i<3;i++) t(i*.07,360+i*120,.1,.12,'sine',620+i*150);
+        n(.05,.3,.05,3200,'bandpass',5); break;
+      case 'toy-confetti':
+        t(0,170,.18,.32,'triangle',52); n(0,.16,.24,1500,'lowpass'); n(.07,.5,.09,6400,'highpass');
+        arpeggio([0,4,7,12],620,.05,'sine',.09); break;
       case 'rhino-kid':
         // A squeaky two-note toot from a very small rhino.
         t(0,520,.09,.2,'square',760); t(.1,690,.15,.18,'triangle',930); break;

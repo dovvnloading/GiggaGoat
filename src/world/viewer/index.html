@@ -46,19 +46,11 @@
     #stats { border-top: 1px solid #ffffff2a; margin-top: 13px; padding-top: 10px;
       font-size: 12px; line-height: 1.7; color: #b8e0e2; }
 
-    #reference { position: fixed; right: 20px; top: 20px; margin: 0; width: min(31vw, 480px);
-      color: #f1f9ff; padding: 9px; background: #14273edb; border: 1px solid #e4f7fa77;
-      border-radius: 13px; /* Solid translucent backing avoids a second live backdrop filter pass. */ box-shadow: 0 12px 35px #0008; }
-    #reference[hidden] { display: none; }
-    #reference img { display: block; width: 100%; max-height: 49vh; object-fit: contain;
-      border-radius: 6px; background: #172b39; }
-    #reference figcaption { margin-top: 7px; font-size: 11px; color: #dfebf0; }
     #perf { padding: 8px 10px; margin-top: 10px; font: 12px/1.5 ui-monospace, monospace;
       border-radius: 7px; color: #8df3c3; background: #162b36; }
     #hint { position: fixed; right: 16px; bottom: 16px; padding: 8px 13px; border-radius: 8px;
       background: #10263dbb; color: #e0f4fc; font-size: 12px; }
     @media (max-width: 650px) { #panel { top: 8px; left: 8px; padding: 12px; max-height: min(58dvh, calc(100dvh - 72px)); }
-      #reference { right: 8px; top: auto; bottom: 58px; width: min(48vw, 280px); }
       h1 { font-size: 18px; } #hint { font-size: 10px; } }
   </style>
 </head>
@@ -69,10 +61,8 @@
     <header><h1>Billy Isle World Lab</h1>
       <button type="button" id="toggle-view-settings" aria-controls="view-settings" aria-expanded="false">Settings</button></header>
     <label for="bookmark">Scene</label>
-    <div class="inline"><select id="bookmark" aria-label="Art reference camera"></select></div>
-    <div id="view-settings" hidden><div class="checkboxes">
-      <label><input id="compare" type="checkbox" /> Show concept art</label>
-    </div>
+    <div class="inline"><select id="bookmark" aria-label="Scene camera"></select></div>
+    <div id="view-settings" hidden>
     <label for="preset">Lighting preset</label>
     <div class="inline"><select id="preset">
       <option value="day">Bright day</option>
@@ -105,16 +95,12 @@
         <label><input id="show-colliders" type="checkbox" /> Colliders</label>
       </div>
       <div class="inline">
-        <button id="capture-all" type="button">Export comparisons (PNG)</button>
+        <button id="capture-all" type="button">Export all views (PNG)</button>
       </div>
       <div id="stats" role="status"></div>
       <div id="perf">FPS — · Draw calls — · Triangles —</div>
     </details></div>
   </section>
-  <figure id="reference" hidden>
-    <img id="reference-image" alt="Original Billy Isle concept illustration" />
-    <figcaption id="reference-caption"></figcaption>
-  </figure>
   <aside id="hint">Orbit: left-drag / wheel · Fly: WASD, R/F up/down, drag to look</aside>
   <script type="module" src="./viewer.ts"></script>
 </body>
