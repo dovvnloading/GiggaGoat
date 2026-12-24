@@ -104,6 +104,8 @@ export interface WorldScene {
   update(time: number, player?: Vec3, deliveryTime?: number | null): void;
   /** Cull scenery and select terrain detail. Returns true when shadow casters changed. */
   updateCulling(camera: THREE.Camera, sightseeing?: boolean, terrainDetailDistance?: number, detailScale?: number, nearBoost?: number): boolean;
+  /** Turn an islander who stands about towards the player, by a share from 0 to 1. */
+  meet(id: string, player: { x: number; z: number }, amount: number): void;
   dispose(): void;
 }
 export type { LightingPreset } from './visual-sky';
@@ -1067,6 +1069,6 @@ export function createWorldScene(island: IslandData, options: WorldSceneOptions 
   return {
     group, chunks: chunks.map(c => c.mesh), water: waterVisuals.sea,
     sun, fogColor, setDayNight, setLightingPreset, setTideLevel, setShopLighting: downtown.setShopLighting, serveDinner: restaurant.serve,
-    tideRouteTarget: tideRoutes.nearestDryCue, updatePeople, update, updateCulling, dispose,
+    tideRouteTarget: tideRoutes.nearestDryCue, updatePeople, update, updateCulling, meet: guests.meet, dispose,
   };
 }

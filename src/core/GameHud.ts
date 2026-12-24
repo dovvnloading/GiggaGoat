@@ -1,4 +1,5 @@
 import { isMidway } from './MidwayRides';
+import { MapMarks, marksFor } from '../missions/MapMarks';
 import { RIDES } from './IslandTravel';
 import type { HappeningMessage } from './IslandHappenings';
 import type { Game } from './Game';
@@ -128,6 +129,7 @@ const CSS = `
 .gg-map-panel{position:absolute;right:clamp(8px,1.15vw,22px);top:clamp(6px,.7vw,12px);width:clamp(190px,17vw,290px);aspect-ratio:311/337}
 .gg-map-frame{position:absolute;left:6%;top:9%;width:88%;aspect-ratio:1;overflow:hidden;border-radius:50%}
 .gg-map-frame svg{width:100%;height:100%;display:block}
+.ms-pulse{animation:ms-pulse 1.1s ease-in-out infinite;transform-origin:center;transform-box:fill-box}@keyframes ms-pulse{50%{transform:scale(1.35);opacity:.35}}@media(prefers-reduced-motion:reduce){.ms-pulse{animation:none}}
 .gg-map-skin{position:absolute;inset:0;background:var(--gg-minimapRing) center/100% 100% no-repeat}
 /* The ring already has a blue medallion centered at (160,34) in its 311×337 art.
    Inset the navy face of the compass sprite into that socket. */
@@ -140,9 +142,6 @@ const CSS = `
    live copy and makes the tiny footer glyphs look blurred. */
 .gg-gig-card::before{content:"";position:absolute;inset:0;background:var(--gg-gigCard) center/100% 100% no-repeat;filter:drop-shadow(0 5px 2px #281b4890);pointer-events:none}
 .gg-gig-header{position:absolute;top:17.5%;left:31%;right:14%;height:18%;display:grid;place-items:center;color:#fff0b7;font-size:clamp(15px,1.4vw,23px);line-height:1;white-space:nowrap;letter-spacing:.3px;text-shadow:0 1px 1px #522714}
-/* The checkbox is painted into gig_card.png. Copy an adjacent, empty part of
-   that same cream sprite over it; only draw a live box for a running gig. */
-.gg-gig-checkbox-mask{position:absolute;left:8.3%;top:50.2%;width:10.7%;height:24%;background:var(--gg-gigCard) 27% 67%/935% 417% no-repeat;pointer-events:none}
 /* A running gig shows the painted clipboard badge in the card's icon slot. */
 .gg-gig-checkbox{position:absolute;left:7.6%;top:47%;width:11.5%;height:28%;background:var(--gg-gigClipboard) center/contain no-repeat;filter:drop-shadow(0 2px 1px #6a411755);pointer-events:none}
 /* The sprite ribbon reaches below the CURRENT GIG text box (~43% of the art).
@@ -233,6 +232,7 @@ const CSS = `
 .gg-hotbar-charge{position:absolute;left:16%;right:16%;bottom:4.5%;height:3px;border-radius:6px;background:#442742;overflow:hidden}
 .gg-hotbar-charge>div{height:100%;width:0;background:linear-gradient(90deg,#f6a32c,#fff071);transition:width .12s linear}
 /* Sample each painted prompt, key and slot as one continuous image. */
+.gg-ui[data-dancing] .gg-keepsake-receipt{top:31%}.gg-ui[data-dancing] :is(.gg-board-hint,.gg-hint){display:none}
 .gg-prompts{position:absolute;left:50%;top:calc(clamp(4px,.7vw,12px) + clamp(155px,12.7vw,217px) + 10px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px}
 .gg-board-hint,.gg-hint{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:6px;width:max-content;max-width:82vw;min-height:37px;padding:1px 11px;border:13px solid transparent;background:var(--gg-promptPill) center/100% 100% no-repeat border-box;text-align:center;color:#5a352c;font-size:clamp(11px,.88vw,14px);line-height:1.15;text-shadow:none;white-space:nowrap}
 .gg-hint{order:-1}
@@ -447,7 +447,7 @@ const CSS = `
   background:linear-gradient(140deg,#fff4d9,#efd9ae);box-shadow:0 3px 0 #643628,0 5px 8px #281b4860
  }
  .gg-gig-card::before{content:none}
- .gg-gig-card :is(.gg-gig-checkbox,.gg-gig-checkbox-mask){display:none}
+ .gg-gig-card .gg-gig-checkbox{display:none}
  .gg-gig-header{
   position:static;display:block;height:auto;padding:4px 8px;border-bottom:1px solid #dca354;
   background:#643928;color:#ffe194;font-size:clamp(11px,2.8vw,14px);line-height:1.15;
@@ -520,7 +520,7 @@ const CSS = `
   inset:-12px auto auto -11px; width:53px; height:53px; transform:rotate(-9deg);
   background:var(--gg-festivalGift) center/contain no-repeat;
 }
-.gg-gig-card[data-festival] :is(.gg-gig-header,.gg-gig-checkbox-mask,.gg-gig-footer) { display:none }
+.gg-gig-card[data-festival] :is(.gg-gig-header,.gg-gig-footer) { display:none }
 .gg-gig-card[data-festival] .gg-gig-paper { position:static; gap:7px; color:inherit }
 .gg-gig-card[data-festival] .gg-gig-title { color:#ffda88; padding-left:27px; font-size:clamp(12px,1vw,15px); line-height:1.24 }
 .gg-gig-card[data-festival] .gg-gig-task { font:700 clamp(17px,1.36vw,22px)/1.1 Georgia,serif; text-wrap:pretty }
@@ -539,7 +539,7 @@ const CSS = `
   content:"";display:block;position:static;inset:auto;width:clamp(28px,3.1vw,45px);aspect-ratio:1;
   background:var(--gg-mapPin) center/contain no-repeat;filter:none}
 .gg-gig-card[data-guide-face="find"]::before{background-image:var(--gg-goatBilly);filter:sepia(.8) saturate(1.7)}
-.gg-gig-card[data-guide-face] :is(.gg-gig-checkbox-mask,.gg-gig-header){display:none}
+.gg-gig-card[data-guide-face] .gg-gig-header{display:none}
 .gg-gig-card[data-guide-face] .gg-gig-paper{
   position:static;min-height:0;display:grid;gap:3px;padding:0;color:#fff5db}
 .gg-gig-card[data-guide-face] .gg-gig-title{font-size:clamp(9px,.75vw,12px)!important;color:#ffdd8a;letter-spacing:.7px}
@@ -566,7 +566,6 @@ export interface FramePerformance {
   renderMs: number;
   drawCalls: number;
   triangles: number;
-  triangleBudget: number;
   nearDetailScale: number;
   textures: number;
   pixelRatio: number;
@@ -587,7 +586,16 @@ const CART_HUD_CSS = `
 .gg-mail-course b{font-size:2em;color:#ffda5b;line-height:1}
 .gg-mail-course strong{display:block;color:#ffda75}
 .gg-mail-course[data-lock] strong{color:#85ffcd}
-.gg-driving-cart .gg-meter,.gg-driving-cart .gg-combo,.gg-driving-cart .gg-gig-card,.gg-driving-cart .gg-stamina,.gg-driving-cart .gg-hotbar{display:none}
+.gg-driving-cart .gg-meter,.gg-driving-cart .gg-combo,.gg-driving-cart:not([data-job]) .gg-gig-card,.gg-driving-cart .gg-stamina,.gg-driving-cart .gg-hotbar{display:none}
+/* An island job has only three short lines, so they fill the card. */
+@media(min-width:1101px){
+ .gg-gig-card[data-job] .gg-gig-paper{left:10%;right:9%;top:46%;bottom:23%;justify-content:center}
+ .gg-gig-card[data-job] .gg-gig-title{font-size:clamp(12px,.9vw,15px)}
+ .gg-gig-card[data-job] .gg-gig-task{font-size:clamp(16px,1.28vw,21px);line-height:1.08;text-wrap:balance}
+ .gg-gig-card[data-job] .gg-gig-detail{font-size:clamp(14px,1.1vw,18px);font-weight:900;color:#6d3a8f}
+}
+/* The map shrinks on the road, so the job card moves up under it. */
+@media(min-width:1101px){.gg-driving-cart[data-job] .gg-gig-card{top:clamp(172px,14.4vw,232px)}}
 .gg-driving-cart .gg-map-panel{width:clamp(132px,12vw,190px);height:auto;aspect-ratio:311/337}
 .gg-driving-cart .gg-cart-dash{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 16px;align-items:center;min-width:clamp(300px,24vw,420px);max-width:min(560px,calc(100% - 32px));box-sizing:border-box;padding:6px 22px 8px;border:22px solid transparent;border-image:var(--gg-promptPill) 46 fill/22px stretch;color:#5a352c;text-shadow:none;filter:drop-shadow(0 5px 2px #281b4890);font-family:inherit;font-weight:900}
 .gg-cart-speed{display:flex;align-items:baseline;gap:5px;font-variant-numeric:tabular-nums}
@@ -627,6 +635,7 @@ export class GameHud {
   private mapSceneryClearance: SVGElement | null = null;
   private mapObjectives: SVGGElement | null = null;
   private mapWaypoint: SVGElement | null = null;
+  private missionMarks: MapMarks | null = null;
   private mapOrigin: { x: number; z: number } | null = null;
   private mapZone = '';
   private mapScale = MAP_SCALE;
@@ -729,7 +738,6 @@ export class GameHud {
       '<section class="gg-gig-card" data-sprite="' + HUD_SPRITES.gigCard +
       '" data-gig-card aria-label="Current gig">' +
       '<div class="gg-gig-header" data-gig-header>CURRENT GIG</div>' +
-      '<span class="gg-gig-checkbox-mask" aria-hidden="true"></span>' +
       '<span class="gg-gig-checkbox" data-gig-checkbox aria-hidden="true" hidden></span>' +
       '<div class="gg-gig-paper"><h2 class="gg-gig-title" data-gig-title>YOUR NEXT GIG</h2>' +
       '<p class="gg-gig-task" data-gig-task></p>' +
@@ -838,6 +846,7 @@ export class GameHud {
         game.playgrounds?.sites.map(site => site.position) ?? []);
       this.hayMapMarker = null;
       this.festivalMapMarker = null;
+      this.missionMarks = null;
       this.playerArrow = this.mapCanvas.querySelector('[data-player]');
       this.mapSceneryClearance = this.mapCanvas.querySelector('[data-map-player-clearance]');
       this.mapObjectives = this.mapCanvas.querySelector('[data-map-objectives]');
@@ -851,6 +860,10 @@ export class GameHud {
       this.mapSceneryClearance.setAttribute('transform', translate);
     }
     const match = game.party.match;
+    if (this.mapObjectives && game.missions) {
+      const origin = this.mapOrigin, layer = this.missionMarks ??= new MapMarks(this.mapObjectives);
+      layer.draw(match || !game.travelAvailable ? [] : marksFor(game, position, at => projectHudMap(at, origin, this.mapScale)));
+    }
     if (this.mapWaypoint) {
       const destination = costumeTarget ? {position:costumeTarget} : game.exploring && game.exploration.destination;
       this.mapWaypoint.setAttribute('visibility', destination ? 'visible' : 'hidden');
@@ -1036,7 +1049,10 @@ export class GameHud {
       if(this.cartKeys.textContent!==keys)this.cartKeys.textContent=keys;
     }
     const pad=device==='gamepad';
-    const messageCard: HappeningMessage | undefined = route ?? game.happeningMessage;
+    // A job keeps its card on the road. The dash already says how to drive.
+    const job = (midway || cart) && !mail && game.missions?.active ? game.happeningMessage : undefined, onJob = job?.source === 'mission' ? job : undefined;
+    if (!!onJob !== this.root.hasAttribute('data-job')) this.root.toggleAttribute('data-job', !!onJob);
+    const messageCard: HappeningMessage | undefined = onJob ?? route ?? game.happeningMessage;
     const costume = messageCard?.source === 'costume';
     const happening = costume ? {
       ...messageCard,
@@ -1080,6 +1096,9 @@ export class GameHud {
       } : null,
     });
 
+    // The dance card sits where the prompts usually are.
+    const dancing=!!game.missions?.currentMove;
+    if(dancing!==this.root.hasAttribute('data-dancing'))this.root.toggleAttribute('data-dancing',dancing);
     const human=game.form==='roman';
     if(human!==this.root.hasAttribute('data-roman')){
       this.root.toggleAttribute('data-roman',human);
@@ -1142,15 +1161,16 @@ export class GameHud {
       if (face) this.gigCard.dataset.guideFace = face;
       else delete this.gigCard.dataset.guideFace;
     }
-    const header = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' :
+    const header = onJob ? 'CURRENT GIG' : cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' :
       happening?.source === 'winterlight' ? 'WINTERLIGHT FESTIVAL' : happening?.source === 'wonder' ? 'WINTERLIGHT WONDERS' :
       happening?.source === 'playground' ? 'PLAYGROUND' : happening?.source === 'foreman' ? 'CRANE YARD' : happening?.source === 'town' ? 'TOWN RUMOURS' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : face ? 'FIELD GUIDE' : 'CURRENT GIG';
-    const cardLabel = cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' :
+    const cardLabel = onJob ? 'Current gig' : cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' :
       happening?.source === 'winterlight' ? 'Winterlight Festival' : happening?.source === 'wonder' ? 'Winterlight Wonders' :
       happening?.source === 'playground' ? 'Free-roam playground' : happening?.source === 'foreman' ? 'Port foreman' : happening?.source === 'town' ? 'Town rumours' : happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
     if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
     // Festival hints and announcements are whole sentences: they get a second line, not an ellipsis.
     this.gigCard.toggleAttribute('data-costume',costume);
+    this.gigCard.toggleAttribute('data-job',happening?.source === 'mission' || !!happening?.job);
     const festival = (costume || header === 'WINTERLIGHT FESTIVAL' || header === 'WINTERLIGHT WONDERS') && !face;
     if (festival !== (this.gigCard.dataset.festival !== undefined)) {
       if (festival) this.gigCard.dataset.festival = '';
@@ -1178,10 +1198,14 @@ export class GameHud {
     const prize=this.gamePrizePrompt(game);
     const sharkStand=game.atSharkStand && !game.landShark.trial;
     const town = !boardInRange && !bleatAtCounter && game.townPrompt;
-    this.board.hidden = !!mail || !!game.costumeTrial || !!cart || !!midway || !(festivalStation || game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town);
+    // The same order the interact key follows: people with news first, then counters, then a friendly chat.
+    const speaker = !festivalStation && game.travelAvailable ? game.missions?.talkable(game.feet) : undefined;
+    const news = !!speaker && game.missions.urgent(speaker, game.feet);
+    const talk = speaker && (news || !bleatAtCounter) ? speaker.giver ? 'TALK TO ' + speaker.name.toUpperCase() : 'SAY HELLO' : '';
+    this.board.hidden = !!mail || !!game.costumeTrial || !!cart || !!midway || !(festivalStation || game.atPrankCounter || dinner || prize || sharkStand || station || canStepOut || mailbox || boardInRange || driver || town || talk);
     const postPrompt = mailbox && game.postmaster?.nearby(game.goat.torso.translation()) ? 'TALK TO MARNIE' : 'CHECK MAIL';
-    const label=wonderPrompt?wonderPrompt:festivalStation?(game.form==='roman'?'WHISTLE':'FESTIVE BAA'):ride?'DISEMBARK':prize?prize:sharkStand?(game.keepsakes.earned.has('land-shark')?'REPLAY LAND SHARK':'TRY LAND SHARK'):mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
-      game.atPrankCounter?'SNOT SHOP':dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
+    const label=wonderPrompt?wonderPrompt:festivalStation?(game.form==='roman'?'WHISTLE':'FESTIVE BAA'):ride?'DISEMBARK':news?talk:prize?prize:sharkStand?(game.keepsakes.earned.has('land-shark')?'REPLAY LAND SHARK':'TRY LAND SHARK'):mailbox?postPrompt:station?'BOARD '+RIDES[station].name.toUpperCase():
+      game.atPrankCounter?'SNOT SHOP':talk?talk:dinner?'ORDER SUPPER':town || (driver?'BLEAT AT DRIVER':'GOAT GIGS');
     if (this.boardCopy.textContent !== label) this.boardCopy.textContent = label;
     // One prompt pill at a time: any interaction prompt (board, mail, ride station,
     // driver, town) stands in for the look hint until it clears.

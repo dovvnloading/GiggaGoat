@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RomanRig } from './RomanRig';
+import type { DriverSeat } from './RomanDriver';
 import { updateSail } from './mesh';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
@@ -150,8 +151,9 @@ export class GoatCharacter {
       this.roman = roman;
     }).catch(error => console.warn('Roman rig unavailable',error)).finally(()=>{this.loadingRoman=false;});
   }
-  setRoman(active:boolean, pilot=false):void {
+  setRoman(active:boolean, pilot=false, seat?:DriverSeat):void {
     this.piloting = pilot;
+    if (this.roman) this.roman.seat = seat;
     if (!this.roman || !this.rig || active===this.isRoman) return;
     this.override=null;
     // Keep the inactive skeleton out of scene traversal and shadow passes.

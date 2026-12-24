@@ -123,7 +123,7 @@ CC-BY model without its credit in `CREDITS.md`.
 | Gameplay props | kenney platformer-kit (springs, coins); kaykit platformer-pack; polypizza trampoline; survival/resource crates and barrels |
 | NPCs / animals | kenney mini-characters; quaternius farm and animated animals; polypizza goat, ram, seagull, crab |
 
-## Known gaps (to fill from Meshy or generated art)
+## Known gaps
 
 - **Style mix**: Kenney (flat colour), Quaternius (stylised textured) and Poly Pizza (mixed Google Poly) differ; prefer Kenney + Quaternius + KayKit, use Poly Pizza only for specific landmarks, and unify with the shared toon material.
 - **Signature landmarks** that should look unique: Mt. Gigga summit dish, the GIGGA goat statue, Baa-ardwalk ferris wheel styling.

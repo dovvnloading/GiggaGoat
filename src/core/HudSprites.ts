@@ -38,6 +38,9 @@ export const HUD_SPRITES = {
   markerTreeApple: 'icons/marker_tree_apple',
 } as const;
 
+/** Frames shown large are drawn as shapes, so they stay sharp on every screen. */
+const VECTOR: ReadonlySet<string> = new Set([HUD_SPRITES.gigCard]);
+
 export type HudSpriteName = (typeof HUD_SPRITES)[keyof typeof HUD_SPRITES];
 
 /**
@@ -48,7 +51,7 @@ export type HudSpriteName = (typeof HUD_SPRITES)[keyof typeof HUD_SPRITES];
  */
 export function hudSpriteUrl(name: HudSpriteName): string {
   const siteRoot = new URL(import.meta.env.DEV ? '../../' : '../', import.meta.url);
-  return new URL('assets/ui/sprites/' + name + '.png', siteRoot).href;
+  return new URL('assets/ui/sprites/' + name + (VECTOR.has(name) ? '.svg' : '.png'), siteRoot).href;
 }
 
 /** Decorative images remain readable by tests via data-sprite, not by CSS alone. */

@@ -1,6 +1,6 @@
 # Gigga-Goat UI sprites (pre-sliced, ready to use)
 
-Every UI element from the GPT-image sheets in `../sheets/` is saved here as its own transparent PNG, so no slicing is needed.
+Every UI element from the sheets in `../sheets/` is saved here as its own transparent PNG, so no slicing is needed.
 `sprites.json` maps each name to its file (`assets/ui/sprites/<group>/<name>.png`, relative to the site root) and its pixel size.
 
 Load the files through a root-safe public-asset URL so they work on GitHub Pages. Use 9-slice `border-image` (or nine-patch canvas drawing) for the stretchable frames, pills, banners and buttons, and keep text and numbers as live HTML or canvas on top.

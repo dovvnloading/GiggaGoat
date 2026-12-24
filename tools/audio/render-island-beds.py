@@ -1,4 +1,4 @@
-"""Render the authored stereo environments using the game's ElevenLabs Foley and acoustic layers."""
+"""Render the authored stereo environments using the game's Foley and acoustic layers."""
 import base64
 import io
 import re

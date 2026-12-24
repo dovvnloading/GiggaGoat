@@ -1,5 +1,5 @@
 // node scripts/build-roman.mjs <original Young Aviator GLB>   (Python + Pillow, NumPy and SciPy for texture encoding)
-// Joint landmarks are in metres from the Meshy pivot. Bake the 180 degree
+// Joint landmarks are in metres from the source model pivot. Bake the 180 degree
 // heading change into the mesh so all equipment uses the game's -Z forward.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';

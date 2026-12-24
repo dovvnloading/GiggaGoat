@@ -74,6 +74,16 @@ vi.mock('./wonder-ui', () => ({
     dispose(): void {}
   },
 }));
+vi.mock('../missions/MissionUI', () => ({
+  MissionUI: class {
+    readonly isOpen = false;
+    book(): void {}
+    talk(_speaker: unknown): void {}
+    frame(_visible: boolean): void {}
+    close(): void {}
+    dispose(): void {}
+  },
+}));
 
 vi.mock('./GameView', async () => {
   const { GameInput } = await import('./GameInput');

@@ -5,13 +5,15 @@ import { islandWeather, weatherCaption } from '../world/island-weather';
 import { guideArt } from './FieldGuide';
 import { HUD_SPRITES, hudSpriteImage, type HudSpriteName } from './HudSprites';
 import { MENU_SPRITES, menuSkin } from './MenuSprites';
-import { RIDES, rideIds, type Ride } from './IslandTravel';
-import { isMidway, midwayIds } from './MidwayRides';
+import { RIDES, stationIds } from './IslandTravel';
+import { fairIds, isMidway } from './MidwayRides';
 import { TRAVEL_TRIALS } from './TravelTrials';
 import { ARTIFACTS, WEARABLES, isCostume, type ItemId } from './Keepsakes';
 import { GIFT_TOYS, TOYS, type ToyId } from './Toybox';
 import { toyIconBackground } from './ToyIcons';
 import { giftBox, pouchIcon, rewardIcon } from './wonder-icons';
+import { JOB_TOTAL } from '../missions/catalogue';
+import { publicAssetUrl } from '../world/public-assets';
 import romanPortrait from './assets/menu/roman.png?url';
 import pauseBilly from './assets/menu/billy-on-break.webp?url';
 import pauseIcons from './assets/menu/pause-objects.webp?url';
@@ -28,7 +30,8 @@ export const PAGE_SIZE = 4;
 /** The wardrobe list is short rows, so a page holds more of a shelf. */
 export const KEEPSAKE_PAGE_SIZE = 6;
 // Atlas positions are independent of the order in which the island offers rides.
-const RIDE_PORTRAIT: Record<Ride, number> = {
+// Garage cars never leave from a station, so they are not on this list.
+const RIDE_PORTRAIT: Record<typeof stationIds[number], number> = {
   boat: 0, plane: 1, balloon: 2, tram: 3,
   tub: 4, frog: 5, pizza: 6, bumper: 7,
   manta: 8, duck: 9, sofa: 10, roller: 11,
@@ -80,6 +83,12 @@ function canUnlockGlide(game: Game): boolean {
   return !game.rules.unlocks.isUnlocked('glide') && game.rules.wallet.coins >= TUNING.progression.unlockCosts.glide;
 }
 
+/** The job book card says what you are doing now, or who still needs help. */
+function jobsChoice(game: Game, gamepad: boolean): string {
+  const { missions } = game, { active } = missions, detail = active ? active.title : `${missions.jobsDone} of ${JOB_TOTAL} jobs done`;
+  return `<button type="button" class="gg-choice" data-action="missions" ${menuSkin(MENU_SPRITES.stat)}><img class="gg-choice-sticker" alt="" src="${publicAssetUrl('assets/ui/missions/faces/marnie.webp')}" draggable="false">
+    <span><strong>Job book</strong><small>${esc(detail)}${gamepad ? '' : ' · Y'}</small></span></button>`;
+}
 export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gamepad: boolean): string {
   const district = game.districtAt?.(game.goat.torso.translation());
   const round = game.party.match;
@@ -105,11 +114,11 @@ export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gam
       (game.ambientLifeEnabled ? choice('season', game.season === 'winter' ? 'Summer free roam' : 'Winter free roam',
         'Switch season', HUD_SPRITES.markerTreePine) : '');
   } else {
-    cards = choice('guide', 'Field guide', game.exploration.collected.size + ' / ' + game.island.relics.length + ' relics') +
+    cards = (game.missions ? jobsChoice(game, gamepad) : '') + choice('guide', 'Field guide', game.exploration.collected.size + ' / ' + game.island.relics.length + ' relics') +
       (game.winterlight && !gig && !ride ? `<button type="button" class="gg-choice" data-action="winterlight" ${menuSkin(MENU_SPRITES.stat)}>
         ${rewardIcon('north-star-beacon', 'gg-choice-sticker')}<span><strong>Winterlight Festival</strong><small>Play in the snow · N</small></span></button>` : '') +
       (game.wonders && game.winterlight?.active && !gig && !ride ? wonderChoice(game) : '') +
-      (canTravel ? choice('travel', 'Island travel', rideIds.length + ' departures') : '') +
+      (canTravel ? choice('travel', 'Island travel', stationIds.length + ' departures') : '') +
       (ride ? choice('return-station', 'Return to station', RIDES[ride].port, HUD_SPRITES.mapPin) : '') +
       (gig ? choice('abandon-gig', 'Abandon gig', gig.setup.info.title, HUD_SPRITES.gigCard) : '');
   }
@@ -129,7 +138,7 @@ export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gam
 }
 
 export function travelRides(tab: TravelTab) {
-  return tab === 'Midway rides' ? midwayIds : rideIds.filter(id => !isMidway(id));
+  return tab === 'Midway rides' ? fairIds : stationIds.filter(id => !isMidway(id));
 }
 
 export function travelBody(game: Game, tab: TravelTab, page: number, origin: string): string {

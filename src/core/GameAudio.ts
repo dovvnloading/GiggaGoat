@@ -3,7 +3,7 @@ import type {
   AudioCue, AudioEngine, CameraAudioPose, ChaosEvent, GameplayAudioEvent, ResultAudioKind,
   SoundId, Surface, WalkingGoat,
 } from '../audio';
-import { isMidway } from './MidwayRides';
+import { isGarage, isMidway } from './MidwayRides';
 import type { TrafficEmitter } from '../audio/TrafficAudio';
 import { dot } from '../physics/math';
 import { biomeAt, zoneAt, type IslandWeather } from '../world';
@@ -19,7 +19,7 @@ import { isExtraordinary } from '../gameplay/snow-pals';
 
 /** The narrow audio interface allows a fake AudioEngine in headless core tests. */
 export type AudioSink = Pick<AudioEngine, 'updateFrame' | 'setSettings' | 'audioContext' |
-  'beginResultAudio' | 'endResultAudio' | 'setMenuAudio' | 'clearVoices' | 'stopCue' | 'playRecordedUi' | 'play'>;
+  'beginResultAudio' | 'endResultAudio' | 'setMenuAudio' | 'clearVoices' | 'stopCue' | 'playRecordedUi' | 'play' | 'hush'>;
 
 type MenuSound = Extract<SoundId, `ui-${string}`>;
 
@@ -59,7 +59,7 @@ function observeGoat(game: Game, goat: GoatRagdoll): WalkingGoat {
   const position = { ...goat.torso.translation() };
   const velocity = goat.torso.linvel();
   return {
-    id: goat.id, position, size: goat.size, roman: goat===game.goat && game.form==='roman',
+    id: goat.id, position, size: goat.size, roman: goat===game.goat && game.avatar==='roman',
     speed: goat.locomotion.isClinging ? Math.abs(dot(velocity, goat.locomotion.climbStride)) : Math.hypot(velocity.x, velocity.z),
     grounded: goat.locomotion.grounded && !goat.isRagdoll && !goat.locomotion.isClinging,
     gait: goat.locomotion.isClinging ? 'climb' : goat.pose === 'gallop' ? 'gallop' : goat.pose === 'walk' ? 'walk' : 'still',
@@ -92,6 +92,7 @@ export class GameAudio {
     this.game.physics.bodyData(handle)?.kind === 'goat' ? 'goat' : undefined;
 
   private readonly useUnmodifiedCue = (event: PhysicsEvent | ChaosEvent): boolean => {
+    if (event.type === 'landed') this.clinkChain(event);
     if (event.type !== 'knockedBody' && event.type !== 'destruction') return true;
     const contact = this.materialContacts.get(event);
     if (!contact) return true;
@@ -99,6 +100,12 @@ export class GameAudio {
     for (const cue of cues) this.cues.push({ ...cue, ...contact });
     return false;
   };
+  /** A gold chain settles with a clink after the thump of landing. */
+  private clinkChain(event: Extract<PhysicsEvent, { type: 'landed' }>): void {
+    const { goat, keepsakes } = this.game, speed = event.approachSpeed ?? Math.abs(event.verticalSpeed);
+    if (event.goatId !== goat.id || speed < 2.5 || !Object.values(keepsakes.equipped).includes('goat-chain')) return;
+    this.queueCue({ sound: 'chain-clink', position: { ...goat.head.translation() }, intensity: Math.min(.7, .2 + speed / 24), pitch: 1 });
+  }
   private lastSnowGreeting = -Infinity;
   private nextFestivalChime = 14;
   private objectiveAttempt = -1;
@@ -279,6 +286,8 @@ export class GameAudio {
     });
   }
 
+  setHush(on: boolean): void { this.audio.hush = on; }
+
   queueCue(cue: AudioCue): void { this.cues.push(cue); }
 
   /** UI feedback is anchored to the screen and independent of the island listener. */
@@ -451,7 +460,9 @@ export class GameAudio {
     this.audio.updateFrame({
       record:record && record.gain>.005 ? record : road?.radio,
       traffic:driver?[driver,...(road?.emitters??[]).slice(0,1)]:road?.emitters,
-      vehicle: vehicle && !isMidway(vehicle.kind) ? {kind:vehicle.kind,speed:vehicle.speed,lift:vehicle.vertical} : undefined,
+      vehicle: !vehicle || this.menuOpen || this.hidden ? undefined : isGarage(vehicle.kind) ?
+        {kind:vehicle.kind,speed:vehicle.speed,lift:vehicle.vertical,boost:Math.min(1,this.game.travel.midway.pulse)} :
+        !isMidway(vehicle.kind) ? {kind:vehicle.kind,speed:vehicle.speed,lift:vehicle.vertical} : undefined,
       dt, camera,
       environment: weather && {
         rain: weather.rain, wet: weather.wet, snow: weather.snow, sheltered,

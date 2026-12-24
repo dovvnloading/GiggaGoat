@@ -108,4 +108,4 @@ npm run ci       # typecheck + tests + production build (what CI runs)
 | `src/modes/` | Party-mode rules (Rising Tide, King of the Peak, Hay Heist) and bot goats |
 | `src/gigs/` | Goat Gigs free-roam jobs |
 | `src/core/`, `src/main.ts` | The playable game: wiring, camera, input, HUD, menus (integration tasks only) |
-| `docs/art/hifi/` | Reference art (see `docs/art/README.md`) |
+| `docs/art/` | Style rules and art plans |

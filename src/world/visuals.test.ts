@@ -228,7 +228,7 @@ describe('hi-fi renderer and art-comparison viewer', () => {
   it('generates a matched bookmark for the map, eight POIs and rising tide', () => {
     expect(ART_BOOKMARKS.map(bookmark => bookmark.id))
       .toEqual(['07', '18', '08', '09', '10', '11', '12', '13', '14', '15', '16']);
-    expect(new Set(ART_BOOKMARKS.map(b => b.image)).size).toBe(ART_BOOKMARKS.length);
+    expect(new Set(ART_BOOKMARKS.map(b => b.label)).size).toBe(ART_BOOKMARKS.length);
     for (const bookmark of ART_BOOKMARKS) {
       expect(Number.isFinite(bookmark.camera.x + bookmark.camera.y + bookmark.camera.z)).toBe(true);
       expect(bookmark.fov).toBeGreaterThan(30);

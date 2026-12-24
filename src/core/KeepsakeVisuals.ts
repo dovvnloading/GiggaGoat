@@ -17,6 +17,11 @@ import { keepsakeFinishMap } from './WearableSurfaces';
 import type {PrizeId} from './PrizeSites';
 import { WEARABLES, type ItemId, type Keepsakes, type Slot, type WearableId } from './Keepsakes';
 
+import { CraftStand, craft, isCrafted, scrap, type CraftId } from '../missions/crafted';
+import { stir } from '../missions/wear/motion';
+import { DRAPED } from '../missions/MissionWear';
+/** From the scarf's pin to the middle of the neck, measured on the standing goat. */
+const SCARF_CENTRE={shift:new T.Vector3(.0119,.0073,.0487),turn:new T.Quaternion(-.0563,.3764,-.1464,.9131).normalize()} as const;
 // Offsets from the neutral rig's accessory mounts. The sockets rotate with their bones.
 const pose: Record<WearableId,[number,number,number]> = {
   'sneeze-tank':[0,.011,.065], 'burp-helmet':[0,.115,.032],
@@ -32,6 +37,8 @@ const pose: Record<WearableId,[number,number,number]> = {
   'saltwind-goggles':[0,.005,-.095], 'harbour-cap':[0,.115,.032],
   'lamp-charm':[0,-.085,-.075], 'backstage-rosette':[0,-.085,-.11],
   'honey-panniers':[0,.011,.065], 'dispatch-satchel':[0,.011,.065], 'surveyor-roll':[0,.012,.07],
+  'chef-tower':[0,.115,.032], 'captain-bicorne':[0,.115,.032], 'astro-bubble':[0,.115,.032], 'party-afro':[0,.1,.04], 'clam-crown':[0,.1,.04],
+  'goat-chain':[0,-.085,-.11], 'flower-lei':[0,-.085,-.11], 'hero-cape':[0,.011,.03], 'butterfly-wings':[0,.011,.065], 'stowaway-box':[0,.011,.03],
 };
 
 // Bone origins in the skinned model differ from the procedural fallback sockets.
@@ -49,6 +56,8 @@ const fitted: Record<WearableId,[number,number,number,number]> = {
   'saltwind-goggles':[0,-.29,.405,.92], 'harbour-cap':[0,-.14,.53,.89],
   'lamp-charm':[.16,-.21,.16,.67], 'backstage-rosette':[.14,-.23,.15,.79],
   'honey-panniers':[0,-.34,.07,.92], 'dispatch-satchel':[0,-.34,.07,.92], 'surveyor-roll':[0,-.34,.07,.92],
+  'chef-tower':[0,-.1,.53,.92], 'captain-bicorne':[0,-.1,.53,.92], 'astro-bubble':[0,-.1,.53,.92], 'party-afro':[0,-.17,.54,.95], 'clam-crown':[0,-.1,.53,.92],
+  'goat-chain':[0,-.23,.15,1], 'flower-lei':[0,-.23,.15,1], 'hero-cape':[0,-.34,.04,1], 'butterfly-wings':[0,-.34,.07,1], 'stowaway-box':[0,-.34,.04,1],
 };
 
 /** Show the character faces, turntable controls and side pockets on first inspection. */
@@ -105,6 +114,8 @@ export class KeepsakeVisuals {
   private wings?:T.Mesh;
   private readonly pinned = new Map<WearableId,T.BufferGeometry>();
   private readonly adapted = new Map<WearableId,T.BufferGeometry>();
+  private readonly crafts = new Map<string,T.Group>();
+  private stand?:CraftStand;
   private readonly lanternPosition=new T.Vector3();
   private stuntVisuals?:StuntVisuals;
   private capShell?:T.BufferGeometry;
@@ -136,6 +147,7 @@ export class KeepsakeVisuals {
     return geometry;
   }
   paint(canvas:HTMLCanvasElement,id:ItemId,angle:number,elevation:number):void {
+    if(isCrafted(id)){(this.stand??=new CraftStand()).draw(canvas,id,angle,elevation);return;}
     const source=this.material.map?.image as HTMLImageElement|undefined;
     if(source?.naturalWidth && !this.exhibitAtlas){
       // The wardrobe uses the same linen, grain and brushed-metal swatches as the island.
@@ -156,7 +168,29 @@ export class KeepsakeVisuals {
     }
     drawKeepsake(canvas,this.geometry(id),angle,elevation,this.exhibitAtlas);
   }
+  /** Swings, sloshes and flaps the loose parts of whatever prizes are being worn. */
+  private stirCrafts(time:number):void {
+    if(!this.crafts.size)return;
+    const game=this.game, v=game?.goat.torso.linvel();
+    const air={time,speed:v ? Math.min(1,Math.hypot(v.x,v.z)/(8*this.scale)) : 0,airborne:!!game && !game.goat.locomotion.grounded,seated:!!game?.driver || (!this.roman && this.goat.action==='flop')};
+    for(const mount of this.worn.values())if(isCrafted(mount.name) && mount.children[0])stir(mount.children[0],air);
+  }
+  /** A crafted piece hangs from an empty mesh, so it is fitted and tailored like everything else. */
+  private dress(mesh:T.Mesh,id:CraftId):void {
+    const wearer=this.roman?'roman':'goat', key=id+':'+wearer;
+    let piece=this.crafts.get(key);
+    if(!piece){piece=craft(id,wearer);this.crafts.set(key,piece);}
+    if(mesh.children[0]===piece)return;
+    mesh.clear();mesh.add(piece);
+    mesh.geometry.boundingBox=piece.userData['box'] as T.Box3;
+  }
   private mesh(id: ItemId): T.Mesh {
+    if(isCrafted(id)){
+      const mount=new T.Mesh(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([],3)),this.material);
+      mount.name=id;
+      this.dress(mount,id);
+      return mount;
+    }
     if(id==='lamp-charm' && !this.lampMaterial){
       this.lampMaterial=this.material.clone();
       this.lampMaterial.emissive.setRGB(.52,.20,.035);
@@ -189,7 +223,7 @@ export class KeepsakeVisuals {
       if(this.roman){
         const support=isCostume(backId) ? (this.plate??=makeKeepsakeGeometry('roman-harness','integrated')) :
           (this.straps??=makeKeepsakeGeometry('roman-harness'));
-        if(backId && !isCostume(backId) && !this.outfitStraps.has(backId))
+        if(backId && !isCostume(backId) && !isCrafted(backId) && !this.outfitStraps.has(backId))
           this.outfitStraps.set(backId,aviatorHarness(backId,support));
         this.harness??=new T.Mesh(support,this.material);
         this.harness.geometry=support;
@@ -226,11 +260,12 @@ export class KeepsakeVisuals {
             current?.removeFromParent();this.goat.mounts[item.slot].add(mesh);this.worn.set(item.slot,mesh);
           }
           mesh.rotation.set(0,0,0);
-          if(item.slot==='neck'){
+          if(isCrafted(item.id))this.dress(mesh,item.id);
+          else if(item.slot==='neck'){
             if(!this.pinned.has(item.id))this.pinned.set(item.id,makeKeepsakeGeometry(item.id,'pinned'));
             mesh.geometry=this.pinned.get(item.id)!;
           }
-          if(item.id==='saltwind-goggles' || item.slot==='back'){
+          if(item.id==='saltwind-goggles' || (item.slot==='back' && !isCrafted(item.id))){
             if(this.roman && !this.adapted.has(item.id))this.adapted.set(item.id,isCostume(item.id) && !isWorkwear(item.id)?costumeBack(item.id):makeKeepsakeGeometry(item.id,'aviator'));
             mesh.geometry=this.roman ? this.adapted.get(item.id)! :
               item.id==='ghost-sheet'?this.ghostCoat! : item.id==='wreck-a-rex'?this.rexCoat! :
@@ -247,7 +282,7 @@ export class KeepsakeVisuals {
           }
           else if(this.rigged){
             const [x,y,z,s]=fitted[item.id];mesh.position.set(x,y,z);mesh.scale.setScalar(s);
-            if(item.slot==='back')mesh.scale.set(1.04,.86,s);
+            if(item.slot==='back' && !isCrafted(item.id))mesh.scale.set(1.04,.86,s);
             // Follow the brow up toward the horn roots. The beret sits cocked on one side.
             if (item.id==='egg-beret') mesh.rotation.set(-.18,0,-.14);
             if (item.id==='burp-helmet' || item.id==='pickle-crown') mesh.rotation.x=-.16;
@@ -257,6 +292,9 @@ export class KeepsakeVisuals {
           }
         } else if(current?.name===item.id){current.removeFromParent();this.worn.delete(item.slot);}
       }
+      // Both fits stay ready while a piece is worn. Taking it off lets them go.
+      const on=new Set([...this.worn.values()].map(mesh=>mesh.name));
+      for(const [key,piece] of this.crafts)if(!on.has(key.split(':')[0]!)){scrap(piece);this.crafts.delete(key);}
       this.activeHood?.removeFromParent();
       this.activeHood=undefined;
       if(hoodId){
@@ -286,8 +324,8 @@ export class KeepsakeVisuals {
     if(back)back.visible=!flying && this.goat.action!=='glide' && (back.name!=='ufo-claw' || (this.roman && this.game?.prizes.active!=='ufo-claw'));
     if(this.wings)this.wings.visible=!flying;
     if(this.harness && this.roman){
-      this.harness.visible=flying || (!!back?.visible && !this.suit);
-      this.harness.geometry=this.suit?this.plate!:flying || !back?this.straps!:this.outfitStraps.get(back.name as WearableId)!;
+      this.harness.visible=flying || (!!back?.visible && !this.suit && !isCrafted(back.name));
+      this.harness.geometry=this.suit?this.plate!:this.outfitStraps.get(back?.name as WearableId) && !flying?this.outfitStraps.get(back!.name as WearableId)!:this.straps!;
     }
     if(flying && !this.roman && !this.flightSaddle){
       this.flightSaddle=new T.Mesh(makeKeepsakeGeometry('flight-saddle'),this.material);
@@ -298,7 +336,11 @@ export class KeepsakeVisuals {
     if(this.flightSaddle)this.flightSaddle.visible=flying && !this.roman;
     if(this.rigged && !this.roman){
       this.goat.fitWearables(flying ? this.flightSaddle : back?.visible ? back : undefined,neck);
-      if(neck && this.goat.variant==='hero' && neck.name!=='lamp-charm'){
+      if(neck && this.goat.variant==='hero' && DRAPED.has(neck.name)){
+        // The scarf's own pin sits off to one side. A necklace hangs level, centred on the neck.
+        neck.position.add(SCARF_CENTRE.shift.clone().applyQuaternion(neck.quaternion));
+        neck.quaternion.multiply(SCARF_CENTRE.turn);
+      }else if(neck && this.goat.variant==='hero' && neck.name!=='lamp-charm'){
         // Pin to the lower fold of the scarf, outside the arc of the muzzle.
         neck.translateY(-.113);
         neck.translateX(.098);
@@ -308,6 +350,7 @@ export class KeepsakeVisuals {
       }
     }
     if(flying && sail)this.fitSail(sail);
+    this.stirCrafts(time);
     const head=this.worn.get('head');
     if(state && (this.stuntVisuals || back?.name==='chalk-saddle' || back?.name==='meteor-mail' || head?.name==='beacon-crown' || back?.name==='scratch-deck' || back?.name==='soda-jumper' || back?.name==='bubble-organ' || head?.name==='pinwheel-cap')){
       this.stuntVisuals ??= new StuntVisuals(this.root);
@@ -394,6 +437,8 @@ export class KeepsakeVisuals {
 
   dispose(): void {
     this.pinned.forEach(g=>g.dispose());this.pinned.clear();
+
+    this.crafts.forEach(scrap);this.crafts.clear();this.stand?.dispose();
     this.flightSaddle?.removeFromParent();this.flightSaddle?.geometry.dispose();
     this.outfitStraps.forEach(g=>g.dispose());this.outfitStraps.clear();
     this.harness?.removeFromParent();this.plate?.dispose();this.straps?.dispose();this.wings?.removeFromParent();

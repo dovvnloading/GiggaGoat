@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 import { CREW } from '../core/IslandCrew';
 import { loadSkinnedAsset } from '../test-utils/load-skinned-asset';
+import { isPerson } from './people-motion';
 import { RESIDENT_MODELS } from './visual-ambient-life';
 
-const cast = [...Object.keys(CREW).map(id => 'assets/islanders/' + id + '.glb'),
+// The real people have joints and a motion of their own: see people-motion.test.ts.
+const cast = [...Object.keys(CREW).filter(id => !isPerson(id)).map(id => 'assets/islanders/' + id + '.glb'),
   ...Object.values(RESIDENT_MODELS), 'assets/island-post/marnie.glb'];
 
 it.each(cast)('%s holds its silhouette through a left and right greeting at both detail levels', async path => {

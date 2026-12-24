@@ -36,6 +36,8 @@ export interface GameProgress {
   playgroundBests?: import('./FreeRoamPlaygrounds').PlaygroundBests;
   /** Toys handed over by islanders; absent in older saves. */
   toyUnlocks?: import('./Toybox').ToyId[];
+  /** Islander jobs, trails and garden pieces; absent in older saves. */
+  missions?: import('../missions/Missions').MissionSave;
   /** Stable IDs of discovered town rumours; absent in older saves. */
   townSecrets?: import('./TownSites').TownId[];
   /** Stable IDs of one-time local discoveries; absent in older saves. */

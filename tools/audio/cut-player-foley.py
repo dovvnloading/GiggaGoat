@@ -1,4 +1,4 @@
-"""Edit the game's ElevenLabs recordings into a sample-accurate, mono Foley bank."""
+"""Edit the game's recordings into a sample-accurate, mono Foley bank."""
 import base64
 import io
 import json

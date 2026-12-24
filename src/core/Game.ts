@@ -12,7 +12,8 @@ import { Keepsakes, isCostume, placeArtifacts, WEARABLES, type CostumeId } from 
 import type { HappeningId, HappeningMessage } from './IslandHappenings';
 import { islandDrivingSurface } from '../world/ambient-navigation';
 import { NpcCapsules } from './NpcCapsules';
-import { IslandTravel, type Ride } from './IslandTravel';
+import { IslandTravel, seatOf, type Ride } from './IslandTravel';
+import type { DriverSeat } from '../character/RomanDriver';
 import type { TrialId } from './TravelTrials';
 import { TownFixtures } from './TownFixtures';
 import { TownSecrets } from './TownSecrets';
@@ -28,6 +29,11 @@ import { FreeRoamPlaygrounds } from './FreeRoamPlaygrounds';
 import { RhinoRescue } from './RhinoRescue';
 import { ForemanReward } from './ForemanReward';
 import { readToyUnlocks } from './Toybox';
+import { GoatHome, homeBays, placeHome } from '../missions/GoatHome';
+import { CrabCove } from '../missions/cove/CrabCove';
+import { placeCove } from '../missions/cove/place';
+import { Missions } from '../missions/Missions';
+import { Directions } from '../missions/Directions';
 import { findSafeSpot } from '../gameplay/safe-spot';
 import { pavedRoadOverlap } from '../world/road-scenery';
 import type { RigidBody, Collider, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
@@ -208,6 +214,12 @@ export class Game {
   readonly playgrounds: FreeRoamPlaygrounds;
   readonly rescue: RhinoRescue;
   readonly foreman: ForemanReward;
+  /** Aunt Gertrude's old place. Missing only on an island with no level meadow left. */
+  readonly home?: GoatHome;
+  /** King Clawd's beach. Missing only when no empty sand is left. */
+  readonly cove?: CrabCove;
+  readonly missions: Missions;
+  readonly directions: Directions;
   readonly water: WaterSystem;
   readonly breakables: BreakableRegistry;
   readonly chains: ChainReactions;
@@ -269,6 +281,7 @@ export class Game {
   private climbMetres = 0;
   private climbRunMetres = 0;
   private lastTongueTime = 0;
+  private licking = false;
   private marketFruitTether = false;
   private lastActionTime = -Infinity;
   private lastStyle = new Map<string, number>();
@@ -305,9 +318,10 @@ export class Game {
     this.island = island;
     this.sleigh = new SleighMail(island, options.progress?.sleigh);
     this.townActivities = new TownActivities(island, options.progress?.townActivities);
+    const homeSite = placeHome(island);
     this.travel = new IslandTravel(island, options.progress?.trialBests, this.destroyedProps,
       (type,position)=>this.sendMaterialAudio({type,position:{...position}}),islandDrivingSurface(island),
-      (x,z,r,y)=>this.traffic.roofAt(x,z,r,y));
+      (x,z,r,y)=>this.traffic.roofAt(x,z,r,y),homeSite && homeBays(homeSite));
     this.landShark = new LandShark(island);
     this.snowGoats = new SnowGoats(island, options.progress?.snowGoats);
     this.colliders = colliders;
@@ -511,7 +525,13 @@ export class Game {
     for (const id of readToyUnlocks(options.progress?.toyUnlocks)) this.toys.unlocked.add(id);
     this.rescue = new RhinoRescue(this, this.playgrounds.sites.find(site => site.id === 'chain'), this.playgrounds.best);
     this.foreman = new ForemanReward(this);
-    const festiveExclusions = [...this.happenings.sites.map(site => site.position), ...this.town.sites.map(site => site.at),
+    if (homeSite) this.home = new GoatHome(this, homeSite);
+    const coveSite = placeCove(island);
+    if (coveSite) this.cove = new CrabCove(this, coveSite);
+    this.missions = new Missions(this, options.progress?.missions);
+    this.directions = new Directions(this, this.missions);
+    const festiveExclusions = [...(this.home ? [this.home.position, this.home.yard] : []), ...(coveSite ? [coveSite.tree, coveSite.stand] : []),
+      ...this.happenings.sites.map(site => site.position), ...this.town.sites.map(site => site.at),
       ...this.prizes.sites.map(site => site.at),
       ...Object.values(this.travel.craft).flatMap(craft => [craft.home, craft.stop]),
       ...this.playgrounds.sites.flatMap(site => [site.position, ...site.targets, ...site.gates])];
@@ -972,7 +992,7 @@ export class Game {
       this.sleigh.board(this.goat.size);
       this.mountPassenger(this.sleigh.seat,this.sleigh.heading,true);
     }
-    if (intent.switchForm && !this.sleigh.flying) {
+    if (intent.switchForm && !this.driver) {
       this.form = this.form === 'goat' ? 'roman' : 'goat';
       this.formChangedAt = this.physics.time;
       this.formUnavailableUntil = -Infinity;
@@ -1092,11 +1112,12 @@ export class Game {
           if(push)this.midwayBall.applyImpulse(mul(V(dx/d,.06,dz/d),this.midwayBall.mass()*push),true);
         }
       }
-      if(craft.kind==='bumper' && this.travel.midway.takeKick()){
-        const nose=add(craft.position,mul(forward(craft.heading),1.4*(craft.scale??1)));
+      if((craft.kind==='bumper'||craft.kind==='icecream'||craft.kind==='monster') && this.travel.midway.takeKick()){
+        // A scoop lands well ahead of the van. Monster tyres stomp all round.
+        const nose=add(craft.position,mul(forward(craft.heading),(craft.kind==='icecream'?4.4:craft.kind==='monster'?.2:1.4)*(craft.scale??1)));
         nose.y+=.7;
         const hit=new Set<number>();
-        this.physics.raw.intersectionsWithShape(nose,yawQuaternion(-craft.heading),new RAPIER.Ball(2*(craft.scale??1)),collider=>{
+        this.physics.raw.intersectionsWithShape(nose,yawQuaternion(-craft.heading),new RAPIER.Ball((craft.kind==='monster'?3.6:2)*(craft.scale??1)),collider=>{
           const body=collider.parent();if(body)hit.add(body.handle);
           return true;
         });
@@ -1113,7 +1134,7 @@ export class Game {
       if (this.travel.warps !== warps) for (const body of this.goat.bodies) this.physics.resetInterpolation(body);
       return;
     }
-    this.delivery.step(dt, this.goat.torso.translation(), this.goat.size, !!this.party.match);
+    this.delivery.step(dt, this.goat.torso.translation(), this.goat.size, !!this.party.match, !!this.missions?.hails(this.happeningPosition()));
     if (this.pendingSize !== null && this.goat.size !== this.pendingSize) {
       this.water.untrack(this.goat.torso);
       const run = this.gigs.active;
@@ -1132,6 +1153,9 @@ export class Game {
       this.lastY = this.goat.torso.translation().y;
       this.pendingSize = null;
     }
+    if (intent.tongue && !this.licking && !this.goat.isRagdoll) this.missions?.noteLick(this.happeningPosition(),
+      forward(this.goat.locomotion.heading), this.goat.interactions.tuning.tongueRange * this.goat.size);
+    this.licking = !!intent.tongue;
     this.stepTown(intent, dt);
     const movement=this.prizes.step(this.town.usingHandle?{...intent,tongue:false,reelTongue:false,flingTongue:false}:intent,dt);
     this.driveGoat(this.goat, movement, this.rules, true, dt);
@@ -1416,6 +1440,7 @@ export class Game {
   private executeCommands(commands: AbilityCommands, g = this.goat, player = true,
     tongueAim?: Vec3): void {
     if (commands.jump) {
+      if (player) this.missions?.noteJump();
       if (commands.jump.kind === 'wall-kick') g.locomotion.kickOffWall();
       else if (commands.jump.kind === 'flip') g.locomotion.requestFlip();
       else if (commands.jump.kind === 'buffered-jump') g.locomotion.bufferGroundJump();
@@ -1431,6 +1456,11 @@ export class Game {
       const facing = forward(g.locomotion.heading);
       const origin = add(g.head.translation(), V(0, .04 * g.size, 0));
       const range = g.interactions.tuning.headbuttRange * g.size;
+      if (player && !g.isRagdoll) {
+        this.missions?.noteHeadbutt(this.happeningPosition(), facing, range);
+        this.home?.noteHeadbutt(this.happeningPosition(), range);
+        if (this.ambientLifeEnabled) this.cove?.noteHeadbutt(this.happeningPosition(), facing, range);
+      }
       if (player && this.winterlightAvailable && !g.isRagdoll) {
         const feet = this.happeningPosition();
         this.winterlight.headbutt(feet, facing, g.size, range, this.physics.time, target => {
@@ -1566,6 +1596,11 @@ export class Game {
     } else g.interactions.setReel(0);
     if (commands.bleat) {
       this.sendVisualCue(g, 'bleat');
+      if (player && !g.isRagdoll && (this.missions?.noteBleat(this.happeningPosition()) ||
+        (this.ambientLifeEnabled && this.home?.noteBleat(this.happeningPosition())))) {
+        g.interactions.bleat();
+        return;
+      }
       if (player && this.wonders.interact(this.happeningPosition(), g.locomotion.grounded, g.size, this.physics.time,
         this.winterlightAvailable && !g.isRagdoll)) {
         g.interactions.bleat();
@@ -1585,6 +1620,7 @@ export class Game {
       if (player) {
         this.lastActionTime = this.physics.time;
         this.gigs.noteAbility({ type: 'bleat' });
+        this.missions?.pet?.noteBleat();
         if (this.ambientLifeEnabled) {
           this.traffic.hail(this.happeningPosition());
           this.life.react('bleat', this.happeningPosition(), this.physics.time, .7 + g.size * .2);
@@ -1602,6 +1638,7 @@ export class Game {
     }
     if (commands.ragdoll) {
       g.flop();
+      if (player) this.missions?.noteFlop();
       if (player) this.gigs.noteAbility({ type: 'flop' });
     }
   }
@@ -1665,6 +1702,11 @@ export class Game {
     this.playgrounds?.tick(this.happeningPosition());
     this.rescue?.tick(this.happeningPosition());
     this.foreman?.tick(this.happeningPosition());
+    const missionsLive = this.travelAvailable && !this.costumeTrial && !this.playgrounds?.activeId;
+    this.missions?.tick(this.happeningPosition(), dt, missionsLive && !rescued);
+    this.home?.tick(this.happeningPosition(), this.ambientLifeEnabled);
+    this.cove?.tick(this.happeningPosition(), dt, this.missions?.active?.giver === 'king-clawd');
+    if (missionsLive) this.directions?.tick();
     if (!rescued) this.winterlight.tick(this.happeningPosition(), g.size, this.physics.time,
       this.winterlightAvailable && !g.isRagdoll);
     this.wonders.tick(this.happeningPosition(), g.locomotion.grounded, g.size, this.physics.time, this.wonderWish(),
@@ -1781,8 +1823,9 @@ export class Game {
 
   private onGoatEvent(event: PhysicsEvent): void {
     switch (event.type) {
-      case 'flipped': this.award('flip', event.rotations); break;
+      case 'flipped': this.missions?.noteFlip(event.rotations); this.award('flip', event.rotations); break;
       case 'landed':
+        this.missions?.noteLanding(event.airtime);
         if (event.airtime > .48) this.award('airtime', Math.min(2, event.airtime / 1.3));
         if (event.verticalSpeed > 9 && this.goat.isRagdoll) this.award('ragdoll-bounce', 1.3);
         break;
@@ -1877,7 +1920,7 @@ export class Game {
   }
 
   boardRide(id: Ride, atStation = false): boolean {
-    if (!this.travelAvailable || this.travel.active) return false;
+    if (!this.travelAvailable || this.travel.active || this.travel.locked.has(id)) return false;
     const feet = this.happeningPosition();
     if (atStation && this.travel.station(feet) !== id) return false;
     if (this.cart?.ridden) this.leaveCart(false);
@@ -1970,6 +2013,28 @@ export class Game {
     }));
     this.water.untrack(this.goat.torso);
     for (const {body} of this.aboardPose) body.setEnabled(false);
+    this.hiccup(this.goat.torso.translation());
+  }
+
+  /** Goats have no licence. Whoever the player is on foot, Roman takes the controls of anything with a seat. */
+  get driver(): DriverSeat | undefined {
+    const steer = this.intent.moveX ?? 0;
+    if (this.sleigh?.flying) return { kind: 'sleigh', scale: this.sleigh.size, seat: 1.08, steer, speed: 14 };
+    if (this.cart?.ridden) {
+      const { x, z } = this.cart.body.linvel();
+      return { kind: 'cart', scale: 1, seat: .261, aft: .8 + 1.03 * this.cart.riderSize, steer, speed: Math.hypot(x, z) };
+    }
+    const id = this.travel?.active;
+    if (!id) return;
+    const craft = this.travel.craft[id];
+    return { kind: id, scale: craft.scale ?? 1, seat: seatOf(id), steer, speed: craft.speed };
+  }
+  /** The character on screen right now. `form` is the one the player chose to walk around as. */
+  get avatar(): 'goat' | 'roman' { return this.driver ? 'roman' : this.form; }
+
+  /** The same magic hiccup as the H key, but it wears off with the ride. */
+  private hiccup(position: Vec3): void {
+    if (this.form === 'goat') this.sendVfxCue({ type: 'hiccup', position, size: this.goat.size });
   }
 
   startTravelTrial(id: TrialId): boolean {
@@ -2004,6 +2069,7 @@ export class Game {
     this.goat.seated=false;
     this.positionGoat(exit,-heading);
     this.water.track(this.goat.torso,{buoyancyScale:.7,paddleSpeed:2.6});
+    this.hiccup(this.goat.torso.translation());
   }
 
   /** Reposition a whole linked ragdoll without destroying its joints. Also used by rescue. */
@@ -2174,6 +2240,8 @@ export class Game {
   private readonly snowExposed = (p: Vec3): boolean => !this.physics.raycast(
     V(p.x,p.y+.08,p.z), V(0,1,0), 36, { predicate: c => c.parent()?.isFixed() ?? true });
 
+  /** Where the goat's hooves are. */
+  get feet(): Vec3 { return this.happeningPosition(); }
   private happeningPosition(): Vec3 {
     const p = this.goat.torso.translation();
     return { x: p.x, y: p.y - .92 * this.goat.size, z: p.z };
@@ -2254,7 +2322,7 @@ export class Game {
   }
 
   get happeningMessage(): HappeningMessage | undefined {
-    if (this.atSleigh) {
+    if (this.atSleigh && (this.sleigh.flying || !this.missions?.active)) {
       const mail = this.sleigh;
       return { source:'winterlight', title:mail.flight.title, task:mail.flight.how,
         detail:mail.receipt || `Wave 3 · Route ${mail.route+1}/3 · ${mail.stop}/${mail.flight.stops.length} stops` };
@@ -2264,7 +2332,13 @@ export class Game {
     const shark = this.landShark.message(feet,time,this.keepsakes.earned.has('land-shark'));
     if (this.prizes.trial) return this.prizes.message;
     if (this.landShark.trial) return shark;
+    // A job the goat has taken on keeps the card, except in the middle of another activity's round.
+    const elsewhere = this.playgrounds?.activeId || this.foreman?.speaking ||
+      (this.winterlightAvailable && (this.wonders.engaged(time) || this.jamboree?.engaged(time)));
     const tracked = this.keepsakes.tracked;
+    // Following a prize or a clue replaces following somebody with a job, whichever was picked last.
+    const mission = !elsewhere && (this.missions?.active || !tracked) && this.missions?.message(feet);
+    if (mission) return mission;
     if (this.ambientLifeEnabled && !this.cart.ridden && isCostume(tracked)) {
       const target = tracked === 'land-shark' ? this.landShark.station : this.prizes.sites.find(s=>s.id===tracked)?.at;
       const ready = tracked === 'land-shark' ? this.atSharkStand : this.prizes.booth?.id===tracked;
@@ -2299,7 +2373,9 @@ export class Game {
     return this.foreman?.message(feet) ?? this.rescue?.message(feet) ?? this.playgrounds?.message(feet) ?? post ?? (this.ambientLifeEnabled && !this.cart.ridden ? this.town.message : undefined) ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
       (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
       (this.season === 'winter' && this.ambientLifeEnabled && !this.exploration.destination
-        ? this.snowGoats.message(time, !this.winterlight.active, this.form==='roman') : undefined) ?? this.keepsakes.direction(feet);
+        ? this.snowGoats.message(time, !this.winterlight.active, this.form==='roman') : undefined) ?? this.keepsakes.direction(feet) ??
+      // With nothing else going on, point at somebody who has a job.
+      (this.exploration.destination ? undefined : this.missions?.invitation());
   }
 
   exportProgress(): GameProgress {
@@ -2314,6 +2390,7 @@ export class Game {
       keepsakes: this.keepsakes.snapshot(), post: this.post.snapshot(), happenings: this.happenings.snapshot(), trialBests: { ...this.travel.trials.best } };
     if (this.playgrounds) progress.playgroundBests = this.playgrounds.snapshot();
     if (this.toys.unlocked.size) progress.toyUnlocks = this.toys.snapshot();
+    if (this.missions?.touched) progress.missions = this.missions.snapshot();
     if (this.town.found.size) progress.townSecrets=this.town.snapshot();
     if (this.snowGoats.sculptures.length) progress.snowGoats = this.snowGoats.sculptures.map(s => ({...s}));
     const run = this.gigs.active;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TownVisuals } from './TownVisuals';
+import { MissionScene } from '../missions/MissionScene';
 import { NpcCapsules } from './NpcCapsules';
 import { PrizeVisuals } from './PrizeVisuals';
 import { LandSharkVisuals } from './LandSharkVisuals';
@@ -10,6 +11,7 @@ import {
   buildAmbientLifeVisuals, buildMarketFruitVisuals, islandWeather,
 } from '../world';
 import type { Vec3 } from '../physics';
+import { TalkShot, type Pair } from '../missions/TalkShot';
 import { aimSightCutout, installSightCutout, keepSolid, type SightLine } from './SightCutout';
 import { WinterVisuals } from './WinterVisuals';
 import { isWinterlightActive } from '../gameplay/winterlight';
@@ -19,7 +21,6 @@ import { IslandAtmosphere } from './IslandAtmosphere';
 import { SKY_HORIZON_COLOR } from '../world/visual-sky';
 import { DEFAULT_SETTINGS, type GameSettings } from './Persistence';
 import { AdaptiveResolution } from './AdaptiveResolution';
-import { FrameTriangleBudget } from './FrameTriangleBudget';
 import { GRAPHICS_PRESETS, nearSceneryBoost, sceneryDetailScale, type GraphicsQuality } from './GraphicsQuality';
 import type { GameAudio } from './GameAudio';
 import { PropFactory, InstancedPropRenderer } from '../props';
@@ -73,17 +74,6 @@ const vec = (p: Vec3): THREE.Vector3 => new THREE.Vector3(p.x, p.y, p.z);
 /** The only thing that can move the follow lens is the ground under it. */
 const CAMERA_GROUND_CLEARANCE = .45;
 const PAUSED_SCENE_INTERVAL_MS = 1000 / 12;
-// These moving residents and vehicles live inside the otherwise static world
-// group. Their shadows have the same protection as the separate player/crew.
-const ACTIVE_WORLD_SHADOW_ROOTS = new Set([
-  'Island guests', 'copper-claw-delivery-truck', 'harbor-life', 'everyday-town-scenes',
-]);
-function protectsWorldShadow(mesh: THREE.Mesh): boolean {
-  if (mesh instanceof THREE.SkinnedMesh) return true;
-  for (let node: THREE.Object3D | null = mesh; node; node = node.parent)
-    if (ACTIVE_WORLD_SHADOW_ROOTS.has(node.name) || node.userData.role) return true;
-  return false;
-}
 
 /** All graphics, time sampling, DOM and input live outside the headless Game. */
 import { ToyEffects } from './ToyEffects';
@@ -115,13 +105,10 @@ export class GameView {
   private readonly reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly atmosphere: IslandAtmosphere;
   private clearFogDensity = .0016;
+  private giftHeld = false;
+  /** Both kinds of toy share Roman's one hand, so his arm stays up while either is out. */
+  private readonly holdGift = (held: boolean, out: THREE.Vector3): boolean => { this.giftHeld = held; return held && this.characters.player.holdToy(true, out); };
   private readonly toyEffects: ToyEffects;
-  private skylineBudgetOrigin: THREE.Vector3 | null = null;
-  private sceneryBudgetBoost = Infinity;
-  private festivalBudgetActive = false;
-  private sceneryShadowLimit = Infinity;
-  private readonly selectedSceneryShadows: THREE.Mesh[] = [];
-  private readonly frameTriangleBudget = new FrameTriangleBudget();
   private cameraRide: Ride | 'cart' | null = null;
   private lastCraftHeading = 0;
   private readonly vehicles: TravelVisuals;
@@ -131,6 +118,7 @@ export class GameView {
   private readonly crew: IslandCrewVisual;
   private framedClawDepth=0;
   readonly townVisuals: TownVisuals;
+  readonly missionScene: MissionScene;
   readonly prizeVisuals: PrizeVisuals;
   readonly sharkVisuals: LandSharkVisuals;
   private readonly snotCounter?: ReturnType<typeof buildSnotCounter>;
@@ -199,7 +187,7 @@ export class GameView {
   private showingTideRoutes = false;
   private readonly perfStats: FramePerformance = {
     fps: 60, frameMs: 16.67, renderMs: 0, physicsMs: 0,
-    drawCalls: 0, triangles: 0, triangleBudget: GRAPHICS_PRESETS.high.triangleBudget, nearDetailScale: 1, textures: 0, pixelRatio: 1,
+    drawCalls: 0, triangles: 0, nearDetailScale: 1, textures: 0, pixelRatio: 1,
   };
   private readonly cameraTarget = new THREE.Vector3();
   private readonly cameraOffset = new THREE.Vector3();
@@ -332,7 +320,7 @@ export class GameView {
     this.postmaster = new PostmasterVisual(game.postmaster, prepareModel);
     this.scene.add(this.postmaster.root);
     this.toyEffects = new ToyEffects(game.toys);
-    this.toyEffects.hand = (active, out) => this.characters.player.holdToy(active, out);
+    this.toyEffects.hand = (active, out) => this.characters.player.holdToy(active || this.giftHeld, out) && active;
     this.toyEffects.riderPosition = handle => {
       const body = game.physics.raw.getRigidBody(handle);
       return body?.isValid() ? game.physics.getInterpolatedTransform(body).translation : undefined;
@@ -354,6 +342,9 @@ export class GameView {
     this.townVisuals=new TownVisuals(game.island,game.town);
     this.scene.add(this.townVisuals.root);
     this.scene.add(this.keepsakeVisuals.root,this.sharkVisuals.root,this.prizeVisuals.root);
+    this.missionScene = new MissionScene(game, (sound, position, intensity, size = 1) =>
+      this.audio?.queueCue({ sound, position, intensity, size }));
+    this.scene.add(this.missionScene.root);
     this.vfx = new GameVfx(this.scene, game,
       this.characters.player.root, this.characters.player.mounts.neck);
     this.bindWorldProps();
@@ -983,9 +974,6 @@ export class GameView {
     }
     this.appliedGraphics = settings.graphics;
     this.appliedDpr = window.devicePixelRatio || 1;
-    this.skylineBudgetOrigin = null;
-    this.sceneryBudgetBoost = Infinity;
-    this.sceneryShadowLimit = Infinity;
     const preset = GRAPHICS_PRESETS[settings.graphics];
     const ratio = this.resolution.configure(settings.graphics, this.appliedDpr,
       'isSoftwareRenderer' in this.renderer ? 30 : 60);
@@ -1049,17 +1037,13 @@ export class GameView {
       if (dist <= preset.shadowDistance) candidates.push({ mesh: object, dist });
     });
     for (const proxy of this.shadowSilhouettes.children) proxy.visible = false;
-    this.selectedSceneryShadows.length = 0;
     let used = 0;
     candidates.sort((a, b) => a.dist - b.dist);
     for (let i = 0; i < Math.min(candidates.length, preset.maxShadowCasters); i++) {
       const { mesh } = candidates[i]!;
-      const protectedShadow = protectsWorldShadow(mesh);
-      if (!protectedShadow && this.selectedSceneryShadows.length >= this.sceneryShadowLimit) continue;
       const silhouette = mesh.userData.shadowSilhouette as THREE.BufferGeometry | undefined;
       if (!silhouette || silhouette === mesh.geometry) {
         mesh.castShadow = true;
-        if (!protectedShadow) this.selectedSceneryShadows.push(mesh);
         continue;
       }
       let proxy = this.shadowSilhouettes.children[used++] as THREE.Mesh | undefined;
@@ -1076,26 +1060,7 @@ export class GameView {
       proxy.material = mesh.material;
       proxy.matrix.copy(mesh.matrixWorld);
       proxy.matrixWorldNeedsUpdate = true;
-      if (!protectedShadow) this.selectedSceneryShadows.push(proxy);
     }
-  }
-
-  /** Last seasonal pressure step: retain every visible model and its colour
-   * pass, then trim the farthest selected scenery shadows. The saved cap also
-   * applies to later 10 Hz refreshes, so they cannot reinstate the overrun. */
-  private fitSceneryShadows(sun: THREE.DirectionalLight, triangleBudget: number): void {
-    this.refreshShadowCasters();
-    const selected = this.selectedSceneryShadows;
-    let forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
-    let removed = false;
-    while (forecast.total > triangleBudget && selected.length) {
-      selected.pop()!.castShadow = false;
-      removed = true;
-      this.sceneryShadowLimit = selected.length;
-      forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
-    }
-    // Clear removed casters from the cached texture on this same frame.
-    if (removed) this.renderer.shadowMap.needsUpdate = true;
   }
 
   private updateBuildings(): void {
@@ -1196,6 +1161,25 @@ export class GameView {
       this.currentSettings.fov, this.cameraViewport.y, this.titleCamera);
   }
 
+  /** Who the player is chatting to and how much of the screen the speech panel leaves free. The menus set it. */
+  chat?: { id: string; position: Vec3; height: number; clear: number; looks?: number };
+  private readonly talkShot = new TalkShot();
+  private talking?: string;
+  private frameChat(dt: number): void {
+    const { chat, game } = this, tall = this.characters.player.isRoman ? 1.8 : 1.5;
+    const pair: Pair | undefined = chat && { player: game.feet, playerHeight: tall * game.goat.size, speaker: chat.position, speakerHeight: chat.height, face: chat.looks,
+      blocked: (from, to) => !!game.missions?.ground.blocked(from, to, 0) };
+    const middle = this.talkShot.update(this.camera, pair, chat?.id, chat?.clear ?? 1, dt, (x, z) => heightAt(game.island, x, z), this.reducedMotion);
+    if (chat) this.talking = chat.id;
+    if (this.talking) this.world.meet(this.talking, game.feet, this.talkShot.amount);
+    if (!middle) this.talking = undefined;
+    if (middle && chat) {
+      // Scenery in front of the two of them goes see-through, but never the person talking.
+      const at = chat.position, eye = this.camera.position, x = eye.x - middle.x, z = eye.z - middle.z;
+      const nearer = Math.max(0, ((at.x - middle.x) * x + (at.z - middle.z) * z) / Math.max(.01, Math.hypot(x, z)));
+      this.aimSight(middle, Math.max(tall * game.goat.size, chat.height) * .6 + Math.hypot(at.x - game.feet.x, at.z - game.feet.z) / 2, nearer + .45 * chat.height, .6);
+    }
+  }
   private updateCameraFraming(dt: number): void {
     const delta = this.desiredCameraFraming() - this.cameraShiftY;
     if (Math.abs(delta) > .01) {
@@ -1315,6 +1299,8 @@ export class GameView {
     }
     this.aimSight(this.cameraTarget, Math.max(.6, .95 * size), .1 * size, Math.max(.5, .7 * size));
     this.camera.lookAt(this.cameraAim);
+    const tremor = this.reducedMotion ? 0 : this.missionScene.tremor;
+    if (tremor > .01) { const t = this.game.physics.time; this.camera.rotateX(Math.sin(t * 47) * .006 * tremor); this.camera.rotateZ(Math.sin(t * 39 + 1) * .008 * tremor); }
 
     const velocity = this.game.goat.torso.linvel();
     const speed = Math.hypot(velocity.x, velocity.z);
@@ -1373,7 +1359,7 @@ export class GameView {
     const weather = islandWeather(this.game.physics.time, this.game.season);
     const dayPhase = weather.phase;
     const night = dayPhase < .25 || dayPhase > .75;
-    const throttleScene = this.paused && !this.titleCamera;
+    const throttleScene = this.paused && !this.titleCamera && !this.talkShot.moving && !(this.chat && !this.talkShot.settled);
     if ((this.menuCoversScene && this.lastSceneTimestamp > 0) || (throttleScene && timestamp < this.nextPausedRender)) {
       // Keep menu gamepad input and audio context transitions on the browser frame loop.
       this.audio?.frame(dt, this.audioPose, night, weather, this.atmosphere.playerUnderCover);
@@ -1388,7 +1374,6 @@ export class GameView {
     const preset = GRAPHICS_PRESETS[this.currentSettings.graphics];
     const range = preset.drawDistance;
     const software = 'isSoftwareRenderer' in this.renderer;
-    const triangleBudget = software ? GRAPHICS_PRESETS.low.triangleBudget : preset.triangleBudget;
     this.characters.update(sceneDt, alpha, this.camera, range);
     this.vfx.frame(sceneDt, this.camera, range, this.characters.player);
     const goat = this.game.goat;
@@ -1417,7 +1402,9 @@ export class GameView {
       (.6 + .4 * Math.cos(recordAge * Math.PI)) * (recordSet?.side === 1 ? 1 : .65);
     const baking = this.game.ambientLifeEnabled && (this.game.happenings.bakery?.active(this.game.physics.time) ?? false);
     this.world.setShopLighting(baking, recordGlow);
-    const ambientPlayer = !this.paused && !this.titleCamera && this.game.ambientLifeEnabled ? playerPosition : undefined;
+    // A chat stops the clock, but everybody stays where they are.
+    const present = !this.titleCamera && (!this.paused || !!this.chat);
+    const ambientPlayer = present && this.game.ambientLifeEnabled ? playerPosition : undefined;
     this.world.update(this.game.physics.time, ambientPlayer, this.game.delivery.renderTime);
     const mail = this.game.sleigh;
     const snowfall = this.currentSettings.snowfall === 'off' ? 0 : this.currentSettings.snowfall === 'gentle' ? .3 : 1;
@@ -1431,6 +1418,7 @@ export class GameView {
     }
     this.renderer.setClearColor(this.world.fogColor);
     this.updateCamera(alpha, sceneDt);
+    this.frameChat(sceneDt);
     // Move the shadow frame in whole texels across the light, so distant roofs and
     // snow do not crawl and shimmer as the camera glides.
     const sunDirection = this.sunDirection.copy(this.world.sun.position).normalize();
@@ -1451,7 +1439,7 @@ export class GameView {
     const ball=this.game.physics.getInterpolatedTransform(this.game.midwayBall,alpha);
     this.vehicles.pinball.position.copy(ball.translation);this.vehicles.pinball.quaternion.copy(ball.rotation);
     this.vehicles.pinball.visible=this.vehicles.pinball.position.distanceToSquared(this.camera.position)<80**2;
-    this.vehicles.update(this.game.physics.time,this.camera.position,alpha,sceneDt);
+    this.vehicles.update(this.game.physics.time,this.camera.position,alpha,sceneDt,night);
     this.cartVisuals.update(this.game.physics,this.game.physics.alpha,this.camera.position);
     this.updateCameraFraming(sceneDt);
     this.snotCounter?.update(this.camera);
@@ -1459,8 +1447,7 @@ export class GameView {
     this.characters.player.root.visible=!(sharkRoam && (this.game.landShark.diving || (this.game.prizes.active==='ghost-sheet' && !!this.game.prizes.cargo.held)));
     this.keepsakeVisuals.update(this.camera.position,sharkRoam,this.game.stuntGear,this.game.physics.time,
       this.game.prizes.trial?.id || (this.game.landShark.loan && 'land-shark'),this.currentSettings.graphics==='low' || software);
-    this.townVisuals.update(this.camera.position, playerPosition, sharkRoam, this.game.physics.time,
-      this.perfStats.triangles > triangleBudget * .88);
+    this.townVisuals.update(this.camera.position, playerPosition, sharkRoam, this.game.physics.time);
     this.prizeVisuals.update(this.camera.position,sharkRoam,alpha);
     this.sharkVisuals.update(sharkRoam,this.game.physics.getInterpolatedTransform(goat.torso,alpha).translation,
       goat.locomotion.heading,goat.size,this.game.physics.time,this.camera.position);
@@ -1472,16 +1459,6 @@ export class GameView {
     this.marketVisuals.update(this.game.market.items, this.camera.position);
     this.winter.update(!!weather.snow, weather.time, this.camera.position);
     const festivalActive = this.game.winterlight.active && !match;
-    if (festivalActive !== this.festivalBudgetActive) {
-      // Seasonal scenery can need a closer LOD transition in the busiest
-      // streets. Reforecast from full quality when the event or match changes;
-      // its cached constraint must not follow the player into ordinary play.
-      this.festivalBudgetActive = festivalActive;
-      this.skylineBudgetOrigin = null;
-      this.sceneryBudgetBoost = Infinity;
-      this.sceneryShadowLimit = Infinity;
-      this.shadowTimer = 1;
-    }
     if (festivalActive && !this.festivalVisuals) {
       this.festivalVisuals = buildWinterlightVisuals(this.game.island, this.game.winterlight.layout);
       this.scene.add(this.festivalVisuals.group);
@@ -1531,69 +1508,29 @@ export class GameView {
       this.hudTimer = 0;
       this.updateHud();
     }
-    // A street or pier can see as much distant architecture as the floatplane.
-    // Reuse its distant meshes when a natural view crosses the island budget.
-    const triangles = this.perfStats.triangles;
-    if (triangles > triangleBudget) {
-      (this.skylineBudgetOrigin ??= new THREE.Vector3()).copy(this.camera.position);
-    } else if (triangles < triangleBudget * .68 && this.skylineBudgetOrigin &&
-        this.skylineBudgetOrigin.distanceToSquared(this.camera.position) > 45 ** 2) {
-      this.skylineBudgetOrigin = null;
-      this.sceneryBudgetBoost = Infinity;
-      this.sceneryShadowLimit = Infinity;
-      this.shadowTimer = 1;
-    }
     const detailScale = sceneryDetailScale(this.camera.fov, this.camera.aspect);
     const distantView = this.game.traffic.enabled || this.game.buildMode ||
-      !!this.game.travel.active || !!this.skylineBudgetOrigin || detailScale < .8;
+      !!this.game.travel.active || detailScale < .8;
     const characterBoost = software ? 1 :
       nearSceneryBoost(this.currentSettings.graphics, this.resolution.ratio, this.resolution.maximum);
-    const nearBoost = Math.min(this.sceneryBudgetBoost, this.skylineBudgetOrigin ? 1 : characterBoost);
-    this.perfStats.triangleBudget = triangleBudget;
-    this.perfStats.nearDetailScale = nearBoost;
+    this.perfStats.nearDetailScale = characterBoost;
     this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || software,
-      !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active), characterBoost);
-    this.world.updateCulling(this.camera, distantView, range, detailScale, nearBoost);
-    this.traffic.fitDistance(this.camera.position, this.currentSettings.graphics, nearBoost);
-    this.festivalVisuals?.updateCulling(this.camera.position, nearBoost, this.camera);
-    this.wonderVisuals?.updateCulling(this.camera.position, nearBoost);
-    this.jamboreeVisuals?.updateCulling(this.camera.position, nearBoost);
+      present && (this.game.ambientLifeEnabled || !!this.game.travel.active), characterBoost, !!this.chat || !!this.game.missions?.active, this.talking);
+    // After everybody has moved: the scenery puts trays, cards and microphones into hands that are already posed.
+    this.missionScene.update({ time: this.game.physics.time, dt: sceneDt, camera: this.camera.position,
+      player: { x: playerPosition.x, y: playerPosition.y - .92 * goat.size, z: playerPosition.z }, heading: goat.locomotion.heading,
+      size: goat.size, mounts: this.characters.player.mounts, isRoman: this.characters.player.isRoman, goat: this.characters.player.root, night, hold: this.holdGift, active: sharkRoam, reducedMotion: this.reducedMotion });
+    this.world.updateCulling(this.camera, distantView, range, detailScale, characterBoost);
+    this.traffic.fitDistance(this.camera.position, this.currentSettings.graphics, characterBoost);
+    this.festivalVisuals?.updateCulling(this.camera.position, characterBoost, this.camera);
+    this.wonderVisuals?.updateCulling(this.camera.position, characterBoost);
+    this.jamboreeVisuals?.updateCulling(this.camera.position, characterBoost);
     this.instancedProps.update(this.camera, range * detailScale);
     this.shadowTimer += sceneDt;
     if (this.shadowTimer >= .1 && this.renderer.shadowMap.enabled) {
       this.shadowTimer = 0;
       this.refreshShadowCasters();
       this.renderer.shadowMap.needsUpdate = true;
-    }
-    if (!software) {
-      const sun = this.renderer.shadowMap.enabled ? this.world.sun : undefined;
-      let forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
-      // A newly visited street or arriving asset can exceed the budget before
-      // last frame's statistics catch up. The detailed fleet and buildings
-      // share this pressure response year-round without reducing draw distance.
-      // Boardwalk crossings can still exceed the cap on a shadow refresh
-      // at half range. Tighten only scenery LODs, never the player rig.
-      for (const boost of [1, .9, .8, .7, .6, .55, .5, .45, .4]) {
-        if (forecast.total <= triangleBudget) break;
-        if (boost >= nearBoost || boost >= this.sceneryBudgetBoost) continue;
-        this.sceneryBudgetBoost = boost;
-        (this.skylineBudgetOrigin ??= new THREE.Vector3()).copy(this.camera.position);
-        this.world.updateCulling(this.camera, true, range, detailScale, boost);
-        this.traffic.fitDistance(this.camera.position, this.currentSettings.graphics, boost);
-        this.festivalVisuals?.updateCulling(this.camera.position, boost, this.camera);
-        this.wonderVisuals?.updateCulling(this.camera.position, boost);
-        this.jamboreeVisuals?.updateCulling(this.camera.position, boost);
-        if (sun) {
-          this.refreshShadowCasters();
-          this.renderer.shadowMap.needsUpdate = true;
-        }
-        forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
-        this.perfStats.nearDetailScale = boost;
-      }
-      if (sun && forecast.total > triangleBudget) {
-        this.fitSceneryShadows(sun, triangleBudget);
-        (this.skylineBudgetOrigin ??= new THREE.Vector3()).copy(this.camera.position);
-      }
     }
     this.camera.getWorldDirection(this.audioForward);
     this.audio?.frame(dt, this.audioPose, night, weather, this.atmosphere.playerUnderCover);
@@ -1653,6 +1590,7 @@ export class GameView {
     this.crew.dispose();
     this.postmaster.dispose();
     this.townVisuals.dispose();
+    this.missionScene.dispose();
     this.prizeVisuals.dispose();
     this.sharkVisuals.dispose();
     this.snotCounter?.dispose();

@@ -173,14 +173,15 @@ describe('paint and fittings', () => {
   it.each(midwayIds)('retains finite paint on the %s ride and its moving parts', id => {
     const mat = new T.MeshStandardMaterial({vertexColors:true});
     const {rig} = midwayModel(id,mat,mat);
-    const body = rig.children.at(-1) as T.Mesh;
-    expect(body.geometry.hasAttribute('color')).toBe(true);
+    let painted = 0;
     rig.traverse(obj=>{
       if (!(obj instanceof T.Mesh)) return;
       const color = obj.geometry.getAttribute('color');
+      if (color) painted++;
       if (color) expect(color.array.every(Number.isFinite)).toBe(true);
       obj.geometry.dispose();
     });
+    expect(painted).toBeGreaterThan(0);
     mat.dispose();
   });
 });

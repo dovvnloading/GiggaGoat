@@ -71,8 +71,11 @@ def visit_crew(page, evidence):
                 faces:fig.close.geometry.index.count/3,streetFaces:fig.street.geometry.index.count/3,
                 grounded:Math.abs(fig.root.position.y-worker.position.y)<.04,
                 collision:worker.collider?.isEnabled(), triangles:v.perfStats.triangles, budget:v.perfStats.triangleBudget})""")
-            assert close["bones"]==11 and close["grounded"] and close["collision"], (id, close)
-            assert 5000<close["faces"]<=8100 and 100<close["streetFaces"]<=850, (id, close)
+            # The seven real people carry a full skeleton and their original detail.
+            person = id not in ("pip", "vesper", "marlo", "lux", "tavi")
+            assert (close["bones"]>=27 if person else close["bones"]==11) and close["grounded"] and close["collision"], (id, close)
+            if person: assert 40000<close["faces"]<=48100 and 15000<close["streetFaces"]<=24100, (id, close)
+            else: assert 5000<close["faces"]<=8100 and 100<close["streetFaces"]<=850, (id, close)
             assert 1000 < close["triangles"] <= close["budget"], (id,close)
             # Only camera distance drives detail selection. Leave the physical wharf intact.
             page.evaluate("id => visitWorker(id,17)", id)

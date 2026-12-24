@@ -174,7 +174,7 @@ export function deriveHudState(input: HudInput): HudState {
         detail: (run.rating ?? 'bronze').toUpperCase() + ' · +' + num(run.payout ?? 0) + ' CUD COINS',
         active: false };
     }
-  } else if (!input.buildMode && input.happening && (!input.boardInRange || input.happening.source === 'island-post' || input.happening.source === 'costume')) {
+  } else if (!input.buildMode && input.happening && (!input.boardInRange || input.happening.source === 'island-post' || input.happening.source === 'costume' || input.happening.source === 'mission')) {
     gig = { ...input.happening, active: false };
   }
   const stamina = clampHudPercent(input.stamina);

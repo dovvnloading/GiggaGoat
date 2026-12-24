@@ -7,7 +7,18 @@ import { buildWinterlightVisuals } from './winterlight-visuals';
 import { placeIslandHappenings } from '../core/IslandHappenings';
 import { gigBoardPosition } from './gig-board-sites';
 import { placeTownSecrets } from '../core/TownSites';
-import { FrameTriangleBudget } from '../core/FrameTriangleBudget';
+
+/** How much of a scene a camera would be sent. */
+const DRAWN = { measure(scene: THREE.Scene, camera: THREE.Camera): { total: number } {
+  scene.updateMatrixWorld(); camera.updateMatrixWorld(); let total = 0;
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  scene.traverseVisible(node => {
+    if (!(node instanceof THREE.Mesh) || (node.frustumCulled && !node.intersectsFrustum(frustum))) return;
+    const g = node.geometry as THREE.BufferGeometry, all = g.index?.count ?? g.getAttribute('position').count, { start, count } = g.drawRange;
+    total += Math.max(0, Math.min(all, start + count) - start) / 3 * (node instanceof THREE.InstancedMesh ? node.count : 1);
+  });
+  return { total };
+} };
 
 const empty: WinterlightSnapshot = { quests: [], selectedQuest: 'snowman', snowmanStage: 0,
   restoredTowns: [], deliveredTowns: [], collectedIds: [], complete: false };
@@ -22,7 +33,7 @@ describe('Winterlight shared world placement', () => {
     camera.quaternion.set(-.05929067532404367, -.1491692245220539, -.008960909143922826, .9869918238680714);
     visuals.update(5.2, empty, camera.position);
     visuals.updateCulling(camera.position, 1, camera);
-    const budget = new FrameTriangleBudget();
+    const budget = DRAWN;
     const full = budget.measure(scene, camera).total;
     const landmarks = layout.stations.map(site => visuals.group.getObjectByName('winterlight-station-' + site.id)!);
     const landmarkVisibility = landmarks.map(node => node.visible);
@@ -38,14 +49,14 @@ describe('Winterlight shared world placement', () => {
     expect(budget.measure(scene, camera).total).toBe(full);
     visuals.dispose();
   }, 90000);
-  it('cooperates with the deeper scenery budget at the crowded Skyler street view', () => {
+  it('draws less of the town when asked to at the crowded Skyler street view', () => {
     const island = generateIsland({ seed: 'billy-isle', resolution: 193 });
     const layout = placeWinterlightSites(island), visuals = buildWinterlightVisuals(island, layout);
     const scene = new THREE.Scene(); scene.add(visuals.group);
     const camera = new THREE.PerspectiveCamera(67, 1152 / 680, .07, 2200);
     camera.position.set(159.53569097589207, 7.771082539973596, 133.79989307491445);
     camera.quaternion.set(-.034885858107082834, .3660150238925434, .01373200087491839, .9298534354085296);
-    const budget = new FrameTriangleBudget();
+    const budget = DRAWN;
     const landmarks = layout.stations.map(site => visuals.group.getObjectByName('winterlight-station-' + site.id)!);
     const pickups = layout.items.map(item => visuals.group.getObjectByName('winterlight-pickup-' + item.id)!);
     const dressing = visuals.group.children.filter(node => node.name.startsWith('winterlight-town-dressing-')) as THREE.Mesh[];
@@ -78,7 +89,7 @@ describe('Winterlight shared world placement', () => {
       expect(versions()).toEqual(compacted);
       expect(budget.measure(scene, camera).total).toBe(constrained);
       expect(measure(1)).toBe(full);
-      console.info('WINTERLIGHT_SKYLER_BUDGET', { complete: snapshot.complete, distanceOnly, full, previousFloor,
+      console.info('WINTERLIGHT_SKYLER_VIEW', { complete: snapshot.complete, distanceOnly, full, previousFloor,
         intermediate, penultimate, constrained });
     }
     visuals.dispose();

@@ -11,6 +11,7 @@ import { Keepsakes, WEARABLES } from '../core/Keepsakes';
 import { KeepsakeVisuals } from '../core/KeepsakeVisuals';
 import { makeKeepsakeGeometry } from '../core/KeepsakeModels';
 import { romanCuts } from '../core/RomanWardrobe';
+import { isCrafted } from '../missions/crafted';
 
 const parse=(path:string)=>new GLTFLoader().parseAsync(Uint8Array.from(
   readFileSync('public/assets/characters/'+path)).buffer,'');
@@ -113,10 +114,14 @@ describe('Roman and his goat form',()=>{
           expect(skin.visible).toBe(true);
           if(item.slot==='back'){
             const straps=harness();
-            expect(straps.visible,item.id).toBe(true);
-            expect(straps.geometry.getAttribute('position').count,item.id).toBeGreaterThan(strapVertices);
-            expect(straps.geometry.groups,item.id).toHaveLength(0);
-            instruments.set(item.id,straps.geometry);
+            // Crafted prizes are built with their own fastenings.
+            expect(straps.visible,item.id).toBe(!isCrafted(item.id));
+            if(isCrafted(item.id))expect(mesh.children,item.id).toHaveLength(1);
+            else {
+              expect(straps.geometry.getAttribute('position').count,item.id).toBeGreaterThan(strapVertices);
+              expect(straps.geometry.groups,item.id).toHaveLength(0);
+              instruments.set(item.id,straps.geometry);
+            }
           }
         }
         art.setRoman(false);

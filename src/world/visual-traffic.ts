@@ -10,6 +10,7 @@ import { commercialProfile, formPanels } from './panel-form';
 import { turnedWheel } from './turned-wheel';
 import { cabinAndGrille, lacquer, trimFinish } from './vehicle-finish';
 import { createCompanionCar } from './companion-car-model';
+import { companionSteer } from './companion-poses';
 
 const BRANDS = {
   post: { tile: 0, paint: 0x12646b },
@@ -79,7 +80,7 @@ interface Rig {
   finishes: THREE.Material[];
   shadow: THREE.Mesh;
   caster?: THREE.Object3D;
-  hatch?: THREE.Object3D;
+  hatch?: THREE.Object3D; steering?: THREE.Object3D;
   arm?: THREE.Object3D;
   motions: {
     node: THREE.Object3D;
@@ -337,7 +338,7 @@ export class TrafficVisuals {
       trimFinish(m, car.service.specialty==='bass');
       return m;
     };
-    let hatch: THREE.Object3D | undefined, arm: THREE.Object3D | undefined;
+    let hatch: THREE.Object3D | undefined, arm: THREE.Object3D | undefined, steering: THREE.Object3D | undefined;
     const motions: Rig['motions'] = [];
     const mounts: { node: THREE.Object3D; centre: THREE.Vector3; radius: number; front: boolean }[] = [];
     model.traverse((node) => {
@@ -364,6 +365,7 @@ export class TrafficVisuals {
       }
       if (part === 'door' && car.service.specialty !== 'bass') hatch = node;
       if (part === 'arm') arm = node;
+      if (part === 'steering') steering = node;
       if (node.userData.specialtyMotion) {
         const axis: 'x' | 'y' | 'z' = node.userData.specialtyAxis === 'x' || node.userData.specialtyAxis === 'z'
           ? node.userData.specialtyAxis : 'y';
@@ -499,7 +501,7 @@ export class TrafficVisuals {
     const glow = [...materials.values()]
       .filter(material => material.name.startsWith('specialty-') && material.emissiveIntensity > 0)
       .map(material => ({ material, intensity: material.emissiveIntensity }));
-    const rig = { root, car, near, far, wheels, lamps, finishes, shadow, caster, hatch, arm, motions, glow };
+    const rig = { root, car, near, far, wheels, lamps, finishes, shadow, caster, hatch, arm, steering, motions, glow };
     this.rigs.push(rig);
     this.paintService(rig);
     car.available = true;
@@ -634,6 +636,8 @@ export class TrafficVisuals {
           wheel.node.rotation.set(travelled / wheel.radius, steer, 0, 'YXZ');
         }
         const delivery = car.dwell > 0 ? Math.min(1, car.dwell * 2, (3.5 - car.dwell) * 2) : 0;
+        // The driver's hands follow the same turn: see PersonMotion.sit.
+        if (rig.steering) rig.steering.rotation.z = -companionSteer(p.curvature * unit);
         if (rig.hatch) rig.hatch.rotation.x = Math.max(0, delivery) * 1.18;
         if (rig.arm) rig.arm.rotation.x = car.dwell > 0 ? -0.54 * Math.sin((Math.PI * car.dwell) / 5) ** 2 : 0;
       }

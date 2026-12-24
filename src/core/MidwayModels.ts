@@ -3,11 +3,14 @@ import * as T from 'three';
 import { ToyPaint } from './PrizeArt';
 import { paintPot, type MidwayDrive, type MidwayId } from './MidwayRides';
 import type { Craft } from './IslandTravel';
+import { CARS } from '../missions/GarageModels';
+import type { LampSpot } from '../missions/cars/Headlights';
+import { WHEELS } from '../character/RomanDriver';
 
-type P = [number, number, number];
+export type P = [number, number, number];
 const h = Math.PI / 2,
   tau = 2 * Math.PI;
-const ivory = 0xffedc9,
+export const ivory = 0xffedc9,
   rubber = 0x24313a,
   iron = 0x43555c,
   chrome = 0xcad7cc,
@@ -22,9 +25,11 @@ type Motion = (d: MidwayDrive, c: Craft, time: number, active: boolean) => void;
 export interface RideModel {
   rig: T.Group;
   move: Motion;
+  /** Lamps that light the road after dark. */
+  lamps?: readonly LampSpot[];
 }
 
-function line(a: ToyPaint, col: number, points: P[], r: number, closed = false) {
+export function line(a: ToyPaint, col: number, points: P[], r: number, closed = false) {
   const curve = new T.CatmullRomCurve3(
     points.map((p) => new T.Vector3(...p)),
     closed,
@@ -32,10 +37,10 @@ function line(a: ToyPaint, col: number, points: P[], r: number, closed = false) 
   );
   a.add(new T.TubeGeometry(curve, Math.max(16, points.length * 5), r, 10, closed), col);
 }
-function hoop(a: ToyPaint, col: number, p: P, rx: number, rz: number, r: number) {
+export function hoop(a: ToyPaint, col: number, p: P, rx: number, rz: number, r: number) {
   a.add(new T.TorusGeometry(1, r / Math.max(rx, rz), 12, 56), col, p, [rx, rz, Math.max(rx, rz)], [h, 0, 0]);
 }
-function panel(a: ToyPaint, col: number, points: P[], triangles: number[]) {
+export function panel(a: ToyPaint, col: number, points: P[], triangles: number[]) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(points.flat(), 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(points.length * 2), 2));
@@ -45,7 +50,7 @@ function panel(a: ToyPaint, col: number, points: P[], triangles: number[]) {
 }
 // Sweep a soft rectangular section instead of extruding a seat or cowling.
 // The same section can crown an upholstered back or tuck under a chassis.
-function cushion(a:ToyPaint,paint:number,centre:P,span:P,tilt=0,waist=0){
+export function cushion(a:ToyPaint,paint:number,centre:P,span:P,tilt=0,waist=0){
   const shape=new T.SphereGeometry(1,32,16),p=shape.getAttribute('position');
   const curve=(f:number)=>Math.sign(f)*Math.abs(f)**.462;
   for(let i=0;i<p.count;i++){
@@ -58,7 +63,7 @@ function cushion(a:ToyPaint,paint:number,centre:P,span:P,tilt=0,waist=0){
 }
 
 // Oval coachwork built from a sequence of outer and inner rings. The cockpit stays hollow.
-function hull(a: ToyPaint, rings: [number, number, number, number][], colors: number[]) {
+export function hull(a: ToyPaint, rings: [number, number, number, number][], colors: number[]) {
   const profile=new T.CatmullRomCurve3(rings.map(([y,x,z])=>new T.Vector3(x,y,z)));
   const sections=profile.getPoints(5*(rings.length-1));
   for(let j=1;j<rings.length;j++){
@@ -90,7 +95,7 @@ function hull(a: ToyPaint, rings: [number, number, number, number][], colors: nu
     panel(a, underside ? colors[0]! : colors[colors.length - 1]!, pts, idx);
   }
 }
-function axle(a: ToyPaint, col: number, p: P, r: number, length: number) {
+export function axle(a: ToyPaint, col: number, p: P, r: number, length: number) {
   a.add(new T.CylinderGeometry(r, r, length, 24), col, p, [1, 1, 1], [0, 0, h]);
 }
 function wheel(radius: number, hub: number, tread: boolean) {
@@ -173,10 +178,23 @@ function makeModel(material: T.Material, deckMaterial: T.Material) {
     },
   };
 }
-type Build = ReturnType<typeof makeModel>;
+export type Build = ReturnType<typeof makeModel>;
+
+/** One wheel, one column. Roman's hands are fitted to the same numbers in `WHEELS`. */
+export function steeringWheel(a: ToyPaint, { at, r, tilt }: { at: readonly [number, number, number]; r: number; tilt: number }, foot: P, rim: number, hub = brass): void {
+  const [x, y, z] = at;
+  a.rod(chrome, foot, [x, y, z], .044);
+  a.ring(rim, [x, y, z], r, r * .16, [tilt, 0, 0]);
+  for (let i = 0; i < 3; i++) {
+    const t = i * tau / 3 + Math.PI, up = Math.cos(t) * r;
+    a.rod(chrome, [x, y, z], [x + Math.sin(t) * r, y + up * Math.cos(tilt), z + up * Math.sin(tilt)], r * .09);
+  }
+  a.ball(hub, [x, y, z], [r * .34, r * .34, r * .34]);
+}
 
 function bathtub(b: Build) {
   const a = b.body;
+  steeringWheel(a,WHEELS.tub,[0,.74,-.82],enamel);
   hull(
     a,
     [
@@ -298,6 +316,8 @@ function bathtub(b: Build) {
 
 function bullfrog(b: Build) {
   const a = b.body;
+  // Leather reins run from the corners of the grin to the rider's hands.
+  for (const s of [-1,1]) line(a,0x774033,[[s*.82,.75,-1.2],[s*.66,1.16,-.8],[s*.4,1.32,-.44],[s*.2,1.4,-.2],[s*.13,1.24,-.06],[s*.05,1.13,.02]],.026);
   a.ball(leaf, [0, 0.55, 0.09], [0.91, 0.36, 1.24]);
   a.ball(0xcddf83, [0, 0.49, -0.66], [0.81, 0.3, 0.71]);
   a.ball(0x90c963, [0, 0.76, -0.9], [0.93, 0.47, 0.72]);
@@ -410,7 +430,8 @@ function pizza(b: Build) {
       a.ball(0xc27438,[s*x,1.02+.218*r,.98-.083*r],[.035,.047,.086],[.71,0,.17*s]);
     }
     a.rod(brass, [s * 0.44, 0.62, 1.04], [s * 0.44, 1.0, 1.0], 0.04);
-    a.rod(chrome, [s * 0.36, 0.62, -0.84], [s * 0.36, 0.92, -0.9], 0.035);
+    a.rod(chrome, [s * 0.34, 0.62, -0.62], [s * 0.34, 1.13, -0.3], 0.035);
+    a.rod(rubber, [s * 0.17, 1.13, -0.3], [s * 0.36, 1.13, -0.3], 0.05);
   }
   for (const s of [-1,1]) {
     line(a,0xffc868,[[0,.566,-1.787],[s*.51,.566,-.433],[s*1.128,.566,1.212]],.03);
@@ -419,7 +440,7 @@ function pizza(b: Build) {
       a.ball(0xf8b14c,[x,.53,z],[.056,.09,.051]);
     }
   }
-  a.rod(chrome, [-0.38, 0.92, -0.9], [0.38, 0.92, -0.9], 0.04);
+  a.rod(chrome, [-0.38, 1.13, -0.3], [0.38, 1.13, -0.3], 0.036);
   for (const x of [-0.8, -0.38, 0.18, 0.65]) a.ball(0xc78342, [x, 0.834, 1.23], [0.1, 0.03, 0.064]);
   for (const [x, z] of [
     [-0.68, 0.72],
@@ -480,13 +501,7 @@ function bandit(b: Build) {
   cushion(a,plum,[0,.68,.7],[1.24,.465,.21],-.21);
   for (const x of [-.4,-.2,0,.2,.4]) a.ball(brass,[x,.739,.609],[.031,.032,.02]);
   a.box(navy, [0, 0.475, 0], [1.4, 0.11, 1.89]);
-  a.rod(chrome,[0,.736,-.955],[0,1.018,-.608],.048);
-  a.ring(rubber,[0,1.018,-.608],.226,.035,[-.645,0,0]);
-  for (let i=0; i<3; i++) {
-    const angle=i*tau/3, y=Math.cos(angle)*.226;
-    a.rod(chrome,[0,1.018,-.608],[.226*Math.sin(angle),1.018-.799*y,-.608+.601*y],.021);
-  }
-  a.ball(brass,[0,1.018,-.608],[.082,.082,.082]);
+  steeringWheel(a,WHEELS.bumper,[0,.736,-.955],rubber);
   a.ball(red, [0, 0.69, -1.06], [0.88, 0.24, 0.55]);
   for (const s of [-1, 1]) a.ball(0xffe29a, [s * 0.58, 0.78, -1.3], [0.17, 0.11, 0.13]);
   line(
@@ -588,6 +603,12 @@ function manta(b: Build) {
 
 function duck(b: Build) {
   const a = b.body;
+  steeringWheel(a,WHEELS.duck,[0,.72,-.62],0x9a5b35);
+  // Captain's spokes poke out past the rim.
+  for (let i=0;i<8;i++) {
+    const t=(i+.5)*tau/8,{at:[x,y,z],r,tilt}=WHEELS.duck,p=(d:number):P=>[x+Math.sin(t)*d,y+Math.cos(t)*d*Math.cos(tilt),z+Math.cos(t)*d*Math.sin(tilt)];
+    a.rod(0x9a5b35,p(r*.9),p(r*1.36),.02);
+  }
   hull(
     a,
     [
@@ -652,6 +673,19 @@ function duck(b: Build) {
 
 function couch(b: Build) {
   const a = b.body;
+  // Nobody has ever driven a couch any other way.
+  const pad = new ToyPaint();
+  pad.box(0x3a2a5c,[0,0,0],[.26,.06,.15]);
+  for (const s of [-1,1]) {
+    pad.ball(0x3a2a5c,[s*.14,-.015,.03],[.08,.05,.12],[.3,0,0]);
+    pad.ball(iron,[s*.06,.045,.035],[.03,.03,.03]);
+  }
+  for (let i=0;i<4;i++) pad.ball([red,leaf,brass,enamel][i]!,[.13+.03*Math.sin(i*h),.036,-.02+.03*Math.cos(i*h)],[.015,.014,.015]);
+  pad.box(ivory,[-.13,.036,-.02],[.07,.014,.022]);pad.box(ivory,[-.13,.036,-.02],[.022,.014,.07]);
+  b.moving(pad,[0,1.5,-.16],(m,_d,_c,t,on)=>{
+    m.position.set(on?0:.42,on?1.5:1.04,on?-.16:-.4);
+    m.rotation.set(on?.5+.02*Math.sin(t*9):0,on?0:.5,0);
+  });
   a.box(iron, [0, 0.46, 0], [1.96, 0.22, 2.22]);
   a.box(0x864e65, [0, 0.72, -0.02], [1.98, 0.41, 2.12]);
   line(a,0xe3ac8a,[[-.98,.734,-.921],[-.929,.734,-1.066],[0,.734,-1.08],[.929,.734,-1.066],[.98,.734,-.921]],.018);
@@ -748,8 +782,10 @@ function roller(b: Build) {
 }
 
 export function midwayModel(id: MidwayId, material: T.Material, deckMaterial: T.Material): RideModel {
+  // Garage cars carry their own paint, glass and moving parts.
+  if (id in CARS) return CARS[id as keyof typeof CARS]();
   const b = makeModel(material, deckMaterial);
-  ({ tub: bathtub, frog: bullfrog, pizza, bumper: bandit, manta, duck, sofa: couch, roller })[id](b);
+  ({ tub: bathtub, frog: bullfrog, pizza, bumper: bandit, manta, duck, sofa: couch, roller })[id as Exclude<MidwayId, keyof typeof CARS>](b);
   const result = b.finish();
   result.rig.name = id;
   return result;

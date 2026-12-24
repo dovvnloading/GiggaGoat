@@ -19,6 +19,8 @@ export default defineConfig({
       {
         test: {
           name: 'unit',
+          // Setting up an island can take over ten seconds on a busy runner.
+          hookTimeout: 60000,
           include: ['src/**/*.test.ts'],
           exclude: chromeTests,
         },

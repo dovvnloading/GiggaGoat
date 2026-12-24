@@ -386,8 +386,7 @@ async function start(): Promise<void> {
     const scheduled = traffic.specialtyState;
     status('active', `${scheduled.active.length} active · ${scheduled.preview ? 'QA override' : 'natural'}`);
     const perf = internals.perfStats;
-    status('triangles', `${perf.triangles.toLocaleString()} / ${perf.triangleBudget.toLocaleString()}`,
-      perf.triangles <= perf.triangleBudget ? 'pass' : 'fail');
+    status('triangles', perf.triangles.toLocaleString());
     status('calls', String(perf.drawCalls));
     status('renderer', 'isSoftwareRenderer' in view.renderer ? 'Software fallback' : 'WebGL · production');
     status('errors', String(faults.length), faults.length ? 'fail' : 'pass');

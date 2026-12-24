@@ -62,6 +62,7 @@ function fixture() {
   } as unknown as Game;
   const audio = {
     audioContext: null,
+    hush: false,
     beginResultAudio: vi.fn<(kind: 'gig' | 'party') => number | null>(() => null),
     endResultAudio: vi.fn(),
     setMenuAudio: vi.fn(),

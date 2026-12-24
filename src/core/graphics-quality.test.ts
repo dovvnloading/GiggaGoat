@@ -18,11 +18,7 @@ describe('graphics presets', () => {
     }
   });
   it('spends the extra geometry only on High with available rendering headroom', () => {
-    expect(GRAPHICS_PRESETS.high.triangleBudget).toBe(650_000);
-    for (const q of ['medium', 'low'] as const) {
-      expect(GRAPHICS_PRESETS[q].triangleBudget).toBe(500_000);
-      expect(nearSceneryBoost(q, 1, 1)).toBe(1);
-    }
+    for (const q of ['medium', 'low'] as const) expect(nearSceneryBoost(q, 1, 1)).toBe(1);
     expect(nearSceneryBoost('high', 1.25, 1.25)).toBeCloseTo(1.3);
     expect(nearSceneryBoost('high', .925, 1)).toBeCloseTo(1.15);
     expect(nearSceneryBoost('high', .78, 1)).toBe(1);

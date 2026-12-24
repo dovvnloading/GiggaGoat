@@ -53,7 +53,8 @@ describe('the port foreman and the Rhino-Burp Foam-zooka', () => {
       game.teleport(site.position, -yaw);
       for (let i = 0; i < 60; i++) game.step({ cameraYaw: yaw });
       // Breakage debris elsewhere on the island comes and goes on its own clock, so it is not counted.
-      const lasting = () => game.bodyCount - game.breakables.debrisCount;
+      // The Rhino Rescue crates share this yard and are packed away when the goat walks off.
+      const lasting = () => game.bodyCount - game.breakables.debrisCount - game.rescue.crates.size;
       const bodies = lasting();
       game.step({ cameraYaw: yaw, cameraPitch: .5, useToy: true });
       for (let i = 0; i < 150; i++) game.step({ cameraYaw: yaw, cameraPitch: .5 });

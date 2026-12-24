@@ -15,6 +15,7 @@ export const DEFAULT_AUDIO_SETTINGS: Readonly<AudioSettings> = Object.freeze({
 });
 export const SOUND_IDS = [
   'toy-gas', 'toy-glob', 'toy-brew', 'toy-sock', 'toy-pogo', 'toy-duck', 'toy-foam',
+  'toy-chicken', 'toy-boombox', 'toy-balloons', 'toy-confetti',
   'roman-whistle', 'roman-hiccup', 'roman-brace', 'roman-leap', 'roman-land', 'roman-tumble',
   'roman-cast', 'roman-reel', 'roman-catch', 'roman-release', 'roman-climb', 'roman-bite', 'footstep-sneaker',
   'graze', 'checkpoint', 'bleat', 'headbutt-charge', 'headbutt-impact',
@@ -32,13 +33,14 @@ export const SOUND_IDS = [
   'ambient-gull', 'ambient-stream', 'ambient-wind', 'ambient-town',
   'ambient-dam',
   'wonder-handbell', 'wonder-sparkle', 'wonder-fanfare', 'wonder-gift', 'wonder-wrong',
+  'crab-rumble', 'crab-rise', 'crab-step', 'crab-snap', 'crab-voice', 'crab-giggle',
   'wonder-giggle', 'wonder-catch', 'wonder-whoosh', 'wonder-sleighbells', 'wonder-poof',
   'wonder-scrape', 'wonder-knock', 'wonder-lantern-flip', 'wonder-ice-turn', 'wonder-snort',
   'wonder-rocket', 'wonder-boom', 'wonder-crackle', 'wonder-cracker', 'wonder-unwrap',
   'wonder-sky-lantern', 'wonder-shooting-star', 'wonder-music-box', 'wonder-oracle',
   'wonder-ice-crack', 'wonder-whistle', 'wonder-crunch',
   'respawn-zip',
-  'rhino-kid', 'rhino-cheer',
+  'rhino-kid', 'rhino-cheer', 'record-scratch', 'crowd-cheer', 'coil-hum', 'chain-clink',
 ] as const;
 export type SoundId = (typeof SOUND_IDS)[number];
 export const SURFACES: readonly Surface[] = ['grass', 'sand', 'wood', 'rock', 'metal', 'water'];
@@ -120,7 +122,8 @@ export function soundPriority(sound: SoundId): number {
   if (sound === 'tide-warning' || sound === 'victory' || sound === 'elimination' ||
       sound === 'gigga-grow' || sound === 'gigga-shrink' || sound === 'winterlight-finale' ||
       sound === 'wonder-fanfare' || sound === 'rhino-cheer') return 100;
-  if (sound === 'wonder-gift' || sound === 'wonder-cracker') return 86;
+  if (sound === 'wonder-gift' || sound === 'wonder-cracker' || sound === 'crab-rise') return 86;
+  if (sound === 'crab-rumble' || sound === 'crab-voice') return 65;
   if (sound === 'wonder-boom' || sound === 'wonder-handbell') return 60;
   if (sound === 'headbutt-impact' || sound === 'gig-success' ||
       sound === 'gig-fail' || sound.startsWith('rating-')) return 86;

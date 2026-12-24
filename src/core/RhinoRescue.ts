@@ -202,16 +202,14 @@ export class RhinoRescue {
     if (this.completedAt !== undefined) {
       if (now - this.completedAt > CHEER_SECONDS) return;
       return { title, task: 'All ' + total + ' little rhinos are free!',
-        detail: 'THE BIG RHINO IS TRUMPETING WITH JOY', source: 'playground' };
+        detail: 'The Big Rhino is trumpeting!', source: 'playground', job: true };
     }
     let target: Vec3 | undefined, nearest = Infinity;
     for (const index of this.standing.values()) {
       const p = this.slots[index]!, d = groundDistance(feet, p);
       if (d < nearest) { nearest = d; target = p; }
     }
-    const left = total - this.freed;
-    return { title,
-      task: this.freed ? this.freed + '/' + total + ' little rhinos freed' : 'Little rhinos are stuck in the crates!',
-      detail: 'HEADBUTT OR CHARGE INTO A CRATE · ' + left + ' TO GO', source: 'playground', target };
+    return { title, task: this.freed ? 'Headbutt the crates to free the little rhinos' : 'Rhinos are stuck in the crates! Headbutt them open',
+      detail: this.freed + ' / ' + total, source: 'playground', job: true, target };
   }
 }

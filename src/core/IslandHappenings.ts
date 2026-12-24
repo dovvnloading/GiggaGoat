@@ -39,10 +39,12 @@ export interface HappeningSite {
   scale: number;
 }
 export interface HappeningMessage {
+  /** Short enough to fill the job card in large print. */
+  job?: boolean;
   title: string;
   task: string;
   detail: string;
-  source?: 'island-post' | 'keepsakes' | 'costume' | 'playground' | 'foreman' | 'town' | 'winterlight' | 'wonder';
+  source?: 'island-post' | 'keepsakes' | 'costume' | 'playground' | 'foreman' | 'town' | 'winterlight' | 'wonder' | 'mission';
   target?: Vec3;
 }
 export const HAPPENING_REACH = 5;

@@ -30,6 +30,7 @@ function cameraFixture(physics: PhysicsWorld) {
     sightLine: { target: new THREE.Vector3(), radius: 0, margin: 0, lens: 0 }, sightActive: false,
     // A flat floor far below: these cases exercise the orbit, not the ground lift.
     cameraFloor: (): number => -100,
+    missionScene: { tremor: 0 },
     game: { physics: Object.assign(Object.create(physics) as PhysicsWorld, {
       getInterpolatedTransform: () => ({ translation: V(0, -CAMERA_TARGET_HEIGHT, 0) }),
     }), rules: { style: { scale: 1 } }, goat: {

@@ -139,7 +139,7 @@ describe('Winterlight in the playable island', () => {
       expect(crown()).toBeCloseTo(snowman.position.y, 1);
       expect(game.atWinterlightStation).toBe(true);
       // Walking past a station must leave the main objective card available.
-      expect(game.happeningMessage).toBeUndefined();
+      expect(game.happeningMessage?.source).toBe('mission');
       // A ready snow-goat sculpture still prompts, unless a route is pinned.
       game.snowGoats.packed = 16;
       expect(game.happeningMessage?.task).toBe('Bleat on open snow to sculpt');

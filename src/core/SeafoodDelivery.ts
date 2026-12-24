@@ -40,7 +40,7 @@ export class SeafoodDelivery {
     physics.registerBody(this.body, { kind: 'prop', owner: 'copper-claw-delivery', data: 'truck' });
   }
 
-  step(dt: number, player: Vec3, goatSize: number, party: boolean) {
+  step(dt: number, player: Vec3, goatSize: number, party: boolean, hailed = false) {
     if (this.body.isEnabled() === party) this.body.setEnabled(!party);
     if (party) return;
     const p = this.run.at(this.time);
@@ -54,7 +54,8 @@ export class SeafoodDelivery {
       ahead > 0 &&
       across < 1.12 * this.scale + 0.47 * goatSize &&
       Math.abs(player.y - p.y - this.scale) < 1.5 * this.scale + goatSize;
-    const target = inLane
+    // He pulls up for anybody who has business with him, so nobody has to chase the van.
+    const target = hailed ? 0 : inLane
       ? Math.min(1, Math.max(0, (ahead - 2.6 * this.scale - 0.6 * goatSize) / (5 * this.scale)))
       : 1;
     this.pace = Math.max(this.pace - 3 * dt, Math.min(this.pace + 0.8 * dt, target));
@@ -66,7 +67,8 @@ export class SeafoodDelivery {
             this.time < this.run.marketArrival + this.run.dropoff.duration
           ? this.run.marketArrival + this.run.dropoff.duration
           : undefined;
-    this.time =
+    // On foot he waits for anybody who wants a word.
+    if (end === undefined || !hailed) this.time =
       end === undefined ? (this.time + dt * this.pace) % this.run.period : Math.min(end, this.time + dt);
     const next = this.run.at(this.time);
     this.body.setNextKinematicTranslation(next);

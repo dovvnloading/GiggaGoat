@@ -7,7 +7,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { KEEPSAKES } from './Keepsakes';
-import { rideIds } from './IslandTravel';
+import { stationIds } from './IslandTravel';
 import { launchChromeDevTools } from '../test-utils/chrome';
 
 const webglError = /GL_INVALID_|CONTEXT_LOST_WEBGL|WebGL.*(?:error|invalid|failed)|WebGLRenderer.*error|using legacy sculpt/i;
@@ -340,7 +340,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       departures.push(...await departureIds());
       await page.click('[data-action="rides-next"]');
       departures.push(...await departureIds());
-      expect(departures.sort()).toEqual([...rideIds].sort());
+      expect(departures.sort()).toEqual([...stationIds].sort());
       await page.click('[data-action="post"]');
       expect(await page.evaluate('document.querySelectorAll("#gg-dispatch option").length')).toBe(8);
       expect(await page.evaluate('document.querySelectorAll(".gg-post-card").length')).toBe(1);
@@ -360,12 +360,13 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       await page.waitFor(`(() => {
         const panel = document.querySelector('.gg-pause-panel');
         const billy = panel?.querySelector('.gg-pause-billy');
-        return billy?.complete && billy.naturalWidth > 0 &&
+        const jobs = panel?.querySelector('[data-action="missions"] img.gg-choice-sticker');
+        return billy?.complete && billy.naturalWidth > 0 && jobs?.complete && jobs.naturalWidth > 0 &&
           getComputedStyle(panel).borderImageSource === 'none' &&
           getComputedStyle(panel).backgroundImage.includes('panel_tall') &&
           getComputedStyle(panel.querySelector('[data-action="resume"]')).backgroundImage.includes('button_yellow') &&
           getComputedStyle(panel.querySelector('[aria-selected="true"]')).backgroundImage.includes('tab_gold') &&
-          getComputedStyle(panel.querySelector('.gg-choice-sticker')).backgroundImage.includes('pause-objects');
+          getComputedStyle(panel.querySelector('i.gg-choice-sticker')).backgroundImage.includes('pause-objects');
       })()`, 'Billy and the painted panel, gold resume, hoof tab and illustrated actions');
       await page.tap('ArrowRight');
       await page.waitFor('document.activeElement?.dataset.tab === "Island"', 'Resume moves right to the section tabs');
@@ -412,7 +413,9 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         'free roam to start');
       await page.waitFor('!document.querySelector("[data-gig-card]")?.hasAttribute("data-guide-face")',
         'contract HUD to return after clearing the waypoint');
-      await page.waitFor('document.querySelector("[data-gig-card]")?.hidden === true', 'idle HUD clears the objective card');
+      // The goat starts beside a gig board, which must not cover the first islander with a job.
+      await page.waitFor('document.querySelector("[data-gig-card]")?.hidden === false && ' +
+        'document.querySelector("[data-gig-task]")?.textContent === "Has a job for you"', 'a new player is pointed at Marnie');
       await page.tap('F3');
       await page.waitFor('document.querySelector("[data-debug]")?.textContent.includes("goat_hero.glb")', 'animated player rig');
       await page.tap('F3');
@@ -691,7 +694,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
             panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
         };
       };
-      const pauseActions = ['resume', 'Island', 'Gear', 'Modes', 'guide', 'abandon-gig', 'settings', 'title'];
+      const pauseActions = ['resume', 'Island', 'Gear', 'Modes', 'missions', 'guide', 'abandon-gig', 'settings', 'title'];
       try {
         for (const [width, height] of desktopViewports) {
           await page.send('Emulation.setDeviceMetricsOverride',
@@ -700,7 +703,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           expect(await page.evaluate('(' + pauseGeometry.toString() + ')()'), `${width}×${height} pause`).toEqual({
             actions: pauseActions, labelsAndTargetsFit: true, panelFits: true,
           });
-          for (const action of ['Island', 'guide', 'abandon-gig', 'settings', 'title', 'resume']) {
+          for (const action of ['Island', 'missions', 'guide', 'abandon-gig', 'settings', 'title', 'resume']) {
             await page.tap('Tab');
             await page.waitFor(`(document.activeElement?.dataset.action ?? document.activeElement?.dataset.tab) === '${action}'`, `focus on ${action}`);
           }

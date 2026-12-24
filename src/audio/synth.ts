@@ -354,6 +354,17 @@ export class ProceduralSynth {
         t(0,92,.3,.24,'sawtooth',215); n(.04,.5,.15,3600,'highpass');
         for (let i=0;i<3;i++) t(.2+i*.09,300+i*95,.08,.13,'sine',620+i*110);
         break;
+      case 'toy-chicken':
+        // A rubber squawk: two pinched honks and a wheeze on the way out.
+        t(0,520,.12,.2,'sawtooth',980); t(.12,1040,.2,.18,'sawtooth',430); n(.1,.22,.05,2600,'bandpass',3); break;
+      case 'toy-boombox':
+        t(0,150,.24,.34,'sine',46); n(0,.05,.12,2400,'lowpass'); t(.24,98,.2,.16,'square',98); n(.24,.06,.1,6200,'highpass'); break;
+      case 'toy-balloons':
+        for (let i=0;i<3;i++) t(i*.07,360+i*120,.1,.12,'sine',620+i*150);
+        n(.05,.3,.05,3200,'bandpass',5); break;
+      case 'toy-confetti':
+        t(0,170,.18,.32,'triangle',52); n(0,.16,.24,1500,'lowpass'); n(.07,.5,.09,6400,'highpass');
+        arpeggio([0,4,7,12],620,.05,'sine',.09); break;
       case 'rhino-kid':
         // A squeaky two-note toot from a very small rhino.
         t(0,520,.09,.2,'square',760); t(.1,690,.15,.18,'triangle',930); break;
@@ -520,6 +531,24 @@ export class ProceduralSynth {
         length = 2.9;
         break;
       }
+      case 'crab-rumble':
+        // Something enormous turns over on the sea bed, and the bubbles come up a moment later.
+        t(0, 46, 1.5, .3, 'sine', 31); n(0, 1.5, .16, 130, 'lowpass');
+        for (let i = 0; i < 9; i++) t(.25 + i * .13, 190 + (i * 97) % 240, .09, .05, 'sine', 420 + (i * 131) % 330);
+        length = 1.8; break;
+      case 'crab-rise':
+        n(0, .5, .3, 900, 'lowpass'); n(.05, 1.6, .15, 2600, 'bandpass', .6); n(.5, 1.7, .06, 6400, 'highpass'); t(0, 70, .7, .34, 'sine', 34);
+        length = 2.4; break;
+      case 'crab-step':
+        t(0, 92, .16, .26, 'sine', 41); n(0, .07, .1, 420, 'lowpass'); n(.02, .12, .035, 3200, 'bandpass', 1.4); break;
+      case 'crab-snap':
+        n(0, .025, .22, 3400, 'bandpass', 3); t(0, 1250, .035, .13, 'square', 420); n(.05, .03, .1, 2100, 'bandpass', 4); break;
+      case 'crab-voice':
+        // Gravel and a barrel: a few slow syllables from very far down.
+        for (let i = 0; i < 5; i++) { const f = 74 + (i * 37) % 31; t(i * .15, f * 1.25, .13, .15, 'sawtooth', f, .012); t(i * .15, f * 2.5, .1, .05, 'square', f * 2); n(i * .15, .08, .05, 620 + i * 90, 'bandpass', 5); }
+        break;
+      case 'crab-giggle':
+        for (let i = 0; i < 6; i++) t(i * .07, 880 + (i % 3) * 210, .055, .07, 'sine', 1320 + (i % 2) * 260); break;
       case 'wonder-gift': {
         // A ribbon pulled loose, paper folding open, and something lovely inside.
         for (let i = 0; i < 6; i++) n(i * .032, .06, .045, 900 + i * 650, 'bandpass', 2.2);
@@ -592,6 +621,31 @@ export class ProceduralSynth {
         t(.25, 96, .16, .12, 'sine', 68);
         n(.25, .05, .05, 700, 'lowpass');
         length = .45;
+        break;
+      case 'chain-clink':
+        // Three gold links meeting, each a pair of tones that do not quite agree.
+        [[.07, 2380], [.115, 3010], [.19, 2640]].forEach(([at, hz], i) => { t(at!, hz!, .16, .07 / (i + 1), 'sine'); t(at!, hz! * 1.51, .09, .04 / (i + 1), 'triangle'); });
+        length = .36;
+        break;
+      case 'coil-hum':
+        // Mains hum from a home-made coil, with a loose wire fizzing on top.
+        t(0, 100, 1.9, .07, 'sawtooth'); t(0, 200.7, 1.9, .05, 'triangle'); t(.02, 301, 1.8, .025, 'sine');
+        for (const at of [.3, .52, 1.1, 1.46]) n(at, .05, .035, 4200, 'highpass');
+        length = 2;
+        break;
+      case 'record-scratch':
+        // The needle dragged back and forth under a thumb: three quick rips, up, down and up.
+        for (const [at, long, low, high] of [[0, .09, 700, 2300], [.1, .11, 2600, 800], [.23, .07, 900, 3000]] as const) {
+          n(at, long, .2, (low + high) / 2, 'bandpass', 3.2); t(at, low * .5, long, .12, 'sawtooth', high * .5);
+        }
+        length = .4;
+        break;
+      case 'crowd-cheer':
+        // Many small voices starting at different moments, over a wash of clapping.
+        n(0, .95, .1, 1500, 'bandpass', .8); n(.06, .8, .06, 3200, 'bandpass', 1.1);
+        for (let i = 0; i < 9; i++) { const low = 290 + (i * 97) % 240, at = (i * 37 % 23) / 100; t(at, low, .5, .035, i % 2 ? 'triangle' : 'sawtooth', low * 1.45); }
+        for (let i = 0; i < 14; i++) n(.05 + i * .06 + (i * 7 % 5) * .006, .022, .07, 1900 + (i * 311) % 900, 'bandpass', 1.6);
+        length = 1.1;
         break;
       case 'wonder-knock':
         t(0, 190, .14, .15, 'triangle', 118);

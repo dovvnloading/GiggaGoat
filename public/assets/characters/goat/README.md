@@ -1,4 +1,4 @@
-# Gigga-Goat rigged goats (Meshy + Blender)
+# Gigga-Goat rigged goats
 
 Three rigged, animated goat variants that replace the procedural legacy goat. Each one is a single GLB with its texture embedded:
 
@@ -8,7 +8,7 @@ Three rigged, animated goat variants that replace the procedural legacy goat. Ea
 | `goat_alt_bandana.glb` | Brown-and-white patchy goat with short dark horns and a blue bandana | ~1.4 MB |
 | `goat_alt_bell.glb` | Charcoal goat with silver curled horns and a green knitted collar with a brass bell | ~1.3 MB |
 
-Preview: `_preview.jpg`. The hero mesh came from Meshy multi-view image-to-3D using the model sheet's front, side and back views. The alternates came from GPT-image turnarounds of that hero. All three were remeshed to about 10K quads, auto-rigged as quadrupeds in Meshy, and animated in Blender.
+Preview: `_preview.jpg`.
 
 ## Conventions (identical for all three)
 
