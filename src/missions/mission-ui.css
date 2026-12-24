@@ -137,15 +137,16 @@
 .ms-move i { position:absolute; left:20px; right:20px; bottom:7px; height:8px; border-radius:4px; background:linear-gradient(90deg,#ffd34d calc(var(--left,1)*100%),#1d1040 0) }
 .ms-move[data-flash=beat] { border-color:#8ff0c0; background:linear-gradient(#3f9c78f2,#1e5c50f2) }
 .ms-move[data-flash=miss] { border-color:#ff8a7a; background:linear-gradient(#a3476bf2,#5c1f48f2) }
-.ms-clock { position:absolute; right:clamp(20px,3.4vw,66px); top:calc(clamp(190px,17vw,290px)*1.09 + 20px); width:clamp(104px,8.4vw,146px); aspect-ratio:1; display:grid; place-items:center; filter:drop-shadow(0 5px 3px #281b4890) }
+/* Just left of the objective card, so neither covers the other. */
+.ms-clock { position:absolute; right:calc(clamp(10px,1.2vw,23px) + clamp(280px,23.5vw,390px) + 14px); top:clamp(234px,19vw,316px); width:clamp(104px,8.4vw,146px); aspect-ratio:1; display:grid; place-items:center; filter:drop-shadow(0 5px 3px #281b4890) }
 .ms-clock svg { position:absolute; inset:0; transform:rotate(-90deg) }
 .ms-clock circle { fill:#38206d; stroke:#1d1040; stroke-width:9 }
 .ms-clock .ms-left { fill:none; stroke:#ffd34d; stroke-linecap:round }
 .ms-clock b { position:relative; font:800 clamp(27px,2.3vw,40px)/1 "Trebuchet MS",sans-serif; font-variant-numeric:tabular-nums; color:#fff8df; text-shadow:0 2px #1b1539 }
 .ms-clock[data-hurry=true] circle { fill:#7c1f43 } .ms-clock[data-hurry=true] .ms-left { fill:none; stroke:#ff7a66 }
-.ms-split { position:absolute; right:calc(clamp(20px,3.4vw,66px) + clamp(104px,8.4vw,146px) + 14px); top:calc(clamp(190px,17vw,290px)*1.09 + 20px + clamp(26px,2.2vw,40px)); padding:7px 18px 10px; border-radius:16px; font:800 clamp(28px,2.4vw,42px)/1 "Trebuchet MS",sans-serif; font-variant-numeric:tabular-nums; color:#fff; border:3px solid #fff3c4; box-shadow:0 5px 0 #1d1040 }
+.ms-split { position:absolute; right:calc(clamp(10px,1.2vw,23px) + clamp(280px,23.5vw,390px) + clamp(104px,8.4vw,146px) + 24px); top:calc(clamp(234px,19vw,316px) + clamp(26px,2.2vw,40px)); padding:7px 18px 10px; border-radius:16px; font:800 clamp(28px,2.4vw,42px)/1 "Trebuchet MS",sans-serif; font-variant-numeric:tabular-nums; color:#fff; border:3px solid #fff3c4; box-shadow:0 5px 0 #1d1040 }
 .ms-split[data-pace=ahead] { background:#25865f } .ms-split[data-pace=behind] { background:#b03a4e }
-.ms-pop { position:absolute; left:clamp(18px,2vw,40px); top:34%; width:clamp(300px,25vw,430px); padding:18px 22px; color:#432442; border-radius:6px 20px 20px 6px; background:radial-gradient(ellipse at top,#fffcf0,#f8e9c9 85%,#e7bd83); border:3px solid #e9b674; box-shadow:0 7px 0 #8c4c5c,0 14px 24px #140b2c77; transform:rotate(-1.6deg) }
+.ms-pop { position:absolute; left:clamp(18px,2vw,40px); top:45%; width:clamp(300px,25vw,430px); padding:18px 22px; color:#432442; border-radius:6px 20px 20px 6px; background:radial-gradient(ellipse at top,#fffcf0,#f8e9c9 85%,#e7bd83); border:3px solid #e9b674; box-shadow:0 7px 0 #8c4c5c,0 14px 24px #140b2c77; transform:rotate(-1.6deg) }
 .ms-pop p { margin:0; font-size:19px; line-height:1.35 } .ms-pop strong { display:block; font:700 17px Georgia,serif; color:#883752; margin-bottom:5px }
 .ms-pop[data-kind=poem] p { font:italic 400 21px/1.4 Georgia,serif }
 .ms-pop[data-kind=trick] strong { font-size:32px; line-height:1.05 }

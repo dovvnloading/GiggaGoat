@@ -694,7 +694,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
             panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
         };
       };
-      const pauseActions = ['resume', 'Island', 'Gear', 'Modes', 'guide', 'abandon-gig', 'settings', 'title'];
+      const pauseActions = ['resume', 'Island', 'Gear', 'Modes', 'missions', 'guide', 'abandon-gig', 'settings', 'title'];
       try {
         for (const [width, height] of desktopViewports) {
           await page.send('Emulation.setDeviceMetricsOverride',
@@ -703,7 +703,7 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
           expect(await page.evaluate('(' + pauseGeometry.toString() + ')()'), `${width}×${height} pause`).toEqual({
             actions: pauseActions, labelsAndTargetsFit: true, panelFits: true,
           });
-          for (const action of ['Island', 'guide', 'abandon-gig', 'settings', 'title', 'resume']) {
+          for (const action of ['Island', 'missions', 'guide', 'abandon-gig', 'settings', 'title', 'resume']) {
             await page.tap('Tab');
             await page.waitFor(`(document.activeElement?.dataset.action ?? document.activeElement?.dataset.tab) === '${action}'`, `focus on ${action}`);
           }
