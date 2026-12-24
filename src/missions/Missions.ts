@@ -117,6 +117,8 @@ export class Missions {
   ready = false;
   /** The islander the job book is pointing at while no job is running. */
   tracked?: GiverId;
+  /** Nobody picked `tracked`: it is only the game's suggestion of who to meet first. */
+  suggested = false;
   /** The baby crab, while he is out and about. */
   pet?: PetCrab;
   petHome = false;
@@ -770,14 +772,17 @@ export class Missions {
     }
     return parts.join(' · ');
   }
+  /** Points at somebody with a job on offer. */
+  invitation(): HappeningMessage | undefined {
+    if (this.active) return;
+    const mission = this.tracked === FOREMAN_JOB.giver ? FOREMAN_JOB : this.tracked && missionFor(this.tracked);
+    if (!mission || !this.where(this.tracked!)) return;
+    const asleep = this.tracked === 'king-clawd' && !this.game.cove?.up;
+    return { source: 'mission', title: mission.name, task: asleep ? 'Headbutt the coconut tree to wake him' : 'Has a job for you', detail: mission.where, target: this.where(this.tracked!) };
+  }
   message(feet: Vec3): HappeningMessage | undefined {
     const job = this.active;
-    if (!job) {
-      const mission = this.tracked === FOREMAN_JOB.giver ? FOREMAN_JOB : this.tracked && missionFor(this.tracked);
-      if (!mission || !this.where(this.tracked!)) return;
-      const asleep = this.tracked === 'king-clawd' && !this.game.cove?.up;
-      return { source: 'mission', title: mission.name, task: asleep ? 'Headbutt the coconut tree to wake him' : 'Has a job for you', detail: mission.where, target: this.where(this.tracked!) };
-    }
+    if (!job) return this.suggested ? undefined : this.invitation();
     const target = this.target(feet);
     if (this.ready) return { source: 'mission', title: job.title, task: 'Go back to ' + job.name + ' for your prize', detail: 'JOB DONE', target };
     const state = this.step;

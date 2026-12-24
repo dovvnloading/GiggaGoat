@@ -2335,9 +2335,10 @@ export class Game {
     // A job the goat has taken on keeps the card, except in the middle of another activity's round.
     const elsewhere = this.playgrounds?.activeId || this.foreman?.speaking ||
       (this.winterlightAvailable && (this.wonders.engaged(time) || this.jamboree?.engaged(time)));
-    const mission = !elsewhere && this.missions?.message(feet);
-    if (mission) return mission;
     const tracked = this.keepsakes.tracked;
+    // Following a prize or a clue replaces following somebody with a job, whichever was picked last.
+    const mission = !elsewhere && (this.missions?.active || !tracked) && this.missions?.message(feet);
+    if (mission) return mission;
     if (this.ambientLifeEnabled && !this.cart.ridden && isCostume(tracked)) {
       const target = tracked === 'land-shark' ? this.landShark.station : this.prizes.sites.find(s=>s.id===tracked)?.at;
       const ready = tracked === 'land-shark' ? this.atSharkStand : this.prizes.booth?.id===tracked;
@@ -2372,7 +2373,9 @@ export class Game {
     return this.foreman?.message(feet) ?? this.rescue?.message(feet) ?? this.playgrounds?.message(feet) ?? post ?? (this.ambientLifeEnabled && !this.cart.ridden ? this.town.message : undefined) ?? this.happenings.message(feet, time) ?? (prize || undefined) ??
       (this.ambientLifeEnabled ? this.roadsideBreaks.message(feet, time) : undefined) ??
       (this.season === 'winter' && this.ambientLifeEnabled && !this.exploration.destination
-        ? this.snowGoats.message(time, !this.winterlight.active, this.form==='roman') : undefined) ?? this.keepsakes.direction(feet);
+        ? this.snowGoats.message(time, !this.winterlight.active, this.form==='roman') : undefined) ?? this.keepsakes.direction(feet) ??
+      // With nothing else going on, point at somebody who has a job.
+      (this.exploration.destination ? undefined : this.missions?.invitation());
   }
 
   exportProgress(): GameProgress {

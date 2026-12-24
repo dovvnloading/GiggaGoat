@@ -150,7 +150,7 @@ export class MissionUI {
       missions.accept(job);
     } else if (action === 'giveup') { missions.abandon(); this.callbacks.onCue('back'); if (this.view?.mode === 'book') this.render(); else this.close(); }
     else if (action === 'post') { this.close(); this.callbacks.onPost(); }
-    else if (action === 'track') { const who = this.panel.querySelector<HTMLElement>('.ms-tile[aria-pressed=true]')?.dataset.msOpen as GiverId | undefined; missions.tracked = missions.tracked === who ? undefined : who; this.callbacks.onCue('confirm'); if (missions.tracked && !missions.active) this.close(); else this.render(); }
+    else if (action === 'track') { const who = this.panel.querySelector<HTMLElement>('.ms-tile[aria-pressed=true]')?.dataset.msOpen as GiverId | undefined; missions.tracked = missions.tracked === who ? undefined : who; missions.suggested = false; if (missions.tracked) { this.game.keepsakes.tracked = undefined; this.game.keepsakes.revision++; } this.callbacks.onCue('confirm'); if (missions.tracked && !missions.active) this.close(); else this.render(); }
     else if (action?.startsWith('page-')) { this.page = action.slice(5) as BookPage; this.callbacks.onCue('click'); this.render(); return; }
     else if (action?.startsWith('buy-')) { const got = missions.buyYard(action.slice(4) as YardId); this.callbacks.onCue(got ? 'confirm' : 'back'); this.render(); }
     else if (action === 'pet-out' || action === 'pet-home') { missions.bringPet(action === 'pet-out'); this.callbacks.onCue('click'); this.render(); }

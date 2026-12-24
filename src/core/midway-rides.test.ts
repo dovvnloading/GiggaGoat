@@ -10,6 +10,10 @@ describe('Free Roam midway rides', () => {
   let game: Game;
   beforeAll(async () => {
     game = await Game.create();
+    // The garage cars are prizes. Nobody can use one before winning it.
+    game.teleport(game.travel.craft.hotrod.stop);
+    expect(game.travel.station(game.goat.torso.translation())).not.toBe('hotrod');
+    game.travel.locked.clear();
   });
   afterAll(() => game.dispose());
   it.each(midwayIds)('boards %s on foot, drives away, parks and reboards at its parked position', (id) => {
@@ -37,6 +41,7 @@ describe('Free Roam midway rides', () => {
     const grown = await Game.create({ progress });
     try {
       expect(grown.goat.size).toBe(3);
+      grown.travel.locked.clear();
       for (const id of midwayIds) {
         const c = grown.travel.craft[id];
         grown.teleport(c.stop);

@@ -115,6 +115,6 @@ export class Directions {
     if (this.line && this.game.physics.time > this.line.until) this.line = undefined;
     if (m.step !== this.stepSeen) { this.stepSeen = m.step; this.helping = false; }
     // A new player is pointed at the first job, once.
-    if (!this.started) { this.started = true; if (!m.active && !m.touched) m.tracked ??= 'marnie'; }
+    if (!this.started) { this.started = true; if (!m.active && !m.touched && !m.tracked) { m.tracked = 'marnie'; m.suggested = true; } }
   }
 }

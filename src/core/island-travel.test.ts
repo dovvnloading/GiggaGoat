@@ -8,6 +8,8 @@ describe('Billy Isle passenger travel', () => {
   let game: Game;
   beforeAll(async () => {
     game = await Game.create();
+    // The garage cars are prizes. Win them all so every ride can be boarded.
+    game.travel.locked.clear();
   });
   afterEach(() => {
     if (game.travel.active) game.leaveRide(true);

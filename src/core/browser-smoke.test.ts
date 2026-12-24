@@ -360,12 +360,13 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
       await page.waitFor(`(() => {
         const panel = document.querySelector('.gg-pause-panel');
         const billy = panel?.querySelector('.gg-pause-billy');
-        return billy?.complete && billy.naturalWidth > 0 &&
+        const jobs = panel?.querySelector('[data-action="missions"] img.gg-choice-sticker');
+        return billy?.complete && billy.naturalWidth > 0 && jobs?.complete && jobs.naturalWidth > 0 &&
           getComputedStyle(panel).borderImageSource === 'none' &&
           getComputedStyle(panel).backgroundImage.includes('panel_tall') &&
           getComputedStyle(panel.querySelector('[data-action="resume"]')).backgroundImage.includes('button_yellow') &&
           getComputedStyle(panel.querySelector('[aria-selected="true"]')).backgroundImage.includes('tab_gold') &&
-          getComputedStyle(panel.querySelector('.gg-choice-sticker')).backgroundImage.includes('pause-objects');
+          getComputedStyle(panel.querySelector('i.gg-choice-sticker')).backgroundImage.includes('pause-objects');
       })()`, 'Billy and the painted panel, gold resume, hoof tab and illustrated actions');
       await page.tap('ArrowRight');
       await page.waitFor('document.activeElement?.dataset.tab === "Island"', 'Resume moves right to the section tabs');

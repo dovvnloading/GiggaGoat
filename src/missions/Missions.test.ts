@@ -102,6 +102,20 @@ describe('doing a job', () => {
     expect(missions.helpWanted.some(p => p.resident === missions.active!.resident)).toBe(true);
     missions.abandon();
   });
+  it('only suggests the first job when nothing else is going on, and follows whoever was picked last', () => {
+    const { missions, keepsakes } = game;
+    missions.abandon();
+    keepsakes.tracked = undefined;
+    missions.tracked = 'marnie'; missions.suggested = true;
+    expect(missions.message(game.goat.torso.translation())).toBeUndefined();
+    expect(missions.invitation()?.title).toBe(missionFor('marnie')!.name);
+    keepsakes.trackCostume('land-shark');
+    expect(game.happeningMessage?.source).toBe('costume');
+    keepsakes.tracked = undefined;
+    missions.suggested = false;
+    expect(game.happeningMessage?.title).toBe(missionFor('marnie')!.name);
+    missions.tracked = undefined;
+  });
   it('keeps finished jobs, cars and the house through a save', () => {
     const done = MISSIONS.slice(0, 14).map(m => m.giver), first = new Missions(game, { done });
     const again = new Missions(game, structuredClone(first.snapshot()));
