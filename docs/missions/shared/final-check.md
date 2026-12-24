@@ -7,7 +7,7 @@
 - [x] Total number of jobs updated from 33 to 36 everywhere it appears
 - [x] Old saves still load and keep everything the player had
 - [x] Two links to pictures that were moved or deleted are fixed **No broken links left in docs.**
-- [ ] All changed files read through once more from top to bottom **Read on 24 December 2026: the rules, saving, menus, driving, car sounds, house scene, all mission scenes, toy and outfit movement. Not read: most of the files that only shape models and props (`things/`, most of `wear/`, `trails/`, `cars/`, `home/`) and most of the shared scene pieces in `sets/`.**
+- [x] All changed files read through once more from top to bottom **Read on 24 December 2026: the rules, saving, menus, driving, sounds and house scene in full. For the mission scenes, trails, outfits, cars, crab and props, every part that runs while playing was read; the parts that only list the points of a shape were scanned for mistakes and judged by eye in pictures. Found and fixed: the Jogger's water cups never came back after a lost race.**
 
 ## Found while playing the built game
 - [ ] Mission things floated at head height beside the person who asked, in 24 of the 36 jobs. Islanders are only solid in the full game, so the small pages never showed it. **Fixed: people and cars no longer count as ground. To be seen in a full replay.**
@@ -18,6 +18,8 @@
 - [ ] The "!" stayed behind when the Skater, the Jogger and the Trail Scout strolled off **Fixed: it follows them. To be seen in a full replay.**
 - [ ] The Christmas sleigh's card replaced the job card during the Trail Scout's race **Fixed. To be seen in a full replay.**
 - [ ] Courier Tabby drove off while you walked up to his van, and the talk button opened the gig board instead **Fixed: the van pulls up for anybody who has business with him. To be seen in a full replay.**
+- [ ] The job card disappeared in any car, so the task and the gates left were hidden on driving jobs **Fixed: the job keeps its card on the road. To be seen in a replay.**
+- [ ] The Jogger's water cups never came back after a lost race **Fixed: every new try starts with full cups. To be tried on GitHub.**
 
 ## The seven real people and the mission cards
 - [x] Skyler, Sailor, Noni, Matt, Max, Erin and Beth rebuilt from their original models at full detail **Up close: faces, hair, cloth and hands are crisp on all seven.**

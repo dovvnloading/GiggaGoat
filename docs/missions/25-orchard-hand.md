@@ -43,7 +43,7 @@
 - [x] No errors, and the frame time written down here **Small page: 0.2 ms of work per frame (1.2 at worst), 4.6 ms to draw, 37 draw calls, 72k triangles, no errors.**
 
 ## Add it to the game
-- [ ] Files put into the game and read through for mistakes
+- [x] Files put into the game and read through for mistakes
 - [x] Prize picture made from the finished model
 - [x] Map mark and helper hints right at every step
 - [x] Tests that mention it updated

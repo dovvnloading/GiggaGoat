@@ -46,7 +46,7 @@
 - [x] Finished with plain jumps and flips only, no jetpack **Plain jumps last 1.0 s, so the striped awning throws the player higher on each bounce: finished on it alone in 11 s, as the goat and as Roman.**
 
 ## Add it to the game
-- [ ] Files put into the game and read through for mistakes
+- [x] Files put into the game and read through for mistakes
 - [x] Prize picture made from the finished model
 - [x] Map mark and helper hints right at every step
 - [x] Tests that mention it updated

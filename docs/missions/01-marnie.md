@@ -50,7 +50,7 @@
 - [x] The car is parked in its own bay afterwards, and still there after saving and loading
 
 ## Add it to the game
-- [ ] Files put into the game and read through for mistakes
+- [x] Files put into the game and read through for mistakes
 - [x] Prize picture made from the finished model
 - [x] Map mark and helper hints right at every step
 - [x] Tests that mention it updated

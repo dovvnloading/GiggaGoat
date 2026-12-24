@@ -36,7 +36,9 @@ const before = () => {
 /** Runs once the game is up. */
 const after = () => {
   const { game, view, audio } = window.__gg, { QA } = window, { missions } = game, R = view.renderer, paint = R.render;
-  R.render = function (scene, camera) { if (QA.draw) return paint.call(R, scene, camera); scene.updateMatrixWorld(); camera.updateMatrixWorld(); };
+  R.render = function (scene, camera) {
+    if (QA.draw && QA.look && camera.isPerspectiveCamera) { const { eye, at, fov } = QA.look, was = [camera.position.clone(), camera.quaternion.clone(), camera.fov]; camera.position.set(eye.x, eye.y, eye.z); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(at.x, at.y, at.z); camera.updateMatrixWorld(); try { return paint.call(R, scene, camera); } finally { camera.position.copy(was[0]); camera.quaternion.copy(was[1]); camera.fov = was[2]; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); } }
+    if (QA.draw) return paint.call(R, scene, camera); scene.updateMatrixWorld(); camera.updateMatrixWorld(); };
   const play = audio.play; audio.play = function (sound, ...rest) { if (typeof sound === 'string') QA.sounds.add(sound); return play.call(audio, sound, ...rest); };
   const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), xyz = p => p && { x: p.x, y: p.y, z: p.z };
   QA.state = () => {
@@ -167,7 +169,7 @@ async function playJob(giver, name, label) {
       note.retries = Math.max(note.retries, s.misses ?? 0);
       if (s.ready) { if (asked++ > 3) throw new Error('the prize could not be collected'); if (s.riding) { await page.hold('ShiftLeft'); await page.pump(60); await page.hold(); await page.tap('KeyE'); await page.pump(30); } const was = await talkTo(giver, name); if (was.ui !== 'reward') { await page.tap('Escape'); await page.pump(6); } continue; }
       if (s.step !== step) { step = s.step; half = false; note.steps.push(s.task); await page.hold(); const floating = await page.run('QA.floating()'); if (floating) throw new Error(`${floating} things floating at the start of "${s.task}"`); await page.tick(24, s.target ? angle(s.feet, s.target) : undefined); await picture('2-step' + (step + 1)); continue; }
-      if (!half && s.goal > 1 && s.done >= s.goal / 2) { half = true; await picture('2-step' + (step + 1) + '-halfway'); }
+      if (!half && s.goal > 1 && s.done >= s.goal / 2) { half = true; await picture('2-step' + (step + 1) + '-halfway'); if (s.kind === 'drive' && s.riding && await page.run("getComputedStyle(document.querySelector('.gg-gig-card')).display==='none'")) throw new Error('the job card is hidden while driving'); }
       if (s.down) { await page.hold(); await page.pump(12); continue; }
       const { target } = s, ready = s.t - acted > .75;
       switch (s.kind) {
@@ -270,6 +272,23 @@ async function playExtras(label) {
   });
 }
 
+/** The seven real people from the front, the side and the face, while they talk, in the real game's light. */
+async function playPeople() {
+  for (const id of ['skyler', 'sailor', 'noni', 'matt', 'max', 'erin', 'beth']) {
+    const note = { giver: 'people', name: id + ' up close', form, ok: false, steps: [], retries: 0, hops: 0 }, wrongBefore = await page.run('QA.errors.length'); results.push(note);
+    try {
+      await page.run('__gg.game.missions.abandon()'); const s = await talkTo(id, id), p = await page.run(`QA.where(${JSON.stringify(id)})`), k = s.k, to = angle(p, s.feet), hide = on => page.run(`document.querySelectorAll('.gg-shell,.ms-backdrop').forEach(e=>e.style.opacity=${on ? "'0'" : "''"});document.querySelectorAll('.gg-ui').forEach(e=>e.style.opacity=${on ? "'0'" : "''"})`); await hide(true); note.found = {};
+      for (const [view, round, away, high, look, fov, wait] of [['front', .35, 2.9, 1.15, .92, 42, 30], ['side', 1.57, 2.9, 1.1, .92, 42, 50], ['other-side', -1.3, 2.9, 1.1, .92, 42, 50], ['face', .3, 1.05, 1.62, 1.56, 32, 40]]) {
+        await page.pump(wait); const a = to + round, eye = { x: p.x + Math.sin(a) * away * k, y: p.y + high * k, z: p.z - Math.cos(a) * away * k };
+        await page.run(`QA.look=${JSON.stringify({ eye, at: { x: p.x, y: p.y + look * k, z: p.z }, fov })}`); note.found[view] = await page.shot('people-' + id + '-' + view); await page.run('QA.look=undefined');
+      }
+      await hide(false); for (let i = 0; i < 6 && (await page.tick(6)).ui; i++) await page.tap('Escape'); note.ok = true;
+    } catch (error) { note.why = String(error.message ?? error); await page.run('QA.look=undefined').catch(() => {}); await page.shot('people-' + id + '-failed').catch(() => {}); }
+    const wrong = await page.run(`QA.errors.slice(${wrongBefore})`); if (wrong.length) { note.ok = false; note.errors = wrong; }
+    console.log((note.ok ? 'DONE   ' : 'FAILED ') + form + ' · ' + note.name + ' · ' + (note.why ?? JSON.stringify(note.found)) + (note.errors ? '\n   ' + note.errors.join('\n   ') : ''));
+  }
+}
+
 let broken, ids = [];
 try {
   const target = await (async () => { for (let i = 0; i < 80; i++) { try { const t = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')?.webSocketDebuggerUrl; if (t) return t; } catch { /* Chrome is still starting. */ } await sleep(200); } throw new Error('no Chrome page'); })();
@@ -280,10 +299,10 @@ try {
   await enter();
   await page.shot('00-start-' + part);
   const jobs = await page.run('(()=>{const {missions}=__gg.game,seen=[];const names={};for(const id of ' + JSON.stringify((await readFile(resolve('src/missions/catalogue.ts'), 'utf8')).match(/\{ giver: '([a-z-]+)', name: ("[^"]+"|'[^']+')/g).map(m => m.match(/'([a-z-]+)', name: ['"](.+)['"]/).slice(1, 3))) + ')seen.push({giver:id[0],name:id[1]});return seen})()');
-  ids = jobs.map(j => j.giver).filter(id => id !== 'port-foreman'); jobs.push({ giver: 'extras', name: 'Everything else' });
+  ids = jobs.map(j => j.giver).filter(id => id !== 'port-foreman'); jobs.push({ giver: 'extras', name: 'Everything else' }, { giver: 'people', name: 'The real people up close' });
   const mine = jobs.map((job, i) => ({ ...job, label: String(i + 1).padStart(2, '0') + '-' + job.giver })).filter(job => !only || only.split(',').includes(job.giver)).filter((job, i) => i % parts === part - 1);
   console.log(`${mine.length} of ${jobs.length} jobs to play as ${form}`);
-  for (const job of mine) await (job.giver === 'extras' ? playExtras(job.label) : job.giver === 'port-foreman' ? playRescue(job.name, job.label) : playJob(job.giver, job.name, job.label));
+  for (const job of mine) await (job.giver === 'extras' ? playExtras(job.label) : job.giver === 'people' ? playPeople() : job.giver === 'port-foreman' ? playRescue(job.name, job.label) : playJob(job.giver, job.name, job.label));
 } catch (error) { broken = error; console.error(error); try { await page?.shot('broken-' + part); } catch { /* Chrome is gone. */ } }
 finally { browser.kill(); server.close(); await sleep(500); rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 

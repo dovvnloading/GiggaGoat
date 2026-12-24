@@ -41,7 +41,7 @@ export class WaterTable {
     }
   }
   /** Everything back in its place for another go. */
-  reset(): void { this.knocked = 0; this.push.set(0, 0, 0); this.spin = 0; for (const c of this.cups) { c.loose = -1; c.node.position.copy(c.home); c.node.rotation.set(0, c.node.rotation.y, 0); c.water.visible = true; } }
+  reset(): void { this.knocked = 0; this.push.set(0, 0, 0); this.spin = 0; for (const c of this.cups) { c.loose = -1; c.node.position.copy(c.home); c.node.rotation.set(0, c.node.rotation.y, 0); c.node.scale.setScalar(1); c.node.visible = c.water.visible = true; } }
   /** `player` and `v` are in the table's own space. Returns how many cups were sent flying just now. */
   update(dt: number, player: T.Vector3, v: T.Vector3, wanted: boolean): number {
     this.show = max(0, min(1, this.show + (wanted ? dt * 2.2 : -dt * 2))); const s = 1 - (1 - this.show) ** 3; this.root.visible = s > .01; this.root.scale.setScalar(max(.01, s) * (1 + .06 * sin(this.show * 3.14))); let hit = 0; const speed = hypot(v.x, v.z);

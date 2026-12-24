@@ -53,7 +53,7 @@
 - [x] Got out halfway: the helper points to the nearest ride
 
 ## Add it to the game
-- [ ] Files put into the game and read through for mistakes
+- [x] Files put into the game and read through for mistakes
 - [x] Prize picture made from the finished model
 - [x] Map mark and helper hints right at every step
 - [x] Tests that mention it updated

@@ -587,7 +587,9 @@ const CART_HUD_CSS = `
 .gg-mail-course b{font-size:2em;color:#ffda5b;line-height:1}
 .gg-mail-course strong{display:block;color:#ffda75}
 .gg-mail-course[data-lock] strong{color:#85ffcd}
-.gg-driving-cart .gg-meter,.gg-driving-cart .gg-combo,.gg-driving-cart .gg-gig-card,.gg-driving-cart .gg-stamina,.gg-driving-cart .gg-hotbar{display:none}
+.gg-driving-cart .gg-meter,.gg-driving-cart .gg-combo,.gg-driving-cart:not([data-job]) .gg-gig-card,.gg-driving-cart .gg-stamina,.gg-driving-cart .gg-hotbar{display:none}
+/* The map shrinks on the road, so the job card moves up under it. */
+@media(min-width:1101px){.gg-driving-cart[data-job] .gg-gig-card{top:clamp(172px,14.4vw,232px)}}
 .gg-driving-cart .gg-map-panel{width:clamp(132px,12vw,190px);height:auto;aspect-ratio:311/337}
 .gg-driving-cart .gg-cart-dash{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 16px;align-items:center;min-width:clamp(300px,24vw,420px);max-width:min(560px,calc(100% - 32px));box-sizing:border-box;padding:6px 22px 8px;border:22px solid transparent;border-image:var(--gg-promptPill) 46 fill/22px stretch;color:#5a352c;text-shadow:none;filter:drop-shadow(0 5px 2px #281b4890);font-family:inherit;font-weight:900}
 .gg-cart-speed{display:flex;align-items:baseline;gap:5px;font-variant-numeric:tabular-nums}
@@ -1041,7 +1043,10 @@ export class GameHud {
       if(this.cartKeys.textContent!==keys)this.cartKeys.textContent=keys;
     }
     const pad=device==='gamepad';
-    const messageCard: HappeningMessage | undefined = route ?? game.happeningMessage;
+    // A job keeps its card on the road. The dash already says how to drive.
+    const job = (midway || cart) && !mail && game.missions?.active ? game.happeningMessage : undefined, onJob = job?.source === 'mission' ? job : undefined;
+    if (!!onJob !== this.root.hasAttribute('data-job')) this.root.toggleAttribute('data-job', !!onJob);
+    const messageCard: HappeningMessage | undefined = onJob ?? route ?? game.happeningMessage;
     const costume = messageCard?.source === 'costume';
     const happening = costume ? {
       ...messageCard,
@@ -1150,10 +1155,10 @@ export class GameHud {
       if (face) this.gigCard.dataset.guideFace = face;
       else delete this.gigCard.dataset.guideFace;
     }
-    const header = cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' :
+    const header = onJob ? 'CURRENT GIG' : cart ? 'MARKET CART' : ride ? 'ISLAND TRAVEL' : postal ? 'ISLAND POST' :
       happening?.source === 'winterlight' ? 'WINTERLIGHT FESTIVAL' : happening?.source === 'wonder' ? 'WINTERLIGHT WONDERS' :
       happening?.source === 'playground' ? 'PLAYGROUND' : happening?.source === 'foreman' ? 'CRANE YARD' : happening?.source === 'town' ? 'TOWN RUMOURS' : happening?.source === 'keepsakes' ? 'KEEPSAKES' : face ? 'FIELD GUIDE' : 'CURRENT GIG';
-    const cardLabel = cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' :
+    const cardLabel = onJob ? 'Current gig' : cart ? 'Market cart controls' : ride ? 'Travel instruments' : postal ? 'Island Post dispatch' :
       happening?.source === 'winterlight' ? 'Winterlight Festival' : happening?.source === 'wonder' ? 'Winterlight Wonders' :
       happening?.source === 'playground' ? 'Free-roam playground' : happening?.source === 'foreman' ? 'Port foreman' : happening?.source === 'town' ? 'Town rumours' : happening?.source === 'keepsakes' ? 'Keepsakes' : face ? 'Field guide' : 'Current gig';
     if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;

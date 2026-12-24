@@ -44,7 +44,7 @@
 - [x] Fell over on purpose: the plate drops, can be picked up, and the clock keeps going
 
 ## Add it to the game
-- [ ] Files put into the game and read through for mistakes
+- [x] Files put into the game and read through for mistakes
 - [x] Prize picture made from the finished model
 - [x] Map mark and helper hints right at every step
 - [x] Tests that mention it updated
