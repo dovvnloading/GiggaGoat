@@ -57,6 +57,8 @@ const after = () => {
     }
     game.teleport(best ?? { x: at.x + 2, y: at.y + .4, z: at.z }, 0); return !!best;
   };
+  /** How many of this step's things and gates are not on the ground. */
+  QA.floating = () => { const { step, ground } = missions; return step ? [...step.things.filter(t => t.state !== 'held'), ...step.gates].filter(t => { const p = t.position, y = ground.surface(p.x, p.z, p.y); return y === undefined || Math.abs(y - p.y) > .4; }).length : 0; };
   QA.where = id => xyz(id === 'port-foreman' ? game.foreman.position : missions.where(id));
   QA.rescue = () => { const { rescue } = game, feet = game.feet, left = [...rescue.standing.values()].map(i => xyz(rescue.slots[i])).sort((a, b) => flat(a, feet) - flat(b, feet)); return { next: left[0], left: left.length, freed: rescue.freed, open: rescue.open, complete: rescue.complete, centre: xyz(rescue.centre), won: game.toys.unlocked.has('foam') }; };
 };
@@ -129,7 +131,7 @@ async function wakeKing() {
   for (let i = 0; i < 160; i++) {
     const s = await page.tick(1), { tree, up } = await page.run('({tree:{x:__gg.game.cove.site.tree.x,y:__gg.game.cove.site.tree.y,z:__gg.game.cove.site.tree.z},up:__gg.game.cove.up})'); if (up) return;
     const awake = await page.run('__gg.game.cove.awake'); if (awake) { await page.hold(); await page.tick(20); if (i % 9 === 3) await page.shot('king-clawd-0-rising'); continue; }
-    if (await walk(s, tree, 1.9 * s.k, { hop: 6, far: 14 }) < 2.2 * s.k) { await page.tick(3, angle(s.feet, tree)); await page.mouse('left', 10); await page.pump(30); }
+    if (await walk(s, tree, 1.9 * s.k, { hop: 6, far: 14 }) < 2.2 * s.k) { await face(s.feet, tree); await page.mouse('left', 10); await page.pump(30); }
   }
   throw new Error('King Clawd did not wake up');
 }
@@ -143,6 +145,8 @@ async function drive(s) {
   if (s.t - legs.since > 4) { const turn = legs.stuck++ % 2 ? 'KeyA' : 'KeyD'; await page.hold('KeyS', turn); await page.pump(70); await page.hold('KeyW'); await page.pump(50); legs.since = s.t + 2; legs.best = Infinity; return; }
   const keys = ['KeyW']; if (Math.abs(a) > .08) keys.push(a > 0 ? 'KeyD' : 'KeyA'); await page.hold(...keys); await page.pump(Math.abs(a) > .3 ? 6 : 3);
 }
+/** Turn the player itself, the way a person does: a step towards the thing. */
+async function face(from, to) { const yaw = angle(from, to); await page.hold('KeyW'); await page.tick(5, yaw); await page.hold(); await page.tick(4, yaw); }
 const MOVES = { jump: () => page.tap('Space', 6), bleat: () => page.tap('KeyE', 6), headbutt: () => page.mouse('left', 8), lick: () => page.mouse('right', 6), flop: () => page.tap('KeyQ', 6) };
 
 async function playJob(giver, name, label) {
@@ -162,16 +166,16 @@ async function playJob(giver, name, label) {
       if (s.active !== giver) throw new Error('the job stopped by itself');
       note.retries = Math.max(note.retries, s.misses ?? 0);
       if (s.ready) { if (asked++ > 3) throw new Error('the prize could not be collected'); if (s.riding) { await page.hold('ShiftLeft'); await page.pump(60); await page.hold(); await page.tap('KeyE'); await page.pump(30); } const was = await talkTo(giver, name); if (was.ui !== 'reward') { await page.tap('Escape'); await page.pump(6); } continue; }
-      if (s.step !== step) { step = s.step; half = false; note.steps.push(s.task); await page.hold(); await page.tick(24, s.target ? angle(s.feet, s.target) : undefined); await picture('2-step' + (step + 1)); continue; }
+      if (s.step !== step) { step = s.step; half = false; note.steps.push(s.task); await page.hold(); const floating = await page.run('QA.floating()'); if (floating) throw new Error(`${floating} things floating at the start of "${s.task}"`); await page.tick(24, s.target ? angle(s.feet, s.target) : undefined); await picture('2-step' + (step + 1)); continue; }
       if (!half && s.goal > 1 && s.done >= s.goal / 2) { half = true; await picture('2-step' + (step + 1) + '-halfway'); }
       if (s.down) { await page.hold(); await page.pump(12); continue; }
       const { target } = s, ready = s.t - acted > .75;
       switch (s.kind) {
         case 'home': await walk(s, target, .6); break;
         case 'gather': await walk(s, target, .15, { hop: 6, far: 20 }); break;
-        case 'smash': if (await walk(s, target, 1.5 * s.k, { hop: 6, far: 20 }) < 1.9 * s.k && ready) { await page.tick(3, angle(s.feet, target)); await page.mouse('left', 10); acted = s.t; await page.pump(24); } break;
+        case 'smash': if (await walk(s, target, 1.5 * s.k, { hop: 6, far: 20 }) < 1.9 * s.k && ready) { await face(s.feet, target); await page.mouse('left', 10); acted = s.t; await page.pump(24); } break;
         case 'bleat': if (await walk(s, target, 2 * s.k, { hop: 6, far: 20 }) < 2.4 * s.k && ready) { await page.pump(4); await page.tap('KeyE'); acted = s.t; await page.pump(16); } break;
-        case 'lick': if (await walk(s, target, 2 * s.k, { hop: 6, far: 20 }) < 2.4 * s.k && ready) { await page.tick(6, angle(s.feet, target)); await page.mouse('right', 6); acted = s.t; await page.pump(24); } break;
+        case 'lick': if (await walk(s, target, 2 * s.k, { hop: 6, far: 20 }) < 2.4 * s.k && ready) { await face(s.feet, target); await page.mouse('right', 6); acted = s.t; await page.pump(24); } break;
         case 'chase': await walk(s, target, .1, { run: true, hop: 7, far: 40, frames: 3 }); break;
         case 'deliver': await walk(s, target ?? s.feet, .6, { hop: 7, far: 22 }); break;
         case 'race': await walk(s, target, .2, { run: true, hop: legs.stuck > 1 ? 4 : 0, frames: 3 }); break;
@@ -203,7 +207,7 @@ async function playRescue(name, label) {
       if (r.won) break; if (s.ui) { await page.tap('Escape'); await page.pump(6); continue; } if (s.down) { await page.hold(); await page.pump(12); continue; }
       if (r.freed && !r.left) { if (!pictured) { pictured = true; await page.shot(label + '-2-all-free'); } await walk(s, await page.run("QA.where('port-foreman')"), 1.8 * s.k, { hop: 6, far: 16 }); await page.pump(8); continue; }
       if (!r.next) { await walk(s, r.centre, 3, { hop: 8, far: 18 }); await page.pump(6); continue; }
-      const near = await walk(s, r.next, 1.7 * s.k, { hop: 6, far: 40 }); if (near < 2.1 * s.k && s.t - acted > .8) { await page.tick(3, angle(s.feet, r.next)); await page.mouse('left', 10); acted = s.t; await page.pump(30); if (r.left === 4) await page.shot(label + '-1-halfway'); }
+      const near = await walk(s, r.next, 1.7 * s.k, { hop: 6, far: 40 }); if (near < 2.1 * s.k && s.t - acted > .8) { await face(s.feet, r.next); await page.mouse('left', 10); acted = s.t; await page.pump(30); if (r.left === 4) await page.shot(label + '-1-halfway'); }
     }
     await page.hold(); await page.pump(30); await page.shot(label + '-3-prize'); let s = await page.tick(1); const from = s.feet; await page.hold('KeyW'); for (let i = 0; i < 8; i++) s = await page.tick(12, i * .8); await page.hold(); note.stillMoves = note.ok = flat(from, s.feet) > .5; note.seconds = Math.round(s.t - began); if (!note.ok) note.why = 'the player was frozen afterwards';
   } catch (error) { note.why = String(error.message ?? error); await page.hold().catch(() => {}); await page.shot(label + '-failed').catch(() => {}); }

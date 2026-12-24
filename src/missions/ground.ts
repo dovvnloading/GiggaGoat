@@ -1,8 +1,11 @@
-import { V } from '../physics';
+import { V, collisionGroups } from '../physics';
 import type { Vec2, Vec3 } from '../world/types';
 import type { Game } from '../core/Game';
 import { mulberry32 } from '../gameplay/winterlight-wonders';
 import { hashString } from '../world/random';
+
+/** How islanders' own bodies are marked in the collision world. */
+const PEOPLE = collisionGroups('npc', 'goat');
 
 export interface Gate { position: Vec3; yaw: number; /** Smaller where there is less room. */ size?: number }
 
@@ -19,13 +22,16 @@ export class MissionGround {
     const body = collider.parent();
     return !body?.isDynamic() && !this.game.goat.ownsBody(body);
   };
+  /** The same without islanders. The top of somebody's head is not the ground, and nobody blocks the way they are standing in. */
+  private readonly land = (collider: import('@dimforge/rapier3d-compat').Collider): boolean =>
+    collider.collisionGroups() !== PEOPLE && this.solid(collider);
 
   /** Height of the walkable surface near a known floor height, or undefined over water, walls and drops. */
   surface(x: number, z: number, from: number): number | undefined {
     const { k, game } = this;
     const limit = game.island.size * .5 - 4 * k;
     if (Math.abs(x) > limit && !game.isAbovePierDeck(V(x, from + 1, z))) return;
-    const hit = game.physics.raycast(V(x, from + 1.9 * k, z), V(0, -1, 0), 5 * k, { predicate: this.solid });
+    const hit = game.physics.raycast(V(x, from + 1.9 * k, z), V(0, -1, 0), 5 * k, { predicate: this.land });
     if (!hit || hit.normal.y < .72) return;
     const y = hit.point.y;
     if (y < game.water.seaLevel + .3 * k) return;
@@ -53,7 +59,7 @@ export class MissionGround {
   blocked(a: Vec3, b: Vec3, height: number, side = 0): boolean {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, flat = Math.hypot(dx, dz) || 1, length = Math.hypot(flat, dy);
     const origin = V(a.x - dz / flat * side * this.k, a.y + height * this.k, a.z + dx / flat * side * this.k);
-    return !!this.game.physics.raycast(origin, V(dx / length, dy / length, dz / length), length, { predicate: this.solid });
+    return !!this.game.physics.raycast(origin, V(dx / length, dy / length, dz / length), length, { predicate: this.land });
   }
 
   /** Like `walk`, for running: a gentle slope all the way, and nothing solid across a lane as wide as the player. */
@@ -70,7 +76,7 @@ export class MissionGround {
     return at;
   }
 
-  /** Elbow room at chest height. */
+  /** Elbow room at chest height, away from walls and people. */
   open(at: Vec3, reach = .95): boolean {
     const origin = V(at.x, at.y + .6 * this.k, at.z);
     for (let i = 0; i < 6; i++) {

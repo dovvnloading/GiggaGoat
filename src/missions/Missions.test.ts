@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Game } from '../core/Game';
+import { NpcCapsules } from '../core/NpcCapsules';
 import { CHATTY, chat } from './chatter';
 import { CAR_IDS, JOB_TOTAL, MISSIONS, TRAIL_IDS, YARD_IDS, missionFor, type GiverId } from './catalogue';
 import { Missions, type MissionSave } from './Missions';
@@ -26,6 +27,26 @@ describe('the job list', () => {
   });
   it('gives people something different to say on the next visit', () => {
     for (const giver of CHATTY) expect(chat(giver, 0, ''), giver).not.toBe(chat(giver, 1, ''));
+  });
+});
+
+describe('where things are put', () => {
+  it('lays every job out on the ground, not on the heads of the people standing there', () => {
+    // Islanders are only solid once the game is on screen, so they are made solid by hand here.
+    const { missions, physics } = game, people = new NpcCapsules(physics), flat = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
+    for (const { giver } of MISSIONS) { const at = missions.where(giver); if (at && giver !== 'king-clawd') people.sync(giver, at, 1.7, .4); }
+    for (let i = 0; i < 3; i++) game.advance(1 / 60, { cameraYaw: 0 });
+    try {
+      for (const mission of MISSIONS) {
+        const { kind } = mission.steps[0]!, at = missions.where(mission.giver);
+        if (!at || kind === 'home' || kind === 'drive' || kind === 'deliver') continue;
+        const { step, ground } = start(mission.giver) as unknown as { step: NonNullable<Missions['step']>; ground: { surface(x: number, z: number, from: number): number | undefined } };
+        for (const { position: p } of step.gates.length ? step.gates : step.things) {
+          expect(Math.abs((ground.surface(p.x, p.z, p.y) ?? Infinity) - p.y), mission.giver + ' leaves something in the air').toBeLessThan(.2);
+          expect(flat(p, at), mission.giver + ' has something at their feet').toBeGreaterThan(2);
+        }
+      }
+    } finally { people.dispose(); missions.abandon(); }
   });
 });
 
