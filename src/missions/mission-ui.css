@@ -145,6 +145,13 @@
 .ms-clock b { position:relative; font:800 clamp(27px,2.3vw,40px)/1 "Trebuchet MS",sans-serif; font-variant-numeric:tabular-nums; color:#fff8df; text-shadow:0 2px #1b1539 }
 .ms-clock[data-hurry=true] circle { fill:#7c1f43 } .ms-clock[data-hurry=true] .ms-left { fill:none; stroke:#ff7a66 }
 .ms-split { position:absolute; right:calc(clamp(10px,1.2vw,23px) + clamp(280px,23.5vw,390px) + clamp(104px,8.4vw,146px) + 24px); top:calc(clamp(234px,19vw,316px) + clamp(26px,2.2vw,40px)); padding:7px 18px 10px; border-radius:16px; font:800 clamp(28px,2.4vw,42px)/1 "Trebuchet MS",sans-serif; font-variant-numeric:tabular-nums; color:#fff; border:3px solid #fff3c4; box-shadow:0 5px 0 #1d1040 }
+/* On a desktop the clock sits in the corner above the job card's frame, left of its clipboard, on foot and on the road. */
+@media (min-width:1101px) {
+  .ms-clock { right:calc(clamp(10px,1.2vw,23px) + clamp(372px,29.5vw,468px) * .875); top:clamp(190px,8.8vw + 86px,255px) }
+  .ms-split { right:calc(clamp(10px,1.2vw,23px) + clamp(372px,29.5vw,468px) * .875 + clamp(104px,8.4vw,146px) + 10px); top:calc(clamp(190px,8.8vw + 86px,255px) + clamp(44px,3.6vw,64px)) }
+  :root:has(.gg-driving-cart[data-job]) .ms-clock { top:clamp(118px,3.4vw + 84px,149px) }
+  :root:has(.gg-driving-cart[data-job]) .ms-split { top:calc(clamp(118px,3.4vw + 84px,149px) + clamp(24px,2vw,38px)) }
+}
 .ms-split[data-pace=ahead] { background:#25865f } .ms-split[data-pace=behind] { background:#b03a4e }
 .ms-pop { position:absolute; left:clamp(18px,2vw,40px); top:45%; width:clamp(300px,25vw,430px); padding:18px 22px; color:#432442; border-radius:6px 20px 20px 6px; background:radial-gradient(ellipse at top,#fffcf0,#f8e9c9 85%,#e7bd83); border:3px solid #e9b674; box-shadow:0 7px 0 #8c4c5c,0 14px 24px #140b2c77; transform:rotate(-1.6deg) }
 .ms-pop p { margin:0; font-size:19px; line-height:1.35 } .ms-pop strong { display:block; font:700 17px Georgia,serif; color:#883752; margin-bottom:5px }

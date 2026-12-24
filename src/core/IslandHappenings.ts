@@ -39,6 +39,8 @@ export interface HappeningSite {
   scale: number;
 }
 export interface HappeningMessage {
+  /** Short enough to fill the job card in large print. */
+  job?: boolean;
   title: string;
   task: string;
   detail: string;

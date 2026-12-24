@@ -20,6 +20,7 @@
 - [ ] Courier Tabby drove off while you walked up to his van, and the talk button opened the gig board instead **Fixed: the van pulls up for anybody who has business with him. To be seen in a full replay.**
 - [ ] The job card disappeared in any car, so the task and the gates left were hidden on driving jobs **Fixed: the job keeps its card on the road. To be seen in a replay.**
 - [ ] The job card's task was printed tiny in a mostly empty card **Fixed: title, task and count now fill it. To be seen in a replay.**
+- [ ] The race clock overlapped the job card, and the Big Rhino's card cut its text off **Fixed: the clock sits clear of the card, and the rescue uses the same three short lines as every job. To be seen in a replay.**
 - [ ] The Jogger's water cups never came back after a lost race **Fixed: every new try starts with full cups. To be tried on GitHub.**
 
 ## The seven real people and the mission cards

@@ -1171,7 +1171,7 @@ export class GameHud {
     if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
     // Festival hints and announcements are whole sentences: they get a second line, not an ellipsis.
     this.gigCard.toggleAttribute('data-costume',costume);
-    this.gigCard.toggleAttribute('data-job',happening?.source === 'mission');
+    this.gigCard.toggleAttribute('data-job',happening?.source === 'mission' || !!happening?.job);
     const festival = (costume || header === 'WINTERLIGHT FESTIVAL' || header === 'WINTERLIGHT WONDERS') && !face;
     if (festival !== (this.gigCard.dataset.festival !== undefined)) {
       if (festival) this.gigCard.dataset.festival = '';
