@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { FINISH_ID, type Finish } from './finish';
+import { remember, type Patch } from './Lighter';
 
 export type V3 = readonly [number, number, number];
 export type Tint = T.Color | ((t: number, angle: number, at: T.Vector3) => T.Color);
@@ -44,7 +45,7 @@ export class Clay {
   }
   private static cut(count: number, least: number): number { return count <= least ? count : Math.max(least, Math.round(count * Clay.fineness)); }
   private readonly position: number[] = []; private readonly normal: number[] = []; private readonly color: number[] = [];
-  private readonly finish: number[] = []; private readonly index: number[] = [];
+  private readonly finish: number[] = []; private readonly index: number[] = []; private readonly patches: Patch[] = [];
   private readonly move = new T.Matrix4();
   /** Everything added from here on is placed by this matrix. */
   place(at: V3 = [0, 0, 0], turn: V3 = [0, 0, 0], scale: V3 | number = 1): this {
@@ -84,7 +85,7 @@ export class Clay {
       const sum = new T.Vector3(); for (let i = 0; i < cols; i++) sum.add(at.set(n[start + i * 3]!, n[start + i * 3 + 1]!, n[start + i * 3 + 2]!));
       sum.normalize(); for (let i = 0; i < cols; i++) sum.toArray(n, start + i * 3);
     }
-    const base = this.position.length / 3;
+    const base = this.position.length / 3; this.patches.push({ start: this.index.length, base, around, down, sheet, flip: volume < 0 });
     for (const v of p) this.position.push(v); for (const v of n) this.normal.push(v); for (const v of c) this.color.push(v);
     for (const v of f) this.finish.push(v); for (const v of index) this.index.push(v + base);
     g.dispose();
@@ -163,7 +164,7 @@ export class Clay {
     const g = new T.BufferGeometry();
     for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['finish', 1]] as const) g.setAttribute(name, new T.Float32BufferAttribute(this[name], size));
     g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(this.finish.length * 2), 2));
-    g.setIndex(this.index); g.computeBoundingBox(); g.computeBoundingSphere();
+    g.setIndex(this.index); g.computeBoundingBox(); g.computeBoundingSphere(); remember(g, this.patches);
     return g;
   }
 }

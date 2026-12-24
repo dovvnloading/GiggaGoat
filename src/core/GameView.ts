@@ -123,6 +123,8 @@ export class GameView {
   private readonly toyEffects: ToyEffects;
   private skylineBudgetOrigin: THREE.Vector3 | null = null;
   private sceneryBudgetBoost = Infinity;
+  /** The last frame's forecast against the triangle budget. */
+  private sceneLoad = 0;
   private festivalBudgetActive = false;
   private sceneryShadowLimit = Infinity;
   private readonly selectedSceneryShadows: THREE.Mesh[] = [];
@@ -1589,7 +1591,7 @@ export class GameView {
     // After everybody has moved: the scenery puts trays, cards and microphones into hands that are already posed.
     this.missionScene.update({ time: this.game.physics.time, dt: sceneDt, camera: this.camera.position,
       player: { x: playerPosition.x, y: playerPosition.y - .92 * goat.size, z: playerPosition.z }, heading: goat.locomotion.heading,
-      size: goat.size, mounts: this.characters.player.mounts, isRoman: this.characters.player.isRoman, goat: this.characters.player.root, night, hold: this.holdGift, active: sharkRoam, reducedMotion: this.reducedMotion });
+      size: goat.size, load: this.sceneLoad, mounts: this.characters.player.mounts, isRoman: this.characters.player.isRoman, goat: this.characters.player.root, night, hold: this.holdGift, active: sharkRoam, reducedMotion: this.reducedMotion });
     this.world.updateCulling(this.camera, distantView, range, detailScale, nearBoost);
     this.traffic.fitDistance(this.camera.position, this.currentSettings.graphics, nearBoost);
     this.festivalVisuals?.updateCulling(this.camera.position, nearBoost, this.camera);
@@ -1605,6 +1607,7 @@ export class GameView {
     if (!software) {
       const sun = this.renderer.shadowMap.enabled ? this.world.sun : undefined;
       let forecast = this.frameTriangleBudget.measure(this.scene, this.camera, sun);
+      this.sceneLoad = forecast.total / triangleBudget;
       // A newly visited street or arriving asset can exceed the budget before
       // last frame's statistics catch up. The detailed fleet and buildings
       // share this pressure response year-round without reducing draw distance.

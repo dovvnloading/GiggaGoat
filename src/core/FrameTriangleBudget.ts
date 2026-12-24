@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shadeFirst, type Shade } from '../missions/Lighter';
 
 interface TriangleEstimate { colour: number; shadow: number; total: number }
 
@@ -69,8 +70,9 @@ export class FrameTriangleBudget {
   private meshTriangles(mesh: THREE.Mesh, frustum: THREE.Frustum, shadow: boolean): number {
     if (mesh instanceof THREE.BatchedMesh) return this.batchedTriangles(mesh, frustum, shadow);
     const geometry = mesh.geometry, available = geometry.index?.count ?? geometry.getAttribute('position')?.count ?? 0;
-    const start = Math.max(0, geometry.drawRange.start),
-      end = Math.min(available, geometry.drawRange.start + geometry.drawRange.count);
+    // The missions' shapes carry a coarser cut behind the drawn one, only for their shadow.
+    const range = (shadow && mesh.onBeforeShadow === shadeFirst && geometry.userData['shade'] as Shade | undefined) || geometry.drawRange;
+    const start = Math.max(0, range.start), end = Math.min(available, range.start + range.count);
     let corners = 0;
     if (Array.isArray(mesh.material)) {
       for (const group of geometry.groups) {

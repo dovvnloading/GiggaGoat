@@ -1,4 +1,4 @@
-import { Detail, sculptLevels, type Versions } from './Detail';
+import { Detail } from './Detail';
 import * as T from 'three';
 import { SparkPool, type SparkOptions } from '../../core/wonder-effects';
 import { Clay, noise } from '../Clay';
@@ -120,17 +120,10 @@ export class Kit {
   /** One shape, sculpted the first time anybody asks for it. Inside `Clay.at` it comes out that much lighter. */
   shape(key: string, build: (c: Clay) => unknown): T.BufferGeometry {
     let g = this.shapes.get(key);
-    if (!g) { this.shapes.set(key, g = this.sculpt(key, build, 0)); }
+    if (!g) { const c = new Clay(); build(c); g = c.geometry(); g.name = key; this.shapes.set(key, g); }
     return g;
   }
-  /** The lighter versions are only made when something is first seen from far enough away. */
-  private sculpt(key: string, build: (c: Clay) => unknown, level: number, share = Clay.share): T.BufferGeometry {
-    const g = Clay.at(sculptLevels[level]! * share, () => { const c = new Clay(); build(c); return c.geometry(); }); g.name = key;
-    this.versions.set(g, { level, of: n => { const id = n ? key + '~' + n : key; let other = this.shapes.get(id); if (!other) this.shapes.set(id, other = this.sculpt(key, build, n, share)); return other; } });
-    return g;
-  }
-  private readonly versions = new Map<T.BufferGeometry, { level: number; of: Versions }>();
-  readonly detail = new Detail(shape => this.versions.get(shape));
+  readonly detail = new Detail();
   mesh(key: string, build: (c: Clay) => unknown, parent?: T.Object3D): T.Mesh {
     const m = new T.Mesh(this.shape(key, build), this.paint); m.name = key; m.castShadow = m.receiveShadow = true; parent?.add(m); return m;
   }
@@ -160,7 +153,7 @@ export class Kit {
   dispose(): void {
     for (const g of this.shapes.values()) g.dispose(); for (const m of this.glasses.values()) m.dispose(); this.puffs.dispose();
     for (const { mesh } of Object.values(this.pools)) { mesh.geometry.dispose(); (mesh.material as T.Material).dispose(); mesh.dispose(); }
-    this.shapes.clear(); this.versions.clear(); this.glasses.clear(); this.root.removeFromParent(); this.root.clear();
+    this.shapes.clear(); this.glasses.clear(); this.root.removeFromParent(); this.root.clear();
   }
 }
 
