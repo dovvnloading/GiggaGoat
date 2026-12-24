@@ -413,7 +413,9 @@ describe.skipIf(!process.env['BROWSER_SMOKE'])('production game Chrome runtime s
         'free roam to start');
       await page.waitFor('!document.querySelector("[data-gig-card]")?.hasAttribute("data-guide-face")',
         'contract HUD to return after clearing the waypoint');
-      await page.waitFor('document.querySelector("[data-gig-card]")?.hidden === true', 'idle HUD clears the objective card');
+      // The goat starts beside a gig board, which must not cover the first islander with a job.
+      await page.waitFor('document.querySelector("[data-gig-card]")?.hidden === false && ' +
+        'document.querySelector("[data-gig-task]")?.textContent === "Has a job for you"', 'a new player is pointed at Marnie');
       await page.tap('F3');
       await page.waitFor('document.querySelector("[data-debug]")?.textContent.includes("goat_hero.glb")', 'animated player rig');
       await page.tap('F3');

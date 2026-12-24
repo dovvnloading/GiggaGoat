@@ -217,6 +217,10 @@ describe('in-game HUD state projection', () => {
     expect(inactive.gig.task).toBe('Find a gig board');
     state.boardInRange = true;
     expect(deriveHudState(state).gig.task).toBe('Contracts available here');
+    // A mission keeps the card, even beside a board.
+    state.happening = { source: 'mission', title: 'Marnie', task: 'Has a job for you', detail: '' };
+    expect(deriveHudState(state).gig.task).toBe('Has a job for you');
+    state.happening = undefined;
     state.gig = {
       title: 'Mow-down', status: 'running',
       objective: { kind: 'coverage', label: 'Graze the grass', eaten: 4, total: 9, bites: 4 },
