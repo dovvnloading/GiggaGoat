@@ -6,10 +6,19 @@ on:
         description: Capture world art review screenshots
         type: boolean
         default: false
+      play_missions:
+        description: Play every mission in the built game instead of running the tests
+        type: boolean
+        default: false
+      only:
+        description: Only play these islanders (ids with commas between them)
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
   unit:
+    if: ${{ !inputs.play_missions }}
     name: Unit ${{ matrix.shard }}/8
     runs-on: ubuntu-latest
     strategy:
@@ -26,6 +35,7 @@ jobs:
       - run: npm test -- --shard=${{ matrix.shard }}/8
 
   chrome:
+    if: ${{ !inputs.play_missions }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,3 +58,35 @@ jobs:
           path: .world-detail-previews/*.jpg
           if-no-files-found: ignore
           include-hidden-files: true
+
+  missions:
+    if: ${{ inputs.play_missions }}
+    name: Missions as ${{ matrix.form }} ${{ matrix.part }}/6
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        form: [goat, roman]
+        # Six machines share the list. With "only", every machine would play the same jobs, so one is enough.
+        part: ${{ fromJSON(inputs.only && '[1]' || '[1, 2, 3, 4, 5, 6]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Play the missions
+        env:
+          ONLY: ${{ inputs.only }}
+        run: node scripts/play-missions.mjs --form=${{ matrix.form }} --part=${{ matrix.part }}/6 "--only=$ONLY"
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: missions-${{ matrix.form }}-${{ matrix.part }}
+          path: mission-playthrough
+          if-no-files-found: ignore
+          retention-days: 7
