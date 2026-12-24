@@ -35,9 +35,12 @@ describe('where things are put', () => {
     // Islanders are only solid once the game is on screen, so they are made solid by hand here.
     const { missions, physics } = game, people = new NpcCapsules(physics), flat = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
     for (const { giver } of MISSIONS) { const at = missions.where(giver); if (at && giver !== 'king-clawd') people.sync(giver, at, 1.7, .4); }
-    for (let i = 0; i < 3; i++) game.advance(1 / 60, { cameraYaw: 0 });
+    for (const member of game.crew.members) member.ready = true;
     try {
       for (const mission of MISSIONS) {
+        // The crew turn solid when the player comes near.
+        const near = missions.where(mission.giver);
+        if (near) { game.teleport({ x: near.x + 5, y: near.y + .5, z: near.z }); for (let i = 0; i < 4; i++) game.advance(1 / 60, { cameraYaw: 0 }); }
         const { kind } = mission.steps[0]!, at = missions.where(mission.giver);
         if (!at || kind === 'home' || kind === 'drive' || kind === 'deliver') continue;
         const { step, ground } = start(mission.giver) as unknown as { step: NonNullable<Missions['step']>; ground: { surface(x: number, z: number, from: number): number | undefined } };

@@ -1,11 +1,12 @@
-import { V, collisionGroups } from '../physics';
+import { CollisionLayer, V } from '../physics';
 import type { Vec2, Vec3 } from '../world/types';
 import type { Game } from '../core/Game';
 import { mulberry32 } from '../gameplay/winterlight-wonders';
 import { hashString } from '../world/random';
 
-/** How islanders' own bodies are marked in the collision world. */
-const PEOPLE = collisionGroups('npc', 'goat');
+/** Islanders and traffic: solid only to the player, and never part of the ground. */
+const passing = (collider: import('@dimforge/rapier3d-compat').Collider): boolean =>
+  (collider.collisionGroups() & 0xffff) === CollisionLayer.goat;
 
 export interface Gate { position: Vec3; yaw: number; /** Smaller where there is less room. */ size?: number }
 
@@ -22,9 +23,9 @@ export class MissionGround {
     const body = collider.parent();
     return !body?.isDynamic() && !this.game.goat.ownsBody(body);
   };
-  /** The same without islanders. The top of somebody's head is not the ground, and nobody blocks the way they are standing in. */
+  /** The same without islanders and cars. The top of somebody's head is not the ground, and nobody blocks the way they are standing in. */
   private readonly land = (collider: import('@dimforge/rapier3d-compat').Collider): boolean =>
-    collider.collisionGroups() !== PEOPLE && this.solid(collider);
+    !passing(collider) && this.solid(collider);
 
   /** Height of the walkable surface near a known floor height, or undefined over water, walls and drops. */
   surface(x: number, z: number, from: number): number | undefined {
