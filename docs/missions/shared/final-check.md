@@ -9,7 +9,13 @@
 - [x] Two links to pictures that were moved or deleted are fixed **No broken links left in docs.**
 - [ ] All changed files read through once more from top to bottom **Read on 24 December 2026: the rules, saving, menus, driving, car sounds, house scene, all mission scenes, toy and outfit movement. Not read: most of the files that only shape models and props (`things/`, most of `wear/`, `trails/`, `cars/`, `home/`) and most of the shared scene pieces in `sets/`.**
 
-## Needs your yes first
+## Found while playing the built game
+- [ ] Mission things floated at head height beside the person who asked, in 24 of the 36 jobs. Islanders are only solid in the full game, so the small pages never showed it. **Fixed: people and cars no longer count as ground. To be seen in a full replay.**
+- [ ] The main islanders vanished as soon as you talked to them **Fixed: a chat no longer hides them. To be seen in a full replay.**
+- [ ] Passing remarks and "Contracts available here" covered the job card **Fixed. To be seen in a full replay.**
+- [ ] The dance card covered the goat, and the race clock covered the objective **Both moved. To be seen in a full replay.**
+
+## Build, play and put live
 - [ ] Build the game, which also runs the tests
 - [ ] Push it to the draft page
 - [ ] Play the real build: walk, talk, headbutt at full speed, drive, save and load, as the goat and as Roman

@@ -216,8 +216,17 @@ async function playRescue(name, label) {
 }
 
 const wait = async () => { for (let i = 0; !await page.run('!!globalThis.__gg && !!document.querySelector(".gg-shell [data-action=play]")').catch(() => false); i++) { if (i > 600) throw new Error('the game never loaded (hook ' + hooked + '): ' + JSON.stringify(await page.run('window.QA?.errors'))); await page.run('window.QA&&QA.pump(1)').catch(() => {}); await sleep(200); } await page.run(`(${after})()`); };
+/** Wait for the title screen, press play and become the right character. */
+async function enter() {
+  await wait(); await page.click('[data-action="play"]');
+  // The models arrive while the game runs.
+  for (let i = 0; i < 60; i++) { await page.pump(3); await sleep(250); }
+  if (form === 'roman') { await page.tap('KeyH'); for (let i = 0; i < 240 && (await page.tick(3)).form !== 'roman'; i++) { await sleep(150); if (i % 40 === 39) await page.tap('KeyH'); } if ((await page.tick(1)).form !== 'roman') throw new Error('Roman never appeared'); for (let i = 0; i < 20; i++) { await page.pump(3); await sleep(150); } }
+}
 /** Everything around the jobs: the pointer, the job book, a hard headbutt, driving, saving, the house by morning light and what a frame costs. */
 async function playExtras(label) {
+  // This part is about a brand new player, so whatever the jobs before it saved is cleared.
+  await page.run('Storage.prototype.setItem=()=>{};localStorage.clear();delete globalThis.__gg'); await page.send('Page.reload'); await sleep(1500); await enter();
   const check = async (name, work) => {
     const note = { giver: 'extra', name, form, ok: false, steps: [], retries: 0, hops: 0 }, wrongBefore = await page.run('QA.errors.length'); results.push(note);
     try { note.found = await work(); note.ok = true; } catch (error) { note.why = String(error.message ?? error); await page.hold().catch(() => {}); await page.shot(label + '-' + name.replace(/\W+/g, '-') + '-failed').catch(() => {}); }
@@ -268,10 +277,7 @@ try {
   page = new Page(socket); await page.send('Page.enable'); await page.send('Runtime.enable');
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${before})()` }); await page.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-  await wait(); await page.click('[data-action="play"]');
-  // The models arrive while the game runs.
-  for (let i = 0; i < 60; i++) { await page.pump(3); await sleep(250); }
-  if (form === 'roman') { await page.tap('KeyH'); for (let i = 0; i < 240 && (await page.tick(3)).form !== 'roman'; i++) { await sleep(150); if (i % 40 === 39) await page.tap('KeyH'); } if ((await page.tick(1)).form !== 'roman') throw new Error('Roman never appeared'); for (let i = 0; i < 20; i++) { await page.pump(3); await sleep(150); } }
+  await enter();
   await page.shot('00-start-' + part);
   const jobs = await page.run('(()=>{const {missions}=__gg.game,seen=[];const names={};for(const id of ' + JSON.stringify((await readFile(resolve('src/missions/catalogue.ts'), 'utf8')).match(/\{ giver: '([a-z-]+)', name: ("[^"]+"|'[^']+')/g).map(m => m.match(/'([a-z-]+)', name: ['"](.+)['"]/).slice(1, 3))) + ')seen.push({giver:id[0],name:id[1]});return seen})()');
   ids = jobs.map(j => j.giver).filter(id => id !== 'port-foreman'); jobs.push({ giver: 'extras', name: 'Everything else' });
