@@ -127,7 +127,7 @@ const frame = (() => { const m = new Matrix4(), x = new Vector3(), y = new Vecto
 const frameAcross = (() => { const m = new Matrix4(), y = new Vector3(), x = new Vector3(), z = new Vector3();
   return (down: Vector3, across: Vector3, out: Quaternion): Quaternion => { y.copy(down).normalize().negate(); x.copy(across).addScaledVector(y, -across.dot(y)).normalize(); z.crossVectors(x, y); return out.setFromRotationMatrix(m.makeBasis(x, y, z)); }; })();
 /** A closed hand on a rim: how far round the wheel, how far over the rim the palm sits, and the bend of the fingers. Lengths are in palms. */
-export const GRIP = { at: 1.4, round: .68, thick: 0, reach: .87, fingers: 1.62, tips: 1.55, thumb: [-.4, .9, -.4] };
+export const GRIP = { at: 1.4, round: .68, thick: 0, reach: .87, fingers: 1.62, tips: 1.55, thumb: { bend: -.4, turn: .9, spread: -.4 } };
 
 interface Side { s: 1 | -1; k: 'l' | 'r';
   collar: Object3D; arm: Object3D; forearm: Object3D; hand: Object3D; fingers: Object3D; tips: Object3D; thumb: Object3D; thigh: Object3D; shin: Object3D; foot: Object3D; toe: Object3D;
@@ -323,7 +323,7 @@ export class PersonMotion {
         // The hand is set by what it holds; the forearm takes up half the twist so the wrist never wrings.
         const held = q.a.copy(q.chest).multiply(a.collar.quaternion).multiply(a.arm.quaternion).multiply(a.forearm.quaternion), wanted = frameAcross(grip.along, v.a.copy(grip.palm).multiplyScalar(-s), q.b).multiply(a.hang);
         const off = q.c.copy(a.hang).multiply(q.d.copy(held).invert()).multiply(wanted).multiply(a.back), twist = about(Y, wrap(2 * Math.atan2(off.y, off.w)) * .5, q.e); a.forearm.quaternion.multiply(a.back).multiply(twist).multiply(a.hang); held.multiply(a.back).multiply(twist).multiply(a.hang);
-        a.hand.quaternion.copy(held.invert()).multiply(wanted); bit(a.fingers.quaternion, GRIP.fingers); bit(a.tips.quaternion, GRIP.tips); bit(a.thumb.quaternion, GRIP.thumb[0], GRIP.thumb[1], s * GRIP.thumb[2]);
+        a.hand.quaternion.copy(held.invert()).multiply(wanted); bit(a.fingers.quaternion, GRIP.fingers); bit(a.tips.quaternion, GRIP.tips); bit(a.thumb.quaternion, GRIP.thumb.bend, GRIP.thumb.turn, s * GRIP.thumb.spread);
       }
     }
 

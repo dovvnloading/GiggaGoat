@@ -311,10 +311,10 @@ export class Missions {
     if (this.active?.giver === speaker.giver) return true;
     return !this.active && !this.done.has(speaker.giver);
   }
-  /** The courier stops for somebody who has business with him. */
+  /** The courier stops for somebody who has business with him, soon enough that he is still in reach once the van has pulled up. */
   hails(feet: Vec3): boolean {
     const id = 'courier-tabby', wanted = this.active ? this.active.giver === id && this.ready : !this.done.has(id) && this.snoozed !== id;
-    return wanted && this.free && this.reach(id, feet) < 3 * this.scale;
+    return wanted && this.free && this.reach(id, feet) < 4.5 * this.scale;
   }
   meet(id: GiverId): void {
     if (this.met.has(id)) return;

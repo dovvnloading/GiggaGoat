@@ -116,4 +116,28 @@ describe('Copper Claw delivery round', () => {
       physics.dispose();
     }
   });
+  it('pulls up for somebody who has business with him, and drives on afterwards', async () => {
+    const island = generateIsland(),
+      physics = await PhysicsWorld.create();
+    try {
+      const truck = new SeafoodDelivery(physics, island),
+        away = { x: 0, y: 150, z: 0 };
+      let hailed = false;
+      physics.onBeforeStep((dt) => truck.step(dt, away, 1, false, hailed));
+      const step = (seconds: number) => {
+        for (let i = 0; i < seconds * 60; i++) physics.step(1 / 60);
+      };
+      step(deliveryRun(island).pickup.duration + 9);
+      hailed = true;
+      step(0.5);
+      const stopped = truck.renderTime!;
+      step(5);
+      expect(truck.renderTime).toBe(stopped);
+      hailed = false;
+      step(4);
+      expect(truck.renderTime!).toBeGreaterThan(stopped + 2);
+    } finally {
+      physics.dispose();
+    }
+  });
 });

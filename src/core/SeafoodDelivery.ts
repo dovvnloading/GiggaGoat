@@ -54,7 +54,8 @@ export class SeafoodDelivery {
       ahead > 0 &&
       across < 1.12 * this.scale + 0.47 * goatSize &&
       Math.abs(player.y - p.y - this.scale) < 1.5 * this.scale + goatSize;
-    const target = inLane
+    // He pulls up for anybody who has business with him, so nobody has to chase the van.
+    const target = hailed ? 0 : inLane
       ? Math.min(1, Math.max(0, (ahead - 2.6 * this.scale - 0.6 * goatSize) / (5 * this.scale)))
       : 1;
     this.pace = Math.max(this.pace - 3 * dt, Math.min(this.pace + 0.8 * dt, target));

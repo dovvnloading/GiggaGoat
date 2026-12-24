@@ -60,9 +60,9 @@ describe('free-roam HUD sprite atlas', () => {
       expect(sprite!.h, name).toBeGreaterThan(0);
       expect(existsSync(new URL('../../public/' + sprite!.file, import.meta.url)),
         name + ' PNG is missing').toBe(true);
-      expect(hudSpriteUrl(name)).toMatch(new RegExp(
-        '/assets/ui/sprites/' + name + '\\.png$'
-      ));
+      const shown = hudSpriteUrl(name), drawn = shown.endsWith('.svg');
+      expect(shown).toMatch(new RegExp('/assets/ui/sprites/' + name + '\\.(png|svg)$'));
+      if (drawn) expect(existsSync(new URL('../../public/assets/ui/sprites/' + name + '.svg', import.meta.url)), name + ' drawing is missing').toBe(true);
     }
   });
 
@@ -76,7 +76,7 @@ describe('free-roam HUD sprite atlas', () => {
       const css = head.children[0]!.textContent;
       const dataNames = [...html.matchAll(/data-sprite(?:-selected)?="([^"]+)"/g)]
         .map(match => match[1]!);
-      const cssNames = [...css.matchAll(/assets\/ui\/sprites\/([\w/-]+)\.png/g)]
+      const cssNames = [...css.matchAll(/assets\/ui\/sprites\/([\w/-]+)\.(?:png|svg)/g)]
         .map(match => match[1]!);
       expect(dataNames.length).toBeGreaterThanOrEqual(20);
       expect(cssNames.length).toBe(Object.keys(HUD_SPRITES).length);

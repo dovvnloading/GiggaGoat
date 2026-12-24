@@ -142,9 +142,6 @@ const CSS = `
    live copy and makes the tiny footer glyphs look blurred. */
 .gg-gig-card::before{content:"";position:absolute;inset:0;background:var(--gg-gigCard) center/100% 100% no-repeat;filter:drop-shadow(0 5px 2px #281b4890);pointer-events:none}
 .gg-gig-header{position:absolute;top:17.5%;left:31%;right:14%;height:18%;display:grid;place-items:center;color:#fff0b7;font-size:clamp(15px,1.4vw,23px);line-height:1;white-space:nowrap;letter-spacing:.3px;text-shadow:0 1px 1px #522714}
-/* The checkbox is painted into gig_card.png. Copy an adjacent, empty part of
-   that same cream sprite over it; only draw a live box for a running gig. */
-.gg-gig-checkbox-mask{position:absolute;left:8.3%;top:50.2%;width:10.7%;height:24%;background:var(--gg-gigCard) 27% 67%/935% 417% no-repeat;pointer-events:none}
 /* A running gig shows the painted clipboard badge in the card's icon slot. */
 .gg-gig-checkbox{position:absolute;left:7.6%;top:47%;width:11.5%;height:28%;background:var(--gg-gigClipboard) center/contain no-repeat;filter:drop-shadow(0 2px 1px #6a411755);pointer-events:none}
 /* The sprite ribbon reaches below the CURRENT GIG text box (~43% of the art).
@@ -450,7 +447,7 @@ const CSS = `
   background:linear-gradient(140deg,#fff4d9,#efd9ae);box-shadow:0 3px 0 #643628,0 5px 8px #281b4860
  }
  .gg-gig-card::before{content:none}
- .gg-gig-card :is(.gg-gig-checkbox,.gg-gig-checkbox-mask){display:none}
+ .gg-gig-card .gg-gig-checkbox{display:none}
  .gg-gig-header{
   position:static;display:block;height:auto;padding:4px 8px;border-bottom:1px solid #dca354;
   background:#643928;color:#ffe194;font-size:clamp(11px,2.8vw,14px);line-height:1.15;
@@ -523,7 +520,7 @@ const CSS = `
   inset:-12px auto auto -11px; width:53px; height:53px; transform:rotate(-9deg);
   background:var(--gg-festivalGift) center/contain no-repeat;
 }
-.gg-gig-card[data-festival] :is(.gg-gig-header,.gg-gig-checkbox-mask,.gg-gig-footer) { display:none }
+.gg-gig-card[data-festival] :is(.gg-gig-header,.gg-gig-footer) { display:none }
 .gg-gig-card[data-festival] .gg-gig-paper { position:static; gap:7px; color:inherit }
 .gg-gig-card[data-festival] .gg-gig-title { color:#ffda88; padding-left:27px; font-size:clamp(12px,1vw,15px); line-height:1.24 }
 .gg-gig-card[data-festival] .gg-gig-task { font:700 clamp(17px,1.36vw,22px)/1.1 Georgia,serif; text-wrap:pretty }
@@ -542,7 +539,7 @@ const CSS = `
   content:"";display:block;position:static;inset:auto;width:clamp(28px,3.1vw,45px);aspect-ratio:1;
   background:var(--gg-mapPin) center/contain no-repeat;filter:none}
 .gg-gig-card[data-guide-face="find"]::before{background-image:var(--gg-goatBilly);filter:sepia(.8) saturate(1.7)}
-.gg-gig-card[data-guide-face] :is(.gg-gig-checkbox-mask,.gg-gig-header){display:none}
+.gg-gig-card[data-guide-face] .gg-gig-header{display:none}
 .gg-gig-card[data-guide-face] .gg-gig-paper{
   position:static;min-height:0;display:grid;gap:3px;padding:0;color:#fff5db}
 .gg-gig-card[data-guide-face] .gg-gig-title{font-size:clamp(9px,.75vw,12px)!important;color:#ffdd8a;letter-spacing:.7px}
@@ -733,7 +730,6 @@ export class GameHud {
       '<section class="gg-gig-card" data-sprite="' + HUD_SPRITES.gigCard +
       '" data-gig-card aria-label="Current gig">' +
       '<div class="gg-gig-header" data-gig-header>CURRENT GIG</div>' +
-      '<span class="gg-gig-checkbox-mask" aria-hidden="true"></span>' +
       '<span class="gg-gig-checkbox" data-gig-checkbox aria-hidden="true" hidden></span>' +
       '<div class="gg-gig-paper"><h2 class="gg-gig-title" data-gig-title>YOUR NEXT GIG</h2>' +
       '<p class="gg-gig-task" data-gig-task></p>' +

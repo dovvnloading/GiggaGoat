@@ -17,6 +17,7 @@
 - [ ] Islanders talked with their back to you, the Chef was hidden behind a post and Courier Tabby's head was cut off **Fixed: people on their feet turn round, and the shot picks the side that shows the face. To be seen in a full replay.**
 - [ ] The "!" stayed behind when the Skater, the Jogger and the Trail Scout strolled off **Fixed: it follows them. To be seen in a full replay.**
 - [ ] The Christmas sleigh's card replaced the job card during the Trail Scout's race **Fixed. To be seen in a full replay.**
+- [ ] Courier Tabby drove off while you walked up to his van, and the talk button opened the gig board instead **Fixed: the van pulls up for anybody who has business with him. To be seen in a full replay.**
 
 ## The seven real people and the mission cards
 - [x] Skyler, Sailor, Noni, Matt, Max, Erin and Beth rebuilt from their original models at full detail **Up close: faces, hair, cloth and hands are crisp on all seven.**
@@ -25,8 +26,8 @@
 - [x] Natural standing, talking, waving, busy moves and walking, with planted feet **Seen and measured on all seven.**
 - [x] Beth holds the rim with both hands and turns the wheel; Skyler sits and waves **Her hands used to pass through a wheel that was tilted the wrong way.**
 - [ ] All seven seen in the real game, with the frame rate and triangle count inside the limits
-- [ ] Every picture on the mission cards taken again at the size it is really shown
-- [ ] Job card on the main screen drawn sharp at 1280×720 and 1920×1080
+- [x] Every picture on the mission cards taken again at the size it is really shown **All 41 faces from 288 to 640 pixels, the five house pictures from 760 to 1520. Prizes, moves and the badge were already at least 1.8 times the size they are shown.**
+- [x] Job card on the main screen drawn sharp at 1280×720 and 1920×1080 **Now a drawing instead of a 457-pixel picture. Seen at both sizes and at double density.**
 
 ## Build, play and put live
 - [ ] Build the game, which also runs the tests
