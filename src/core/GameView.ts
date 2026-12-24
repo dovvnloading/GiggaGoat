@@ -1206,13 +1206,18 @@ export class GameView {
   }
 
   /** Who the player is chatting to and how much of the screen the speech panel leaves free. The menus set it. */
-  chat?: { id: string; position: Vec3; height: number; clear: number };
+  chat?: { id: string; position: Vec3; height: number; clear: number; looks?: number };
   private readonly talkShot = new TalkShot();
+  private talking?: string;
   private frameChat(dt: number): void {
     const { chat, game } = this, tall = this.characters.player.isRoman ? 1.8 : 1.5;
-    const pair: Pair | undefined = chat && { player: game.feet, playerHeight: tall * game.goat.size, speaker: chat.position, speakerHeight: chat.height };
+    const pair: Pair | undefined = chat && { player: game.feet, playerHeight: tall * game.goat.size, speaker: chat.position, speakerHeight: chat.height, face: chat.looks,
+      blocked: (from, to) => !!game.missions?.ground.blocked(from, to, 0) };
     const middle = this.talkShot.update(this.camera, pair, chat?.id, chat?.clear ?? 1, dt, (x, z) => heightAt(game.island, x, z), this.reducedMotion);
-    if (middle && chat) this.aimSight(middle, Math.max(tall * game.goat.size, chat.height) * .8, .1, .6);
+    if (chat) this.talking = chat.id;
+    if (this.talking) this.world.meet(this.talking, game.feet, this.talkShot.amount);
+    if (!middle) this.talking = undefined;
+    if (middle && chat) this.aimSight(middle, Math.max(tall * game.goat.size, chat.height) * .6 + Math.hypot(chat.position.x - game.feet.x, chat.position.z - game.feet.z) / 2, .1, .6);
   }
   private updateCameraFraming(dt: number): void {
     const delta = this.desiredCameraFraming() - this.cameraShiftY;

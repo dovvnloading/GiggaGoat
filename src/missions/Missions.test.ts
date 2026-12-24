@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Game } from '../core/Game';
 import { NpcCapsules } from '../core/NpcCapsules';
+import { guestPhase, islandGuests, stroll } from '../world/island-guests';
 import { CHATTY, chat } from './chatter';
 import { CAR_IDS, JOB_TOTAL, MISSIONS, TRAIL_IDS, YARD_IDS, missionFor, type GiverId } from './catalogue';
 import { Missions, type MissionSave } from './Missions';
@@ -50,6 +51,38 @@ describe('where things are put', () => {
         }
       }
     } finally { people.dispose(); missions.abandon(); }
+  });
+});
+
+describe('people who stroll about', () => {
+  it('knows where they are, so the mark and the chat are never beside an empty spot', () => {
+    const { missions, physics } = game, cast = islandGuests(game.island);
+    for (const id of ['trail-scout', 'boardwalk-skater', 'seafront-jogger'] as const) {
+      const i = cast.findIndex(guest => guest.id === id), guest = cast[i]!, end = guest.walkTo!, home = missions.where(id)!;
+      const along = Array.from({ length: 120 }, (_, t) => stroll(guest, guestPhase(i), t / 2)!.along);
+      expect(Math.min(...along), id).toBeLessThan(.01);
+      expect(Math.max(...along), id).toBeGreaterThan(.99);
+      const at = missions.whereabouts(id)!, now = stroll(guest, guestPhase(i), physics.time)!.along;
+      expect(at.x).toBeCloseTo(home.x + (end.x - home.x) * now, 5);
+      expect(at.z).toBeCloseTo(home.z + (end.z - home.z) * now, 5);
+      expect(missions.speaker(id)!.position).toEqual(at);
+    }
+    expect(missions.whereabouts('gingham-mouse')).toEqual(missions.where('gingham-mouse'));
+  });
+});
+
+describe('the objective card', () => {
+  it('keeps the job beside a parked sleigh', () => {
+    const { missions, season, winterlight } = game, { active } = winterlight;
+    missions.abandon();
+    game.season = 'winter'; winterlight.active = true;
+    try {
+      game.teleport(game.sleigh.landing, .78);
+      for (let i = 0; i < 30; i++) game.advance(1 / 60, { cameraYaw: 0 });
+      expect(game.happeningMessage?.source).toBe('winterlight');
+      start('trail-scout');
+      expect(game.happeningMessage?.source).toBe('mission');
+    } finally { missions.abandon(); game.season = season; winterlight.active = active; }
   });
 });
 

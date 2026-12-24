@@ -2322,7 +2322,7 @@ export class Game {
   }
 
   get happeningMessage(): HappeningMessage | undefined {
-    if (this.atSleigh) {
+    if (this.atSleigh && (this.sleigh.flying || !this.missions?.active)) {
       const mail = this.sleigh;
       return { source:'winterlight', title:mail.flight.title, task:mail.flight.how,
         detail:mail.receipt || `Wave 3 · Route ${mail.route+1}/3 · ${mail.stop}/${mail.flight.stops.length} stops` };

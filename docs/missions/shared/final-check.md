@@ -14,6 +14,9 @@
 - [ ] The main islanders vanished as soon as you talked to them **Fixed: a chat no longer hides them. To be seen in a full replay.**
 - [ ] Passing remarks and "Contracts available here" covered the job card **Fixed. To be seen in a full replay.**
 - [ ] The dance card covered the goat, and the race clock covered the objective **Both moved. To be seen in a full replay.**
+- [ ] Islanders talked with their back to you, the Chef was hidden behind a post and Courier Tabby's head was cut off **Fixed: people on their feet turn round, and the shot picks the side that shows the face. To be seen in a full replay.**
+- [ ] The "!" stayed behind when the Skater, the Jogger and the Trail Scout strolled off **Fixed: it follows them. To be seen in a full replay.**
+- [ ] The Christmas sleigh's card replaced the job card during the Trail Scout's race **Fixed. To be seen in a full replay.**
 
 ## Build, play and put live
 - [ ] Build the game, which also runs the tests

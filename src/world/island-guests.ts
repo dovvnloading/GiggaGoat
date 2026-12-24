@@ -17,6 +17,24 @@ export interface IslandGuest {
   walkTo?: Vec2;
 }
 
+/** Everybody starts their day at a different moment. */
+export const guestPhase = (index: number): number => index * 2.731;
+
+/**
+ * Where somebody on a stroll is after `time` seconds: `along` runs from 0 at their own spot to 1 at the far end.
+ * `turn` counts half turns and `weight` is how much of a walk it is right now.
+ */
+export function stroll(guest: IslandGuest, phase: number, time: number): { along: number; turn: number; travelled: number; weight: number } | undefined {
+  const end = guest.walkTo, distance = end && Math.hypot(end.x - guest.position.x, end.z - guest.position.z);
+  if (!distance) return;
+  const smooth = (t: number, a: number, b: number): number => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const movingTime = distance / (guest.height * (guest.id === 'seafront-jogger' ? .88 : .49)), pause = 2.2 + phase % 2.1, leg = movingTime + pause;
+  const clock = (time + phase) % (2 * leg), back = clock >= leg, t = clock % leg, u = Math.min(t / movingTime, 1);
+  // Ease only at the ends so most of the stride runs at a steady speed.
+  const ease = .12, r = u < ease ? u * u / (2 * ease) : u > 1 - ease ? 1 - ease - (1 - u) * (1 - u) / (2 * ease) : u - ease / 2, progress = r / (1 - ease);
+  return { along: back ? 1 - progress : progress, turn: Number(back) + smooth((t - movingTime) / pause, .23, .88), travelled: distance * (Number(back) + progress) / guest.height, weight: Math.min(1, u / ease, (1 - u) / ease) };
+}
+
 // Each bench has two place settings. Leave the centre aisle and kitchen pass clear.
 const dinnerParties = [
   // Final column is the crown height above the seat across the animated dining clip, in model units.

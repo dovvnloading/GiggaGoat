@@ -261,7 +261,7 @@ export class MissionScene {
       const pin = frame.active ? this.wanted[i] : undefined;
       mesh.visible = !!pin;
       if (!pin) return;
-      const { position: p, height } = pin.speaker, bob = frame.reducedMotion ? 0 : Math.sin(time * 2.6 + i) * .08;
+      const { height, giver } = pin.speaker, p = giver && missions.whereabouts(giver) || pin.speaker.position, bob = frame.reducedMotion ? 0 : Math.sin(time * 2.6 + i) * .08;
       mesh.geometry = this.marks[pin.kind];
       mesh.position.set(p.x, p.y + height + (.35 + bob) * k, p.z);
       // They turn to the camera, so an exclamation mark is never a thin gold line.

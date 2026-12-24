@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { workshop } from './copper-claw-art';
-import { islandGuests, type IslandGuest, type SyncNpcCapsule } from './island-guests';
+import { guestPhase, islandGuests, stroll, type IslandGuest, type SyncNpcCapsule } from './island-guests';
 import { disposeLoadedModel } from './library-props';
 import { publicAssetUrl } from './public-assets';
 import { terrainSurfaceHeight } from './terrain';
@@ -97,10 +97,10 @@ interface Actor {
   root: THREE.Group;
   sphere: THREE.Sphere;
   phase: number;
-  distance: number;
   pace: number;
   weight: number;
   performance?: Performance;
+  body?: THREE.Object3D;
   loading: boolean;
   attempts: number;
   retryAt: number;
@@ -141,9 +141,7 @@ export function buildIslandGuests(island: IslandData, pavedHeight: (x: number, z
     root.scale.setScalar(guest.height);
     root.visible = false;
     group.add(root);
-    const distance = guest.walkTo ?
-      Math.hypot(guest.walkTo.x - guest.position.x, guest.walkTo.z - guest.position.z) : 0;
-    return { guest, root, phase: i * 2.731, distance, pace: 0, weight: 0, loading: false,
+    return { guest, root, phase: guestPhase(i), pace: 0, weight: 0, loading: false,
       attempts: 0, retryAt: 0, sphere: new THREE.Sphere(new THREE.Vector3(), guest.height * .85) };
   });
   const shadows = contactShadows(actors.length);
@@ -168,26 +166,14 @@ export function buildIslandGuests(island: IslandData, pavedHeight: (x: number, z
   }
 
   function move(a: Actor) {
-    const end = a.guest.walkTo;
-    if (!end || !a.distance) return;
-    const start = a.guest.position, height = a.guest.height;
-    const movingTime = a.distance / (height * (a.guest.id === 'seafront-jogger' ? .88 : .49));
-    const pause = 2.2 + a.phase % 2.1;
-    const leg = movingTime + pause;
-    const clock = (elapsed + a.phase) % (2 * leg);
-    const back = clock >= leg, t = clock % leg;
-    const u = Math.min(t / movingTime, 1);
-    // Ease only at the ends so most of the stride runs at a steady speed.
-    const ease = .12, r = u < ease ? u*u/(2*ease) : u > 1-ease ?
-      1-ease - (1-u)*(1-u)/(2*ease) : u - ease/2;
-    const progress = r / (1-ease);
-    const blend = back ? 1-progress : progress;
-    const x = THREE.MathUtils.lerp(start.x, end.x, blend), z = THREE.MathUtils.lerp(start.z, end.z, blend);
+    const end = a.guest.walkTo, step = stroll(a.guest, a.phase, elapsed);
+    if (!end || !step) return;
+    const start = a.guest.position;
+    const x = THREE.MathUtils.lerp(start.x, end.x, step.along), z = THREE.MathUtils.lerp(start.z, end.z, step.along);
     a.root.position.set(x, floor(x, z), z);
-    const turn = THREE.MathUtils.smoothstep((t-movingTime)/pause, .23, .88);
-    a.root.rotation.y = a.guest.yaw + (Number(back) + turn) * Math.PI;
-    a.pace = a.distance * (Number(back) + progress) / height;
-    a.weight = Math.min(1, u/ease, (1-u)/ease);
+    a.root.rotation.y = a.guest.yaw + step.turn * Math.PI;
+    a.pace = step.travelled;
+    a.weight = step.weight;
   }
 
   function pose(a: Actor) {
@@ -231,12 +217,16 @@ export function buildIslandGuests(island: IslandData, pavedHeight: (x: number, z
         object.frustumCulled = false;
       });
       if (a.guest.id === 'pier-painter') {
-        gltf.scene.add(fieldEasel());
+        // The easel stays put when the painter turns round to talk.
+        const easel = fieldEasel();
+        illuminate(easel);
+        a.root.add(easel);
       } else if (a.guest.id === 'striped-deckhand' || a.guest.id === 'ferry-passenger') {
         equipDinnerFork(gltf.scene);
       }
       illuminate(gltf.scene);
       a.root.add(gltf.scene);
+      a.body = gltf.scene;
       pose(a);
       shadowChanged = true;
     } catch (error) {
@@ -261,6 +251,14 @@ export function buildIslandGuests(island: IslandData, pavedHeight: (x: number, z
           water < a.root.position.y + .12 * height);
         if (a.root.visible) pose(a);
       }
+    },
+    /** Turn somebody on their feet towards the player: 0 is their own business, 1 is face to face. */
+    meet(id: string, player: { x: number; z: number }, amount: number) {
+      const a = actors.find(actor => actor.guest.id === id);
+      if (!a?.body || a.guest.seated) return;
+      const { x, z } = a.root.position, turn = Math.atan2(player.x - x, player.z - z) - a.root.rotation.y;
+      a.body.rotation.y = Math.atan2(Math.sin(turn), Math.cos(turn)) * amount;
+      shadowChanged = true;
     },
     updateCulling(eye: THREE.Vector3, frustum: THREE.Frustum) {
       let changed = shadowChanged;

@@ -1,6 +1,6 @@
 import { forward } from '../physics';
 import type { Vec2, Vec3 } from '../world/types';
-import { islandGuests } from '../world/island-guests';
+import { guestPhase, islandGuests, stroll, type IslandGuest } from '../world/island-guests';
 import { CREW, type CrewId } from '../core/IslandCrew';
 import type { Game } from '../core/Game';
 import type { HappeningMessage } from '../core/IslandHappenings';
@@ -11,7 +11,7 @@ import {
 import { MissionGround, seeded, type Gate } from './ground';
 import { BAY_X, BAY_Z } from './home/plan';
 import { CLAWD } from './cove/CrabCove';
-import { STAFF_HEIGHT, atTheWheel, hotRun, pepperSpots, staffAt } from './claw/pier';
+import { STAFF_HEIGHT, atTheWheel, truckYaw, hotRun, pepperSpots, staffAt } from './claw/pier';
 import { PetCrab } from './cove/PetCrab';
 import { Springboard } from './Springboard';
 
@@ -48,7 +48,7 @@ export type MissionCue =
   | { type: 'item'; position: Vec3; model: ThingModel; done: number; goal: number };
 
 /** Someone the goat can walk up to and talk with. */
-export interface Speaker { id: string; giver?: GiverId; resident?: string; name: string; position: Vec3; height: number; /** Whose portrait to show, for people without a job of their own. */ face?: string }
+export interface Speaker { id: string; giver?: GiverId; resident?: string; name: string; position: Vec3; height: number; /** Whose portrait to show, for people without a job of their own. */ face?: string; /** Which way they look, for those who stay in their seat. */ looks?: number }
 
 export interface Payout { giver?: GiverId; name: string; title: string; thanks: string; coins: number; reward?: Reward; bonus?: Reward; /** Golden Hooves, for the very last job. */ also?: Reward; level?: number; face?: string }
 
@@ -127,7 +127,7 @@ export class Missions {
   revision = 0;
   /** Physics time of the last bit of progress. */
   progressAt = 0;
-  private readonly guests: Map<string, { position: Vec3; walkTo?: Vec2; height: number }>;
+  private readonly guests: Map<string, IslandGuest & { phase: number }>;
   private snoozed?: string;
   private carryLock = 0;
   private attempt = 0;
@@ -136,7 +136,7 @@ export class Missions {
   constructor(private readonly game: Game, saved?: Partial<MissionSave>) {
     this.scale = game.island.size / 600;
     this.ground = new MissionGround(game);
-    this.guests = new Map(islandGuests(game.island).map(guest => [guest.id, guest]));
+    this.guests = new Map(islandGuests(game.island).map((guest, i) => [guest.id, { ...guest, phase: guestPhase(i) }]));
     const listed = (value: unknown, id: string): boolean => Array.isArray(value) && value.includes(id);
     for (const { giver } of MISSIONS) {
       if (listed(saved?.done, giver)) this.done.add(giver);
@@ -214,6 +214,8 @@ export class Missions {
   private heightOf(id: GiverId): number {
     if (id === 'marnie') return 1.7 * this.scale;
     if (id === 'king-clawd') return CLAWD.height * this.scale;
+    // His head is higher up while he sits in the cab.
+    if (id === 'courier-tabby' && this.game.delivery.renderTime !== null && atTheWheel(this.game.island, this.game.delivery.renderTime)) return 2.15 * this.scale;
     if (id === 'chef-otter' || id === 'courier-tabby') return STAFF_HEIGHT[id] * this.scale;
     return isCrew(id) ? CREW[id].height * this.scale : this.guests.get(id)?.height ?? 1.5 * this.scale;
   }
@@ -236,9 +238,21 @@ export class Missions {
     const t = Math.max(0, Math.min(1, ((feet.x - at.x) * dx + (feet.z - at.z) * dz) / length));
     return Math.hypot(at.x + dx * t - feet.x, at.z + dz * t - feet.z);
   }
+  /** Where somebody is this very moment. A few of them stroll up and down near their own spot. */
+  whereabouts(id: GiverId): Vec3 | undefined {
+    const at = this.where(id), guest = this.guests.get(id), to = guest?.walkTo, step = guest && stroll(guest, guest.phase, this.game.physics.time);
+    if (!at || !to || !step) return at;
+    const x = at.x + (to.x - at.x) * step.along, z = at.z + (to.z - at.z) * step.along;
+    return { x, y: this.ground.surface(x, z, at.y) ?? at.y, z };
+  }
+  private looks(id: GiverId): number | undefined {
+    const { island, delivery } = this.game, time = delivery?.renderTime ?? null, guest = this.guests.get(id);
+    if (id === 'courier-tabby') return time !== null && atTheWheel(island, time) ? truckYaw(island, time) : undefined;
+    return guest?.seated ? guest.yaw : undefined;
+  }
   speaker(id: GiverId): Speaker | undefined {
-    const position = this.where(id), name = id === FOREMAN_JOB.giver ? FOREMAN_JOB.name : missionFor(id)?.name;
-    return position && name ? { id, giver: id, name, position, height: this.heightOf(id) } : undefined;
+    const position = this.whereabouts(id), name = id === FOREMAN_JOB.giver ? FOREMAN_JOB.name : missionFor(id)?.name;
+    return position && name ? { id, giver: id, name, position, height: this.heightOf(id), looks: this.looks(id) } : undefined;
   }
 
   /** Residents with an errand going. The four change after every finished odd job. */

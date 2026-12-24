@@ -1368,7 +1368,7 @@ export class GameMenu {
     const { missions, directions } = this.game, ui = this.missionUI;
     if (!missions || !ui) return;
     const { facing } = ui;
-    this.view.chat = facing && { id: facing.id, position: facing.position, height: facing.height, clear: ui.clear };
+    this.view.chat = facing && { id: facing.id, position: facing.position, height: facing.height, looks: facing.looks, clear: ui.clear };
     const playing = this.screen === 'playing' && this.game.travelAvailable;
     if (directions) directions.gamepad = this.view.input.device === 'gamepad';
     this.audio?.setHush?.(this.game.missions?.step?.objective.kind === 'airtime' && !this.game.goat.locomotion.grounded);

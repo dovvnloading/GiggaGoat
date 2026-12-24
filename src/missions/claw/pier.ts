@@ -30,6 +30,9 @@ export function atTheWheel(island: IslandData, time: number): boolean {
   const run = deliveryRun(island), t = ((time % run.period) + run.period) % run.period, market = t >= run.marketArrival, shift = market ? run.dropoff : run.pickup, seconds = market ? t - run.marketArrival : t;
   return seconds > shift.duration || shift.at(seconds).stand === 0;
 }
+export function truckYaw(island: IslandData, time: number): number {
+  const run = deliveryRun(island); return run.at(((time % run.period) + run.period) % run.period).yaw;
+}
 export const STAFF_HEIGHT: Record<StaffId, number> = { 'chef-otter': 2.26, 'courier-tabby': 1.6 };
 
 const spot = (island: IslandData, [x, z]: readonly [number, number]): Vec3 => {
