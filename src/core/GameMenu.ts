@@ -1358,8 +1358,18 @@ export class GameMenu {
     if (!missions || !this.missionUI || !travelAvailable) return false;
     const speaker = missions.talkable(this.game.feet);
     if (!speaker || (urgent && !missions.urgent(speaker, this.game.feet))) return false;
-    this.missionUI.talk(speaker);
+    // A chat stops the clock, so somebody in the middle of a jump comes down first.
+    if (this.settled) this.missionUI.talk(speaker); else this.talkOnLanding = true;
     return true;
+  }
+  private talkOnLanding = false;
+  private airborneSince?: number;
+  /** Hooves on the ground, or off it for so long that this is a swim or a ride and not a jump. */
+  private get settled(): boolean {
+    const { goat, physics } = this.game;
+    if (goat.locomotion.grounded) { this.airborneSince = undefined; return true; }
+    this.airborneSince ??= physics.time;
+    return physics.time - this.airborneSince > 2.5;
   }
   private askWay(): void {
     if (this.game.travelAvailable) this.game.directions?.ask(this.game.feet, this.view.input.yaw);
@@ -1373,8 +1383,14 @@ export class GameMenu {
     if (directions) directions.gamepad = this.view.input.device === 'gamepad';
     this.audio?.setHush?.(this.game.missions?.step?.objective.kind === 'airtime' && !this.game.goat.locomotion.grounded);
     ui.frame(playing);
+    const { settled } = this;
+    if (this.talkOnLanding && (settled || !playing)) {
+      this.talkOnLanding = false;
+      const speaker = playing && !ui.isOpen && missions.talkable(this.game.feet);
+      if (speaker) ui.talk(speaker);
+    }
     // Prizes handed over where the job ends wait until the goat is back on its feet.
-    if (playing && missions.payout && !this.game.goat.isRagdoll && !ui.isOpen && !this.wonderUI?.isOpen && !this.winterlightUI?.isOpen) {
+    if (playing && settled && missions.payout && !this.game.goat.isRagdoll && !ui.isOpen && !this.wonderUI?.isOpen && !this.winterlightUI?.isOpen) {
       const { payout } = missions;
       missions.payout = undefined;
       ui.reward(payout);

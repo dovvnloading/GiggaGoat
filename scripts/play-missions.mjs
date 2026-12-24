@@ -140,7 +140,7 @@ async function talkTo(giver, name) {
     let s = await page.tick(1); const at = await page.run(`QA.where(${JSON.stringify(giver)})`);
     if (!at) { await page.pump(60); continue; }
     if (s.ui) return s;
-    if (s.talk === giver && flat(s.feet, at) < 30) { await page.hold(); await page.tick(8, angle(s.feet, at)); await page.run('QA.draw=true;QA.pump(1);QA.draw=false'); await page.tap('KeyE'); s = await page.tick(12); if (s.ui) return s; await walk(s, at, .5); continue; }
+    if (s.talk === giver && flat(s.feet, at) < 30) { await page.hold(); await page.tick(8, angle(s.feet, at)); await page.run('QA.draw=true;QA.pump(1);QA.draw=false'); await page.tap('KeyE'); s = await page.tick(12); for (let n = 0; n < 12 && !s.ui && !s.grounded; n++) s = await page.tick(6); if (s.ui) { if (!s.grounded && s.feet.y > at.y + .5 * s.k) throw new Error('the player hangs in the air while talking to ' + name); return s; } await walk(s, at, .5); continue; }
     await walk(s, at, .4, { hop: 5, far: 14 });
   }
   throw new Error('could not start a talk with ' + name);
