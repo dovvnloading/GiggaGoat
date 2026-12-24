@@ -142,6 +142,7 @@ export class Clay {
       for (let j = 0; j + 1 < lb.length; j++) for (let i = 0; i + 1 < w; i++) { const o = j * w + i; if (face > 0) index.push(o, o + 1, o + w, o + 1, o + w + 1, o + w); else index.push(o, o + w, o + 1, o + 1, o + w, o + w + 1); }
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3)); g.setIndex(index);
       if (bend) g.computeVertexNormals();
+      this.patches.push({ start: this.index.length, base: this.position.length / 3, around: w - 1, down: lb.length - 1, sheet: true, flip: face < 0 !== this.move.determinant() < 0, edge: steps });
       this.mesh(g, tint, finish);
     }
     return this;

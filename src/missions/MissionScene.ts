@@ -18,6 +18,7 @@ import type { Gate } from './ground';
 import { makeCastle, type Castle } from './Sandcastle';
 import { arrowArt, makeThing, markArt } from './ThingArt';
 import { MISSIONS } from './catalogue';
+import { Detail } from './things/Detail';
 import { gateStyle, makeGate, type GateView } from './things/gates';
 import { Kit, type ThingView } from './things/kit';
 
@@ -72,7 +73,7 @@ export class MissionScene {
   private readonly paper: SparkPool;
   private readonly shown = new Map<number, Shown>();
   private readonly gates = new Map<Gate, ShownGate>();
-  private readonly kit = new Kit(this.paint);
+  private readonly kit = new Kit(this.paint); private readonly worn = new Detail();
   private readonly feet = new T.Vector3();
   private readonly turned = new T.Quaternion();
   private heading?: number;
@@ -288,6 +289,8 @@ export class MissionScene {
     this.pet.update(frame, [...this.shown.values()].some(s => s.crab));
     this.house?.update(frame); this.trails.update(frame); this.toys.update(frame); this.sets.update(frame); this.claw.update(frame);
     this.kit.night = frame.night; this.kit.update(frame.dt, frame.time); this.kit.detail.update(this.root, frame.camera, frame.load);
+    // Prizes being worn are sculpted the same way.
+    if (frame.goat) this.worn.update(frame.goat, frame.camera, frame.load);
     this.glints.update(frame.dt, frame.time);
     this.paper.update(frame.dt, frame.time);
   }

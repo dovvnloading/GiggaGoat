@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { remember, type Patch } from './Lighter';
 
 /** How the wig sits on one head. `phi` runs from 0 at the face to PI at the nape. */
 interface WigFit {
@@ -67,10 +68,11 @@ function dice(seed: number): () => number {
 class Ribbons {
   readonly position: number[] = []; readonly normal: number[] = []; readonly tangent: number[] = [];
   readonly color: number[] = []; readonly hair: number[] = []; readonly index: number[] = [];
+  private readonly patches: Patch[] = [];
   /** A strip of strands along `path`, splayed at the edges so it catches light like a rounded lock. */
   strip(steps: number, at: (t: number, p: T.Vector3, out: T.Vector3) => void, half: (t: number) => number, shade: (t: number, p: T.Vector3, n: T.Vector3) => T.Color, seed: number): void {
     const p = new T.Vector3(), n = new T.Vector3(), q = new T.Vector3(), m = new T.Vector3(), along = new T.Vector3(), across = new T.Vector3(), face = new T.Vector3();
-    const base = this.position.length / 3;
+    const base = this.position.length / 3; this.patches.push({ start: this.index.length, base, around: 1, down: steps, sheet: true, flip: false });
     for (let k = 0; k <= steps; k++) {
       const t = k / steps, e = .004;
       at(Math.min(1, t + e), q, m); at(Math.max(0, t - e), along, m); along.subVectors(q, along).normalize();
@@ -87,7 +89,7 @@ class Ribbons {
   geometry(): T.BufferGeometry {
     const g = new T.BufferGeometry();
     for (const [name, size] of [['position', 3], ['normal', 3], ['tangent', 4], ['color', 3], ['hair', 3]] as const) g.setAttribute(name, new T.Float32BufferAttribute(this[name], size));
-    g.setIndex(this.index); return g;
+    g.setIndex(this.index); remember(g, this.patches); return g;
   }
 }
 

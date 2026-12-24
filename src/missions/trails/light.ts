@@ -19,7 +19,7 @@ function film(): T.ShaderMaterial {
 }
 export class Bubbles implements Trail {
   readonly root = new T.Group(); private readonly material = film();
-  private readonly flock = new Flock([new T.SphereGeometry(1, 28, 20)], this.material, 80, this.root);
+  private readonly flock = new Flock([new T.SphereGeometry(1, 18, 12)], this.material, 80, this.root);
   private readonly drops = new SparkPool('bubble drops', new T.SphereGeometry(.5, 6, 5), new T.MeshStandardMaterial({ color: 0xeaffff, roughness: .1, transparent: true, opacity: .8 }), 120);
   constructor() { this.root.add(this.drops.mesh); }
   step(s: Step): void { const n = s.speed > 6 * s.size ? 2 : 1; for (let i = 0; i < n; i++) { const big = random(); this.flock.add({ x: s.x + jitter(.12), y: s.y + .1, z: s.z + jitter(.12), vx: jitter(.35), vy: .55 + random() * .6, vz: jitter(.35), life: 1.4 + random() * 1.9, size: (.025 + .15 * big ** 3 + .03 * big) * s.size }); } }

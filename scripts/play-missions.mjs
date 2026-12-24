@@ -176,7 +176,7 @@ async function playJob(giver, name, label) {
     let s = await talkTo(giver, name); await page.pump(50); await picture('1-talk');
     for (let i = 0; i < 6 && s.active !== giver; i++) { if (!await page.click('.ms-panel [data-ms="accept"]')) throw new Error('no button to take the job'); s = await page.tick(10); }
     if (s.active !== giver) throw new Error('the job did not start');
-    let step = -1, moved, movedAt = -9, acted = -9, asked = 0, half = false;
+    let step = -1, moved, movedAt = -9, acted = -9, asked = 0, half = false, caught = -1, caughtAt = 0;
     while (!await page.run(`__gg.game.missions.done.has(${JSON.stringify(giver)})`)) {
       s = await page.tick(1); if (s.t - began > 420) throw new Error(`ran out of time on "${s.ready ? 'collecting the prize' : s.task}" at ${s.done}/${s.goal}`);
       if (s.ui) { if (s.ui === 'reward') break; await page.tap('Escape'); await page.pump(6); continue; }
@@ -194,7 +194,10 @@ async function playJob(giver, name, label) {
         case 'smash': if (await walk(s, target, 1.5 * s.k, { hop: 6, far: 20 }) < 1.9 * s.k && ready) { await face(s.feet, target); await page.mouse('left', 10); acted = s.t; await page.pump(24); } break;
         case 'bleat': if (await walk(s, target, 2 * s.k, { hop: 6, far: 20 }) < 2.4 * s.k && ready) { await page.pump(4); await page.tap('KeyE'); acted = s.t; await page.pump(16); } break;
         case 'lick': if (await walk(s, target, 2 * s.k, { hop: 6, far: 20 }) < 2.4 * s.k && ready) { await face(s.feet, target); await page.mouse('right', 6); acted = s.t; await page.pump(24); } break;
-        case 'chase': await walk(s, target, .1, { run: true, hop: 7, far: 40, frames: 3 }); break;
+        case 'chase':
+          // This player cannot find its way round furniture, so after half a minute without a catch it starts again beside the runaway.
+          if (s.done !== caught) { caught = s.done; caughtAt = s.t; } if (s.t - caughtAt > 30) { caughtAt = s.t; await page.hold(); await page.run(`QA.hop(${JSON.stringify(target)},4)`); await page.pump(20); break; }
+          await walk(s, target, .1, { run: true, hop: 7, far: 40, frames: 3 }); break;
         case 'deliver': await walk(s, target ?? s.feet, .6, { hop: 7, far: 22 }); break;
         case 'race': await walk(s, target, .2, { run: true, hop: legs.stuck > 1 ? 4 : 0, frames: 3 }); break;
         case 'drive': await drive(s); break;

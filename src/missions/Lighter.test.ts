@@ -2,7 +2,7 @@ import * as T from 'three';
 import { describe, expect, it } from 'vitest';
 import { FrameTriangleBudget } from '../core/FrameTriangleBudget';
 import { Clay } from './Clay';
-import { CUTS, familyOf } from './Lighter';
+import { CUTS, familyOf, fullOf } from './Lighter';
 import { Detail } from './things/Detail';
 
 const red = new T.Color(0xff0000);
@@ -26,6 +26,17 @@ describe('lighter versions of a sculpted shape', () => {
       if (cut) expect(family.weight[cut]!).toBeLessThan(family.weight[cut - 1]!);
       expect(g.getAttribute('position')).toBe(full.getAttribute('position'));
     }
+  });
+  it('keep the flat sides and the rounding of a block, and its poses', () => {
+    const full = new Clay().block([0, 0, 0], [2, 1, .4], .1, red, 'wood', { fill: [6, 3, 1] }).geometry(), family = familyOf(full)!, bend = new T.Float32BufferAttribute(new Float32Array(full.getAttribute('position').count * 3), 3);
+    full.morphAttributes['position'] = [bend]; full.morphTargetsRelative = true; expect(family.weight[CUTS - 1]!).toBeLessThan(family.weight[0]! / 3); const room = inside(family.of(0));
+    for (let cut = 0; cut < CUTS; cut++) { const g = family.of(cut); g.computeBoundingBox(); expect(g.drawRange.count / 3).toBe(family.weight[cut]); expect(inside(g) / room).toBeGreaterThan(.95); expect(inside(g) / room).toBeLessThan(1.01); expect(g.morphAttributes['position']).toEqual([bend]); expect(g.morphTargetsRelative).toBe(true); expect(fullOf(g)).toBe(full); }
+  });
+  it('are picked for a crowd by the one that looks biggest', () => {
+    const root = new T.Group(), crowd = new T.InstancedMesh(shapes['ball']!(), new T.MeshStandardMaterial(), 3), detail = new Detail(), family = familyOf(crowd.geometry)!; root.add(crowd);
+    for (let i = 0; i < 3; i++) crowd.setMatrixAt(i, new T.Matrix4().makeTranslation(i * 60, 0, 0));
+    const seen = (x: number): number => { for (let i = 0; i < 20; i++) detail.update(root, { x, y: 1, z: 3 }); return family.cutOf(crowd.geometry); };
+    expect(seen(0)).toBe(0); expect(seen(120)).toBe(0); expect(seen(-120)).toBe(CUTS - 1);
   });
   it('are not offered for a shape that was cut up another way afterwards', () => { const g = shapes['ball']!(); g.setIndex([0, 1, 2]); expect(familyOf(g)).toBeUndefined(); });
   it('are thrown away together', () => {

@@ -15,6 +15,7 @@ import { Headlights } from '../missions/cars/Headlights';
 import { SwapDust } from '../missions/cars/SwapDust';
 import { CAR_IDS } from '../missions/catalogue';
 import { canThin, thin } from '../missions/thin';
+import { familyOf, shadeAfter, shadeFirst } from '../missions/Lighter';
 import { IslandTravel, rideIds, type CraftPose, type Ride } from './IslandTravel';
 
 const cream = 0xffe6b4,
@@ -864,6 +865,9 @@ export class TravelVisuals {
         if (!this.halfway.has(near) && !making && canThin()) { making = true; this.halfway.set(near, thin(near, .3, .012, .3)); }
         shape = this.halfway.get(near) ?? near;
       }
+      // Up close a won car keeps its lines, its shadow comes from a light version, and from the driver's camera every other point is plenty.
+      const family = shape === near ? familyOf(near) : undefined;
+      if (family) { shape = family.of(distance > 6 ** 2 ? 1 : 0); mesh.onBeforeShadow = shadeFirst; mesh.onAfterShadow = shadeAfter; }
       mesh.geometry = shape;
     }
     this.paintTrail.update(this.travel.midway,time,camera);

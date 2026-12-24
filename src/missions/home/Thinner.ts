@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { fullOf } from '../Lighter';
 import { canThin, thin } from '../thin';
 
 const SMALLEST = 1500;
@@ -14,7 +15,7 @@ export class Thinner {
   watch(root: T.Object3D): void {
     root.traverse(mesh => {
       if (!(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh || mesh instanceof T.SkinnedMesh || this.seen.has(mesh)) return;
-      this.seen.add(mesh); const near = mesh.geometry as T.BufferGeometry;
+      this.seen.add(mesh); const near = fullOf(mesh.geometry as T.BufferGeometry);
       if ((near.index?.count ?? 0) / 3 >= SMALLEST) this.items.push({ mesh, near });
     });
   }
@@ -28,7 +29,8 @@ export class Thinner {
       if (!near.boundingSphere) near.computeBoundingSphere();
       const ball = near.boundingSphere!, gap = mesh.localToWorld(spot.copy(ball.center)).distanceTo(camera as T.Vector3) - ball.radius * k, edge = this.reach * k;
       // A little slack, so standing on the line does not flicker.
-      if (gap > edge * 1.08) mesh.geometry = far; else if (gap < edge) mesh.geometry = near;
+      // Close by, `Detail` picks the version of the full model.
+      if (gap > edge * 1.08) mesh.geometry = far; else if (gap < edge && mesh.geometry === far) mesh.geometry = near;
     }
   }
   dispose(): void { for (const far of this.made.values()) far.dispose(); for (const { near } of this.items) near.dispose(); this.items.length = 0; this.made.clear(); }

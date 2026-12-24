@@ -38,7 +38,7 @@ export class CoveScene {
     sign.root.position.set(sx, ground(sx, sz), sz); sign.root.rotation.y = -heading + .16; sign.root.scale.setScalar(k);
     marks.position.set(mx, ground(mx, mz) - .03 * k, mz); marks.rotation.y = PI - heading; marks.scale.setScalar(k); marks.receiveShadow = true;
     king.root.scale.setScalar(CLAWD.radius * .8 * k); king.root.visible = false; king.onStep = at => this.step(at);
-    this.water = new SparkPool('crab water', new T.SphereGeometry(.5, 10, 8).scale(.4, 1.35, .4), new T.MeshStandardMaterial({ roughness: .04, transparent: true, opacity: .5, depthWrite: false }), 460);
+    this.water = new SparkPool('crab water', new T.SphereGeometry(.5, 8, 6).scale(.4, 1.35, .4), new T.MeshStandardMaterial({ roughness: .04, transparent: true, opacity: .5, depthWrite: false }), 460);
     this.grains = new SparkPool('crab sand', new T.IcosahedronGeometry(.5, 1), new T.MeshStandardMaterial({ roughness: .95 }), 220);
     this.leaf = new SparkPool('palm bits', new T.PlaneGeometry(.22, 1, 1, 3), new T.MeshStandardMaterial({ roughness: .6, side: T.DoubleSide }), 70);
     this.soaked = new T.Mesh(this.puddle(ground), new T.MeshStandardMaterial({ color: 0x4d3a22, vertexColors: true, transparent: true, opacity: 0, roughness: .35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
