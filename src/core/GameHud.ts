@@ -566,7 +566,6 @@ export interface FramePerformance {
   renderMs: number;
   drawCalls: number;
   triangles: number;
-  triangleBudget: number;
   nearDetailScale: number;
   textures: number;
   pixelRatio: number;

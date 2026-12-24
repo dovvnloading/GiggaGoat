@@ -1,6 +1,5 @@
 import * as T from 'three';
 import { describe, expect, it } from 'vitest';
-import { FrameTriangleBudget } from '../core/FrameTriangleBudget';
 import { Clay } from './Clay';
 import { CUTS, familyOf, fullOf } from './Lighter';
 import { Detail } from './things/Detail';
@@ -44,11 +43,10 @@ describe('lighter versions of a sculpted shape', () => {
     family.of(1).dispose(); expect(gone.sort()).toEqual(['1', '3', 'full']);
   });
   it('are picked by size on screen, and the shadow is always the coarsest', () => {
-    const scene = new T.Scene(), root = new T.Group(), mesh = new T.Mesh(shapes['ball']!(), new T.MeshStandardMaterial()), detail = new Detail(), family = familyOf(mesh.geometry)!; mesh.castShadow = true; root.add(mesh); scene.add(root);
-    const seen = (z: number, load = 0): number => { for (let i = 0; i < 90; i++) detail.update(root, { x: 0, y: 1, z }, load); return family.cutOf(mesh.geometry); };
+    const root = new T.Group(), mesh = new T.Mesh(shapes['ball']!(), new T.MeshStandardMaterial()), detail = new Detail(), family = familyOf(mesh.geometry)!; mesh.castShadow = true; root.add(mesh);
+    const seen = (z: number): number => { for (let i = 0; i < 90; i++) detail.update(root, { x: 0, y: 1, z }); return family.cutOf(mesh.geometry); };
     expect(seen(3)).toBe(0); const far = seen(40); expect(far).toBeGreaterThan(0); expect(mesh.castShadow).toBe(true); expect(seen(120)).toBe(CUTS - 1); expect(mesh.castShadow).toBe(false); expect(seen(3)).toBe(0); expect(mesh.castShadow).toBe(true);
-    expect(seen(20, 2)).toBeGreaterThanOrEqual(seen(20, 0));
-    seen(3); const sun = new T.DirectionalLight(); sun.castShadow = true; sun.position.set(0, 10, 0); sun.shadow.camera.far = 50; sun.shadow.camera.updateProjectionMatrix(); scene.add(sun, sun.target); const camera = new T.PerspectiveCamera(50, 1.6, .1, 100); camera.position.set(0, 1, 5);
-    const cost = new FrameTriangleBudget().measure(scene, camera, sun); expect(cost.colour).toBe(family.weight[0]); expect(cost.shadow).toBe(family.weight[CUTS - 1]);
+    const g = mesh.geometry, call = (hook: unknown): void => (hook as (...a: unknown[]) => void)(0, 0, 0, 0, g);
+    call(mesh.onBeforeShadow); expect(g.drawRange.count / 3).toBe(family.weight[CUTS - 1]); call(mesh.onAfterShadow); expect(g.drawRange).toMatchObject({ start: 0, count: family.weight[0]! * 3 });
   });
 });

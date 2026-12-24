@@ -50,16 +50,6 @@ const after = () => {
       done: step?.done, goal: step?.goal, misses: step?.misses, left: step?.left, move: missions.currentMove, target: xyz(missions.target(feet)), idle: nearest && nearest.id, parcel: step?.things[0]?.state, strayed: missions.strayed,
       talk: missions.talkable(feet)?.giver, riding, craft: craft && { ...xyz(craft.position), heading: craft.heading }, card: game.happeningMessage?.task, errors: QA.errors.length };
   };
-  /** What the picture just drawn is made of, counted the way the game counts it: thousands of triangles, shadows included. */
-  QA.heavy = () => {
-    const count = view.frameTriangleBudget, sun = view.world.sun, all = Math.round(count.measure(view.scene, view.camera, sun.castShadow && R.shadowMap.enabled ? sun : undefined).total), sums = new Map(); let jobs = 0;
-    view.scene.traverseVisible(o => {
-      const was = count.estimate.colour + count.estimate.shadow; count.visit(o); const n = count.estimate.colour + count.estimate.shadow - was; if (!n) return;
-      const names = []; for (let p = o; p && p !== view.scene; p = p.parent) if (p.name) names.unshift(p.name); const mine = names[0] === 'Missions'; if (mine) jobs += n;
-      const key = (mine ? names.slice(0, 4) : names.slice(0, 2)).join(' > ') || o.type; sums.set(key, (sums.get(key) ?? 0) + n);
-    });
-    return { all, jobs: Math.round(jobs), top: [...sums].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([name, n]) => Math.round(n / 1000) + 'k ' + name) };
-  };
   /** A clear spot `far` metres from a place, with nothing in between. */
   QA.hop = (at, far) => {
     const { ground } = missions, k = missions.scale; let best;
@@ -79,7 +69,6 @@ const after = () => {
 
 class Page {
   /** What every picture was made of. */
-  static heavy = {};
   next = 0; waiting = new Map(); held = new Set();
   constructor(socket) {
     this.socket = socket;
@@ -97,7 +86,7 @@ class Page {
   pump(n) { return this.run(`QA.pump(${n})`); }
   tick(n, yaw) { return this.run(`${yaw === undefined ? '' : `__gg.view.input.yaw=${yaw};`}QA.pump(${n});QA.state()`); }
   async shot(name) {
-    const info = await this.run('__gg.view.nextPausedRender=0;QA.draw=true;QA.pump(1);__gg.view.nextPausedRender=0;QA.pump(1);QA.draw=false;({calls:__gg.view.renderer.info?.render.calls,triangles:__gg.view.renderer.info?.render.triangles})'); Page.heavy[name] = await this.run('QA.heavy()').catch(e => String(e));
+    const info = await this.run('__gg.view.nextPausedRender=0;QA.draw=true;QA.pump(1);__gg.view.nextPausedRender=0;QA.pump(1);QA.draw=false;({calls:__gg.view.renderer.info?.render.calls,triangles:__gg.view.renderer.info?.render.triangles})');
     const { data } = await this.send('Page.captureScreenshot', { format: 'jpeg', quality: 82 }); writeFileSync(join(OUT, name + '.jpg'), Buffer.from(data, 'base64')); return info;
   }
 }
@@ -329,6 +318,6 @@ try {
 } catch (error) { broken = error; console.error(error); try { await page?.shot('broken-' + part); } catch { /* Chrome is gone. */ } }
 finally { browser.kill(); server.close(); await sleep(500); rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 
-writeFileSync(join(OUT, `results-${part}.json`), JSON.stringify(results, null, 1)); writeFileSync(join(OUT, `heavy-${part}.json`), JSON.stringify(Page.heavy, null, 1));
+writeFileSync(join(OUT, `results-${part}.json`), JSON.stringify(results, null, 1));
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### As ${form}, part ${part}\n| Job | Finished | Time | Retries | Note |\n| --- | --- | --- | --- | --- |\n` + results.map(r => `| ${r.name} | ${r.ok ? 'yes' : '**no**'} | ${r.seconds ?? ''} | ${r.retries} | ${(r.why ?? r.errors?.[0] ?? '').replace(/[|\n]/g, ' ').slice(0, 200)} |`).join('\n') + '\n');
 process.exitCode = broken || (!only && !results.length) || results.some(r => !r.ok) ? 1 : 0;

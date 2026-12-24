@@ -199,7 +199,7 @@ export class TownVisuals {
     private readonly island: IslandData,
     private readonly town: TownSecrets,
   ) {}
-  update(camera: Vec3, player: Vec3, enabled: boolean, time: number, crowded: boolean): void {
+  update(camera: Vec3, player: Vec3, enabled: boolean, time: number): void {
     this.root.visible = enabled;
     if (!enabled) return;
     let nearest: TownSite | undefined,
@@ -208,9 +208,8 @@ export class TownVisuals {
       const cameraDistance = Math.hypot(camera.x - site.at.x, camera.z - site.at.z) / site.scale;
       const playerDistance = Math.hypot(player.x - site.at.x, player.z - site.at.z) / site.scale;
       const playing = site === this.town.site;
-      // Draw the active puzzle through camera moves. Distant idle street toys
-      // give way to residents, traffic and scenery when a view is crowded.
-      const visible = playing || (cameraDistance < 26 && playerDistance < (crowded ? 8 : 16));
+      // Draw the active puzzle through camera moves.
+      const visible = playing || (cameraDistance < 26 && playerDistance < 16);
       const model = this.models.get(site);
       if (!model) {
         if ((playing || playerDistance < 19) && playerDistance < best) {

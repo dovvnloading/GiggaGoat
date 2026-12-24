@@ -38,8 +38,6 @@ export interface MissionFrame {
   /** Raises Roman's arm for a held toy and says where his hand is. False for the goat. */
   hold?(held: boolean, out: T.Vector3): boolean;
   night: boolean;
-  /** What the last picture took of the island's triangle budget, 1 being all of it. */
-  load?: number;
   /** Island life is running: no match, no title screen. */
   active: boolean;
   reducedMotion: boolean;
@@ -288,9 +286,9 @@ export class MissionScene {
     const site = this.game.cove?.site; if (site) this.cove?.update(frame, apart(site.tree, frame.camera));
     this.pet.update(frame, [...this.shown.values()].some(s => s.crab));
     this.house?.update(frame); this.trails.update(frame); this.toys.update(frame); this.sets.update(frame); this.claw.update(frame);
-    this.kit.night = frame.night; this.kit.update(frame.dt, frame.time); this.kit.detail.update(this.root, frame.camera, frame.load);
+    this.kit.night = frame.night; this.kit.update(frame.dt, frame.time); this.kit.detail.update(this.root, frame.camera);
     // Prizes being worn are sculpted the same way.
-    if (frame.goat) this.worn.update(frame.goat, frame.camera, frame.load);
+    if (frame.goat) this.worn.update(frame.goat, frame.camera);
     this.glints.update(frame.dt, frame.time);
     this.paper.update(frame.dt, frame.time);
   }

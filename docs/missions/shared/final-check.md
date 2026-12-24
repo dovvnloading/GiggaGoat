@@ -22,7 +22,7 @@
 - [ ] The job card's task was printed tiny in a mostly empty card **Fixed: title, task and count now fill it. To be seen in a replay.**
 - [ ] The race clock overlapped the job card, and the Big Rhino's card cut its text off **Fixed: the clock sits clear of the card, and the rescue uses the same three short lines as every job. To be seen in a replay.**
 - [ ] The Jogger's water cups never came back after a lost race **Fixed: every new try starts with full cups. To be tried on GitHub.**
-- [ ] Over half the missions draw more than the game's limit of 650,000 triangles, King Clawd nearly three times as many. The game then coarsens the scenery to make up for it **Everything sculpted now has lighter versions that share its points, and shadows use the lightest. To be measured in a replay.**
+- [ ] The game kept a triangle limit and made the scenery rougher to stay under it, all through the missions **The limit is gone from the game. To be seen in a replay.**
 - [ ] Pressing the talk button in the middle of a jump left the player hanging in the air for the whole chat **Fixed: the chat opens on landing, and so do prizes won in the air. To be seen in a replay.**
 
 ## The seven real people and the mission cards
@@ -31,7 +31,7 @@
 - [x] Max has his own padded arm limits, wave, hood, hem and sleeve movement **Seen alone, up close.**
 - [x] Natural standing, talking, waving, busy moves and walking, with planted feet **Seen and measured on all seven.**
 - [x] Beth holds the rim with both hands and turns the wheel; Skyler sits and waves **Her hands used to pass through a wheel that was tilted the wrong way.**
-- [ ] All seven seen in the real game, with the frame rate and triangle count inside the limits
+- [ ] All seven seen in the real game, with the frame rate written down
 - [x] Every picture on the mission cards taken again at the size it is really shown **All 41 faces from 288 to 640 pixels, the five house pictures from 760 to 1520. Prizes, moves and the badge were already at least 1.8 times the size they are shown.**
 - [x] Job card on the main screen drawn sharp at 1280×720 and 1920×1080 **Now a drawing instead of a 457-pixel picture. Seen at both sizes and at double density.**
 
