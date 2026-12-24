@@ -83,6 +83,8 @@ export interface StepState {
   misses: number;
   /** Who has had their delivery. People come and go, so counting is not enough. */
   served?: GiverId[];
+  /** Where runaways live. They never stray far from it. */
+  den?: Vec3;
 }
 
 const flat = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
@@ -378,7 +380,7 @@ export class Missions {
           state.goal = state.things.length;
         } else spread(objective.model, objective.count, objective.reach);
         // One pile always leans on whatever is under the dust sheet.
-        if (objective.model === 'junk' && objective.at === 'home' && this.game.home) state.things.at(-1)!.position = this.ground.stand(this.game.home.at(BAY_X[CAR_IDS.indexOf('hotrod')]!, BAY_Z - 3.6));
+        if (objective.model === 'junk' && 'at' in objective && objective.at === 'home' && this.game.home) state.things.at(-1)!.position = this.ground.stand(this.game.home.at(BAY_X[CAR_IDS.indexOf('hotrod')]!, BAY_Z - 3.6));
         break;
       case 'chase': spread(objective.model, objective.count, 13); break;
       case 'pose': spread('spot', objective.count, 11); break;
@@ -516,9 +518,9 @@ export class Missions {
     const near = this.nearest(feet);
     return near && flat(near.position, feet) < (3 + this.game.goat.size) * this.scale && Math.abs(near.position.y - feet.y) < 3 * this.scale ? near : undefined;
   }
-  /** Returns true when the bleat was the job's, so no other scene answers it too. */
   /** When the player last bleated, for anything that listens. */
   bleatAt = -99;
+  /** Returns true when the bleat was the job's, so no other scene answers it too. */
   noteBleat(feet: Vec3): boolean {
     this.bleatAt = this.game.physics.time;
     if (this.move()) return this.dance('bleat');
@@ -565,8 +567,10 @@ export class Missions {
   noteLanding(airtime: number): void {
     const objective = this.step?.objective, hop = this.game.physics.time - (this.spring?.at ?? -Infinity);
     // Off the springy awning, only the last hop counts.
-    if (objective?.kind === 'airtime' && Math.min(airtime, hop) >= objective.seconds) this.score(this.feet);
+    if (objective?.kind === 'airtime' && Math.min(airtime, hop) >= objective.seconds) { this.landedAt = this.game.physics.time; this.score(this.feet); }
   }
+  /** When a landing last counted, so the awning does not count the same one again. */
+  private landedAt = -Infinity;
 
   // Time --------------------------------------------------------------------
 
@@ -604,7 +608,7 @@ export class Missions {
       case 'drive': this.gates(state, feet, dt, objective.pace, 5.2 * k, !!this.game.travel.active || !!this.game.cart?.ridden); break;
       case 'airtime': {
         const hop = this.spring?.tick(this.game.goat, feet, now);
-        if (hop && hop >= objective.seconds) this.score(feet);
+        if (hop && hop >= objective.seconds && now - this.landedAt > .3) this.score(feet);
         break;
       }
       case 'dance': {
@@ -693,7 +697,7 @@ export class Missions {
   }
 
   private runAway(state: StepState, feet: Vec3, dt: number, speed: number): void {
-    const k = this.scale, size = this.game.goat.size, anchor = this.anchorFor(state.objective);
+    const k = this.scale, size = this.game.goat.size, anchor = state.den ??= this.anchorFor(state.objective);
     for (const thing of state.things) {
       if (!this.idle(thing)) continue;
       const p = thing.position, dx = p.x - feet.x, dz = p.z - feet.z, d = Math.hypot(dx, dz);

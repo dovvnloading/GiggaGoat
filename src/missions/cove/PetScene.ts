@@ -23,7 +23,7 @@ export class PetScene {
     if (pet.carried) {
       // He rides the bone itself, so he tips and bobs with whoever is carrying him.
       const roman = frame.isRoman, bone = roman ? mounts.back : mounts.head; bone.getWorldPosition(this.at); bone.getWorldQuaternion(this.turn);
-      this.shift.set(...(roman ? [.158, .287, -.13] as const : [0, -.085, .57] as const)).multiplyScalar(size * k).applyQuaternion(this.turn);
+      this.shift.set(...((roman ? [.158, .287, -.13] : [0, -.085, .57]) as [number, number, number])).multiplyScalar(size * k).applyQuaternion(this.turn);
       root.position.copy(this.at).add(this.shift); root.position.y += hop * .25 * k;
       root.quaternion.copy(this.turn).multiply(this.level.setFromAxisAngle(this.shift.set(0, 1, 0), PI)); root.scale.setScalar((roman ? .078 : .17) * k * size);
     } else {

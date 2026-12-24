@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Vec3 } from '../../world/types';
 import { max, min, sin, smoothstep } from '../things/kit';
 import { Painted } from './Painted';
 
@@ -15,9 +16,9 @@ export class TrickName {
     });
   }
   /** `at` is just above the shouter's head; `wide` is how wide the words are in world units. */
-  update(dt: number, at: T.Vector3, camera: T.Vector3, wide: number, calm: boolean): void {
+  update(dt: number, at: T.Vector3, camera: Vec3, wide: number, calm: boolean): void {
     this.age += dt; const t = this.age, on = t < 2.3; this.root.visible = on; if (!on) return; const grow = smoothstep(t, 0, .16) + (calm ? 0 : .28 * Math.exp(-t * 7) * sin(t * 24)), out = smoothstep(t, 1.8, 2.3);
-    this.root.position.copy(at); this.root.position.y += wide * (.16 + .1 * out + .012 * sin(t * 4)); this.root.lookAt(camera); this.root.rotateZ(.05 + (calm ? 0 : .025 * sin(t * 9))); this.root.scale.setScalar(max(.001, wide * grow)); this.picture.material.opacity = 1 - out;
+    this.root.position.copy(at); this.root.position.y += wide * (.16 + .1 * out + .012 * sin(t * 4)); this.root.lookAt(camera.x, camera.y, camera.z); this.root.rotateZ(.05 + (calm ? 0 : .025 * sin(t * 9))); this.root.scale.setScalar(max(.001, wide * grow)); this.picture.material.opacity = 1 - out;
   }
   dispose(): void { this.root.removeFromParent(); this.root.geometry.dispose(); this.picture.dispose(); }
 }

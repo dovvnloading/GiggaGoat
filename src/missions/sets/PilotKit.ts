@@ -13,7 +13,7 @@ export class FlightLog {
   constructor(kit: Kit, private readonly rows: number) {
     this.root.name = 'flight log'; const board = ink(0x8a5a30), dark = ink(0x55331a), paper = ink(0xfbf6e8), rule = ink(0x9db4c6), navy = ink(0x1d2a52), steel = ink(0xc9cdd6), red = ink(0xe23a2e);
     kit.mesh('flight log board ' + rows, c => {
-      c.block([0, 0, 0], [.3, .4, .012], .012, p => mix(board, dark, .55 * rough(p, 24)), 'cork', { steps: 3 }); c.block([0, -.012, -.0082], [.262, .342, .004], .0018, paper, 'matte', { steps: 1, fill: [8, 8, 1], bend: p => { p.z -= .016 * smoothstep(-p.y, .1, .19) * smoothstep(-p.x, .02, .14); } });
+      c.block([0, 0, 0], [.3, .4, .012], .012, p => mix(board, dark, .55 * rough(p, 24)), 'clay', { steps: 3 }); c.block([0, -.012, -.0082], [.262, .342, .004], .0018, paper, 'matte', { steps: 1, fill: [8, 8, 1], bend: p => { p.z -= .016 * smoothstep(-p.y, .1, .19) * smoothstep(-p.x, .02, .14); } });
       c.block([0, .182, -.016], [.13, .04, .016], .007, steel, 'chrome', { steps: 3 }); c.cord([[-.032, .196, -.016], [-.022, .226, -.016], [.022, .226, -.016], [.032, .196, -.016]], .0048, steel, 'chrome', { rings: 26, sides: 10 }); for (const s of [-1, 1]) c.ball([s * .045, .182, -.025], [.006, .006, .003], dark, 'steel', 12);
       // A little plane, a title bar, and a box and two lines for each flight.
       c.block([.03, .13, -.0112], [.15, .017, .002], .001, navy, 'matte', { steps: 1 }); c.place([-.092, .13, -.0115]).block([0, 0, 0], [.052, .007, .002], .001, red, 'matte', { steps: 1 }).block([.004, 0, 0], [.011, .042, .002], .001, red, 'matte', { steps: 1 }).block([.022, 0, 0], [.006, .02, .002], .001, red, 'matte', { steps: 1 }).place();

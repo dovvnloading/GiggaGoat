@@ -48,7 +48,7 @@ export function poses(mesh: T.Mesh, bends: Record<string, Bend>): T.Mesh {
     const move = new Float32Array(at.count * 3), turn = new Float32Array(at.count * 3);
     for (let i = 0; i < at.count; i++) {
       p.fromBufferAttribute(at, i); n.fromBufferAttribute(way, i); const d = bend(p); move.set(d, i * 3);
-      const [x, y, z] = ([[e, 0, 0], [0, e, 0], [0, 0, e]] as const).map(s => bend(q.set(p.x + s[0], p.y + s[1], p.z + s[2])).map((v, k) => (v - d[k]!) / e)) as [V3, V3, V3];
+      const [x, y, z] = ([[e, 0, 0], [0, e, 0], [0, 0, e]] as const).map(s => bend(q.set(p.x + s[0], p.y + s[1], p.z + s[2])).map((v, k) => (v - d[k]!) / e)) as unknown as [V3, V3, V3];
       m.set(1 + x[0], y[0], z[0], x[1], 1 + y[1], z[1], x[2], y[2], 1 + z[2]);
       if (abs(m.determinant()) > .02) q.copy(n).applyMatrix3(m.invert().transpose()).normalize().sub(n); else q.set(0, 0, 0);
       q.toArray(turn, i * 3);

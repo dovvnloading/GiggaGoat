@@ -16,7 +16,7 @@ const WATER = `
 
 interface Bubble { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; age: number; life: number; kind: 0 | 1 | 2 }
 interface Bather { root: T.Object3D; arms: Arms; bones: T.Object3D[]; was: T.Quaternion[]; set: T.Quaternion[]; home: T.Vector3; put: T.Vector3 }
-export interface SoakFrame { time: number; dt: number; player: Vec3; goat: T.Object3D; isRoman: boolean; night: boolean }
+export interface SoakFrame { time: number; dt: number; player: Vec3; goat?: T.Object3D; isRoman: boolean; night: boolean }
 
 /** The hot tub, running: water that churns, bubbles that come up and pop, steam, a duck, and whoever has climbed in sitting back in it. */
 export class Soak {
@@ -59,7 +59,7 @@ export class Soak {
     if (within && !this.inside) { this.entered = time; this.still = 0; this.throwWater(); } this.inside = within; const since = this.since(time), moved = hypot(me.x - was.x, me.z - was.z) / max(dt, .001);
     this.still = within && moved < .25 ? this.still + dt : 0; this.sat = damp(this.sat, within && this.still > .35 ? 1 : 0, within ? 3.2 : 9, dt); if (!within && this.sat < .02) this.sat = 0; this.day = damp(this.day, night ? 0 : 1, 1.2, dt);
     const u = water.material.uniforms, stir = exp(-1.3 * max(0, since)) * (within || since < 4 ? 1 : 0); u['time']!.value = time % 1000; u['stir']!.value = stir; u['day']!.value = this.day; water.position.y = damp(water.position.y, LEVEL + (within ? .03 : 0), 3, dt);
-    if (this.sat > 0) this.recline(goat, isRoman, time); else this.settle(); const middle = this.b; if (this.sat > 0 && this.bather) root.worldToLocal(this.bather.arms.mouth(middle)); else middle.copy(me);
+    if (this.sat > 0 && goat) this.recline(goat, isRoman, time); else this.settle(); const middle = this.b; if (this.sat > 0 && this.bather) root.worldToLocal(this.bather.arms.mouth(middle)); else middle.copy(me);
     const w = u['who']!.value as T.Vector4; w.set(lerp(me.x, middle.x, this.sat), lerp(me.z, middle.z, this.sat), damp(w.z, within ? 1 : 0, 4, dt), 0);
     this.float(time, dt, since, stir, within); this.fizz(dt, stir); if ((this.steam -= dt) < 0) { this.steam = .16; const a = random() * PI * 2, d = 1.25 * Math.sqrt(random()); this.kit.puff(root, cos(a) * d, LEVEL + .08, sin(a) * d, .16 + .1 * sin(time * .4), .34 + .16 * random(), .1 * cos(time * .3), { size: .34 + .2 * random(), grow: 3, life: 2.4 + random(), alpha: night ? .1 : .17, colour: night ? 0x7f8ca8 : 0xffffff, drag: .25 }); }
   }

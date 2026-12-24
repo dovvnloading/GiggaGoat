@@ -29,7 +29,7 @@ export function lay(root: Object3D, tools: SetTools, at: Vec3, reach: number, ya
   root.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), up).multiply(new Quaternion().setFromRotationMatrix(new Matrix4().makeRotationY(-yaw)));
 }
 /** How far something tall must duck, 0 to 1, so the camera always sees the player past it. */
-export function inTheWay(at: { x: number; z: number }, radius: number, camera: Vector3, player: Vec3): number {
+export function inTheWay(at: { x: number; z: number }, radius: number, camera: Vec3, player: Vec3): number {
   const dx = player.x - camera.x, dz = player.z - camera.z, l2 = dx * dx + dz * dz || 1, t = ((at.x - camera.x) * dx + (at.z - camera.z) * dz) / l2; if (t < -.05 || t > .97) return 0;
   const off = Math.hypot(camera.x + dx * t - at.x, camera.z + dz * t - at.z); return 1 - Math.min(1, Math.max(0, (off - radius) / (radius * .7)));
 }

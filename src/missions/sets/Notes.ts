@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Vec3 } from '../../world/types';
 import { PI, cos, ink, max, roll, sin, smoothstep, type Kit } from '../things/kit';
 
 const HUES = [0xff5d9e, 0xffc83a, 0x5fd8ff, 0xa57bff];
@@ -20,7 +21,7 @@ export class Notes {
   private go(at: T.Vector3, quick: boolean, k: number): void { const n = this.notes[this.count++ % this.notes.length]!; n.age = 0; n.life = quick ? .8 : 1.7; n.quick = quick; n.from.copy(at); n.a = this.count * 2.4; n.r = (quick ? .5 : .85 + .4 * roll(this.count)) * k; }
   scatter(at: T.Vector3, k: number): void { for (let i = 0; i < 9; i++) this.go(at, true, k); }
   /** `drift`: somebody is floating at `at`. */
-  update(dt: number, time: number, drift: boolean, at: T.Vector3, camera: T.Vector3, k: number): void {
+  update(dt: number, time: number, drift: boolean, at: T.Vector3, camera: Vec3, k: number): void {
     if (drift && (this.next -= dt) < 0) { this.next = .15; this.go(at, false, k); }
     for (const n of this.notes) {
       n.age += dt; const t = n.age / n.life, m = n.mesh; m.visible = t < 1; if (t >= 1) continue; const size = k * (n.quick ? .75 : .62) * smoothstep(t, 0, .16) * (1 - smoothstep(t, .66, 1)), r = n.quick ? n.r + 1.9 * k * (1 - (1 - t) ** 2) : n.r + .35 * k * t, a = n.a + (n.quick ? 0 : t * 1.5);

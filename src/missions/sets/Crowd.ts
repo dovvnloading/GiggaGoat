@@ -22,7 +22,7 @@ export class Crowd {
     light?.root.add(wand(kit, i)); this.fans.push({ root, puppet, mixer, left, right, light, at, seed: i * 1.7, shy: new T.Vector2(), asset });
   }
   /** `wild` 0 to 1: how loud they are. `bow` 0 to 1 bends them over. */
-  update(dt: number, beat: number, show: number, wild: number, bow: number, player: Vec3, camera: T.Vector3, k: number, calm: boolean): void {
+  update(dt: number, beat: number, show: number, wild: number, bow: number, player: Vec3, camera: Vec3, k: number, calm: boolean): void {
     for (const f of this.fans) {
       const { root, puppet: { pivot }, seed, at, shy } = f, here = smoothstep(show, .1 * roll(seed) + .1, .55 + .4 * roll(seed + 1)); root.visible = here > .01; if (!root.visible) continue; f.mixer.update(dt);
       // Step out of the line between the camera and the player.

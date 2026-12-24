@@ -50,7 +50,7 @@ export class ToyScene {
   private grip(f: MissionFrame, held: boolean): boolean {
     const roman = f.hold?.(held, this.hand) ?? false, { gifts, selected } = this.game.toys;
     // Balloons pull upwards, so Roman holds them over his head.
-    if (f.isRoman && this.body !== f.goat) { this.fist?.release(); this.body = f.goat; this.fist = new Fist(f.goat); }
+    if (f.isRoman && f.goat && this.body !== f.goat) { this.fist?.release(); this.body = f.goat; this.fist = new Fist(f.goat); }
     if (f.isRoman && this.fist?.update(f.dt, held && (gifts.float > 0 || selected.id === 'balloons'), f.heading, f.size, sin(f.time * 2), this.hand, 'up')) return true;
     if (roman) { this.hand.x += sin(f.heading) * .085 * f.size; this.hand.z -= cos(f.heading) * .085 * f.size; return true; }
     f.mounts.head.updateWorldMatrix(true, false); this.hand.set(0, MOUTH[0], MOUTH[1]).applyMatrix4(f.mounts.head.matrixWorld); return false;

@@ -103,7 +103,7 @@ export class ClawScene {
   }
   /** Tips the tub up over the player's face, the way anybody would. */
   private lift(head: T.Object3D, face: typeof FACE['goat' | 'roman'], amount: number, k: number, time: number): void {
-    const m = this.barrel!.root, up = this.b; head.updateWorldMatrix(true, false); this.at(head, face.mouth); up.set(...face.back).applyMatrix4(head.matrixWorld); this.a.copy(this.spot).lerp(up, face.deep);
+    const m = this.barrel!.root, up = this.b; head.updateWorldMatrix(true, false); this.at(head, face.mouth); up.set(...(face.back as readonly [number, number, number])).applyMatrix4(head.matrixWorld); this.a.copy(this.spot).lerp(up, face.deep);
     up.sub(this.spot).normalize().lerp(UP, .3).normalize(); this.tip.setFromUnitVectors(UP, up); this.a.addScaledVector(up, -MILK.high * k); this.a.y += .012 * sin(time * 21) * k;
     m.position.lerp(this.a, amount); m.quaternion.slerp(this.tip, amount); m.updateMatrixWorld(true);
   }

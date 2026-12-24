@@ -19,7 +19,7 @@ import { isExtraordinary } from '../gameplay/snow-pals';
 
 /** The narrow audio interface allows a fake AudioEngine in headless core tests. */
 export type AudioSink = Pick<AudioEngine, 'updateFrame' | 'setSettings' | 'audioContext' |
-  'beginResultAudio' | 'endResultAudio' | 'setMenuAudio' | 'clearVoices' | 'stopCue' | 'playRecordedUi' | 'play'>;
+  'beginResultAudio' | 'endResultAudio' | 'setMenuAudio' | 'clearVoices' | 'stopCue' | 'playRecordedUi' | 'play' | 'hush'>;
 
 type MenuSound = Extract<SoundId, `ui-${string}`>;
 

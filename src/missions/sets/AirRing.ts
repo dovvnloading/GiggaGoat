@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Vec3 } from '../../world/types';
 import type { Job } from '../Missions';
 import { PI, TAU, cos, ink, max, min, sin, smoothstep, type Kit } from '../things/kit';
 
@@ -40,7 +41,7 @@ export class AirRing {
     if (dial) { this.needle = kit.mesh('air ring needle', c => { c.loft([[0, RADIUS - .16, .02], [0, RADIUS, .026], [0, RADIUS + .1, .02]], [.03, .018, .003], [.008, .009, .003], ink(0xff4a22), 'gloss', { rings: 12, sides: 12 }); }, this.root); this.needle.castShadow = false; }
   }
   /** Seconds in the air, Returns 'gold' the moment the time is reached and 'down' on landing after a good one. */
-  update(dt: number, time: number, flying: boolean, enabled: boolean, at: T.Vector3, camera: T.Vector3, k: number, calm: boolean): 'gold' | 'down' | 'short' | undefined {
+  update(dt: number, time: number, flying: boolean, enabled: boolean, at: T.Vector3, camera: Vec3, k: number, calm: boolean): 'gold' | 'down' | 'short' | undefined {
     let news: 'gold' | 'down' | 'short' | undefined; const up = flying && enabled;
     if (up) { if (!this.last) { this.air = 0; this.rang = false; } this.air += dt; if (this.air >= this.goal && !this.rang) { this.rang = true; this.flash = 0; news = 'gold'; } } else if (this.last) { news = this.rang ? 'down' : 'short'; this.lost = 0; }
     this.last = up ? 1 : 0; this.flash += dt; this.lost += dt;

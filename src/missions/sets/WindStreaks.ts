@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Vec3 } from '../../world/types';
 import { max, min, sin } from '../things/kit';
 
 const STEPS = 20;
@@ -14,7 +15,7 @@ export class WindStreaks {
       }` })); this.root.name = 'wind streaks'; this.root.frustumCulled = false; this.root.renderOrder = 4;
   }
   /** `points` are the places it trails from; `size` is how big the body is. */
-  update(dt: number, time: number, flying: boolean, points: readonly T.Vector3[], camera: T.Vector3, size: number, night: boolean): void {
+  update(dt: number, time: number, flying: boolean, points: readonly T.Vector3[], camera: Vec3, size: number, night: boolean): void {
     this.seen += ((flying ? 1 : 0) - this.seen) * min(1, dt * (flying ? 5 : 4)); this.root.visible = this.seen > .01; if (!this.root.visible) { this.fresh = true; return; } const { a, b } = this, p = this.root.geometry.getAttribute('position') as T.BufferAttribute; this.root.material.uniforms.uShow!.value = this.seen; this.root.material.uniforms.uNight!.value = night ? 1 : 0;
     const push = this.fresh || (this.gap += dt) > .02; if (push) this.gap = 0;
     for (let i = 0; i < this.count; i++) { const row = this.path[i]!, from = points[i % points.length]!; if (this.fresh) for (const v of row) v.copy(from); if (push) { row.unshift(row.pop()!); row[0]!.copy(from); } else row[0]!.copy(from);
