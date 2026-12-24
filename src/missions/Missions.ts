@@ -213,7 +213,8 @@ export class Missions {
   }
   private heightOf(id: GiverId): number {
     if (id === 'marnie') return 1.7 * this.scale;
-    if (id === 'king-clawd') return CLAWD.height * this.scale;
+    // To the top of the claw he waves about.
+    if (id === 'king-clawd') return CLAWD.height * 1.45 * this.scale;
     // His head is higher up while he sits in the cab.
     if (id === 'courier-tabby' && this.game.delivery.renderTime !== null && atTheWheel(this.game.island, this.game.delivery.renderTime)) return 2.15 * this.scale;
     if (id === 'chef-otter' || id === 'courier-tabby') return STAFF_HEIGHT[id] * this.scale;

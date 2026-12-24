@@ -1217,7 +1217,12 @@ export class GameView {
     if (chat) this.talking = chat.id;
     if (this.talking) this.world.meet(this.talking, game.feet, this.talkShot.amount);
     if (!middle) this.talking = undefined;
-    if (middle && chat) this.aimSight(middle, Math.max(tall * game.goat.size, chat.height) * .6 + Math.hypot(chat.position.x - game.feet.x, chat.position.z - game.feet.z) / 2, .1, .6);
+    if (middle && chat) {
+      // Scenery in front of the two of them goes see-through, but never the person talking.
+      const at = chat.position, eye = this.camera.position, x = eye.x - middle.x, z = eye.z - middle.z;
+      const nearer = Math.max(0, ((at.x - middle.x) * x + (at.z - middle.z) * z) / Math.max(.01, Math.hypot(x, z)));
+      this.aimSight(middle, Math.max(tall * game.goat.size, chat.height) * .6 + Math.hypot(at.x - game.feet.x, at.z - game.feet.z) / 2, nearer + .45 * chat.height, .6);
+    }
   }
   private updateCameraFraming(dt: number): void {
     const delta = this.desiredCameraFraming() - this.cameraShiftY;
