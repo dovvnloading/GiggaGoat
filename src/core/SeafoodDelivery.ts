@@ -40,7 +40,7 @@ export class SeafoodDelivery {
     physics.registerBody(this.body, { kind: 'prop', owner: 'copper-claw-delivery', data: 'truck' });
   }
 
-  step(dt: number, player: Vec3, goatSize: number, party: boolean) {
+  step(dt: number, player: Vec3, goatSize: number, party: boolean, hailed = false) {
     if (this.body.isEnabled() === party) this.body.setEnabled(!party);
     if (party) return;
     const p = this.run.at(this.time);
@@ -66,7 +66,8 @@ export class SeafoodDelivery {
             this.time < this.run.marketArrival + this.run.dropoff.duration
           ? this.run.marketArrival + this.run.dropoff.duration
           : undefined;
-    this.time =
+    // On foot he waits for anybody who wants a word.
+    if (end === undefined || !hailed) this.time =
       end === undefined ? (this.time + dt * this.pace) % this.run.period : Math.min(end, this.time + dt);
     const next = this.run.at(this.time);
     this.body.setNextKinematicTranslation(next);

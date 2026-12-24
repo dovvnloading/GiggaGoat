@@ -107,7 +107,7 @@ export class IslandTravel {
   /** Counts warps of the occupied craft (a splashdown return), so the rider can snap with it. */
   warps = 0;
   private cableGoal = 1;
-  private readonly moored: Partial<Record<Ride, Vec3>> = {};
+  readonly moored: Partial<Record<Ride, Vec3>> = {};
   private readonly previous = {} as Record<Ride, CraftPose>;
   private note = '';
   private noteUntil = 0;
@@ -323,6 +323,12 @@ export class IslandTravel {
   /** Orientation of the occupied craft. The rider's ragdoll is carried in this frame. */
   riderRotation(): Quat {
     return craftRotation(this.craft[this.active!]);
+  }
+
+  /** What a light or a wheel would land on near this height: ground, road or bridge deck. */
+  surface(x: number, z: number, near: number): number {
+    const ground = this.terrain(x, z), roof = this.top(x, z, 0, near + 1.2);
+    return Math.max(ground, roof <= near + 1.2 ? roof : -Infinity);
   }
 
   private top(x: number, z: number, r: number, ceiling = Infinity): number {

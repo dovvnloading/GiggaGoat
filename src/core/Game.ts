@@ -30,8 +30,10 @@ import { RhinoRescue } from './RhinoRescue';
 import { ForemanReward } from './ForemanReward';
 import { readToyUnlocks } from './Toybox';
 import { GoatHome, homeBays, placeHome } from '../missions/GoatHome';
+import { CrabCove } from '../missions/cove/CrabCove';
+import { placeCove } from '../missions/cove/place';
 import { Missions } from '../missions/Missions';
-import { Nanny } from '../missions/Nanny';
+import { Directions } from '../missions/Directions';
 import { findSafeSpot } from '../gameplay/safe-spot';
 import { pavedRoadOverlap } from '../world/road-scenery';
 import type { RigidBody, Collider, ColliderDesc, Shape } from '@dimforge/rapier3d-compat';
@@ -214,8 +216,10 @@ export class Game {
   readonly foreman: ForemanReward;
   /** Aunt Gertrude's old place. Missing only on an island with no level meadow left. */
   readonly home?: GoatHome;
+  /** King Clawd's beach. Missing only when no empty sand is left. */
+  readonly cove?: CrabCove;
   readonly missions: Missions;
-  readonly nanny: Nanny;
+  readonly directions: Directions;
   readonly water: WaterSystem;
   readonly breakables: BreakableRegistry;
   readonly chains: ChainReactions;
@@ -522,9 +526,11 @@ export class Game {
     this.rescue = new RhinoRescue(this, this.playgrounds.sites.find(site => site.id === 'chain'), this.playgrounds.best);
     this.foreman = new ForemanReward(this);
     if (homeSite) this.home = new GoatHome(this, homeSite);
+    const coveSite = placeCove(island);
+    if (coveSite) this.cove = new CrabCove(this, coveSite);
     this.missions = new Missions(this, options.progress?.missions);
-    this.nanny = new Nanny(this, this.missions);
-    const festiveExclusions = [...(this.home ? [this.home.position, this.home.yard] : []),
+    this.directions = new Directions(this, this.missions);
+    const festiveExclusions = [...(this.home ? [this.home.position, this.home.yard] : []), ...(coveSite ? [coveSite.tree, coveSite.stand] : []),
       ...this.happenings.sites.map(site => site.position), ...this.town.sites.map(site => site.at),
       ...this.prizes.sites.map(site => site.at),
       ...Object.values(this.travel.craft).flatMap(craft => [craft.home, craft.stop]),
@@ -1128,7 +1134,7 @@ export class Game {
       if (this.travel.warps !== warps) for (const body of this.goat.bodies) this.physics.resetInterpolation(body);
       return;
     }
-    this.delivery.step(dt, this.goat.torso.translation(), this.goat.size, !!this.party.match);
+    this.delivery.step(dt, this.goat.torso.translation(), this.goat.size, !!this.party.match, !!this.missions?.hails(this.happeningPosition()));
     if (this.pendingSize !== null && this.goat.size !== this.pendingSize) {
       this.water.untrack(this.goat.torso);
       const run = this.gigs.active;
@@ -1453,6 +1459,7 @@ export class Game {
       if (player && !g.isRagdoll) {
         this.missions?.noteHeadbutt(this.happeningPosition(), facing, range);
         this.home?.noteHeadbutt(this.happeningPosition(), range);
+        if (this.ambientLifeEnabled) this.cove?.noteHeadbutt(this.happeningPosition(), facing, range);
       }
       if (player && this.winterlightAvailable && !g.isRagdoll) {
         const feet = this.happeningPosition();
@@ -1613,6 +1620,7 @@ export class Game {
       if (player) {
         this.lastActionTime = this.physics.time;
         this.gigs.noteAbility({ type: 'bleat' });
+        this.missions?.pet?.noteBleat();
         if (this.ambientLifeEnabled) {
           this.traffic.hail(this.happeningPosition());
           this.life.react('bleat', this.happeningPosition(), this.physics.time, .7 + g.size * .2);
@@ -1697,7 +1705,8 @@ export class Game {
     const missionsLive = this.travelAvailable && !this.costumeTrial && !this.playgrounds?.activeId;
     this.missions?.tick(this.happeningPosition(), dt, missionsLive && !rescued);
     this.home?.tick(this.happeningPosition(), this.ambientLifeEnabled);
-    this.nanny?.tick(this.happeningPosition(), this.intent.cameraYaw ?? g.locomotion.heading, missionsLive);
+    this.cove?.tick(this.happeningPosition(), dt, this.missions?.active?.giver === 'king-clawd');
+    if (missionsLive) this.directions?.tick();
     if (!rescued) this.winterlight.tick(this.happeningPosition(), g.size, this.physics.time,
       this.winterlightAvailable && !g.isRagdoll);
     this.wonders.tick(this.happeningPosition(), g.locomotion.grounded, g.size, this.physics.time, this.wonderWish(),

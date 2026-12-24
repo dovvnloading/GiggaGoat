@@ -4,7 +4,7 @@ import type { Game } from '../core/Game';
 import { mulberry32 } from '../gameplay/winterlight-wonders';
 import { hashString } from '../world/random';
 
-export interface Gate { position: Vec3; yaw: number }
+export interface Gate { position: Vec3; yaw: number; /** Smaller where there is less room. */ size?: number }
 
 /** A job lays itself out the same way every time it restarts. */
 export const seeded = (text: string): (() => number) => mulberry32(hashString(text));
@@ -39,13 +39,35 @@ export class MissionGround {
   /** Walk a straight line a metre at a time. Returns the far end only when nothing blocks the way. */
   walk(from: Vec3, to: Vec2): Vec3 | undefined {
     const distance = Math.hypot(to.x - from.x, to.z - from.z), steps = Math.max(1, Math.ceil(distance / this.k));
-    let y = from.y;
+    let at = from;
     for (let i = 1; i <= steps; i++) {
-      const next = this.surface(from.x + (to.x - from.x) * i / steps, from.z + (to.z - from.z) * i / steps, y);
-      if (next === undefined || Math.abs(next - y) > .85 * this.k) return;
-      y = next;
+      const x = from.x + (to.x - from.x) * i / steps, z = from.z + (to.z - from.z) * i / steps, y = this.surface(x, z, at.y);
+      // A thin wall can stand between two footsteps, so each stride is looked along as well.
+      if (y === undefined || Math.abs(y - at.y) > .85 * this.k || this.blocked(at, { x, y, z }, .75)) return;
+      at = { x, y, z };
     }
-    return { x: to.x, y, z: to.z };
+    return at;
+  }
+
+  /** Something solid between two footsteps, `height` above the floor and `side` to the right of the line. */
+  blocked(a: Vec3, b: Vec3, height: number, side = 0): boolean {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, flat = Math.hypot(dx, dz) || 1, length = Math.hypot(flat, dy);
+    const origin = V(a.x - dz / flat * side * this.k, a.y + height * this.k, a.z + dx / flat * side * this.k);
+    return !!this.game.physics.raycast(origin, V(dx / length, dy / length, dz / length), length, { predicate: this.solid });
+  }
+
+  /** Like `walk`, for running: a gentle slope all the way, and nothing solid across a lane as wide as the player. */
+  private lane(from: Vec3, to: Vec2): Vec3 | undefined {
+    const { k } = this, steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / k));
+    let at = from;
+    for (let i = 1; i <= steps; i++) {
+      const x = from.x + (to.x - from.x) * i / steps, z = from.z + (to.z - from.z) * i / steps, y = this.surface(x, z, at.y);
+      if (y === undefined || Math.abs(y - at.y) > .5 * k) return;
+      const next = { x, y, z };
+      if (this.blocked(at, next, .55, -.45) || this.blocked(at, next, .55, .45)) return;
+      at = next;
+    }
+    return at;
   }
 
   /** Elbow room at chest height. */
@@ -56,6 +78,17 @@ export class MissionGround {
       if (this.game.physics.raycast(origin, V(Math.cos(a), 0, Math.sin(a)), reach * this.k, { predicate: this.solid })) return false;
     }
     return true;
+  }
+
+  /** True on top of a bench, crate or low wall: the floor drops away on both sides. A plain slope does not count. */
+  raised(at: Vec3): boolean {
+    const r = 1.1 * this.k;
+    for (let i = 0; i < 3; i++) {
+      const dx = Math.cos(i * Math.PI / 3) * r, dz = Math.sin(i * Math.PI / 3) * r;
+      const one = this.surface(at.x + dx, at.z + dz, at.y), two = this.surface(at.x - dx, at.z - dz, at.y);
+      if (one !== undefined && two !== undefined && at.y - (one + two) / 2 > .2 * this.k) return true;
+    }
+    return false;
   }
 
   /** The floor under an anchor that may be a little off the ground, such as an islander's feet. */
@@ -75,7 +108,7 @@ export class MissionGround {
       const x = start.x + Math.cos(a) * r, z = start.z + Math.sin(a) * r;
       if (!clear(x, z, apart)) continue;
       const spot = this.walk(start, { x, z });
-      if (spot && this.open(spot)) found.push(spot);
+      if (spot && this.open(spot) && !this.raised(spot)) found.push(spot);
     }
     // Then anywhere level nearby, reached from a place already known to be good.
     for (let i = 0; i < 60 && found.length < count; i++) {
@@ -84,7 +117,7 @@ export class MissionGround {
       const x = from.x + Math.cos(a) * r, z = from.z + Math.sin(a) * r;
       if (!clear(x, z, 1.8 * k)) continue;
       const spot = this.walk(from, { x, z });
-      if (spot) found.push(spot);
+      if (spot && (i > 40 || this.open(spot, .6) && !this.raised(spot))) found.push(spot);
     }
     for (let i = 0; found.length < count; i++) {
       const a = i * 2.399963, r = (1.4 + i * .12) * k;
@@ -95,6 +128,19 @@ export class MissionGround {
 
   /** A winding line of gates that can be run on foot. */
   course(anchor: Vec3, count: number, random: () => number): Gate[] {
+    // A few goes at a course that is easy to run, then the longest one that can be walked at all.
+    let best: Gate[] = [];
+    for (let i = 0; i < 6 && best.length < count; i++) {
+      const gates = this.route(anchor, count, random, i < 5 ? (a, b) => this.lane(a, b) : (a, b) => this.walk(a, b));
+      if (gates.length > best.length && (i < 5 || best.length < Math.min(3, count))) best = gates;
+    }
+    if (best.length >= Math.min(3, count)) return best;
+    return this.scatter(anchor, count, 16, random).map((position, i, all) => {
+      const to = all[(i + 1) % all.length]!;
+      return { position, yaw: Math.atan2(to.x - position.x, position.z - to.z) };
+    });
+  }
+  private route(anchor: Vec3, count: number, random: () => number, way: (from: Vec3, to: Vec2) => Vec3 | undefined): Gate[] {
     const { k } = this, gates: Gate[] = [];
     let at = this.stand(anchor), yaw = random() * Math.PI * 2;
     while (gates.length < count) {
@@ -105,19 +151,13 @@ export class MissionGround {
         const r = (i > 18 ? 6 : 10 + random() * 5) * k;
         const x = at.x + Math.sin(heading) * r, z = at.z - Math.cos(heading) * r;
         if (gates.some(g => Math.hypot(g.position.x - x, g.position.z - z) < 6 * k)) continue;
-        const spot = this.walk(at, { x, z });
+        const spot = way(at, { x, z });
         if (spot && this.open(spot, 1.3)) next = spot;
       }
       if (!next) break;
       yaw = heading;
       gates.push({ position: next, yaw });
       at = next;
-    }
-    if (gates.length < Math.min(3, count)) {
-      return this.scatter(anchor, count, 16, random).map((position, i, all) => {
-        const to = all[(i + 1) % all.length]!;
-        return { position, yaw: Math.atan2(to.x - position.x, position.z - to.z) };
-      });
     }
     return gates;
   }

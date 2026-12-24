@@ -24,11 +24,11 @@ gait from speed, climbing from distance on the wall, and jumping from
 vertical velocity. The first switch requests the GLB. Subsequent switches
 reuse it. Only the active model is attached to the scene.
 
-To rebuild from the original Meshy export, install the project's Node
+To rebuild from the original source model, install the project's Node
 dependencies and Python with Pillow, NumPy and SciPy. From the project root run
 
 ```powershell
-node scripts/build-roman.mjs "$HOME/Downloads/Meshy_AI_Young_Aviator_Pose_20261215_texture.glb"
+node scripts/build-roman.mjs "$HOME/Downloads/<original Young Aviator model>.glb"
 ```
 
 Run `python scripts/roman-seams.py --check` to sample both sides of all

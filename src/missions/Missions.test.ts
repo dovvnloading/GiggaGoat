@@ -1,0 +1,116 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Game } from '../core/Game';
+import { CHATTY, chat } from './chatter';
+import { CAR_IDS, JOB_TOTAL, MISSIONS, TRAIL_IDS, YARD_IDS, missionFor, type GiverId } from './catalogue';
+import { Missions, type MissionSave } from './Missions';
+import { Springboard } from './Springboard';
+
+let game: Game;
+beforeAll(async () => { game = await Game.create(); }, 60_000);
+afterAll(() => game.dispose());
+
+const start = (giver: GiverId): Missions => { game.missions.abandon(); game.missions.accept(game.missions.job(missionFor(giver)!)); return game.missions; };
+
+describe('the job list', () => {
+  it('gives every person one job and every prize one owner', () => {
+    expect(JOB_TOTAL).toBe(36);
+    expect(new Set(MISSIONS.map(m => m.giver)).size).toBe(MISSIONS.length);
+    const prizes = MISSIONS.map(m => `${m.reward.kind}:${'id' in m.reward ? m.reward.id : ''}`);
+    expect(new Set(prizes).size).toBe(prizes.length);
+  });
+  it('can hand out every car, and only real trails and garden pieces', () => {
+    const ids = (kind: string): string[] => MISSIONS.flatMap(m => m.reward.kind === kind && 'id' in m.reward ? [m.reward.id] : []);
+    expect(ids('car').sort()).toEqual([...CAR_IDS].sort());
+    for (const id of ids('trail')) expect(TRAIL_IDS).toContain(id);
+    for (const id of ids('yard')) expect(YARD_IDS).toContain(id);
+  });
+  it('gives people something different to say on the next visit', () => {
+    for (const giver of CHATTY) expect(chat(giver, 0, ''), giver).not.toBe(chat(giver, 1, ''));
+  });
+});
+
+describe('the Big Rhino', () => {
+  it('is on the map and can be pointed at until his rescue is paid', () => {
+    const { missions, directions, toys } = game, marked = (): boolean => missions.pins.some(pin => pin.name === 'The Big Rhino'), feet = missions.where('marnie')!;
+    missions.abandon();
+    expect(marked()).toBe(true);
+    missions.tracked = 'port-foreman';
+    expect(missions.target(feet)).toEqual(missions.where('port-foreman'));
+    expect(directions.hint(feet, 0)).toContain('The Big Rhino');
+    toys.unlocked.add('foam');
+    expect(marked()).toBe(false);
+    expect(missions.target(feet)).toBeUndefined();
+    expect(missions.tracked).toBeUndefined();
+    toys.unlocked.delete('foam');
+  });
+});
+
+describe('doing a job', () => {
+  it('lets a dancer be spoken to again after wandering off, until the next right move', () => {
+    const missions = start('boardwalk-listener'), stage = missions.where('boardwalk-listener')!, away = { ...stage, x: stage.x + 12 * missions.scale };
+    expect(missions.step?.objective.kind).toBe('dance');
+    missions.tick(stage, 1 / 60, true);
+    expect(missions.strayed).toBe(false);
+    missions.tick(away, 1 / 60, true);
+    expect(missions.strayed).toBe(true);
+    missions.noteJump();
+    expect(missions.strayed).toBe(false);
+    missions.abandon();
+  });
+  it('puts up a bouncy awning for the people who want to see somebody stay in the air', () => {
+    for (const giver of ['skyler', 'harbor-pilot'] as const) {
+      const missions = start(giver), { goat, physics } = game, step = missions.step!, bed = missions.spring!, k = missions.scale;
+      expect(step.objective.kind).toBe('airtime');
+      expect(missions.target(bed.position)).toEqual(bed.position);
+      game.teleport({ x: bed.position.x, y: bed.position.y + (Springboard.BED + 1.3) * k, z: bed.position.z });
+      const from = physics.time;
+      // No jetpack and no keys but steering back to the middle: the awning alone has to be enough.
+      while (step.done < 1 && physics.time - from < 25) {
+        const at = goat.torso.translation(), dx = bed.position.x - at.x, dz = bed.position.z - at.z;
+        game.step(Math.hypot(dx, dz) > .3 * k ? { cameraYaw: Math.atan2(dx, -dz), moveZ: 1 } : { cameraYaw: 0 });
+      }
+      expect(step.done, giver).toBe(1);
+      missions.abandon();
+      expect(missions.spring).toBeUndefined();
+    }
+  }, 60_000);
+  it('serves everyone once, even when somebody leaves halfway round', () => {
+    const missions = start('courier-tabby'), step = missions.step!, objective = step.objective, real = missions.where.bind(missions);
+    if (objective.kind !== 'deliver') throw new Error('expected a delivery');
+    const [first, second, third] = objective.to, away = new Set<GiverId>();
+    missions.where = id => away.has(id) ? undefined : real(id);
+    try {
+      expect(missions.recipient()).toBe(first);
+      step.served = [first!]; step.done = 1;
+      away.add(first!);
+      expect(missions.recipient()).toBe(second);
+      away.add(second!); away.delete(first!);
+      expect(missions.recipient()).toBe(third);
+    } finally { missions.where = real; missions.abandon(); }
+  });
+  it('remembers that only the prize is left to collect', () => {
+    const giver = MISSIONS.find(m => !m.payOnSpot && m.giver !== 'king-clawd')!.giver, step = missionFor(giver)!.steps.length - 1;
+    const missions = new Missions(game, { done: [], active: { giver, step, ready: true } });
+    expect(missions.ready).toBe(true);
+    expect(missions.snapshot().active).toEqual({ giver, step, ready: true });
+    expect(missions.claim()?.giver).toBe(giver);
+  });
+  it('lets the local who gave an odd job be spoken to again', () => {
+    const { missions } = game, local = missions.helpWanted[0]!;
+    missions.abandon();
+    missions.accept(missions.oddJob(local.resident!));
+    expect(missions.helpWanted.some(p => p.resident === missions.active!.resident)).toBe(true);
+    missions.abandon();
+  });
+  it('keeps finished jobs, cars and the house through a save', () => {
+    const done = MISSIONS.slice(0, 14).map(m => m.giver), first = new Missions(game, { done });
+    const again = new Missions(game, structuredClone(first.snapshot()));
+    expect([...again.done].sort()).toEqual([...first.done].sort());
+    expect(again.cars).toEqual(first.cars);
+    expect(again.level).toBe(first.level);
+  });
+  it('starts afresh from an empty or unknown save', () => {
+    expect(new Missions(game, undefined).done.size).toBe(0);
+    expect(new Missions(game, { done: ['nobody'] } as unknown as MissionSave).done.size).toBe(0);
+  });
+});

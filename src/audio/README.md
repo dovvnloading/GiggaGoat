@@ -13,14 +13,14 @@ Each island district has its own instrumental score. Six recordings were generat
 
 Downtown Bleatsville uses Switchyard Shuffle, the Old Lighthouse uses Glasswater, and party rounds use Last Bale Standing. These three arrangements use sampled percussion from earlier Suno Studio masters and GeneralUser GS instruments. [Instrument library and music-use license](https://github.com/mrbumpy409/GeneralUser-GS/blob/main/documentation/LICENSE.txt)
 
-Each of the eight zones loads its own stereo environment. Approaching the farm barn or walking beneath the pines brings in a distinct close environment. Seven additional loops generated in ElevenLabs Sound Effects follow the island simulation. Rain changes between open ground and roof cover, then gives way to isolated drips while the ground stays wet. The pine forest adds crickets after dark, the pier adds rigging on deck, and the windmill and dam control house fade in with proximity. These recordings load on demand. A separate contact bank edits the existing ElevenLabs recordings into three variants per surface for hoofbeats, takeoffs and landings. The sound, instrument and ambience source scripts are in `tools/audio`. Browser playback starts after a user gesture.
+Each of the eight zones loads its own stereo environment. Approaching the farm barn or walking beneath the pines brings in a distinct close environment. Seven additional loops follow the island simulation. Rain changes between open ground and roof cover, then gives way to isolated drips while the ground stays wet. The pine forest adds crickets after dark, the pier adds rigging on deck, and the windmill and dam control house fade in with proximity. These recordings load on demand. A separate contact bank edits the existing recordings into three variants per surface for hoofbeats, takeoffs and landings. The sound, instrument and ambience source scripts are in `tools/audio`. Browser playback starts after a user gesture.
 
-Twenty-four original ElevenLabs Foley takes share a 350 KB mono Vorbis bank. The two takes per sound alternate at playback. The game positions each sound at the counter, stall, tree, boat or machine that produces it. Shop sounds follow arrivals, honey-roll batches and record changes. Other local sounds use the ambience volume, distance, time of day and weather.
+Twenty-four original Foley takes share a 350 KB mono Vorbis bank. The two takes per sound alternate at playback. The game positions each sound at the counter, stall, tree, boat or machine that produces it. Shop sounds follow arrivals, honey-roll batches and record changes. Other local sounds use the ambience volume, distance, time of day and weather.
 
 
-Road traffic uses three ElevenLabs recordings. The two closest engines follow their vehicles in stereo,
+Road traffic uses three recordings, credited in `public/assets/library/CREDITS.md`. The two closest engines follow their vehicles in stereo,
 and a nearby driver can answer a bleat with a short double toot. The motor and diesel loops use short
-crossfades at the splice. [Car engine](https://elevenlabs.io/sound-effects/car-sound) · [Truck engine](https://elevenlabs.io/sound-effects/engine) · [Horn](https://elevenlabs.io/sound-effects/horn)
+crossfades at the splice.
 
 ## Minimal integration — one call per render frame
 

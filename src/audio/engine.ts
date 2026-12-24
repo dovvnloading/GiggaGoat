@@ -1,3 +1,4 @@
+import { CarVoice, type CarMotion } from './CarVoice';
 import { RecordDeck } from './RecordDeck';
 import type { RecordPlayback } from '../core/NoniSession';
 import {
@@ -67,7 +68,7 @@ export interface AudioFrame {
   environment?: EnvironmentMix;
   record?: RecordPlayback;
   traffic?: readonly TrafficEmitter[];
-  vehicle?: {kind: 'boat' | 'plane' | 'tram' | 'balloon'; speed: number; lift: number};
+  vehicle?: {kind: 'boat' | 'plane' | 'tram' | 'balloon'; speed: number; lift: number} | CarMotion;
   /** Input-only one-shots (charge start, UI or explicit jump) in the same frame call. */
   cues?: readonly AudioCue[];
   /** Partial updates preserve prior music state. Meters are normalized by the adapter. */
@@ -297,6 +298,8 @@ export class AudioEngine {
   private currentState: MusicState = { ...DEFAULT_MUSIC_STATE };
   private camera: Vec3 = { x: 0, y: 0, z: 0 };
   private lastDuckAt = -Infinity;
+  /** A moment in the air: the music steps back until the feet are down again. */
+  hush = false;
   private lastRoman=false;
   private readonly stepPhases = new Map<string, { distance: number; seenAt: number; soundedAt: number }>();
   private elapsed = 0;
@@ -485,7 +488,10 @@ export class AudioEngine {
   /** One invocation per rendering frame, with each lane's drained events since last frame. */
   private vehicleVoice?: {kind: string; source: OscillatorNode | AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode};
 
+  private carVoice?: CarVoice;
+
   private stopVehicle(): void {
+    this.carVoice?.stop();
     const voice=this.vehicleVoice;
     if(!voice || !this.context)return;
     this.vehicleVoice=undefined;
@@ -499,6 +505,12 @@ export class AudioEngine {
     if(!vehicle || this.menuOnly || this.resultTail){this.stopVehicle();return;}
     const ctx=this.context;
     if(!ctx || !this.buses)return;
+    if('boost' in vehicle){
+      if(this.vehicleVoice)this.stopVehicle();
+      (this.carVoice??=new CarVoice(ctx,this.buses.sfx)).update(vehicle);
+      return;
+    }
+    this.carVoice?.stop();
     if(this.vehicleVoice?.kind!==vehicle.kind){
       this.stopVehicle();
       const filter=ctx.createBiquadFilter(),gain=ctx.createGain();
@@ -587,7 +599,7 @@ export class AudioEngine {
     }
     const now = this.context.currentTime;
     this.duck?.gain.setTargetAtTime(
-      (awaitDuckGain(now - this.lastDuckAt)), now, .04);
+      Math.min(awaitDuckGain(now - this.lastDuckAt), this.hush ? .5 : 1), now, this.hush ? .12 : .04);
     this.musicPlayer?.update(this.currentState);
     this.recordings?.updateMusic(this.currentState);
     this.ambiencePlayer?.update(this.currentState.poi, this.currentState.night, frame.habitat, frame.environment);

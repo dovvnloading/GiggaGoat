@@ -12,6 +12,8 @@ import { ARTIFACTS, WEARABLES, isCostume, type ItemId } from './Keepsakes';
 import { GIFT_TOYS, TOYS, type ToyId } from './Toybox';
 import { toyIconBackground } from './ToyIcons';
 import { giftBox, pouchIcon, rewardIcon } from './wonder-icons';
+import { JOB_TOTAL } from '../missions/catalogue';
+import { publicAssetUrl } from '../world/public-assets';
 import romanPortrait from './assets/menu/roman.png?url';
 import pauseBilly from './assets/menu/billy-on-break.webp?url';
 import pauseIcons from './assets/menu/pause-objects.webp?url';
@@ -81,6 +83,12 @@ function canUnlockGlide(game: Game): boolean {
   return !game.rules.unlocks.isUnlocked('glide') && game.rules.wallet.coins >= TUNING.progression.unlockCosts.glide;
 }
 
+/** The job book card says what you are doing now, or who still needs help. */
+function jobsChoice(game: Game, gamepad: boolean): string {
+  const { missions } = game, { active } = missions, detail = active ? active.title : `${missions.jobsDone} of ${JOB_TOTAL} jobs done`;
+  return `<button type="button" class="gg-choice" data-action="missions" ${menuSkin(MENU_SPRITES.stat)}><img class="gg-choice-sticker" alt="" src="${publicAssetUrl('assets/ui/missions/faces/marnie.webp')}" draggable="false">
+    <span><strong>Job book</strong><small>${esc(detail)}${gamepad ? '' : ' · Y'}</small></span></button>`;
+}
 export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gamepad: boolean): string {
   const district = game.districtAt?.(game.goat.torso.translation());
   const round = game.party.match;
@@ -106,7 +114,7 @@ export function pauseBody(game: Game, settings: GameSettings, tab: PauseTab, gam
       (game.ambientLifeEnabled ? choice('season', game.season === 'winter' ? 'Summer free roam' : 'Winter free roam',
         'Switch season', HUD_SPRITES.markerTreePine) : '');
   } else {
-    cards = choice('guide', 'Field guide', game.exploration.collected.size + ' / ' + game.island.relics.length + ' relics') +
+    cards = (game.missions ? jobsChoice(game, gamepad) : '') + choice('guide', 'Field guide', game.exploration.collected.size + ' / ' + game.island.relics.length + ' relics') +
       (game.winterlight && !gig && !ride ? `<button type="button" class="gg-choice" data-action="winterlight" ${menuSkin(MENU_SPRITES.stat)}>
         ${rewardIcon('north-star-beacon', 'gg-choice-sticker')}<span><strong>Winterlight Festival</strong><small>Play in the snow · N</small></span></button>` : '') +
       (game.wonders && game.winterlight?.active && !gig && !ride ? wonderChoice(game) : '') +

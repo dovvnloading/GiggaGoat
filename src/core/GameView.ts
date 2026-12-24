@@ -11,6 +11,7 @@ import {
   buildAmbientLifeVisuals, buildMarketFruitVisuals, islandWeather,
 } from '../world';
 import type { Vec3 } from '../physics';
+import { TalkShot, type Pair } from '../missions/TalkShot';
 import { aimSightCutout, installSightCutout, keepSolid, type SightLine } from './SightCutout';
 import { WinterVisuals } from './WinterVisuals';
 import { isWinterlightActive } from '../gameplay/winterlight';
@@ -116,6 +117,9 @@ export class GameView {
   private readonly reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly atmosphere: IslandAtmosphere;
   private clearFogDensity = .0016;
+  private giftHeld = false;
+  /** Both kinds of toy share Roman's one hand, so his arm stays up while either is out. */
+  private readonly holdGift = (held: boolean, out: THREE.Vector3): boolean => { this.giftHeld = held; return held && this.characters.player.holdToy(true, out); };
   private readonly toyEffects: ToyEffects;
   private skylineBudgetOrigin: THREE.Vector3 | null = null;
   private sceneryBudgetBoost = Infinity;
@@ -334,7 +338,7 @@ export class GameView {
     this.postmaster = new PostmasterVisual(game.postmaster, prepareModel);
     this.scene.add(this.postmaster.root);
     this.toyEffects = new ToyEffects(game.toys);
-    this.toyEffects.hand = (active, out) => this.characters.player.holdToy(active, out);
+    this.toyEffects.hand = (active, out) => this.characters.player.holdToy(active || this.giftHeld, out) && active;
     this.toyEffects.riderPosition = handle => {
       const body = game.physics.raw.getRigidBody(handle);
       return body?.isValid() ? game.physics.getInterpolatedTransform(body).translation : undefined;
@@ -1201,6 +1205,15 @@ export class GameView {
       this.currentSettings.fov, this.cameraViewport.y, this.titleCamera);
   }
 
+  /** Who the player is chatting to and how much of the screen the speech panel leaves free. The menus set it. */
+  chat?: { id: string; position: Vec3; height: number; clear: number };
+  private readonly talkShot = new TalkShot();
+  private frameChat(dt: number): void {
+    const { chat, game } = this, tall = this.characters.player.isRoman ? 1.8 : 1.5;
+    const pair: Pair | undefined = chat && { player: game.feet, playerHeight: tall * game.goat.size, speaker: chat.position, speakerHeight: chat.height };
+    const middle = this.talkShot.update(this.camera, pair, chat?.id, chat?.clear ?? 1, dt, (x, z) => heightAt(game.island, x, z), this.reducedMotion);
+    if (middle && chat) this.aimSight(middle, Math.max(tall * game.goat.size, chat.height) * .8, .1, .6);
+  }
   private updateCameraFraming(dt: number): void {
     const delta = this.desiredCameraFraming() - this.cameraShiftY;
     if (Math.abs(delta) > .01) {
@@ -1320,6 +1333,8 @@ export class GameView {
     }
     this.aimSight(this.cameraTarget, Math.max(.6, .95 * size), .1 * size, Math.max(.5, .7 * size));
     this.camera.lookAt(this.cameraAim);
+    const tremor = this.reducedMotion ? 0 : this.missionScene.tremor;
+    if (tremor > .01) { const t = this.game.physics.time; this.camera.rotateX(Math.sin(t * 47) * .006 * tremor); this.camera.rotateZ(Math.sin(t * 39 + 1) * .008 * tremor); }
 
     const velocity = this.game.goat.torso.linvel();
     const speed = Math.hypot(velocity.x, velocity.z);
@@ -1378,7 +1393,7 @@ export class GameView {
     const weather = islandWeather(this.game.physics.time, this.game.season);
     const dayPhase = weather.phase;
     const night = dayPhase < .25 || dayPhase > .75;
-    const throttleScene = this.paused && !this.titleCamera;
+    const throttleScene = this.paused && !this.titleCamera && !this.talkShot.moving && !(this.chat && !this.talkShot.settled);
     if ((this.menuCoversScene && this.lastSceneTimestamp > 0) || (throttleScene && timestamp < this.nextPausedRender)) {
       // Keep menu gamepad input and audio context transitions on the browser frame loop.
       this.audio?.frame(dt, this.audioPose, night, weather, this.atmosphere.playerUnderCover);
@@ -1436,6 +1451,7 @@ export class GameView {
     }
     this.renderer.setClearColor(this.world.fogColor);
     this.updateCamera(alpha, sceneDt);
+    this.frameChat(sceneDt);
     // Move the shadow frame in whole texels across the light, so distant roofs and
     // snow do not crawl and shimmer as the camera glides.
     const sunDirection = this.sunDirection.copy(this.world.sun.position).normalize();
@@ -1456,7 +1472,7 @@ export class GameView {
     const ball=this.game.physics.getInterpolatedTransform(this.game.midwayBall,alpha);
     this.vehicles.pinball.position.copy(ball.translation);this.vehicles.pinball.quaternion.copy(ball.rotation);
     this.vehicles.pinball.visible=this.vehicles.pinball.position.distanceToSquared(this.camera.position)<80**2;
-    this.vehicles.update(this.game.physics.time,this.camera.position,alpha,sceneDt);
+    this.vehicles.update(this.game.physics.time,this.camera.position,alpha,sceneDt,night);
     this.cartVisuals.update(this.game.physics,this.game.physics.alpha,this.camera.position);
     this.updateCameraFraming(sceneDt);
     this.snotCounter?.update(this.camera);
@@ -1467,9 +1483,6 @@ export class GameView {
     this.townVisuals.update(this.camera.position, playerPosition, sharkRoam, this.game.physics.time,
       this.perfStats.triangles > triangleBudget * .88);
     this.prizeVisuals.update(this.camera.position,sharkRoam,alpha);
-    this.missionScene.update({ time: this.game.physics.time, dt: sceneDt, camera: this.camera.position,
-      player: { x: playerPosition.x, y: playerPosition.y - .92 * goat.size, z: playerPosition.z }, heading: goat.locomotion.heading,
-      size: goat.size, head: this.characters.player.mounts.head, active: sharkRoam, reducedMotion: this.reducedMotion });
     this.sharkVisuals.update(sharkRoam,this.game.physics.getInterpolatedTransform(goat.torso,alpha).translation,
       goat.locomotion.heading,goat.size,this.game.physics.time,this.camera.position);
     this.happeningVisuals.update(this.game.physics.time, this.camera.position, !match, this.game.ambientLifeEnabled);
@@ -1561,6 +1574,10 @@ export class GameView {
     this.perfStats.nearDetailScale = nearBoost;
     this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || software,
       !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active), characterBoost);
+    // After everybody has moved: the scenery puts trays, cards and microphones into hands that are already posed.
+    this.missionScene.update({ time: this.game.physics.time, dt: sceneDt, camera: this.camera.position,
+      player: { x: playerPosition.x, y: playerPosition.y - .92 * goat.size, z: playerPosition.z }, heading: goat.locomotion.heading,
+      size: goat.size, mounts: this.characters.player.mounts, isRoman: this.characters.player.isRoman, goat: this.characters.player.root, night, hold: this.holdGift, active: sharkRoam, reducedMotion: this.reducedMotion });
     this.world.updateCulling(this.camera, distantView, range, detailScale, nearBoost);
     this.traffic.fitDistance(this.camera.position, this.currentSettings.graphics, nearBoost);
     this.festivalVisuals?.updateCulling(this.camera.position, nearBoost, this.camera);

@@ -11,6 +11,10 @@ import type { IslandData, Vec3 } from '../world/types';
 import { midwayModel, type RideModel } from './MidwayModels';
 import { isMidway, type MidwayId } from './MidwayRides';
 import { RollerPaint } from './RollerPaint';
+import { Headlights } from '../missions/cars/Headlights';
+import { SwapDust } from '../missions/cars/SwapDust';
+import { CAR_IDS } from '../missions/catalogue';
+import { canThin, thin } from '../missions/thin';
 import { IslandTravel, rideIds, type CraftPose, type Ride } from './IslandTravel';
 
 const cream = 0xffe6b4,
@@ -643,7 +647,12 @@ export class TravelVisuals {
   private readonly wake: T.Mesh;
   private readonly stationSigns: T.MeshStandardMaterial[] = [];
   private readonly distanceModels: Array<{root:T.Object3D; mesh:T.Mesh; near:T.BufferGeometry; far:T.BufferGeometry}> = [];
+  /** A garage car a few steps away: every letter and rivet, a third of the triangles. Made when somebody walks up. */
+  private readonly halfway = new Map<T.BufferGeometry, T.BufferGeometry>();
   private disposed = false;
+  private readonly headlights: Headlights;
+  private readonly swapDust = new SwapDust();
+  private rider: Ride | null = null;
   constructor(
     private readonly travel: IslandTravel,
     island: IslandData,
@@ -659,6 +668,8 @@ export class TravelVisuals {
     cheeseMap.colorSpace=T.SRGBColorSpace;cheeseMap.anisotropy=4;
     this.cheese=new T.MeshStandardMaterial({map:cheeseMap,roughness:.72});
     this.paintTrail=new RollerPaint();
+    this.headlights=new Headlights((x,z,near)=>travel.surface(x,z,near));
+    this.root.add(this.headlights.root,this.swapDust.root);
     this.root.add(this.paintTrail.mesh);
     for (const id of rideIds) {
       if(isMidway(id)){
@@ -824,7 +835,7 @@ export class TravelVisuals {
    * Draw each craft at its interpolated pose. `alpha` must be the physics alpha the rider's
    * ragdoll is drawn with, or the passenger slides around the cockpit.
    */
-  update(time: number, camera: T.Vector3, alpha = 1, dt = 0) {
+  update(time: number, camera: T.Vector3, alpha = 1, dt = 0, night = false) {
     for (const id of rideIds) {
       const c = this.travel.craft[id],
         pose = this.travel.pose(id, alpha),
@@ -843,12 +854,31 @@ export class TravelVisuals {
       rig.rotation.set(pose.pitch, -pose.heading, -pose.bank + pose.sway + idle * 0.025, 'YXZ');
       rig.position.y += pose.bob + idle * 0.06;
     }
+    let making = false;
     for (const {root,mesh,near,far} of this.distanceModels) {
       if (!root.visible) continue;
-      const distance = root.position.distanceToSquared(camera);
-      mesh.geometry = root.name === this.travel.active || distance < 28 ** 2 ? near : far;
+      const distance = root.position.distanceToSquared(camera), close = root.name === this.travel.active || distance < 28 ** 2;
+      let shape = close ? near : far;
+      if (close && distance > 11 ** 2 && CAR_IDS.some(id => id === root.name) && root.name !== this.travel.active) {
+        // One piece a frame, so walking up the drive never stutters.
+        if (!this.halfway.has(near) && !making && canThin()) { making = true; this.halfway.set(near, thin(near, .3, .012, .3)); }
+        shape = this.halfway.get(near) ?? near;
+      }
+      mesh.geometry = shape;
     }
     this.paintTrail.update(this.travel.midway,time,camera);
+    const driven = this.travel.active;
+    this.headlights.update(driven ? this.rigs[driven] : undefined, driven && isMidway(driven) ? this.midwayModels.get(driven)!.lamps : undefined, night, dt);
+    if (driven !== this.rider) {
+      // The goat goes in and Roman comes out, or the other way round. Nobody sees how.
+      const ride = driven ?? this.rider!, c = this.travel.craft[ride], size = c.scale ?? 1;
+      if (camera.distanceToSquared(this.rigs[ride].position) < 60 ** 2) {
+        const seat = driven ? this.travel.seat() : this.travel.moored[ride] ?? c.stop;
+        this.swapDust.pop(seat.x, seat.y + .75 * size, seat.z, size);
+      }
+      this.rider = driven;
+    }
+    this.swapDust.update(dt, time);
     this.spinPropeller(dt);
     this.flame.visible = this.travel.active === 'balloon' && this.travel.craft.balloon.vertical > 0.15;
     this.flame.scale.y = 0.82 + 0.13 * Math.sin(time * 34);
@@ -931,6 +961,8 @@ export class TravelVisuals {
     const distant = new Set<T.BufferGeometry>();
     for (const {mesh,near,far} of this.distanceModels) { mesh.geometry = near; distant.add(far); }
     for (const shape of distant) shape.dispose();
+    for (const [near, half] of this.halfway) if (half !== near) half.dispose();
+    this.halfway.clear();
     this.distanceModels.length = 0;
     this.root.traverse((o) => {
       if (o instanceof T.Mesh) o.geometry.dispose();
@@ -941,6 +973,8 @@ export class TravelVisuals {
     }
     this.cheese.map?.dispose();this.cheese.dispose();
     this.paintTrail.dispose();
+    this.headlights.dispose();
+    this.swapDust.dispose();
     this.pinballMaterial.dispose();
     this.paint.dispose();
     this.glow.dispose();

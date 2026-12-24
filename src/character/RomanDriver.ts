@@ -50,7 +50,8 @@ export const WHEELS = {
   banana: { at: [0, 1.27, -.3], r: .2, tilt: -.65 },
   icecream: { at: [0, 1.37, -.32], r: .2, tilt: -.65 },
   monster: { at: [0, 2.11, -.26], r: .2, tilt: -.65 },
-  limo: { at: [0, 1.22, -.8], r: .2, tilt: -.65 },
+  saucer: { at: [0, 1.23, -.28], r: .2, tilt: -.65 },
+  limo: { at: [0, 1.22, -.77], r: .2, tilt: -.65 },
 } as const satisfies Record<string, { at: P; r: number; tilt: number }>;
 
 export const POSTURES: Readonly<Record<DriverKind, Posture>> = {
@@ -58,22 +59,22 @@ export const POSTURES: Readonly<Record<DriverKind, Posture>> = {
   frog: { hips: [0, 1.1, .2], lean: .16, hands: pair(.2, 1.42, -.2), feet: pair(.3, 1.1, -.46), splay: .7 },
   pizza: { hips: [0, .84, .2], lean: .2, hands: pair(.26, 1.16, -.3), feet: pair(.24, .78, -.52), splay: .6 },
   bumper: { hips: [0, .66, .14], lean: .1, wheel: WHEELS.bumper, feet: pair(.3, .67, -.56), splay: .55 },
-  manta: { hips: [0, 1.03, .34], lean: .92, hands: pair(.4, .93, -.4), feet: pair(.22, .87, .42), splay: .3 },
+  manta: { hips: [0, 1, .04], lean: 1, hands: pair(.4, .95, -.4), feet: pair(.15, .86, .2), splay: .3 },
   duck: { hips: [0, .84, .2], lean: .1, wheel: WHEELS.duck, feet: pair(.24, .87, -.5), splay: .6 },
   sofa: { hips: [0, 1.12, .3], lean: -.1, hands: pair(.13, 1.5, -.12), feet: pair(.2, .98, -.52), splay: .3 },
-  roller: { hips: [0, 1.22, -.12], lean: .72, hands: pair(.5, 1.37, -.7), feet: pair(.24, 1.1, -.02), splay: .4 },
+  roller: { hips: [0, 1.22, -.12], lean: .72, hands: pair(.5, 1.37, -.7), feet: pair(.15, 1.09, .06), splay: .4 },
   hotrod: { hips: [0, .9, .32], lean: .08, wheel: WHEELS.hotrod, feet: pair(.18, .55, -.36) },
-  banana: { hips: [0, .96, .16], lean: .12, wheel: WHEELS.banana, feet: pair(.22, .97, -.5), splay: .55 },
+  banana: { hips: [0, .96, .16], lean: .1, wheel: WHEELS.banana, feet: pair(.19, .64, -.5) },
   icecream: { hips: [0, 1.05, .12], lean: .1, wheel: WHEELS.icecream, feet: pair(.2, .72, -.56) },
-  monster: { hips: [0, 1.8, .18], lean: .1, wheel: WHEELS.monster, feet: pair(.2, 1.47, -.5) },
-  saucer: { hips: [0, .86, .2], lean: .1, hands: pair(.19, 1.32, -.34), feet: pair(.22, .82, -.42), splay: .4 },
+  monster: { hips: [0, 1.8, .18], lean: .1, wheel: WHEELS.monster, feet: pair(.2, 1.42, -.5) },
+  saucer: { hips: [0, .86, .2], lean: .1, wheel: WHEELS.saucer, feet: pair(.18, .61, -.44) },
   limo: { hips: [0, .9, -.34], lean: .08, wheel: WHEELS.limo, feet: pair(.2, .58, -1.02) },
   boat: { hips: [0, .79, 0], lean: .12, wheel: WHEELS.boat, feet: pair(.24, .54, -.56), splay: .45 },
   plane: { hips: [0, 1.55, .12], lean: .06, wheel: WHEELS.plane, feet: pair(.14, 1.3, -.56) },
   balloon: { hips: [-.18, 1.27, -.2], lean: 0, hands: [[-.72, 1.9, -.58], [.14, 2.1, -.3]], feet: [[-.34, .41, -.14], [0, .41, -.2]], standing: true },
   tram: { hips: [-.42, 1.27, -.5], lean: 0, hands: [[-.72, 1.79, -.8], [-.1, 1.5, -.72]], feet: [[-.58, .41, -.44], [-.24, .41, -.52]], standing: true },
   cart: { hips: [0, 1.19, 1.42], lean: .45, hands: pair(.33, 1.35, 1.0), feet: [[-.19, .4, 1.3], [.19, .4, 1.58]], standing: true },
-  sleigh: { hips: [0, 1.3, .3], lean: .12, hands: pair(.22, 1.66, -.14), feet: pair(.26, .98, -.42), splay: .4 },
+  sleigh: { hips: [0, 1.28, .34], lean: .12, hands: pair(.22, 1.66, -.14), feet: pair(.2, 1.27, -.36), splay: .3 },
 };
 
 interface Limb { root: T.Bone; mid: T.Bone; end: T.Bone; upper: number; lower: number; side: number }
@@ -188,11 +189,11 @@ export class RomanDriver {
     for (const [i, leg] of this.legs.entries()) {
       const [x, y, z] = pose.feet[i]!;
       this.target.set(x * k, y * k, z * k);
-      this.pole.set(leg.side * splay, pose.standing ? .1 : 1, pose.standing ? -1 : -.55);
+      // Soles stay flat on the pedals, deck or cushion. A kneeling driver has his knees on the pad in front of him and his toes back.
+      const kneeling = z > pose.hips[2] - .1 && !pose.standing;
+      if (kneeling) this.pole.set(leg.side * splay * .5, -.4, -1); else this.pole.set(leg.side * splay, pose.standing ? .1 : 1, pose.standing ? -1 : -.55);
       this.reach(leg, this.target, this.pole);
-      // Soles stay flat on the pedals, deck or cushion. A kneeling driver points his toes back.
-      const kneeling = pose.feet[i]![2] > pose.hips[2] - .1 && !pose.standing;
-      this.q.setFromEuler(this.euler.set(kneeling ? -2.35 : pose.standing ? 0 : .42, -leg.side * .14, 0, 'YXZ'));
+      this.q.setFromEuler(this.euler.set(kneeling ? -2.75 : pose.standing ? 0 : .42, -leg.side * .14, 0, 'YXZ'));
       const rest = this.rest.get(leg.end)!.quaternion;
       this.orient(leg.end, this.q.multiply(rest));
     }
@@ -206,7 +207,6 @@ export class RomanDriver {
       } else {
         const [x, y, z] = pose.hands![i]!;
         this.target.set(x, y, z);
-        if (seat.kind === 'saucer') { this.target.z += steer * side * .06; this.target.x += steer * .05; }
         if (seat.kind === 'sofa') { this.target.y += Math.sin(time * 9 + i * 2) * .008 * hum; this.target.x += steer * .1; }
       }
       this.target.multiplyScalar(k);

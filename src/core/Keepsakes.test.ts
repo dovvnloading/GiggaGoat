@@ -8,6 +8,7 @@ import { GameMenu } from './GameMenu';
 import { ARTIFACTS, KEEPSAKES, Keepsakes, type KeepsakeSave, type RewardEvidence } from './Keepsakes';
 import { PRIZES } from './PrizeSites';
 import { DEFAULT_SETTINGS, loadSave, saveGame } from './Persistence';
+import { craft, isCrafted, scrap } from '../missions/crafted';
 import { makeKeepsakeGeometry } from './KeepsakeModels';
 
 const fresh: RewardEvidence = { bakery:false, encore:false, postal:false, plane:false, boat:false };
@@ -97,7 +98,8 @@ it('uses the moving neck socket to brighten the lantern, even with the character
 
 it('builds distinct solid models with valid pigments, atlas coordinates and bounded mesh costs', () => {
   const shapes=new Set<string>();
-  for(const item of KEEPSAKES){
+  const benchMade=KEEPSAKES.filter(item=>!isCrafted(item.id));
+  for(const item of benchMade){
     const g=makeKeepsakeGeometry(item.id);
     try {
       const p=g.getAttribute('position'), uv=g.getAttribute('uv');
@@ -118,7 +120,28 @@ it('builds distinct solid models with valid pigments, atlas coordinates and boun
       shapes.add(JSON.stringify(g.boundingBox));
     }finally{g.dispose();}
   }
-  expect(shapes.size).toBe(KEEPSAKES.length);
+  expect(shapes.size).toBe(benchMade.length);
+});
+
+it('cuts every crafted prize separately for the goat and for Roman', () => {
+  for(const {id} of KEEPSAKES){
+    if(!isCrafted(id))continue;
+    const sizes=(['goat','roman'] as const).map(wearer=>{
+      const piece=craft(id,wearer);
+      let triangles=0;
+      piece.traverse(node=>{
+        if(!(node instanceof Mesh))return;
+        const {position}=node.geometry.attributes;
+        expect(position.array.every(Number.isFinite),id).toBe(true);
+        triangles+=(node.geometry.index?.count ?? position.count)/3;
+      });
+      expect(triangles,id).toBeLessThan(130000);
+      const box=JSON.stringify(piece.userData['box']);
+      scrap(piece);
+      return box;
+    });
+    expect(sizes[0],id).not.toBe(sizes[1]);
+  }
 });
 
 it('includes both moving pieces of each hooded suit and the Whirlybird in its exhibit', () => {

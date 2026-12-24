@@ -1,8 +1,7 @@
 import type { WonderRewardId } from '../gameplay/winterlight-wonders';
 
-/* Gift art for Winterlight Wonders: painted with GPT image using the game's own icon
- * sprites as the style reference (sheets in public/assets/ui/sheets/04-06_wonders_*.png),
- * then sliced into transparent 256 px PNGs under public/assets/ui/sprites/wonders/. */
+/* Gift art for Winterlight Wonders: sheets in public/assets/ui/sheets/04-06_wonders_*.png,
+ * sliced into transparent 256 px PNGs under public/assets/ui/sprites/wonders/. */
 
 export type WonderArtId = WonderRewardId | 'gift-box' | 'wonder-pouch';
 

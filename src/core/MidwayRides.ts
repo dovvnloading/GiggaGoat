@@ -12,8 +12,13 @@ const runningGear = {
   duck: [.65, .89, -.86, .65], sofa: [1.06, .89, -.78, 1.06], roller: [.83, .78, -1.27, .94],
   hotrod: [.86, 1.02, -1.3, .74], banana: [.74, 1.02, -1.08, .74], icecream: [.8, 1.04, -1.12, .8],
   monster: [1.12, 1.2, -1.2, 1.12], limo: [.82, 1.78, -1.86, .82],
+ // No wheels, but its cushion leans with the hill the same way.
+ saucer: [1.1, .9, -.9, 1.1],
 } as const;
 
+/** Half track and rear axle, so a trail comes from the wheels it says it comes from. */
+export const rearWheels = (kind: string): readonly [half: number, back: number] =>
+  kind in runningGear ? [runningGear[kind as keyof typeof runningGear][0], runningGear[kind as keyof typeof runningGear][1]] : [.7, 1];
 export function midwayFooting(c: Craft, surface: (x: number, z: number) => number) {
   if (!(c.kind in runningGear)) return;
   const [track, rear, front, nose] = runningGear[c.kind as keyof typeof runningGear];
@@ -232,6 +237,8 @@ export class MidwayDrive {
   color = 0;
   cooldown = 0;
   submerged = false;
+  /** −1 left to 1 right, eased exactly like Roman's hands on the wheel. */
+  steer = 0;
   public trails: PaintStroke[] = [];
   private held = false;
   private sliding = 0;
@@ -241,6 +248,7 @@ export class MidwayDrive {
 
   /** A fresh hot rod starts with a full tank. */
   reset(id?: MidwayId) {
+    this.steer = 0;
     this.charge = this.pulse = this.wheel = this.cooldown = this.sliding = this.boost = 0;
     this.held = this.kick = this.submerged = false;
     this.startStroke = true;
@@ -272,6 +280,7 @@ export class MidwayDrive {
       scale = c.scale ?? 1;
     const steer = clamp(input.moveX ?? 0, -1, 1),
       throttle = clamp(input.moveZ ?? 0, -1, 1);
+    this.steer += (steer - this.steer) * (1 - Math.exp(-9 * dt));
     const action = !!(input.jump || input.glide),
       tap = action && !this.held,
       release = !action && this.held;
@@ -458,8 +467,12 @@ export class MidwayDrive {
       nextGround = ground(nx, nz);
     const nextRoof = roadAt(nx, nz);
     const nextSupport = Math.max(nextGround, nextRoof <= stepHeight ? nextRoof : -Infinity);
+    // Traffic can roll into a car that is standing still. From inside another car, any way with open road a car's length off is allowed.
+    const way = Math.hypot(dx, dz) || 1;
+    const escaping = nextRoof > stepHeight && roadAt(p.x, p.z) > stepHeight &&
+      [1.2, 2.2, 3.2, 4.2].some(far => top(p.x + (dx / way) * far * scale, p.z + (dz / way) * far * scale, radius * 0.35, p.y + 1.5 * scale) <= stepHeight);
     const blocked =
-      nextRoof > stepHeight ||
+      (nextRoof > stepHeight && !escaping) ||
       nextGround > stepHeight ||
       (nextSupport < sea - 0.14 && !crossesWater && p.y < sea + 0.9);
     if (blocked) {
@@ -480,8 +493,14 @@ export class MidwayDrive {
     const floor = Math.max(support, sea);
     this.submerged = id === 'duck' && support < sea;
     const falling = c.vertical;
-    c.vertical -= gravity * dt;
-    p.y = Math.max(floor, p.y + c.vertical * dt);
+    // A garage car standing on its wheels stays on them. Only a real drop or a jump lets gravity have it.
+    // It is the axles that count: a car can straddle a ledge that has already gone from under its middle.
+    const garage = isGarage(id), steepest = garage ? .72 : .32, give = (garage ? .45 : .16) * scale;
+    const stance = () => midwayFooting(c, (x, z) => supportAt(x, z, ground(x, z), 0));
+    const stood = garage && falling === 0 ? stance() : undefined;
+    const planted = !!stood && p.y - clamp(stood.y, floor - give, floor + give) <= .17 * scale + Math.abs(c.speed) * dt * .75;
+    if (!planted) c.vertical -= gravity * dt;
+    p.y = planted ? floor : Math.max(floor, p.y + c.vertical * dt);
     if (id === 'monster' && falling < -4 && p.y <= floor + 0.001) {
       // A proper landing flattens whatever is loose nearby.
       this.pulse = 1;
@@ -491,12 +510,12 @@ export class MidwayDrive {
     if (p.y <= floor + 0.001) c.vertical = 0;
     let slopePitch = 0;
     if (p.y <= floor + 0.12 && !this.submerged) {
-      const fit = midwayFooting(c, (x, z) => supportAt(x, z, ground(x, z), 0));
+      const fit = stood ?? stance();
       if (fit) {
-        slopePitch = clamp(fit.pitch, -.32, .32);
+        slopePitch = clamp(fit.pitch, -steepest, steepest);
         pitch += slopePitch;
-        lean -= clamp(fit.roll, -.32, .32);
-        if (c.vertical === 0) p.y = Math.max(sea, clamp(fit.y, floor - .16 * scale, floor + .16 * scale));
+        lean -= clamp(fit.roll, -steepest, steepest);
+        if (c.vertical === 0) p.y = Math.max(sea, clamp(fit.y, floor - give, floor + give));
       } else {
         const span = 1.1 * scale,
           fx = Math.sin(c.heading) * span,
@@ -509,8 +528,9 @@ export class MidwayDrive {
       }
     }
     if (id === 'pizza' || id === 'banana') lean -= steer * Math.min(1, Math.abs(c.speed) / 12) * 0.075;
-    c.bank = approach(c.bank, lean, dt * 1.4);
-    c.pitch = approach(c.pitch, pitch, dt * 1.8);
+    // Wheels have to keep up with the ground at 17 m/s, so garage cars tilt faster than the fairground rides.
+    c.bank = approach(c.bank, lean, dt * (garage ? 4 : 1.4));
+    c.pitch = approach(c.pitch, pitch, dt * (garage ? 5 : 1.8));
     c.lift =
       this.submerged
         ? -clamp((sea - support) / scale, 0, 0.35)

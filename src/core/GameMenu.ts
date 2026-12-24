@@ -330,6 +330,7 @@ const BINDINGS = {
     { action: 'Open toy box', keyboard: 'T', gamepad: 'Pause → Gear' },
   ],
   'Camera & menus': [
+    { action: 'Show me where to go', keyboard: 'Tab', gamepad: 'Press right stick' },
     { action: 'Capture mouse', keyboard: 'C', gamepad: '—' },
     { action: 'Turn without mouse capture', keyboard: 'Hold cursor at window edge', gamepad: '—' },
     { action: 'Open party picker', keyboard: 'P', gamepad: 'Pause → Modes' },
@@ -1156,7 +1157,7 @@ export class GameMenu {
         event.preventDefault(); this.action('missions'); return;
       }
       if (event.code === 'Tab' && this.missionUI && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault(); this.askNanny(); return;
+        event.preventDefault(); this.askWay(); return;
       }
       if (event.code === 'KeyP' && !this.game.party.match) {
         event.preventDefault(); this.action('party');
@@ -1360,14 +1361,17 @@ export class GameMenu {
     this.missionUI.talk(speaker);
     return true;
   }
-  private askNanny(): void {
-    if (this.game.travelAvailable) this.game.nanny?.ask(this.game.feet, this.view.input.yaw);
+  private askWay(): void {
+    if (this.game.travelAvailable) this.game.directions?.ask(this.game.feet, this.view.input.yaw);
   }
   private missionFrame(): void {
-    const { missions, nanny } = this.game, ui = this.missionUI;
+    const { missions, directions } = this.game, ui = this.missionUI;
     if (!missions || !ui) return;
+    const { facing } = ui;
+    this.view.chat = facing && { id: facing.id, position: facing.position, height: facing.height, clear: ui.clear };
     const playing = this.screen === 'playing' && this.game.travelAvailable;
-    if (nanny) { nanny.awake = playing; nanny.gamepad = this.view.input.device === 'gamepad'; }
+    if (directions) directions.gamepad = this.view.input.device === 'gamepad';
+    this.audio?.setHush?.(this.game.missions?.step?.objective.kind === 'airtime' && !this.game.goat.locomotion.grounded);
     ui.frame(playing);
     // Prizes handed over where the job ends wait until the goat is back on its feet.
     if (playing && missions.payout && !this.game.goat.isRagdoll && !ui.isOpen && !this.wonderUI?.isOpen && !this.winterlightUI?.isOpen) {
@@ -1476,7 +1480,7 @@ export class GameMenu {
       if ((menu || this.screen !== 'playing' && (dir || horizontal || select || back || guide)) && this.root.dataset.padFocus === undefined)
         this.root.dataset.padFocus = '';
       const ask = !!buttons[11]?.pressed;
-      if (ask && !this.padAsk && this.screen === 'playing') this.askNanny();
+      if (ask && !this.padAsk && this.screen === 'playing') this.askWay();
       this.padAsk = ask;
       if (Math.abs(scroll) > .2) this.menuScrollRegion()?.scrollBy(0, scroll * 14);
       if (guide && !this.padGuide && (this.screen === 'guide' || (this.screen === 'playing' && !this.game.party.match))) {

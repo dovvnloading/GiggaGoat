@@ -3,7 +3,8 @@ import * as T from 'three';
 import { ToyPaint } from './PrizeArt';
 import { paintPot, type MidwayDrive, type MidwayId } from './MidwayRides';
 import type { Craft } from './IslandTravel';
-import { GARAGE_MODELS } from '../missions/GarageModels';
+import { CARS } from '../missions/GarageModels';
+import type { LampSpot } from '../missions/cars/Headlights';
 import { WHEELS } from '../character/RomanDriver';
 
 export type P = [number, number, number];
@@ -24,6 +25,8 @@ type Motion = (d: MidwayDrive, c: Craft, time: number, active: boolean) => void;
 export interface RideModel {
   rig: T.Group;
   move: Motion;
+  /** Lamps that light the road after dark. */
+  lamps?: readonly LampSpot[];
 }
 
 export function line(a: ToyPaint, col: number, points: P[], r: number, closed = false) {
@@ -779,8 +782,10 @@ function roller(b: Build) {
 }
 
 export function midwayModel(id: MidwayId, material: T.Material, deckMaterial: T.Material): RideModel {
+  // Garage cars carry their own paint, glass and moving parts.
+  if (id in CARS) return CARS[id as keyof typeof CARS]();
   const b = makeModel(material, deckMaterial);
-  ({ tub: bathtub, frog: bullfrog, pizza, bumper: bandit, manta, duck, sofa: couch, roller, ...GARAGE_MODELS })[id](b);
+  ({ tub: bathtub, frog: bullfrog, pizza, bumper: bandit, manta, duck, sofa: couch, roller })[id as Exclude<MidwayId, keyof typeof CARS>](b);
   const result = b.finish();
   result.rig.name = id;
   return result;

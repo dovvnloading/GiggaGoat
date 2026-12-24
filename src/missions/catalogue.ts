@@ -8,7 +8,8 @@ import type { PoiId } from '../world/types';
 export type ThingModel =
   | 'junk' | 'radish' | 'melon' | 'honey-roll' | 'doughnut' | 'record' | 'heart' | 'battery' | 'antenna'
   | 'grocery' | 'bottle' | 'lemon' | 'crab' | 'fish-dish' | 'fish' | 'splat' | 'chicken' | 'suitcase'
-  | 'spot' | 'gull' | 'lantern' | 'microphone' | 'snow-billy' | 'gate' | 'road-gate' | 'parcel' | 'speaker';
+  | 'spot' | 'gull' | 'lantern' | 'microphone' | 'snow-billy' | 'gate' | 'road-gate' | 'parcel' | 'speaker'
+  | 'sandcastle' | 'baby-crab' | 'pepper';
 
 export type DanceMove = 'jump' | 'bleat' | 'headbutt' | 'lick' | 'flop';
 
@@ -55,6 +56,7 @@ export const TRAILS = {
   rainbow: { name: 'Rainbow Road', hint: 'Seven colours. Zero subtlety.' },
   coins: { name: 'Money Trail', hint: 'It rains gold behind you. Sadly, it is chocolate.' },
   fireflies: { name: 'Firefly Swarm', hint: 'A cloud of lamplighter fireflies. Best after dark.' },
+  'hot-sauce': { name: 'Hot Sauce', hint: 'Every step catches fire. The floor started it.' },
   notes: { name: 'Main Character Music', hint: 'You now have a soundtrack.' },
   golden: { name: 'Golden Hooves', hint: 'Every job on the island, done. Walk like it.' },
 } as const;
@@ -87,6 +89,8 @@ export const MISSION_WEAR = [
   { id: 'flower-lei', name: 'Road Trip Lei', slot: 'neck', clue: 'Take Beth’s scenic route.', note: 'Smells of hibiscus and warm car seats.' },
   { id: 'hero-cape', name: 'Slightly Super Cape', slot: 'back', clue: 'Outrun the jogger on the seafront.', note: 'It does not make you fly. It makes you look like you might.' },
   { id: 'butterfly-wings', name: 'Monarch Wings', slot: 'back', clue: 'Help the recordist in Whispering Pines.', note: 'They flap when you run. The butterflies are flattered.' },
+  { id: 'stowaway-box', name: 'Stowaway Box', slot: 'back', clue: 'Carry three parcels for the Copper Claw courier.', note: 'FRAGILE. THIS WAY UP. The box purrs when you stand still.' },
+  { id: 'clam-crown', name: 'Crown of the Tides', slot: 'head', clue: 'Wake the king of the beach.', note: 'Pearls, coral and one small claw mark. Pinchy says sorry.' },
 ] as const;
 export type MissionWearId = typeof MISSION_WEAR[number]['id'];
 
@@ -95,14 +99,22 @@ export type Reward =
   | { kind: 'toy'; id: ToyId }
   | { kind: 'wear'; id: MissionWearId }
   | { kind: 'trail'; id: TrailId }
-  | { kind: 'yard'; id: YardId };
+  | { kind: 'yard'; id: YardId }
+  | { kind: 'pet'; id: PetId };
+
+export const PETS = {
+  pinchy: { name: 'Pinchy the Baby Crab', hint: 'Follows you everywhere, fetches things, and rides on your head in cars.' },
+} as const;
+export type PetId = keyof typeof PETS;
 
 export type GuestGiverId =
   | 'dinner-reservation' | 'supper-club-penguin' | 'harbor-pilot' | 'striped-deckhand' | 'bandana-tabby'
   | 'ferry-passenger' | 'pier-painter' | 'sailor-gull' | 'field-recordist' | 'trail-scout' | 'boardwalk-skater'
   | 'paddle-club-regular' | 'bell-collar-kitten' | 'garden-forager' | 'gingham-mouse' | 'produce-mascot'
   | 'port-foreman' | 'boardwalk-listener' | 'seafront-jogger' | 'junior-paddler';
-export type GiverId = CrewId | GuestGiverId | 'marnie';
+/** The two who work at the Copper Claw. */
+export type StaffId = 'chef-otter' | 'courier-tabby';
+export type GiverId = CrewId | GuestGiverId | StaffId | 'marnie' | 'king-clawd';
 
 export interface Mission {
   giver: GiverId;
@@ -254,10 +266,10 @@ export const MISSIONS: readonly Mission[] = [
     steps: [{ kind: 'chase', model: 'crab', count: 5, speed: 4.8, task: 'Round up the party crabs' }],
     coins: 40, reward: { kind: 'trail', id: 'bubbles' } },
   { giver: 'dinner-reservation', name: 'The Food Critic', where: 'The Copper Claw', title: 'Waiter, There’s a Goat',
-    pitch: 'The waiter saw my reviews and climbed out of the window. My fellow diners are fading away. Carry these, and try not to eat them.',
+    pitch: 'The waiter saw my reviews and climbed out of the window. My fellow diners gave up and wandered off along the front, starving. Take these to them, and try not to eat any.',
     nag: 'I am already writing the first paragraph.',
     thanks: 'Served by a goat, and only slightly licked. Five stars. Have this fountain. I find it overcooked.',
-    steps: [{ kind: 'deliver', model: 'fish-dish', to: ['supper-club-penguin', 'harbor-pilot', 'ferry-passenger'], seconds: 80, task: 'Serve the hungry diners' }],
+    steps: [{ kind: 'deliver', model: 'fish-dish', to: ['marlo', 'bell-collar-kitten', 'paddle-club-regular'], seconds: 80, task: 'Serve the hungry diners on the seafront' }],
     coins: 50, reward: { kind: 'yard', id: 'fountain' } },
   { giver: 'supper-club-penguin', name: 'Sir Flaps', where: 'The Copper Claw', title: 'Lick the Menu',
     pitch: 'I ordered the fish. They brought me a LIST of fish. The real ones are lying around outside, so give each one a lick and tell me which is freshest.',
@@ -301,6 +313,26 @@ export const MISSIONS: readonly Mission[] = [
     thanks: 'HAH! Did you see their faces? They dropped all their pocket money. Finders keepers, that’s the law of the sea.',
     steps: [{ kind: 'bleat', model: 'gull', count: 5, reach: 24, task: 'Bleat at the chip thieves' }],
     coins: 45, reward: { kind: 'trail', id: 'coins' } },
+  { giver: 'chef-otter', name: 'Chef Otter', where: 'The Copper Claw kitchen', title: 'Hot Stuff',
+    pitch: 'Nobody panic! I have dropped the Volcano Peppers. Six of them. Do NOT eat one. You’re a goat. You’re going to eat one.',
+    nag: 'Is that smoke? Is that YOU?',
+    thanks: 'You ate one. I can see through you. Take the rest of the sauce, it follows people anyway.',
+    steps: [{ kind: 'gather', model: 'pepper', count: 6, task: 'Pick up the Volcano Peppers. Do not eat one' },
+      { kind: 'race', gates: 6, pace: 4.6, task: 'You ate one! Run to the milk at the end of the pier' }],
+    coins: 50, reward: { kind: 'trail', id: 'hot-sauce' } },
+  { giver: 'courier-tabby', name: 'Courier Tabby', where: 'The Copper Claw delivery spot', title: 'Do Not Shake',
+    pitch: 'Three parcels. One says FRAGILE. One says THIS WAY UP. One just says HELP. I don’t read them, I only carry them.',
+    nag: 'Did you shake it? You shook it. It’s cross now.',
+    thanks: 'No address on this one. It likes you. It bit everybody else. Company policy says it’s yours.',
+    steps: [{ kind: 'deliver', model: 'parcel', to: ['marlo', 'pier-painter', 'boardwalk-skater'], task: 'Deliver three parcels without falling over' }],
+    coins: 50, reward: { kind: 'wear', id: 'stowaway-box' } },
+  { giver: 'king-clawd', name: 'King Clawd', where: 'Coconut Cove, off the boardwalk beach', title: 'There Can Be Only One King',
+    pitch: 'WHO HEADBUTTS MY TREE? Oh. A goat. Finally, somebody useful. I am Clawd, King of the Beach, and people keep building CASTLES on it. Flatten them. All of them.',
+    nag: 'I can feel turrets. I have very sensitive feet. All eight of them.',
+    thanks: 'My enemies are flat AND you caught Pinchy! He’s run away nine times since breakfast. He bit me and he hugged you, so he’s yours now. Take the crown too. I have forty.',
+    steps: [{ kind: 'smash', model: 'sandcastle', count: 6, reach: 24, task: 'Headbutt the rival sandcastles' },
+      { kind: 'chase', model: 'baby-crab', count: 1, speed: 6.4, task: 'Pinchy has escaped! Catch the baby crab' }],
+    coins: 120, reward: { kind: 'pet', id: 'pinchy' }, bonus: { kind: 'wear', id: 'clam-crown' } },
 
   // Lighthouse, woods and mountain
   { giver: 'lux', name: 'Lux Wick', where: 'Old Lighthouse', title: 'Lights Out',

@@ -9,15 +9,25 @@ import {
   type CarId, type DanceMove, type GiverId, type Mission, type Objective, type Reward, type ThingModel, type TrailId, type YardId,
 } from './catalogue';
 import { MissionGround, seeded, type Gate } from './ground';
+import { BAY_X, BAY_Z } from './home/plan';
+import { CLAWD } from './cove/CrabCove';
+import { STAFF_HEIGHT, atTheWheel, hotRun, pepperSpots, staffAt } from './claw/pier';
+import { PetCrab } from './cove/PetCrab';
+import { Springboard } from './Springboard';
 
 export interface MissionSave {
   done: GiverId[];
-  active?: { giver: GiverId; step: number };
+  /** `ready` once every step is done and only the prize is left to collect. */
+  active?: { giver: GiverId; step: number; ready?: true };
   trail?: TrailId;
   bought?: YardId[];
   jobs?: number;
+  /** The local whose odd job is under way. Which job it is follows from who they are and `jobs`. */
+  odd?: string;
   /** Everyone the goat has already met, so their words can be read again in the job book. */
   met?: GiverId[];
+  /** Pinchy has been left at home. */
+  petHome?: true;
 }
 
 /** Something a running job has put into the world. It has no physics body: the view draws it and the goat touches it. */
@@ -38,11 +48,12 @@ export type MissionCue =
   | { type: 'item'; position: Vec3; model: ThingModel; done: number; goal: number };
 
 /** Someone the goat can walk up to and talk with. */
-export interface Speaker { id: string; giver?: GiverId; resident?: string; name: string; position: Vec3; height: number }
+export interface Speaker { id: string; giver?: GiverId; resident?: string; name: string; position: Vec3; height: number; /** Whose portrait to show, for people without a job of their own. */ face?: string }
 
-export interface Payout { giver?: GiverId; name: string; title: string; thanks: string; coins: number; reward?: Reward; bonus?: Reward; level?: number }
+export interface Payout { giver?: GiverId; name: string; title: string; thanks: string; coins: number; reward?: Reward; bonus?: Reward; /** Golden Hooves, for the very last job. */ also?: Reward; level?: number; face?: string }
 
 export interface Job {
+  face?: string;
   giver?: GiverId;
   resident?: string;
   name: string;
@@ -70,6 +81,8 @@ export interface StepState {
   /** 0–1 for a pose being held. */
   hold: number;
   misses: number;
+  /** Who has had their delivery. People come and go, so counting is not enough. */
+  served?: GiverId[];
 }
 
 const flat = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
@@ -81,7 +94,7 @@ const THING_NAMES: Partial<Record<ThingModel, [one: string, many: string]>> = {
   grocery: ['bit of shopping', 'bits of shopping'], bottle: ['bottle', 'bottles'], lemon: ['lemon', 'lemons'], crab: ['crab', 'crabs'],
   fish: ['fish', 'fish'], splat: ['splat', 'splats'], chicken: ['chicken', 'chickens'], suitcase: ['suitcase', 'suitcases'],
   gull: ['gull', 'gulls'], lantern: ['lantern', 'lanterns'], microphone: ['microphone', 'microphones'], 'snow-billy': ['snow goat', 'snow goats'],
-  spot: ['mark', 'marks'],
+  spot: ['mark', 'marks'], sandcastle: ['sandcastle', 'sandcastles'], 'baby-crab': ['baby crab', 'baby crabs'], pepper: ['pepper', 'peppers'],
 };
 export const thingName = (model: ThingModel, count = 1): string => THING_NAMES[model]?.[count === 1 ? 0 : 1] ?? 'target';
 
@@ -102,10 +115,13 @@ export class Missions {
   ready = false;
   /** The islander the job book is pointing at while no job is running. */
   tracked?: GiverId;
+  /** The baby crab, while he is out and about. */
+  pet?: PetCrab;
+  petHome = false;
   /** The last prize handed over. The menu shows it until it is dismissed. */
   payout?: Payout;
   revision = 0;
-  /** Physics time of the last bit of progress. The helper speaks up when this gets old. */
+  /** Physics time of the last bit of progress. */
   progressAt = 0;
   private readonly guests: Map<string, { position: Vec3; walkTo?: Vec2; height: number }>;
   private snoozed?: string;
@@ -126,12 +142,15 @@ export class Missions {
     if (Number.isSafeInteger(saved?.jobs) && saved!.jobs! > 0) this.oddJobs = saved!.jobs!;
     if (TRAIL_IDS.some(id => id === saved?.trail) && this.ownsTrail(saved!.trail!)) this.trail = saved!.trail;
     for (const mission of MISSIONS) if (this.done.has(mission.giver) && mission.reward.kind === 'toy') game.toys.unlocked.add(mission.reward.id);
+    this.petHome = saved?.petHome === true;
     this.openGarage();
     const running = saved?.active && missionFor(saved.active.giver);
     if (running && !this.done.has(running.giver)) {
       this.active = this.job(running);
-      this.resumeStep = Math.max(0, Math.min(running.steps.length - 1, Math.trunc(saved!.active!.step) || 0));
-    }
+      const step = Math.max(0, Math.min(running.steps.length - 1, Math.trunc(saved!.active!.step) || 0));
+      // Only the prize was left to collect, so nothing has to be done twice.
+      if (saved!.active!.ready === true && step === running.steps.length - 1) { this.stepIndex = step; this.ready = true; } else this.resumeStep = step;
+    } else if (typeof saved?.odd === 'string' && saved.odd) { this.active = this.oddJob(saved.odd); this.resumeStep = 0; }
   }
   /** A saved job lays its step out on the first live tick, once the collision world can be searched. */
   private resumeStep?: number;
@@ -153,6 +172,13 @@ export class Missions {
     return id === 'golden' ? this.jobsDone >= JOB_TOTAL : id === 'notes' ? this.oddJobs >= ODD_JOB_PRIZE : this.earned('trail', id);
   }
   ownsYard(id: YardId): boolean { return this.bought.has(id) || this.earned('yard', id); }
+  get ownsPet(): boolean { return this.earned('pet', 'pinchy'); }
+  /** Take Pinchy along, or leave him in the hot tub. */
+  bringPet(out: boolean): void {
+    if (!this.ownsPet) return;
+    this.petHome = !out;
+    this.revision++;
+  }
   setTrail(id: TrailId | undefined): boolean {
     if (id && !this.ownsTrail(id)) return false;
     this.trail = id;
@@ -172,20 +198,34 @@ export class Missions {
   /** Where an islander stands right now, or undefined while they are out for a drive or off the island. */
   where(id: GiverId): Vec3 | undefined {
     if (id === 'marnie') return this.game.postmaster?.position;
+    // Until somebody wakes him, the way to King Clawd is through his coconut tree.
+    if (id === 'king-clawd') return this.game.cove && (this.game.cove.up ? this.game.cove.position : this.game.cove.site.tree);
     if (isCrew(id)) {
       const member = this.game.crew?.members.find(m => m.id === id);
       return member && !member.riding ? member.position : undefined;
     }
+    if (id === 'chef-otter' || id === 'courier-tabby') return staffAt(id, this.game.island, this.game.delivery?.renderTime ?? null);
     return this.guests.get(id)?.position;
   }
   private heightOf(id: GiverId): number {
     if (id === 'marnie') return 1.7 * this.scale;
+    if (id === 'king-clawd') return CLAWD.height * this.scale;
+    if (id === 'chef-otter' || id === 'courier-tabby') return STAFF_HEIGHT[id] * this.scale;
     return isCrew(id) ? CREW[id].height * this.scale : this.guests.get(id)?.height ?? 1.5 * this.scale;
   }
   /** Distance to an islander, counting anywhere along the path of the few who stroll. */
   private reach(id: GiverId, feet: Vec3): number {
     const at = this.where(id);
+    if (id === 'king-clawd') {
+      // He is the size of a van, so talking starts at his shell and not at his middle.
+      return at && this.game.cove!.up && Math.abs(at.y - feet.y) < 4 * this.scale ? Math.max(0, flat(at, feet) - (CLAWD.radius + .9) * this.scale) : Infinity;
+    }
     if (!at || Math.abs(at.y - feet.y) > 2.6 * this.scale) return Infinity;
+    // At the wheel he talks through his window, so the cab around him doesn't count.
+    const time = id === 'courier-tabby' ? this.game.delivery.renderTime : null;
+    if (time !== null && atTheWheel(this.game.island, time)) return Math.max(0, flat(at, feet) - 1.1 * this.scale);
+    // The chef takes orders over his counter.
+    if (id === 'chef-otter') return Math.max(0, flat(at, feet) - .8 * this.scale);
     const to = this.guests.get(id)?.walkTo;
     if (!to) return flat(at, feet);
     const dx = to.x - at.x, dz = to.z - at.z, length = dx * dx + dz * dz || 1;
@@ -202,12 +242,12 @@ export class Missions {
     const residents = this.game.life?.residents ?? [];
     if (!residents.length) return [];
     return [0, 1, 2, 3].map(i => residents[(i * 5 + this.oddJobs * 3) % residents.length]!)
-      .map(r => ({ id: r.id, resident: r.id, name: 'A Bleatsville local', position: r.position, height: 1.6 * this.scale }));
+      .map(r => ({ id: r.id, resident: r.id, name: 'A Bleatsville local', position: r.position, height: 1.6 * this.scale, face: r.model }));
   }
   oddJob(resident: string): Job {
     const index = [...resident].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7);
     const spec = ODD_JOBS[(index + this.oddJobs) % ODD_JOBS.length]!;
-    return { resident, name: 'A Bleatsville local', title: spec.title, pitch: spec.pitch, nag: 'Any luck yet?', thanks: spec.thanks,
+    return { resident, face: this.game.life?.residents.find(r => r.id === resident)?.model, name: 'A Bleatsville local', title: spec.title, pitch: spec.pitch, nag: 'Any luck yet?', thanks: spec.thanks,
       steps: [spec.step], coins: spec.coins, payOnSpot: true };
   }
   job(mission: Mission): Job {
@@ -221,20 +261,27 @@ export class Missions {
     return g.ambientLifeEnabled && !g.goat.isRagdoll && !g.costumeTrial && !g.cart?.ridden && !g.gigs.nearBoard(1.6 * this.scale);
   }
 
+  /** Somewhere bouncy, while somebody wants to see the player stay in the air. */
+  spring?: Springboard;
+  /** Wandered off in the middle of a dance. Coming back, the talk button works again until the next word or the next step. */
+  strayed = false;
   /** Whoever is close enough to talk to. Anyone can be talked to again: to hear the job, the goal, or just a chat. */
   talkable(feet: Vec3): Speaker | undefined {
-    if (!this.free || this.wantsBleat(feet) || this.step?.objective.kind === 'dance') return;
+    if (!this.free || (this.step?.objective.kind === 'dance' && !this.strayed)) return;
     let best: Speaker | undefined, near = (2.7 + .35 * this.game.goat.size) * this.scale;
     for (const { giver } of [...MISSIONS, FOREMAN_JOB]) {
       const d = this.reach(giver, feet);
       if (d < near) { best = this.speaker(giver); near = d; }
     }
-    for (const person of this.active?.resident ? [] : this.helpWanted) {
-      if (this.active || Math.abs(person.position.y - feet.y) > 2 * this.scale) continue;
+    // During a job the only local worth talking to is the one who gave it.
+    for (const person of this.active ? this.helpWanted.filter(p => p.resident === this.active!.resident) : this.helpWanted) {
+      if (Math.abs(person.position.y - feet.y) > 2 * this.scale) continue;
       const d = flat(person.position, feet);
       if (d < near) { best = person; near = d; }
     }
-    return best;
+    // Next to something waiting for a bleat, the button goes to whichever is closer.
+    const thing = this.step?.objective.kind === 'bleat' ? this.bleatTarget(feet) : undefined;
+    return thing && flat(thing.position, feet) <= near ? undefined : best;
   }
   /** Talking outranks a nearby counter, bell or board when this person has news, or when the goat is right up close. */
   urgent(speaker: Speaker, feet: Vec3): boolean {
@@ -244,6 +291,11 @@ export class Missions {
     if (!speaker.giver) return !this.active;
     if (this.active?.giver === speaker.giver) return true;
     return !this.active && !this.done.has(speaker.giver);
+  }
+  /** The courier stops for somebody who has business with him. */
+  hails(feet: Vec3): boolean {
+    const id = 'courier-tabby', wanted = this.active ? this.active.giver === id && this.ready : !this.done.has(id) && this.snoozed !== id;
+    return wanted && this.free && this.reach(id, feet) < 3 * this.scale;
   }
   meet(id: GiverId): void {
     if (this.met.has(id)) return;
@@ -259,8 +311,8 @@ export class Missions {
       const at = this.active.giver && this.where(this.active.giver);
       return at ? [{ position: at, kind: this.ready ? 'ready' : 'talk', name: this.active.name }] : [];
     }
-    return MISSIONS.flatMap(m => {
-      const position = this.done.has(m.giver) ? undefined : this.where(m.giver);
+    return [...MISSIONS, FOREMAN_JOB].flatMap(m => {
+      const position = (m.giver === FOREMAN_JOB.giver ? this.foremanDone : this.done.has(m.giver)) ? undefined : this.where(m.giver);
       return position ? [{ position, kind: 'offer' as const, name: m.name }] : [];
     });
   }
@@ -280,7 +332,7 @@ export class Missions {
   }
   abandon(): void {
     if (!this.active) return;
-    this.active = this.step = this.resumeStep = undefined;
+    this.active = this.step = this.spring = this.resumeStep = undefined;
     this.ready = false;
     this.revision++;
     this.emit({ type: 'giveup', position: this.feet });
@@ -297,6 +349,8 @@ export class Missions {
     const poi = at && g.island.pois.find(p => p.id === at);
     if (poi) return poi.center;
     // The first step starts where the talking happens. Later ones follow on from wherever the goat got to.
+    // His jobs happen up on the dry sand, a step inland of the tree.
+    if (this.active?.giver === 'king-clawd' && g.cove) return g.cove.sand;
     return this.active?.giver ? this.where(this.active.giver) ?? this.feet : this.feet;
   }
   private thing(model: ThingModel, position: Vec3, state: Thing['state'] = 'idle'): Thing {
@@ -312,13 +366,20 @@ export class Missions {
     const anchor = this.anchorFor(objective);
     const state: StepState = { objective, things: [], gates: [], done: 0, goal: 1, hold: 0, misses: 0 };
     const spread = (model: ThingModel, count: number, reach = 20) => {
-      const avoid = job.giver ? [anchor] : [];
+      const avoid = [...(job.giver ? [anchor] : []), ...(this.game.cove ? [this.game.cove.site.tree] : [])];
       state.things = this.ground.scatter(anchor, count, reach, random, avoid).map(at => this.thing(model, at));
       state.goal = state.things.length;
     };
     switch (objective.kind) {
       case 'home': break;
-      case 'gather': case 'smash': case 'bleat': case 'lick': spread(objective.model, objective.count, objective.reach); break;
+      case 'gather': case 'smash': case 'bleat': case 'lick':
+        if (objective.model === 'pepper') {
+          state.things = pepperSpots(this.game.island).map(at => this.thing('pepper', this.ground.stand(at)));
+          state.goal = state.things.length;
+        } else spread(objective.model, objective.count, objective.reach);
+        // One pile always leans on whatever is under the dust sheet.
+        if (objective.model === 'junk' && objective.at === 'home' && this.game.home) state.things.at(-1)!.position = this.ground.stand(this.game.home.at(BAY_X[CAR_IDS.indexOf('hotrod')]!, BAY_Z - 3.6));
+        break;
       case 'chase': spread(objective.model, objective.count, 13); break;
       case 'pose': spread('spot', objective.count, 11); break;
       case 'deliver': {
@@ -327,12 +388,15 @@ export class Missions {
         if (objective.seconds) state.left = state.limit = objective.seconds;
         break;
       }
-      case 'race': state.gates = this.ground.course(anchor, objective.gates, random); state.goal = state.gates.length; break;
+      case 'race': state.gates = job.giver === 'chef-otter' ? hotRun(this.game.island) : this.ground.course(anchor, objective.gates, random); state.goal = state.gates.length; break;
       case 'drive': state.gates = this.ground.drive(anchor, objective.gates); state.goal = state.gates.length; break;
       case 'dance': state.goal = objective.moves.length; state.left = state.limit = objective.seconds + 2.5; break;
       case 'flips': case 'airtime': state.goal = objective.count; break;
     }
+    const beds = objective.kind === 'airtime' ? this.ground.scatter(anchor, 6, 10, random, [anchor]) : [], springy = beds.find(p => this.ground.open(p, Springboard.HALF + .4)) ?? beds[0];
+    this.spring = springy && new Springboard(springy, this.scale);
     this.stepIndex = index;
+    this.strayed = false;
     this.step = state;
     this.progressAt = this.game.physics.time;
   }
@@ -356,6 +420,8 @@ export class Missions {
     thing.at = this.game.physics.time;
     this.score(thing.position, thing.model);
   }
+  /** Pinchy brings one back. */
+  fetch(thing: Thing): void { if (this.idle(thing) && this.step?.things.includes(thing)) this.take(thing); }
   private finishStep(): void {
     const job = this.active!;
     if (this.stepIndex + 1 < job.steps.length) {
@@ -364,7 +430,7 @@ export class Missions {
       this.revision++;
       return;
     }
-    this.step = undefined;
+    this.step = this.spring = undefined;
     this.ready = true;
     this.progressAt = this.game.physics.time;
     this.revision++;
@@ -377,7 +443,7 @@ export class Missions {
     const job = this.active, g = this.game;
     if (!job || !this.ready) return;
     const before = this.level, golden = this.ownsTrail('golden');
-    this.active = this.step = undefined;
+    this.active = this.step = this.spring = undefined;
     this.ready = false;
     let coins = job.coins, reward = job.reward;
     if (job.giver) {
@@ -388,15 +454,16 @@ export class Missions {
         if (prize?.kind === 'toy') g.toys.unlock(prize.id);
         else if (prize?.kind === 'wear') g.keepsakes.gift(prize.id);
         else if (prize?.kind === 'trail') this.trail = prize.id;
+        else if (prize?.kind === 'pet') this.petHome = false;
       }
     } else {
       this.oddJobs++;
       if (this.oddJobs === ODD_JOB_PRIZE) { this.trail = 'notes'; reward = { kind: 'trail', id: 'notes' }; }
       else if (this.oddJobs % 5 === 0) coins += 60;
     }
-    if (!golden && this.ownsTrail('golden')) this.trail = 'golden';
+    const finished = !golden && this.ownsTrail('golden'); if (finished) this.trail = 'golden';
     g.rules.wallet.credit(coins, 'mission');
-    const payout: Payout = { giver: job.giver, name: job.name, title: job.title, thanks: job.thanks, coins, reward, bonus: job.bonus };
+    const payout: Payout = { giver: job.giver, name: job.name, title: job.title, thanks: job.thanks, coins, reward, bonus: job.bonus, face: job.face, also: finished ? { kind: 'trail', id: 'golden' } : undefined };
     if (this.level > before) payout.level = this.level;
     this.payout = payout;
     this.revision++;
@@ -430,6 +497,7 @@ export class Missions {
       if (move !== 'jump') this.emit({ type: 'miss', position: this.feet });
       return false;
     }
+    this.strayed = false;
     state.left = state.limit = (state.objective as { seconds: number }).seconds;
     this.emit({ type: 'beat', position: this.feet });
     this.score(this.feet, 'speaker');
@@ -449,7 +517,10 @@ export class Missions {
     return near && flat(near.position, feet) < (3 + this.game.goat.size) * this.scale && Math.abs(near.position.y - feet.y) < 3 * this.scale ? near : undefined;
   }
   /** Returns true when the bleat was the job's, so no other scene answers it too. */
+  /** When the player last bleated, for anything that listens. */
+  bleatAt = -99;
   noteBleat(feet: Vec3): boolean {
+    this.bleatAt = this.game.physics.time;
     if (this.move()) return this.dance('bleat');
     const target = this.step?.objective.kind === 'bleat' && this.game.ambientLifeEnabled ? this.bleatTarget(feet) : undefined;
     if (!target) return false;
@@ -492,8 +563,9 @@ export class Missions {
     for (let i = Math.max(1, Math.round(rotations)); i > 0 && this.step === state; i--) this.score(this.feet);
   }
   noteLanding(airtime: number): void {
-    const objective = this.step?.objective;
-    if (objective?.kind === 'airtime' && airtime >= objective.seconds) this.score(this.feet);
+    const objective = this.step?.objective, hop = this.game.physics.time - (this.spring?.at ?? -Infinity);
+    // Off the springy awning, only the last hop counts.
+    if (objective?.kind === 'airtime' && Math.min(airtime, hop) >= objective.seconds) this.score(this.feet);
   }
 
   // Time --------------------------------------------------------------------
@@ -503,6 +575,10 @@ export class Missions {
       const person = this.helpWanted.find(p => p.id === this.snoozed)?.position ?? this.where(this.snoozed as GiverId);
       if (!person || flat(person, feet) > 8 * this.scale) this.snoozed = undefined;
     }
+    // Once he has been caught he stays close, even before he is officially theirs.
+    const caught = this.active?.giver === 'king-clawd' && this.ready;
+    if ((caught || (this.ownsPet && !this.petHome)) && enabled) (this.pet ??= new PetCrab(this.game)).tick(feet, dt);
+    else this.pet = undefined;
     if (!this.active || !enabled) return;
     if (this.resumeStep !== undefined) {
       const step = this.resumeStep;
@@ -514,7 +590,8 @@ export class Missions {
     const objective = state.objective, close = (at: Vec3, r: number, tall = 2.6) => flat(at, feet) < r && Math.abs(at.y - feet.y) < tall * k;
     switch (objective.kind) {
       case 'home':
-        if (this.game.home && this.game.home.inYard(feet)) this.score(feet);
+        // An island with no room for the house must not hold up every job after this one.
+        if (!this.game.home || this.game.home.inYard(feet)) this.score(feet);
         break;
       case 'gather': {
         const thing = this.nearest(feet);
@@ -523,9 +600,16 @@ export class Missions {
       }
       case 'chase': this.runAway(state, feet, dt, objective.speed); break;
       case 'deliver': this.carry(state, feet, dt, now); break;
-      case 'race': this.gates(state, feet, dt, objective.pace, 2.6 * k, true); break;
+      case 'race': this.gates(state, feet, dt, objective.pace, (state.gates[state.done]?.size ? 1.75 : 2.6) * k, true); break;
       case 'drive': this.gates(state, feet, dt, objective.pace, 5.2 * k, !!this.game.travel.active || !!this.game.cart?.ridden); break;
-      case 'dance':
+      case 'airtime': {
+        const hop = this.spring?.tick(this.game.goat, feet, now);
+        if (hop && hop >= objective.seconds) this.score(feet);
+        break;
+      }
+      case 'dance': {
+        const partner = this.active?.giver && this.where(this.active.giver);
+        if (partner && flat(partner, feet) > 7 * k) this.strayed = true;
         state.left = Math.max(0, (state.left ?? 0) - dt);
         if (!state.left) {
           state.left = state.limit = objective.seconds;
@@ -533,6 +617,7 @@ export class Missions {
           this.emit({ type: 'miss', position: feet });
         }
         break;
+      }
       case 'pose': {
         const mark = this.nearest(feet), velocity = this.game.goat.torso.linvel();
         const still = mark && close(mark.position, 1.15 * k + .2 * size) && Math.hypot(velocity.x, velocity.z) < .45 && this.game.goat.locomotion.grounded;
@@ -565,7 +650,7 @@ export class Missions {
   /** The islander a delivery goes to next. Anyone who has left the island is skipped. */
   recipient(state = this.step): GiverId | undefined {
     if (state?.objective.kind !== 'deliver') return;
-    return state.objective.to.filter(id => this.where(id))[state.done];
+    return state.objective.to.find(id => !state.served?.includes(id) && this.where(id));
   }
   private carry(state: StepState, feet: Vec3, dt: number, now: number): void {
     const parcel = state.things[0]!, { goat } = this.game;
@@ -573,6 +658,7 @@ export class Missions {
       state.left = Math.max(0, state.left - dt);
       if (!state.left) {
         state.done = 0;
+        state.served = [];
         state.misses++;
         state.limit = (state.limit ?? 60) * 1.15;
         state.left = state.limit;
@@ -594,7 +680,12 @@ export class Missions {
       const next = this.recipient(state);
       // Nobody left to serve still finishes the job.
       if (!next) { state.done = state.goal - 1; this.score(feet, parcel.model); return; }
-      if (this.reach(next, feet) < (2.6 + .4 * goat.size) * this.scale) this.score(this.where(next)!, parcel.model);
+      if (this.reach(next, feet) < (2.6 + .4 * goat.size) * this.scale) {
+        (state.served ??= []).push(next);
+        this.score(this.where(next)!, parcel.model);
+        // Every parcel is a different one, so the next comes out as soon as this is handed over.
+        if (parcel.model === 'parcel' && this.step === state) state.things = [this.thing('parcel', feet, 'held')];
+      }
     } else if (now > this.carryLock && !goat.isRagdoll && flat(parcel.position, feet) < (1 + .5 * goat.size) * this.scale) {
       parcel.state = 'held';
       parcel.at = now;
@@ -622,7 +713,7 @@ export class Missions {
         const yaw = want + turn, ahead = Math.max(.35 * k, thing.speed * dt);
         const x = p.x + Math.sin(yaw) * ahead, z = p.z - Math.cos(yaw) * ahead;
         const y = this.ground.surface(x, z, p.y);
-        if (y === undefined || Math.abs(y - p.y) > .5 * k) continue;
+        if (y === undefined || Math.abs(y - p.y) > .5 * k || this.ground.blocked(p, { x, y, z }, .4)) continue;
         const move = thing.speed * dt / ahead;
         p.x += (x - p.x) * move; p.z += (z - p.z) * move; p.y += (y - p.y) * Math.min(1, move * 1.4);
         thing.yaw += Math.atan2(Math.sin(yaw - thing.yaw), Math.cos(yaw - thing.yaw)) * Math.min(1, dt * 11);
@@ -636,6 +727,8 @@ export class Missions {
   /** Where to go next. */
   target(feet: Vec3): Vec3 | undefined {
     const job = this.active, state = this.step;
+    // He is paid by the rescue, not by a job here, so nothing else would stop pointing at him.
+    if (this.tracked === FOREMAN_JOB.giver && this.foremanDone) this.tracked = undefined;
     if (!job) return this.tracked && this.where(this.tracked);
     if (this.ready) return job.giver && this.where(job.giver);
     if (!state) return;
@@ -647,7 +740,8 @@ export class Missions {
         const next = this.recipient(state);
         return state.things[0]?.state === 'idle' ? state.things[0].position : next && this.where(next);
       }
-      case 'dance': case 'flips': case 'airtime': return;
+      case 'airtime': return this.spring?.position;
+      case 'dance': case 'flips': return;
       default: return this.nearest(feet)?.position;
     }
   }
@@ -675,9 +769,10 @@ export class Missions {
   message(feet: Vec3): HappeningMessage | undefined {
     const job = this.active;
     if (!job) {
-      const mission = this.tracked && missionFor(this.tracked);
+      const mission = this.tracked === FOREMAN_JOB.giver ? FOREMAN_JOB : this.tracked && missionFor(this.tracked);
       if (!mission || !this.where(this.tracked!)) return;
-      return { source: 'mission', title: mission.name, task: 'Has a job for you', detail: mission.where, target: this.where(this.tracked!) };
+      const asleep = this.tracked === 'king-clawd' && !this.game.cove?.up;
+      return { source: 'mission', title: mission.name, task: asleep ? 'Headbutt the coconut tree to wake him' : 'Has a job for you', detail: mission.where, target: this.where(this.tracked!) };
     }
     const target = this.target(feet);
     if (this.ready) return { source: 'mission', title: job.title, task: 'Go back to ' + job.name + ' for your prize', detail: 'JOB DONE', target };
@@ -698,11 +793,13 @@ export class Missions {
 
   snapshot(): MissionSave {
     const save: MissionSave = { done: MISSIONS.map(m => m.giver).filter(id => this.done.has(id)) };
-    if (this.active?.giver && !this.done.has(this.active.giver)) save.active = { giver: this.active.giver, step: this.resumeStep ?? this.stepIndex };
+    if (this.active?.giver && !this.done.has(this.active.giver)) save.active = { giver: this.active.giver, step: this.resumeStep ?? this.stepIndex, ...(this.ready && { ready: true as const }) };
+    else if (this.active?.resident) save.odd = this.active.resident;
     if (this.trail) save.trail = this.trail;
     if (this.bought.size) save.bought = YARD_IDS.filter(id => this.bought.has(id));
     if (this.oddJobs) save.jobs = this.oddJobs;
     if (this.met.size) save.met = [...this.met];
+    if (this.petHome) save.petHome = true;
     return save;
   }
   /** Worth writing to disk at all. */

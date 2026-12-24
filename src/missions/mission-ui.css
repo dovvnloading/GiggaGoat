@@ -10,59 +10,168 @@
 .ms-header h2 { font:700 36px/1.05 Georgia,serif; letter-spacing:-1px; color:#ffdb8f; text-shadow:0 3px #1b1539; margin:0 }
 .ms-header p { margin:5px 0 0; font-size:18px }
 .gg-missions .ms-close { position:absolute; right:12px; top:12px; width:42px; height:42px; background:var(--ms-close) center/contain no-repeat; color:transparent }
-.ms-words { margin:18px 22px 0; padding:18px 24px; font-size:21px; line-height:1.36; color:#432442; background:radial-gradient(ellipse at top,#fffcf0,#f8e9c9 85%,#e7bd83); border:3px solid #e9b674; border-radius:22px; box-shadow:0 5px #8c4c5c; text-wrap:pretty }
-.ms-words cite { display:block; font:700 17px Georgia,serif; color:#883752; margin-bottom:4px }
-.ms-deal { display:grid; grid-template-columns:1fr 1.08fr; gap:22px; margin:18px 24px 0; min-height:0; overflow:auto }
-.gg-missions h3 { font:700 20px/1.1 Georgia,serif; color:#ffdb8f; margin:0 0 9px }
-.ms-deal ol { list-style:none; margin:0 0 14px; padding:0; display:grid; gap:8px; counter-reset:step }
-.ms-deal li { counter-increment:step; padding:9px 12px 9px 44px; background:#43306f; border-radius:13px; position:relative }
-.ms-deal li::before { content:counter(step); position:absolute; left:9px; top:7px; width:26px; line-height:26px; text-align:center; border-radius:50%; background:#ffc62e; color:#432442 }
+.ms-backdrop[data-mode=talk] { place-items:end center; padding-bottom:22px; background:linear-gradient(transparent 38%,#120a28b8) }
+.ms-backdrop[data-mode=talk] .ms-panel { width:min(1120px,calc((100vw - 64px)/var(--scale))); max-height:none; flex-direction:row; align-items:stretch; gap:20px; padding:24px 30px 30px 266px; min-height:292px; overflow:visible; position:relative }
+.ms-backdrop[data-mode=talk] .ms-panel > .ms-portrait { position:absolute; left:26px; bottom:34px; width:214px; height:auto; aspect-ratio:1; transform-origin:50% 100%; border:4px solid #e9b86c; border-radius:30px; background:radial-gradient(circle at 50% 28%,#b48cff,#5a37ac 62%,#3a2178); box-shadow:0 7px 0 #1d1040,0 12px 22px #140b2c99 }
+.ms-say { flex:1 1 440px; display:flex; flex-direction:column; min-width:0 }
+.ms-say h2 { margin:0; font:700 32px/1.05 Georgia,serif; letter-spacing:-.5px; color:#ffdb8f; text-shadow:0 3px #1b1539 }
+.ms-say > small { font-size:17px; color:#e4d6ff; margin-top:3px }
+.ms-words { position:relative; margin:13px 0 0; padding:16px 22px; font-size:20px; line-height:1.38; color:#432442; background:radial-gradient(ellipse at top,#fffcf0,#f8e9c9 85%,#e7bd83); border:3px solid #e9b674; border-radius:22px; box-shadow:0 5px #8c4c5c; text-wrap:pretty }
+.ms-words::before { content:""; position:absolute; left:-19px; bottom:28px; border:10px solid transparent; border-right-color:#e9b674; border-left-width:0; border-right-width:17px }
+.ms-words::after { content:""; position:absolute; left:-12px; bottom:31px; border:7px solid transparent; border-right-color:#f9ecce; border-left-width:0; border-right-width:12px }
+.ms-asked { margin:12px 4px 0; font-size:15.5px; color:#e4d6ff }
+.ms-asked b { color:#ffdb8f }
+.gg-missions h3 { font:700 20px/1.1 Georgia,serif; color:#ffdb8f; margin:0 0 8px }
+.ms-deal { flex:0 1 388px; min-width:0 }
+.ms-deal ol { list-style:none; margin:0 0 13px; padding:0; display:grid; gap:6px; counter-reset:step }
+.ms-deal li { counter-increment:step; padding:6px 12px 6px 40px; font-size:16px; background:#43306f; border-radius:12px; position:relative }
+.ms-deal li::before { content:counter(step); position:absolute; left:8px; top:5px; width:24px; line-height:24px; text-align:center; border-radius:50%; background:#ffc62e; color:#432442 }
 .ms-deal li[data-state=done] { opacity:.75 }
 .ms-deal li[data-state=done]::before { content:"✓"; background:#7fd8b0 }
 .ms-deal li[data-state=now] { outline:3px solid #ffd34d }
 .ms-deal li b { color:#ffdb8f; white-space:nowrap }
-.ms-deal p { margin:0 }
-.ms-prize { display:flex; align-items:center; gap:14px; padding:10px 14px; margin-bottom:10px; color:#432442; background:linear-gradient(#fffcf0,#f8e3b8); border:3px solid #e9b674; border-radius:18px }
-.ms-art { flex:none; width:82px; height:82px; filter:drop-shadow(0 3px 2px #56243b55) }
-.ms-prize small { color:#883752; font-size:14px }
-.ms-prize strong { display:block; font:700 21px/1.1 Georgia,serif }
-.ms-prize p { margin:4px 0 0; font-size:15px }
-.ms-prize em { display:block; margin-top:5px; font-style:normal; color:#5a35c9; font-size:15px }
-.ms-coins { display:flex; align-items:center; gap:9px; font-size:18px }
-.ms-coins strong { font-size:23px; color:#ffdb8f }
-.ms-coin { width:32px; height:32px }
-.ms-warning { margin:12px 24px 0; color:#ffc9b0 }
-.ms-haul { margin:18px 24px 0; display:grid; gap:4px; justify-items:center; overflow:auto }
-.ms-haul .ms-prize { width:min(560px,100%) }
-.ms-haul .ms-art { width:116px; height:116px }
-.ms-haul .ms-prize strong { font-size:27px }
-.ms-level { margin:12px 24px 0; padding:11px 18px; background:#43306f; border-radius:14px; text-align:center }
-.ms-level strong { color:#ffdb8f; display:block }
-.ms-panel footer { flex:none; display:flex; justify-content:flex-end; gap:14px; margin:18px 24px 0 }
+.ms-prize { display:flex; align-items:center; gap:14px; padding:8px 14px 8px 10px; margin-bottom:8px; color:#432442; background:linear-gradient(#fffcf0,#f8e3b8); border:3px solid #e9b674; border-radius:18px }
+.ms-art { flex:none; width:84px; height:84px; object-fit:contain; filter:drop-shadow(0 3px 2px #56243b66) }
+.ms-prize small { display:block; color:#883752; font-size:14px }
+.ms-prize strong { display:block; font:700 20px/1.1 Georgia,serif }
+.ms-prize p { margin:3px 0 0; font-size:14.5px; line-height:1.25 }
+.ms-prize em { display:block; margin-top:4px; font-style:normal; color:#5a35c9; font-size:14.5px }
+.ms-coins { display:flex; align-items:center; gap:9px; font-size:17px }
+.ms-coins strong { font-size:22px; color:#ffdb8f }
+.ms-coin { width:30px; height:30px }
+.ms-warning { margin:12px 4px 0; color:#ffc9b0; font-size:16px }
+.ms-panel footer { flex:none; display:flex; justify-content:flex-end; gap:14px; margin:16px 24px 0 }
+.ms-say footer { margin:auto 0 0; padding-top:14px }
 .gg-missions .ms-button { background:var(--ms-purple) center/100% 100% no-repeat; padding:11px 24px 15px; font-size:18px; min-width:132px }
 .gg-missions .ms-primary { background-image:var(--ms-gold); color:#542038 }
-.ms-tabs { display:flex; gap:10px; margin:14px 24px 0 }
-.ms-scroll { margin:12px 18px 0 24px; overflow:auto; min-height:220px }
-.ms-jobs { list-style:none; margin:0; padding:3px 8px 3px 3px; display:grid; gap:8px }
-.gg-missions .ms-row { width:100%; display:flex; align-items:center; gap:13px; padding:9px 14px; text-align:left; background:#43306f; border-radius:14px }
-.ms-row i { flex:none; width:32px; line-height:32px; text-align:center; border-radius:50%; background:#ffc62e; color:#432442; font-style:normal; font-weight:900 }
-.ms-jobs li[data-state=done] i { background:#7fd8b0 }
-.ms-jobs li[data-state=now] .ms-row { box-shadow:inset 0 0 0 3px #ffd34d }
-.ms-row strong { display:block; font-size:18px }
-.ms-row small { color:#d9c9f5; font-size:15px }
-.ms-detail { display:flex; align-items:center; gap:16px; padding:10px 16px 6px 60px }
-.ms-detail p { flex:1; margin:0 }
-.ms-chips { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:20px; padding:3px }
-.ms-locked { padding:11px 18px; border-radius:14px; background:#2a1c4c; color:#a99bc9 }
-.ms-nanny { position:absolute; left:50%; bottom:clamp(118px,15vh,176px); transform:translateX(-50%); width:max-content; max-width:min(640px,50vw); padding:12px 22px 14px; border-radius:20px; background:#302058f0; border:3px solid #e9b86c; box-shadow:0 5px #1b153988; font-size:18px; text-align:center; text-wrap:balance }
-.ms-nanny b { color:#ffdb8f; display:block; font:700 15px Georgia,serif }
-.ms-nanny[data-mood=cheer] { border-color:#7fd8b0 }
-.ms-nanny[data-mood=oops] { border-color:#ff8f79 }
+.ms-thanks { display:flex; align-items:center; gap:18px; margin:14px 24px 0 }
+.ms-thanks .ms-portrait { flex:none; width:118px; height:118px; background:radial-gradient(circle at 50% 30%,#a57cf0,#4d2f96); border:4px solid #e9b86c; border-radius:50%; object-fit:cover }
+.ms-thanks blockquote { flex:1; margin:0; padding:15px 22px; font-size:19px; color:#432442; background:radial-gradient(ellipse at top,#fffcf0,#f8e9c9 85%,#e7bd83); border:3px solid #e9b674; border-radius:22px; text-wrap:pretty }
+.ms-badge { flex:none; width:132px; height:132px; margin:-12px -10px -12px 0; transform:rotate(9deg); filter:drop-shadow(0 4px 3px #140b2c99) }
+.ms-page .ms-poem { font:italic 400 15.5px/1.34 Georgia,serif }
+.ms-thanks cite { display:block; font:700 16px Georgia,serif; color:#883752; margin-bottom:3px }
+.ms-haul { position:relative; margin:16px 24px 0; padding:4px; display:grid; gap:4px; justify-items:center; overflow:hidden; min-height:0; border-radius:20px }
+.ms-haul::before { content:""; position:absolute; left:50%; top:40%; width:1100px; height:1100px; margin:-550px; background:repeating-conic-gradient(#ffd97a30 0 9deg,transparent 9deg 18deg); -webkit-mask:radial-gradient(circle,#000 10%,transparent 52%); mask:radial-gradient(circle,#000 10%,transparent 52%) }
+.ms-haul > * { position:relative }
+.ms-haul .ms-prize { width:min(600px,100%); box-shadow:0 0 34px #ffd34d55 }
+.ms-haul .ms-art { width:136px; height:136px }
+.ms-haul:has(.ms-prize + .ms-prize) { display:flex; flex-wrap:wrap; justify-content:center; gap:8px 12px }
+.ms-haul:has(.ms-prize + .ms-prize) .ms-prize { flex-direction:column; justify-content:flex-start; gap:4px; flex:1 1 0; width:auto; min-width:0; margin:0; padding:8px 12px 10px; text-align:center }
+.ms-haul:has(.ms-prize + .ms-prize) .ms-art { width:96px; height:96px }
+.ms-haul:has(.ms-prize + .ms-prize) .ms-coins { flex:0 0 100%; justify-content:center }
+.ms-haul .ms-prize strong { font-size:27px }
+.ms-haul:has(.ms-prize + .ms-prize) .ms-prize strong { font-size:21px }
+.ms-panel:has(.ms-prize + .ms-prize + .ms-prize) { width:min(1000px,calc((100vw - 36px)/var(--scale))) }
+.ms-end { flex:none; display:flex; align-items:center; justify-content:flex-end; gap:16px; margin:12px 24px 0 }
+.ms-end footer { margin:0 }
+.ms-level { flex:1; display:flex; align-items:center; gap:16px; padding:6px 16px 6px 6px; background:#43306f; border-radius:16px }
+.ms-level .ms-house { width:128px; height:66px; border-radius:11px }
+.ms-level p { margin:0 } .ms-level strong { color:#ffdb8f; display:block; font-size:19px }
+.ms-house { display:block; object-fit:cover; border:3px solid #e9b86c }
+.ms-backdrop[data-mode=book] .ms-panel { width:min(1080px,calc((100vw - 36px)/var(--scale))); height:min(664px,calc((100vh - 30px)/var(--scale))) }
+.ms-purse { position:absolute; right:92px; top:42px; display:flex; align-items:center; gap:8px; font-size:22px; color:#ffdb8f }
+.ms-tabs { flex:none; display:flex; gap:10px; margin:12px 24px 0 }
+.gg-missions .ms-tabs .ms-button { padding:8px 20px 12px }
+.ms-scroll { flex:1; margin:12px 18px 0 24px; padding-right:6px; overflow:auto; min-height:0; scrollbar-width:thin; scrollbar-color:#c9a04a #2a1a5e }
+.ms-scroll[data-page=jobs] { overflow:hidden }
+.ms-jobs { display:grid; grid-template-columns:1fr 372px; gap:20px; height:100% }
+.ms-people { display:grid; grid-template-columns:repeat(auto-fill,minmax(80px,1fr)); gap:9px; align-content:start; overflow:auto; padding:5px 8px 5px 5px; scrollbar-width:thin; scrollbar-color:#c9a04a #2a1a5e }
+.gg-missions .ms-tile { position:relative; aspect-ratio:1; padding:0; border-radius:20px; background:radial-gradient(circle at 50% 30%,#8a63d8,#3b2478); box-shadow:inset 0 0 0 3px #6a4ab0 }
+.ms-tile img { position:absolute; inset:3px; width:calc(100% - 6px); height:calc(100% - 6px); object-fit:cover; border-radius:17px }
+.ms-tile i { position:absolute; right:-4px; bottom:-4px; width:27px; line-height:27px; border-radius:50%; background:#ffc62e; color:#432442; font-style:normal; font-weight:900; font-size:16px; box-shadow:0 2px 3px #140b2c88 }
+.ms-tile[data-state=done] { box-shadow:inset 0 0 0 3px #7fd8b0 } .ms-tile[data-state=done] i { background:#7fd8b0 }
+.ms-tile[data-state=now] { box-shadow:inset 0 0 0 4px #ffd34d } .ms-tile[data-state=now] i { font-size:12px }
+.gg-missions .ms-tile[aria-pressed=true] { background:radial-gradient(circle at 50% 30%,#ffe9a8,#e0932a); transform:scale(1.06) }
+.ms-page { display:flex; flex-direction:column; overflow:auto; padding:13px 18px; color:#432442; background:radial-gradient(ellipse at top,#fffcf0,#f8e9c9 85%,#efcf9c); border:3px solid #e9b674; border-radius:22px }
+.ms-top { display:flex; gap:14px; align-items:center }
+.ms-top .ms-portrait { flex:none; width:100px; height:100px; border-radius:50%; border:4px solid #e9b86c; background:radial-gradient(circle at 50% 30%,#a57cf0,#4d2f96) }
+.gg-missions .ms-page h3 { color:#6b2346; font-size:25px; margin:0 0 2px }
+.ms-top small { display:block; font-size:15px; line-height:1.2 }
+.ms-top b { display:inline-block; margin-top:7px; padding:2px 11px 3px; border-radius:12px; background:#ffc62e; font-size:14px }
+.ms-top b[data-state=done] { background:#7fd8b0 }
+.ms-page h4 { margin:13px 0 0; font:700 20px/1.1 Georgia,serif; color:#883752 }
+.ms-page > p { margin:5px 0 10px; font-size:16.5px; line-height:1.28 }
+.ms-won { display:flex; gap:8px }
+.ms-won .ms-prize { flex:1; min-width:0 }
+.ms-won:has(.ms-prize + .ms-prize) .ms-prize { flex-direction:column; gap:2px; padding:7px 8px 9px; text-align:center }
+.ms-won:has(.ms-prize + .ms-prize) strong { font-size:16px }
+.ms-won:has(.ms-prize + .ms-prize) small { display:none }
+.ms-page .ms-prize { background:#fff8e4 } .ms-page .ms-art { width:70px; height:70px } .ms-won:has(.ms-prize + .ms-prize) .ms-art { width:56px; height:50px }
+.ms-dark .ms-art { filter:brightness(0) opacity(.72) }
+.gg-missions .ms-page .ms-button { flex:none; margin-top:auto; align-self:center }
+.ms-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(158px,1fr)); gap:14px; padding:5px 5px 14px }
+.gg-missions .ms-card { display:flex; flex-direction:column; align-items:center; text-align:center; padding:12px 10px 13px; color:#fff8df; background:linear-gradient(#54398c,#38235f); border-radius:20px; box-shadow:inset 0 0 0 3px #6a4ab0 }
+.ms-card .ms-art { width:112px; height:112px }
+.ms-card strong { font:700 18px/1.1 Georgia,serif; color:#ffdb8f; margin-top:6px }
+.ms-card small { display:flex; align-items:center; gap:6px; font-size:14.5px; line-height:1.2; margin-top:5px }
+.ms-card .ms-coin { width:22px; height:22px }
+.gg-missions .ms-card[data-state=on] { box-shadow:inset 0 0 0 4px #7fd8b0 }
+.gg-missions .ms-card[data-state=buy] { box-shadow:inset 0 0 0 4px #ffc62e }
+.ms-card[data-state=locked] .ms-art { filter:brightness(0) opacity(.55) }
+.ms-card[data-state=locked][data-round] .ms-art, .ms-dark[data-kind=trail] .ms-art { filter:grayscale(1) brightness(.42) }
+.ms-card[data-state=locked] strong { color:#cbb9ea }
+.ms-card[data-state=short] .ms-art { opacity:.65 }
+.gg-missions .ms-card .ms-button { min-width:0; padding:7px 14px 11px; font-size:15px; margin-top:7px }
+.ms-place { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:20px; align-items:center; margin-bottom:18px }
+.ms-place .ms-house { width:100%; aspect-ratio:760/356; border-radius:20px }
+.gg-missions .ms-place h3 { font-size:29px; margin:0 }
+.ms-place p { margin:7px 0 0; font-size:17px }
+.ms-grow { position:relative; height:34px; margin:16px 0 0; border-radius:17px; background:#241348; overflow:hidden; box-shadow:inset 0 0 0 3px #6a4ab0; text-align:center }
+.ms-grow span { position:absolute; inset:3px auto 3px 3px; max-width:calc(100% - 6px); border-radius:14px; background:linear-gradient(#ffe08a,#e59a1e) }
+.ms-grow b { position:relative; line-height:34px; font-size:16px; text-shadow:0 1px 3px #1b1539,0 0 6px #1b1539 }
+.ms-way { position:absolute; left:50%; bottom:clamp(112px,14vh,168px); transform:translateX(-50%); display:flex; align-items:center; width:max-content; max-width:min(760px,56vw); padding:12px 24px 14px; color:#fff6e4; text-shadow:0 2px #1f133e; border-radius:26px; background:linear-gradient(#4a2f86f2,#291a52f5); border:3px solid #e9b86c; outline:3px solid #1f133e; box-shadow:0 7px #1b153999, inset 0 2px #ffffff30; font-size:20px; line-height:1.3; text-wrap:pretty }
+.ms-way[hidden] { display:none }
 @media (min-width:1440px) and (min-height:840px) { .ms-panel { --scale:1.14 } }
-@media (min-width:1700px) and (min-height:980px) { .ms-panel { --scale:1.32 } .ms-nanny { font-size:22px } }
+@media (min-width:1700px) and (min-height:980px) { .ms-panel { --scale:1.32 } .ms-way { font-size:25px } }
+.ms-way[data-high=true] { bottom:calc(clamp(112px,14vh,168px) + 190px) }
+.ms-show { position:absolute; inset:0; pointer-events:none; color:#fff8df }
+.ms-show [hidden] { display:none }
+.ms-move { position:absolute; left:50%; bottom:clamp(104px,14vh,160px); transform:translateX(-50%); display:flex; align-items:center; gap:18px; min-width:520px; padding:12px 22px 20px 14px; border:4px solid #e9b86c; border-radius:26px; background:linear-gradient(#6a45b4f2,#38206df2); box-shadow:0 7px 0 #1d1040,0 14px 26px #140b2c88 }
+.ms-move > img { width:132px; height:132px; object-fit:contain; background:radial-gradient(circle at 50% 35%,#b48cff,#5a37ac 72%); border-radius:20px }
+.ms-move strong { display:block; font:700 46px/1 Georgia,serif; color:#ffdb8f; text-shadow:0 3px #1b1539; min-width:206px }
+.ms-move kbd { display:inline-block; margin-top:12px; padding:5px 18px 8px; font:800 24px/1 "Trebuchet MS",sans-serif; color:#542038; background:linear-gradient(#fff6d8,#f0c169); border-radius:11px; box-shadow:0 4px 0 #a5662f }
+.ms-move ol { list-style:none; display:flex; gap:8px; margin:0 0 0 auto; padding:0 }
+.ms-move li img { display:block; width:58px; height:58px; object-fit:contain; border-radius:14px; background:#2a1a5e }
+.ms-move li:nth-child(2) { opacity:.75 } .ms-move li:nth-child(3) { opacity:.5 }
+.ms-move i { position:absolute; left:20px; right:20px; bottom:7px; height:8px; border-radius:4px; background:linear-gradient(90deg,#ffd34d calc(var(--left,1)*100%),#1d1040 0) }
+.ms-move[data-flash=beat] { border-color:#8ff0c0; background:linear-gradient(#3f9c78f2,#1e5c50f2) }
+.ms-move[data-flash=miss] { border-color:#ff8a7a; background:linear-gradient(#a3476bf2,#5c1f48f2) }
+.ms-clock { position:absolute; right:clamp(20px,3.4vw,66px); top:calc(clamp(190px,17vw,290px)*1.09 + 20px); width:clamp(104px,8.4vw,146px); aspect-ratio:1; display:grid; place-items:center; filter:drop-shadow(0 5px 3px #281b4890) }
+.ms-clock svg { position:absolute; inset:0; transform:rotate(-90deg) }
+.ms-clock circle { fill:#38206d; stroke:#1d1040; stroke-width:9 }
+.ms-clock .ms-left { fill:none; stroke:#ffd34d; stroke-linecap:round }
+.ms-clock b { position:relative; font:800 clamp(27px,2.3vw,40px)/1 "Trebuchet MS",sans-serif; font-variant-numeric:tabular-nums; color:#fff8df; text-shadow:0 2px #1b1539 }
+.ms-clock[data-hurry=true] circle { fill:#7c1f43 } .ms-clock[data-hurry=true] .ms-left { fill:none; stroke:#ff7a66 }
+.ms-split { position:absolute; right:calc(clamp(20px,3.4vw,66px) + clamp(104px,8.4vw,146px) + 14px); top:calc(clamp(190px,17vw,290px)*1.09 + 20px + clamp(26px,2.2vw,40px)); padding:7px 18px 10px; border-radius:16px; font:800 clamp(28px,2.4vw,42px)/1 "Trebuchet MS",sans-serif; font-variant-numeric:tabular-nums; color:#fff; border:3px solid #fff3c4; box-shadow:0 5px 0 #1d1040 }
+.ms-split[data-pace=ahead] { background:#25865f } .ms-split[data-pace=behind] { background:#b03a4e }
+.ms-pop { position:absolute; left:clamp(18px,2vw,40px); top:34%; width:clamp(300px,25vw,430px); padding:18px 22px; color:#432442; border-radius:6px 20px 20px 6px; background:radial-gradient(ellipse at top,#fffcf0,#f8e9c9 85%,#e7bd83); border:3px solid #e9b674; box-shadow:0 7px 0 #8c4c5c,0 14px 24px #140b2c77; transform:rotate(-1.6deg) }
+.ms-pop p { margin:0; font-size:19px; line-height:1.35 } .ms-pop strong { display:block; font:700 17px Georgia,serif; color:#883752; margin-bottom:5px }
+.ms-pop[data-kind=poem] p { font:italic 400 21px/1.4 Georgia,serif }
+.ms-pop[data-kind=trick] strong { font-size:32px; line-height:1.05 }
+.ms-pop[data-kind=postcard] { padding:12px 12px 16px; border-radius:6px; background:#fffaf0; border-color:#fff } .ms-pop img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; margin-bottom:11px }
+@media (min-height:900px) {
+  .ms-move { zoom:1.32; bottom:calc(clamp(104px,14vh,160px) / 1.32) }
+  .ms-pop { zoom:1.28; width:350px }
+  .ms-way[data-high=true] { bottom:calc(clamp(112px,14vh,168px) + 258px) }
+}
 @media (prefers-reduced-motion:no-preference) {
   .ms-panel { animation:ms-in .18s ease-out }
   @keyframes ms-in { from { transform:translateY(16px) scale(.98); opacity:0 } }
-  .ms-haul .ms-art { animation:ms-pop .7s ease-out }
-  @keyframes ms-pop { 0% { transform:scale(.2) rotate(-25deg) } 60% { transform:scale(1.2) rotate(7deg) } }
+  .ms-backdrop[data-mode=talk] .ms-portrait { animation:ms-who .45s cubic-bezier(.3,1.6,.5,1), ms-lean 3.6s .45s ease-in-out infinite }
+  @keyframes ms-who { from { transform:translateX(-50px) scale(.8); opacity:0 } }
+  @keyframes ms-lean { 50% { transform:rotate(1.2deg) translateY(-3px) } }
+  .ms-clock[data-hurry=true] b { animation:ms-tick 1s ease-out infinite }
+  @keyframes ms-tick { 0% { transform:scale(1.28) } 40% { transform:none } }
+  .ms-split { animation:ms-win .5s ease-out }
+  .ms-pop { animation:ms-slide .4s cubic-bezier(.3,1.4,.5,1) }
+  @keyframes ms-slide { from { transform:translateX(-120%) rotate(-9deg) } }
+  .ms-move[data-flash=miss] { animation:ms-shake .4s }
+  @keyframes ms-shake { 25% { margin-left:-22px } 60% { margin-left:18px } }
+  .ms-move[data-flash=beat] > img { animation:ms-beat .4s }
+  @keyframes ms-beat { 40% { transform:scale(1.18) } }
+  .ms-haul .ms-art { animation:ms-win .7s ease-out }
+  @keyframes ms-win { 0% { transform:scale(.2) rotate(-25deg) } 60% { transform:scale(1.2) rotate(7deg) } }
+  .ms-badge { animation:ms-win .8s .25s ease-out backwards }
+  .ms-haul::before { animation:ms-rays 40s linear infinite }
+  @keyframes ms-rays { to { transform:rotate(1turn) } }
 }

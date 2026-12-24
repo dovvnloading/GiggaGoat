@@ -1,4 +1,5 @@
 import { isMidway } from './MidwayRides';
+import { MapMarks, marksFor } from '../missions/MapMarks';
 import { RIDES } from './IslandTravel';
 import type { HappeningMessage } from './IslandHappenings';
 import type { Game } from './Game';
@@ -128,6 +129,7 @@ const CSS = `
 .gg-map-panel{position:absolute;right:clamp(8px,1.15vw,22px);top:clamp(6px,.7vw,12px);width:clamp(190px,17vw,290px);aspect-ratio:311/337}
 .gg-map-frame{position:absolute;left:6%;top:9%;width:88%;aspect-ratio:1;overflow:hidden;border-radius:50%}
 .gg-map-frame svg{width:100%;height:100%;display:block}
+.ms-pulse{animation:ms-pulse 1.1s ease-in-out infinite;transform-origin:center;transform-box:fill-box}@keyframes ms-pulse{50%{transform:scale(1.35);opacity:.35}}@media(prefers-reduced-motion:reduce){.ms-pulse{animation:none}}
 .gg-map-skin{position:absolute;inset:0;background:var(--gg-minimapRing) center/100% 100% no-repeat}
 /* The ring already has a blue medallion centered at (160,34) in its 311×337 art.
    Inset the navy face of the compass sprite into that socket. */
@@ -627,6 +629,7 @@ export class GameHud {
   private mapSceneryClearance: SVGElement | null = null;
   private mapObjectives: SVGGElement | null = null;
   private mapWaypoint: SVGElement | null = null;
+  private missionMarks: MapMarks | null = null;
   private mapOrigin: { x: number; z: number } | null = null;
   private mapZone = '';
   private mapScale = MAP_SCALE;
@@ -838,6 +841,7 @@ export class GameHud {
         game.playgrounds?.sites.map(site => site.position) ?? []);
       this.hayMapMarker = null;
       this.festivalMapMarker = null;
+      this.missionMarks = null;
       this.playerArrow = this.mapCanvas.querySelector('[data-player]');
       this.mapSceneryClearance = this.mapCanvas.querySelector('[data-map-player-clearance]');
       this.mapObjectives = this.mapCanvas.querySelector('[data-map-objectives]');
@@ -851,6 +855,10 @@ export class GameHud {
       this.mapSceneryClearance.setAttribute('transform', translate);
     }
     const match = game.party.match;
+    if (this.mapObjectives && game.missions) {
+      const origin = this.mapOrigin, layer = this.missionMarks ??= new MapMarks(this.mapObjectives);
+      layer.draw(match || !game.travelAvailable ? [] : marksFor(game, position, at => projectHudMap(at, origin, this.mapScale)));
+    }
     if (this.mapWaypoint) {
       const destination = costumeTarget ? {position:costumeTarget} : game.exploring && game.exploration.destination;
       this.mapWaypoint.setAttribute('visibility', destination ? 'visible' : 'hidden');

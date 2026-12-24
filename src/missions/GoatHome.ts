@@ -4,22 +4,17 @@ import { segmentProjection, terrainSurfaceHeight } from '../world/terrain';
 import type { IslandData, Vec2, Vec3 } from '../world/types';
 import type { Game } from '../core/Game';
 import { CAR_IDS, YARD_IDS, type CarId, type YardId } from './catalogue';
+import { rebound } from './Springboard';
+import { BAY_X, BAY_Z, CHIMNEY, DOOR_Z, HOUSE, LAMPS, LETTERBOX, PLOT, POOL, PORCH, POSTS, stairs, TOWER } from './home/plan';
 
 /** Where the house stands. Local −Z is the front, where the drive runs out to the road. */
 export interface HomeSite { x: number; y: number; z: number; yaw: number; scale: number }
 export interface Bay { x: number; z: number; heading: number }
 
-/** Half extents of the whole plot, in site units. */
-export const PLOT = { half: 15, depth: 13 } as const;
-/** The house body behind the porch: centre, half size and wall height. */
-export const HOUSE = { z: 6.3, hx: 5, hz: 3.7, wall: 5.2, ridge: 8.4 } as const;
-export const DOOR_Z = 1;
 export const YARD_SPOTS: Record<YardId, readonly [x: number, z: number, radius: number]> = {
   'hot-tub': [-10, 5.4, 1.75], trampoline: [10.2, 6, 2.1], fountain: [0, -9.8, 1.5], gnomes: [2.7, -3.6, 0], fireworks: [12.8, 11.2, .8],
   lanterns: [0, -6.4, 0], flamingos: [-12.8, .4, 0], 'giant-duck': [-10.4, 10.4, 1.35], 'disco-floor': [9, .3, 2.2], statue: [-7.4, .1, .85],
 };
-const BAY_X = [4.4, -4.4, 8.6, -8.6, 12.8, -12.8] as const;
-export const BAY_Z = -6.6;
 
 export const homePoint = (site: HomeSite, x: number, z: number): Vec2 => {
   const c = Math.cos(site.yaw), s = Math.sin(site.yaw), k = site.scale;
@@ -90,7 +85,7 @@ export function placeHome(island: IslandData): HomeSite | undefined {
   return best;
 }
 
-export type HomeCue = { type: 'bounce' | 'fireworks' | 'squeak' | 'soak' | 'disco'; position: Vec3 };
+export type HomeCue = { type: 'bounce' | 'fireworks' | 'squeak' | 'soak' | 'disco' | 'gnome'; position: Vec3 };
 
 /** The goat's own house: solid walls, six parking bays, and a garden full of things to mess about with. */
 export class GoatHome {
@@ -104,6 +99,8 @@ export class GoatHome {
   /** Physics time of the last firework launch, wobble and bounce, for the view. */
   readonly last: Partial<Record<HomeCue['type'], number>> = {};
   private readonly placed = new Set<YardId>();
+  private grown = 0;
+  private pooled = false;
 
   constructor(private readonly game: Game, readonly site: HomeSite) {
     this.position = this.at(0, -1.4);
@@ -117,12 +114,24 @@ export class GoatHome {
     const p = homePoint(this.site, x, z);
     return { x: p.x, y: terrainSurfaceHeight(this.game.island, p.x, p.z), z: p.z };
   }
-  spot(id: YardId): Vec3 { const [x, z] = YARD_SPOTS[id]; return this.at(x, z); }
+  spot(id: YardId): Vec3 {
+    const [x, z] = YARD_SPOTS[id], p = this.at(x, z);
+    // A dance floor has to be flat, so it sits on its highest corner.
+    if (id === 'disco-floor') for (const a of [-2, 2]) for (const b of [-2, 2]) p.y = Math.max(p.y, this.at(x + a, z + b).y);
+    return p;
+  }
 
-  private solid(x: number, y: number, z: number, hx: number, hy: number, hz: number): void {
+  private solid(x: number, y: number, z: number, hx: number, hy: number, hz: number, turn = 0): void {
     const { site } = this, k = site.scale, p = homePoint(site, x, z);
     this.game.physics.raw.createCollider(RAPIER.ColliderDesc.cuboid(hx * k, hy * k, hz * k).setTranslation(p.x, y, p.z)
-      .setRotation(yawQuaternion(site.yaw)).setFriction(.9));
+      .setRotation(yawQuaternion(site.yaw + turn)).setFriction(.9));
+  }
+  /** A round wall with room to stand inside. */
+  private ring(x: number, y: number, z: number, r: number, hy: number, thick: number): void {
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2;
+      this.solid(x + Math.sin(a) * r, y, z + Math.cos(a) * r, r * Math.tan(Math.PI / 12), hy, thick, a);
+    }
   }
   private build(physics: PhysicsWorld): void {
     const { site, floor } = this, k = site.scale;
@@ -136,13 +145,35 @@ export class GoatHome {
     const roof = RAPIER.ColliderDesc.convexHull(new Float32Array(points)), at = homePoint(site, 0, HOUSE.z);
     if (roof) physics.raw.createCollider(roof.setTranslation(at.x, floor + wall * k, at.z).setRotation(yawQuaternion(site.yaw)).setFriction(.9));
     // The goat-face porch: snout either side of the open mouth, and the lip above it.
-    for (const side of [-1, 1]) this.solid(side * 1.75, floor + 1.1 * k, 1.75, .45, 1.2, .85);
+    for (const side of [-1, 1]) this.solid(side * 1.75, floor + .45 * k, 1.75, .45, 1.85, .85);
+    // The porch floor, and one smooth slope where the stairs are so nobody trips on them.
+    this.solid(0, floor + (PORCH.top - .8) * k, (PORCH.front + 2.6) / 2, PORCH.half, .8, (2.6 - PORCH.front) / 2);
+    const steps = stairs((x, z) => (this.at(x, z).y - floor) / k);
+    if (steps) {
+      const { front, half, rise, run, top } = PORCH, pitch = Math.atan2(rise, run), long = Math.hypot(rise, run) * (steps + .5) / 2;
+      const z = front - Math.cos(pitch) * long - Math.sin(pitch) * -.1, p = homePoint(site, 0, z), turn = yawQuaternion(site.yaw), s = Math.sin(-pitch / 2), c = Math.cos(pitch / 2);
+      physics.raw.createCollider(RAPIER.ColliderDesc.cuboid(half * k, .1 * k, long * k).setTranslation(p.x, floor + (top - Math.sin(pitch) * long - Math.cos(pitch) * .1) * k, p.z)
+        .setRotation({ x: turn.w * s, y: turn.y * c, z: -turn.y * s, w: turn.w * c }).setFriction(.9));
+    }
     this.solid(0, floor + 2.75 * k, 1.75, 2.2, .5, .85);
+    this.solid(CHIMNEY.x, floor + (CHIMNEY.top - 1.6) * k, CHIMNEY.z, .46, 1.6, .4);
+    for (const [x, z] of POSTS) this.solid(x, this.at(x, z).y + 1.8 * k, z, .12, 1.8, .12);
+    this.solid(LETTERBOX.x, this.at(LETTERBOX.x, LETTERBOX.z).y + .7 * k, LETTERBOX.z, .22, .7, .3);
     // Cars steer round boxes rather than bodies, so give them the same walls.
     for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) {
       const cell = homePoint(site, i * hx * .4, HOUSE.z + j * hz * .66);
       this.game.travel.block({ x: cell.x, z: cell.z, hx: 1.3 * k, hz: 1.3 * k, base: floor - k, top: floor + wall * k });
     }
+  }
+  /** The lookout and the searchlights only get in the way once they are there to see. */
+  private grow(): void {
+    const { floor, game } = this, k = this.site.scale, { level } = game.missions;
+    if (level >= 2 && this.grown < 2) {
+      this.grown = 2;
+      this.solid(TOWER.x, floor + (TOWER.from + TOWER.floor) / 2 * k, TOWER.z, TOWER.r * .86, (TOWER.floor - TOWER.from) / 2, TOWER.r * .86);
+    }
+    if (game.missions.ownsPet && !this.pooled) { this.pooled = true; this.ring(POOL.x, this.at(POOL.x, POOL.z).y + .08 * k, POOL.z, .92, .22, .16); }
+    if (level >= 3 && this.grown < 3) { this.grown = 3; for (const [x, z] of LAMPS) this.solid(x, this.at(x, z).y + .6 * k, z, .36, .7, .36); }
   }
   /** Garden pieces become solid when they arrive. */
   private settle(): void {
@@ -153,10 +184,13 @@ export class GoatHome {
       const goat = this.game.goat.torso.translation();
       if (radius && Math.hypot(goat.x - at.x, goat.z - at.z) < (radius + 1.2) * k) continue;
       this.placed.add(id);
-      if (id === 'statue') this.solid(x, at.y + 1.4 * k, z, .8, 1.5, .8);
-      if (id === 'fountain') this.solid(x, at.y + .3 * k, z, 1.05, .35, 1.05);
+      if (id === 'statue') { this.solid(x, at.y + .4 * k, z, .8, .78, .8); this.solid(x, at.y + 2.6 * k, z, .5, 1.45, 1.1); }
+      if (id === 'fountain') { this.ring(x, at.y + .2 * k, z, 1.44, .5, .12); this.solid(x, at.y + 1.2 * k, z, .38, 1.35, .5); this.solid(x, at.y, z, 1.3, .24, 1.3); }
+      if (id === 'hot-tub') { this.ring(x, at.y + .35 * k, z, 1.62, .62, .1); this.solid(x, at.y - .1 * k, z, 1.4, .24, 1.4); this.solid(x, at.y + .1 * k, z - 2.32, .55, .11, .18); this.solid(x, at.y + .23 * k, z - 2, .55, .24, .18); }
+      if (id === 'fireworks') { this.solid(x, at.y + .7 * k, z, .95, .75, .32); this.solid(x + 1.02, at.y + .2 * k, z - .12, .2, .2, .2); }
+      if (id === 'disco-floor') { this.solid(x, at.y, z, 2.03, .16, 2.03); for (const s of [-1, 1]) this.solid(x + s * 2.02, at.y + 1.2 * k, z + 2.02, .06, 1.2, .06); }
       if (id === 'giant-duck') this.game.physics.raw.createCollider(RAPIER.ColliderDesc.ball(1.25 * k).setTranslation(at.x, at.y + 1.05 * k, at.z).setRestitution(.7));
-      if (id === 'statue' || id === 'fountain' || id === 'giant-duck')
+      if (id === 'statue' || id === 'fountain' || id === 'giant-duck' || id === 'hot-tub')
         this.game.travel.block({ x: at.x, z: at.z, hx: k, hz: k, base: at.y - k, top: at.y + 2 * k });
     }
   }
@@ -187,21 +221,18 @@ export class GoatHome {
   }
   noteHeadbutt(feet: Vec3, reach: number): void {
     if (this.near('giant-duck', feet, 1.6 + reach / this.site.scale)) this.emit('squeak', this.spot('giant-duck'));
+    if (this.near('gnomes', feet, 2.6 + reach / this.site.scale)) this.emit('gnome', feet);
   }
   tick(feet: Vec3, enabled: boolean): void {
     if (!this.inYard(feet)) return;
+    this.grow();
     this.settle();
     if (!enabled) return;
     const { goat } = this.game, k = this.site.scale;
-    if (this.near('trampoline', feet, 2) && this.since('bounce') > .3 && !goat.isRagdoll) {
-      const bed = this.spot('trampoline').y + .62 * k, fall = goat.torso.linvel().y;
-      if (feet.y < bed + .14 * k && fall < 1) {
-        // Each good landing goes a little higher, up to a proper launch.
-        const lift = Math.min(15, Math.max(9.2, -fall * .82 + 3.4)) * Math.sqrt(k);
-        goat.applyVelocityChange(V(0, lift - fall, 0));
-        this.emit('bounce', add(feet, V(0, .4 * k, 0)));
-      }
-    }
+    if (this.near('trampoline', feet, 2) && this.since('bounce') > .3 && rebound(goat, feet, this.spot('trampoline').y + .62 * k, k,
+      // Each good landing goes a little higher, up to a proper launch.
+      fall => Math.min(15, Math.max(9.2, fall * .82 + 3.4))))
+      this.emit('bounce', add(feet, V(0, .4 * k, 0)));
     if (this.near('hot-tub', feet, 1.5) && this.since('soak') > 1.1) this.emit('soak', this.spot('hot-tub'));
     if (this.near('disco-floor', feet, 2.4) && this.since('disco') > 2) this.emit('disco', this.spot('disco-floor'));
   }
