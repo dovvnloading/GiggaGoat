@@ -78,7 +78,8 @@ describe('the objective card', () => {
     game.season = 'winter'; winterlight.active = true;
     try {
       game.teleport(game.sleigh.landing, .78);
-      for (let i = 0; i < 30; i++) game.advance(1 / 60, { cameraYaw: 0 });
+      // It can take a moment to get up after landing.
+      for (let i = 0; i < 240 && (i < 30 || game.goat.isRagdoll); i++) game.advance(1 / 60, { cameraYaw: 0 });
       expect(game.happeningMessage?.source).toBe('winterlight');
       start('trail-scout');
       expect(game.happeningMessage?.source).toBe('mission');

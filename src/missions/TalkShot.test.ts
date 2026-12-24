@@ -15,7 +15,7 @@ describe('the chat shot', () => {
   it('shows the face of somebody who stays in their seat, from wherever the player walks up', () => {
     for (let i = 0; i < 12; i++) {
       const { position: at } = place(i * Math.PI / 6, { face: 0 });
-      expect(at.z / Math.hypot(at.x, at.z), 'from ' + i * 30 + ' degrees').toBeGreaterThan(.2);
+      expect(at.z / Math.hypot(at.x, at.z), 'from ' + i * 30 + ' degrees').toBeGreaterThan(.1);
     }
   });
   it('goes to the other side when a wall is in the way', () => {

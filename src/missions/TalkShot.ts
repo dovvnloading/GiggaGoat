@@ -34,8 +34,8 @@ export class TalkShot {
     this.middle.copy(a).add(b).multiplyScalar(.5).setY((top + feet) / 2);
     // From the other side instead, when that is where the face is or when a wall or a post stands in front of them here.
     const near = this.side.clone(), lean = apart > .01 ? a.clone().sub(b).setY(0).normalize() : new Vector3(), at = this.place; let best = -Infinity;
-    // Somebody in their seat with their back to the player is seen from beyond the table.
-    for (const sign of [1, -1]) for (const share of face === undefined ? [.42] : [.42, -.8]) {
+    // Somebody in their seat with their back to the player is seen from the side, clear of whoever sits opposite.
+    for (const sign of [1, -1]) for (const share of face === undefined ? [.42] : [.42, -.5]) {
       const side = near.clone().multiplyScalar(sign).addScaledVector(lean, share).normalize(), spot = this.middle.clone().addScaledVector(side, far);
       spot.y = Math.max(this.middle.y + .16 * far, ground(spot.x, spot.z) + .35 * tall);
       const hidden = !blocked ? 0 : Number(blocked(spot, { x: b.x, y: b.y + speakerHeight * .8, z: b.z })) * 1.2 + Number(blocked(spot, { x: a.x, y: a.y + playerHeight * .7, z: a.z })) * .6;
