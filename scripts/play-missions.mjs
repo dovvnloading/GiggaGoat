@@ -39,6 +39,8 @@ const after = () => {
   R.render = function (scene, camera) {
     if (QA.draw && QA.look && camera.isPerspectiveCamera) { const { eye, at, fov } = QA.look, was = [camera.position.clone(), camera.quaternion.clone(), camera.fov]; camera.position.set(eye.x, eye.y, eye.z); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(at.x, at.y, at.z); camera.updateMatrixWorld(); try { return paint.call(R, scene, camera); } finally { camera.position.copy(was[0]); camera.quaternion.copy(was[1]); camera.fov = was[2]; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); } }
     if (QA.draw) return paint.call(R, scene, camera); scene.updateMatrixWorld(); camera.updateMatrixWorld(); };
+  // The game dissolves whatever stands between its own camera and the player. A borrowed camera needs everybody whole.
+  let sight = view.sightActive; Object.defineProperty(view, 'sightActive', { get: () => sight && !QA.look, set: on => { sight = on; } });
   const play = audio.play; audio.play = function (sound, ...rest) { if (typeof sound === 'string') QA.sounds.add(sound); return play.call(audio, sound, ...rest); };
   const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), xyz = p => p && { x: p.x, y: p.y, z: p.z };
   QA.state = () => {
@@ -280,7 +282,7 @@ async function playPeople() {
     const note = { giver: 'people', name: id + ' up close', form, ok: false, steps: [], retries: 0, hops: 0 }, wrongBefore = await page.run('QA.errors.length'); results.push(note);
     try {
       await page.run('__gg.game.missions.abandon()'); const s = await talkTo(id, id), p = await page.run(`QA.where(${JSON.stringify(id)})`), k = s.k, to = angle(p, s.feet), hide = on => page.run(`document.querySelectorAll('.gg-shell,.ms-backdrop').forEach(e=>e.style.opacity=${on ? "'0'" : "''"});document.querySelectorAll('.gg-ui').forEach(e=>e.style.opacity=${on ? "'0'" : "''"})`); await hide(true); note.found = {};
-      for (const [view, round, away, high, look, fov, wait] of [['front', .35, 2.9, 1.15, .92, 42, 30], ['side', 1.57, 2.9, 1.1, .92, 42, 50], ['other-side', -1.3, 2.9, 1.1, .92, 42, 50], ['face', .3, 1.05, 1.62, 1.56, 32, 40]]) {
+      for (const [view, round, away, high, look, fov, wait] of [['front', .7, 3.1, 1.25, .95, 42, 30], ['side', 1.57, 3.1, 1.15, .95, 42, 50], ['other-side', -1.57, 3.1, 1.15, .95, 42, 50], ['face', .55, 1.5, 1.7, 1.58, 32, 40]]) {
         await page.pump(wait); const a = to + round, eye = { x: p.x + Math.sin(a) * away * k, y: p.y + high * k, z: p.z - Math.cos(a) * away * k };
         await page.run(`QA.look=${JSON.stringify({ eye, at: { x: p.x, y: p.y + look * k, z: p.z }, fov })}`); note.found[view] = await page.shot('people-' + id + '-' + view); await page.run('QA.look=undefined');
       }
