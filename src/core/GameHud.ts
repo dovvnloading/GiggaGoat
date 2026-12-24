@@ -588,6 +588,13 @@ const CART_HUD_CSS = `
 .gg-mail-course strong{display:block;color:#ffda75}
 .gg-mail-course[data-lock] strong{color:#85ffcd}
 .gg-driving-cart .gg-meter,.gg-driving-cart .gg-combo,.gg-driving-cart:not([data-job]) .gg-gig-card,.gg-driving-cart .gg-stamina,.gg-driving-cart .gg-hotbar{display:none}
+/* An island job has only three short lines, so they fill the card. */
+@media(min-width:1101px){
+ .gg-gig-card[data-job] .gg-gig-paper{left:10%;right:9%;top:46%;bottom:23%;justify-content:center}
+ .gg-gig-card[data-job] .gg-gig-title{font-size:clamp(12px,.9vw,15px)}
+ .gg-gig-card[data-job] .gg-gig-task{font-size:clamp(16px,1.28vw,21px);line-height:1.08;text-wrap:balance}
+ .gg-gig-card[data-job] .gg-gig-detail{font-size:clamp(14px,1.1vw,18px);font-weight:900;color:#6d3a8f}
+}
 /* The map shrinks on the road, so the job card moves up under it. */
 @media(min-width:1101px){.gg-driving-cart[data-job] .gg-gig-card{top:clamp(172px,14.4vw,232px)}}
 .gg-driving-cart .gg-map-panel{width:clamp(132px,12vw,190px);height:auto;aspect-ratio:311/337}
@@ -1164,6 +1171,7 @@ export class GameHud {
     if (header !== this.gigHeader.textContent) this.gigHeader.textContent = header;
     // Festival hints and announcements are whole sentences: they get a second line, not an ellipsis.
     this.gigCard.toggleAttribute('data-costume',costume);
+    this.gigCard.toggleAttribute('data-job',happening?.source === 'mission');
     const festival = (costume || header === 'WINTERLIGHT FESTIVAL' || header === 'WINTERLIGHT WONDERS') && !face;
     if (festival !== (this.gigCard.dataset.festival !== undefined)) {
       if (festival) this.gigCard.dataset.festival = '';

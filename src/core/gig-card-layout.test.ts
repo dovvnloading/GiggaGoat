@@ -78,7 +78,7 @@ function sizedFrame(content: string, width: number, height: number): string {
     '<iframe style="border:0;width:' + width + 'px;height:' + height + 'px" srcdoc="' + source + '"></iframe>';
 }
 
-function measureHud(width: number, height: number, active: boolean, longCopy: boolean): Geometry {
+function measureHud(width: number, height: number, active: boolean, longCopy: boolean, job = false): Geometry {
   const head = new ElementStub();
   vi.stubGlobal('document', { head, createElement: () => new ElementStub() });
   const host = new ElementStub();
@@ -88,13 +88,13 @@ function measureHud(width: number, height: number, active: boolean, longCopy: bo
   hud.dispose();
   vi.unstubAllGlobals();
 
-  const task = longCopy ?
+  const task = job ? longCopy ? 'You ate one! Run to the milk at the end of the pier' : 'Rescue the flying records' : longCopy ?
     'Carry the heavy crate through the winding summit checkpoints without letting the tower tumble over the edge' :
     'Find a yellow E · GIGS board to choose a challenge!';
-  const detail = active ?
+  const detail = job ? '3 / 6 · 0:42' : active ?
     '2 / 5 CHECKPOINTS · 47s LEFT · GOLD PACE' :
     'EXPLORE THE ISLAND · PRESS E AT A BOARD';
-  const data = JSON.stringify({ task, detail, active, title: active ? 'SUMMIT DELIVERY' : 'YOUR NEXT GIG' });
+  const data = JSON.stringify({ task, detail, active, job, title: job ? 'The Doughnuts That Got Away' : active ? 'SUMMIT DELIVERY' : 'YOUR NEXT GIG' });
   const js = `
     const fixture = ${data};
     const card = document.querySelector('.gg-gig-card');
@@ -103,6 +103,7 @@ function measureHud(width: number, height: number, active: boolean, longCopy: bo
     card.querySelector('[data-gig-task]').textContent = fixture.task;
     card.querySelector('[data-gig-detail]').textContent = fixture.detail;
     checkbox.hidden = !fixture.active;
+    if (fixture.job) card.setAttribute('data-job', '');
     const names = {
       map: '.gg-map-panel',
       card: '.gg-gig-card', header: '.gg-gig-header', paper: '.gg-gig-paper',
@@ -429,6 +430,23 @@ describe('live gig card text box geometry (headless browser DOM)', () => {
       expect(g.paperFits && g.taskFits && g.detailFits && g.footerFits).toBe(true);
       expect(g.checkboxVisible).toBe(true);
       expect(g.checkboxHiddenAttribute).toBe(false);
+    },
+    90_000,
+  );
+
+  it.each([[1280, 720], [1366, 768], [1512, 797], [1600, 900], [1920, 1080]])(
+    'fills the card with an island job, short or long, at %ix%i', (width, height) => {
+      for (const long of [false, true]) {
+        const g = measureHud(width, height, false, long, true), { card, header, title, task, detail, footer } = g.boxes;
+        // Without a checkbox the copy may start further left than a gig's.
+        for (const text of [title, task, detail]) expect(inside(text, artRegion(card, .09, .45, .92, .78))).toBe(true);
+        expect(title.top - (card.top + card.height * .43)).toBeGreaterThanOrEqual(5);
+        expect(title.top).toBeGreaterThan(header.bottom);
+        expect(task.top).toBeGreaterThanOrEqual(title.bottom - 1);
+        expect(detail.top).toBeGreaterThanOrEqual(task.bottom - 1);
+        expect(footer.top).toBeGreaterThanOrEqual(detail.bottom + 1);
+        expect(g.paperFits && g.taskFits && g.detailFits && g.footerFits).toBe(true);
+      }
     },
     90_000,
   );
