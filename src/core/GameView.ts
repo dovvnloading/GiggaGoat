@@ -1585,7 +1585,7 @@ export class GameView {
     this.perfStats.triangleBudget = triangleBudget;
     this.perfStats.nearDetailScale = nearBoost;
     this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || software,
-      present && (this.game.ambientLifeEnabled || !!this.game.travel.active), characterBoost, !!this.chat || !!this.game.missions?.active);
+      present && (this.game.ambientLifeEnabled || !!this.game.travel.active), characterBoost, !!this.chat || !!this.game.missions?.active, this.talking);
     // After everybody has moved: the scenery puts trays, cards and microphones into hands that are already posed.
     this.missionScene.update({ time: this.game.physics.time, dt: sceneDt, camera: this.camera.position,
       player: { x: playerPosition.x, y: playerPosition.y - .92 * goat.size, z: playerPosition.z }, heading: goat.locomotion.heading,

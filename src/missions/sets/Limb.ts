@@ -50,12 +50,12 @@ export class Arm {
   readonly upper: Limb; readonly fore: Limb; readonly hand: Object3D; readonly palm: Vector3;
   private constructor(upper: Object3D, fore: Object3D, hand: Object3D | undefined) {
     const down = hand ? hand.position.clone() : fore.position.clone().multiplyScalar(1.46);
-    this.upper = new Limb(upper, fore.position.clone()); this.fore = new Limb(fore, down); this.hand = hand ?? fore; this.palm = hand ? new Vector3() : down.clone();
+    this.upper = new Limb(upper, fore.position.clone()); this.fore = new Limb(fore, down); this.hand = hand ?? fore; this.palm = hand ? hand.children.find(c => c.name.startsWith('fingers'))?.position.clone().multiplyScalar(.85) ?? new Vector3() : down.clone();
   }
   /** `side` as the islander sees it. Undefined when the model has no such arm. */
   static of(puppet: Pick<Puppet, 'bone'>, side: 'left' | 'right'): Arm | undefined {
     const l = side === 'left', find = (s: string): Object3D | undefined => puppet.bone(new RegExp('^(' + s + ')$', 'i')), upper = find(l ? 'LeftArm|armL' : 'RightArm|armR'), fore = find(l ? 'LeftForeArm|forearmL|ElbowL' : 'RightForeArm|forearmR|ElbowR');
-    return upper && fore ? new Arm(upper, fore, find(l ? 'LeftHand|WristL' : 'RightHand|WristR')) : undefined;
+    return upper && fore ? new Arm(upper, fore, find(l ? 'LeftHand|WristL|handL' : 'RightHand|WristR|handR')) : undefined;
   }
   /** Points both halves along world directions. */
   aim(upper: Vector3, fore: Vector3, weight: number): void { this.upper.to.copy(upper); this.fore.to.copy(fore); this.upper.weight = this.fore.weight = weight; }

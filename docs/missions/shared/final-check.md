@@ -18,6 +18,16 @@
 - [ ] The "!" stayed behind when the Skater, the Jogger and the Trail Scout strolled off **Fixed: it follows them. To be seen in a full replay.**
 - [ ] The Christmas sleigh's card replaced the job card during the Trail Scout's race **Fixed. To be seen in a full replay.**
 
+## The seven real people and the mission cards
+- [x] Skyler, Sailor, Noni, Matt, Max, Erin and Beth rebuilt from their original models at full detail **Up close: faces, hair, cloth and hands are crisp on all seven.**
+- [x] Glass, metal, pens and wood stay rigid when a coat or arm moves **Measured on Matt, Erin, Max, Noni and Sailor through every move.**
+- [x] Max has his own padded arm limits, wave, hood, hem and sleeve movement **Seen alone, up close.**
+- [x] Natural standing, talking, waving, busy moves and walking, with planted feet **Seen and measured on all seven.**
+- [x] Beth holds the rim with both hands and turns the wheel; Skyler sits and waves **Her hands used to pass through a wheel that was tilted the wrong way.**
+- [ ] All seven seen in the real game, with the frame rate and triangle count inside the limits
+- [ ] Every picture on the mission cards taken again at the size it is really shown
+- [ ] Job card on the main screen drawn sharp at 1280×720 and 1920×1080
+
 ## Build, play and put live
 - [ ] Build the game, which also runs the tests
 - [ ] Push it to the draft page

@@ -94,6 +94,8 @@ export interface CrewMember extends Route {
   wait: number;
   near: boolean;
   playerDistance: number;
+  /** The way round to the player, in the world. */
+  bearing: number;
   greetedAt: number;
   work: boolean;
   /** One character instance changes seats; no duplicate people remain at the shop. */
@@ -331,6 +333,7 @@ export class IslandCrew {
               wait: id === 'beth' || id === 'skyler' ? 3 : 1.4 + (i % 5) * 0.43,
               near: false,
               playerDistance: Infinity,
+              bearing: route.yaw,
               greetedAt: -Infinity,
               work: false,
               socialTarget: id === 'beth' ? 'skyler' : id === 'skyler' ? 'beth' :
@@ -392,6 +395,7 @@ export class IslandCrew {
         dz = player.z - a.position.z,
         distance = Math.hypot(dx, dz) / k;
       a.playerDistance = distance;
+      a.bearing = Math.atan2(dx, dz);
       const sameLevel = Math.abs(player.y - a.position.y) < 2.6 * k;
       if (!a.onDuty || (companion ? pairDistance : distance) > 68) {
         a.near = false;
@@ -432,7 +436,11 @@ export class IslandCrew {
       a.walk += (Number(walking) - a.walk) * Math.min(1, dt * 8);
       let heading = a.yaw;
       if (walking) {
-        a.progress += a.direction * dt * 0.32;
+        // An unhurried stroll at the same speed on every route. They turn round first, then set off, and ease up before they stop.
+        const last = a.points[8]!, length = Math.hypot(last.x - a.points[0]!.x, last.z - a.points[0]!.z) / k || 1;
+        const facing = Math.cos(a.heading - Math.atan2((last.x - a.points[0]!.x) * a.direction, (last.z - a.points[0]!.z) * a.direction));
+        const remaining = (a.direction > 0 ? 1 - a.progress : a.progress) * length;
+        a.progress += a.direction * dt * .66 / length * a.walk * Math.max(.04, facing) ** 2 * Math.min(1, .3 + remaining * 2.4);
         if (a.progress >= 1 || a.progress <= 0) {
           a.progress = Math.max(0, Math.min(1, a.progress));
           a.direction *= -1;
@@ -447,7 +455,7 @@ export class IslandCrew {
         a.position.y = p.y + (q.y - p.y) * u;
         a.position.z = p.z + (q.z - p.z) * u;
         heading = Math.atan2((q.x - p.x) * a.direction, (q.z - p.z) * a.direction);
-        a.gait += dt * 6.6;
+        a.gait += dt * 6.6 * Math.max(0, facing);
       } else if (!(companion ? pairNear : near)) a.wait = Math.max(0, a.wait - dt);
       const friend = a.socialTarget && this.members.find(other => other.id === a.socialTarget);
       if (!walking && !near && friend && !friend.riding)

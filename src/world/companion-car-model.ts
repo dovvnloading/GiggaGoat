@@ -184,6 +184,24 @@ function wheel(shop: Coachwork, side: number, front: boolean) {
   } else shop.root.add(root);
 }
 
+/** The driver's wheel faces the driver, square to its column, and turns about it. */
+export const STEERING_WHEEL = { at: [-.39, .862, .187] as Point, tilt: .42, radius: .13, tube: .015 };
+function steeringWheel(shop: Coachwork) {
+  const { p, far } = shop, { at, tilt, radius, tube } = STEERING_WHEEL, root = new THREE.Group();
+  root.name = root.userData.part = far ? 'silhouette-steering' : 'steering';
+  root.position.set(...at); root.rotation.set(tilt, 0, 0);
+  const w = new Coachwork(root, far, p);
+  w.part(new THREE.TorusGeometry(radius, tube, far ? 4 : 10, far ? 12 : 44), p.dark);
+  // Two spokes at quarter to three and one below, clear of the driver's thumbs.
+  for (const angle of [-Math.PI / 2, Math.PI / 2, Math.PI]) w.beam([Math.sin(angle) * .025, Math.cos(angle) * .025, .006], [Math.sin(angle) * radius, Math.cos(angle) * radius, 0], .008, p.silver);
+  w.cylinder([0, 0, 0], .036, .026, p.dark, [Math.PI / 2, 0, 0]);
+  w.cylinder([0, 0, -.014], .021, .008, p.champagne, [Math.PI / 2, 0, 0]);
+  w.finish('steering-wheel');
+  if (far) {
+    for (const child of root.children) if (child instanceof THREE.Mesh) shop.part(child.geometry, child.material as Finish, at, [tilt, 0, 0]);
+  } else shop.root.add(root);
+}
+
 function build(far: boolean, p: Palette): THREE.Group {
   const root = new THREE.Group(), s = new Coachwork(root, far, p);
   root.name = far ? 'pearl-regent-street' : 'pearl-regent-close';
@@ -273,13 +291,7 @@ function build(far: boolean, p: Palette): THREE.Group {
   s.box([-.39, .823, .366], [.31, .099, .02], p.dark, .034);
   for (const x of [-.46, -.33]) s.cylinder([x, .838, .351], .039, .008, p.cream, [Math.PI / 2, 0, 0]);
   s.beam([-.39, .72, .47], [-.39, .86, .19], .027, p.dark);
-  s.ring([-.39, .862, .187], .13, .017, p.dark, [-.40, 0, 0]);
-  for (let i = 0; i < 3; i++) {
-    const a = i * Math.PI * 2 / 3;
-    s.beam([-.39, .862, .187], [-.39 + Math.sin(a) * .12, .862 + Math.cos(a) * .11,
-      .187 - Math.cos(a) * .047], .011, p.silver);
-  }
-  s.cylinder([-.39, .862, .173], .034, .018, p.champagne, [Math.PI / 2, 0, 0]);
+  steeringWheel(s);
 
   // Raked one-piece screen and a narrow chrome frame, never an opaque cabin shell.
   const wind=new THREE.BufferGeometry(),coords:number[]=[],indices:number[]=[];

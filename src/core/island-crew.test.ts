@@ -3,14 +3,16 @@ import { expect, it } from 'vitest';
 import { Game } from './Game';
 import { CREW } from './IslandCrew';
 import { RAPIER } from '../physics';
+import { isPerson } from '../world/people-motion';
 
-it.each(Object.keys(CREW))('keeps both exported %s meshes within their Free Roam detail budgets', (id) => {
+it.each(Object.keys(CREW))('keeps every exported %s mesh within their Free Roam detail budgets', (id) => {
   const bytes = readFileSync('public/assets/islanders/' + id + '.glb');
   const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12))) as {
     meshes: { name: string; primitives: { indices: number }[] }[];
     accessors: { count: number }[];
   };
-  for (const [name, budget] of [['close', 8100], ['street', 850]] as const) {
+  const budgets = isPerson(id) ? [['close', 48100], ['street', 24100], ['far', 5100]] as const : [['close', 8100], ['street', 850]] as const;
+  for (const [name, budget] of budgets) {
     const mesh = gltf.meshes.find((m) => m.name === name)!;
     const triangles = mesh.primitives.reduce((total, p) => total + gltf.accessors[p.indices]!.count / 3, 0);
     expect(triangles).toBeGreaterThan(100);
