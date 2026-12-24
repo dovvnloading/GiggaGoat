@@ -155,7 +155,7 @@ async function playJob(giver, name, label) {
   await page.run('QA.sounds.clear();QA.shake=QA.spent=QA.frames=0;__gg.game.missions.abandon()'); const wrongBefore = await page.run('QA.errors.length'), began = (await page.tick(1)).t;
   try {
     if (giver === 'king-clawd') await wakeKing();
-    let s = await talkTo(giver, name); await page.pump(20); await picture('1-talk');
+    let s = await talkTo(giver, name); await page.pump(50); await picture('1-talk');
     for (let i = 0; i < 6 && s.active !== giver; i++) { if (!await page.click('.ms-panel [data-ms="accept"]')) throw new Error('no button to take the job'); s = await page.tick(10); }
     if (s.active !== giver) throw new Error('the job did not start');
     let step = -1, moved, movedAt = -9, acted = -9, asked = 0, half = false;

@@ -1437,7 +1437,9 @@ export class GameView {
       (.6 + .4 * Math.cos(recordAge * Math.PI)) * (recordSet?.side === 1 ? 1 : .65);
     const baking = this.game.ambientLifeEnabled && (this.game.happenings.bakery?.active(this.game.physics.time) ?? false);
     this.world.setShopLighting(baking, recordGlow);
-    const ambientPlayer = !this.paused && !this.titleCamera && this.game.ambientLifeEnabled ? playerPosition : undefined;
+    // A chat stops the clock, but everybody stays where they are.
+    const present = !this.titleCamera && (!this.paused || !!this.chat);
+    const ambientPlayer = present && this.game.ambientLifeEnabled ? playerPosition : undefined;
     this.world.update(this.game.physics.time, ambientPlayer, this.game.delivery.renderTime);
     const mail = this.game.sleigh;
     const snowfall = this.currentSettings.snowfall === 'off' ? 0 : this.currentSettings.snowfall === 'gentle' ? .3 : 1;
@@ -1573,7 +1575,7 @@ export class GameView {
     this.perfStats.triangleBudget = triangleBudget;
     this.perfStats.nearDetailScale = nearBoost;
     this.crew.update(this.game.physics.time, this.camera, this.currentSettings.graphics === 'low' || software,
-      !this.titleCamera && !this.paused && (this.game.ambientLifeEnabled || !!this.game.travel.active), characterBoost, !!this.game.missions?.active);
+      present && (this.game.ambientLifeEnabled || !!this.game.travel.active), characterBoost, !!this.chat || !!this.game.missions?.active);
     // After everybody has moved: the scenery puts trays, cards and microphones into hands that are already posed.
     this.missionScene.update({ time: this.game.physics.time, dt: sceneDt, camera: this.camera.position,
       player: { x: playerPosition.x, y: playerPosition.y - .92 * goat.size, z: playerPosition.z }, heading: goat.locomotion.heading,
