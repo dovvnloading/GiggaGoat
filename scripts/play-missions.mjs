@@ -106,16 +106,18 @@ let page;
 const angle = (from, to) => Math.atan2(to.x - from.x, -(to.z - from.z)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Walk one short stretch towards a place. Says how far away it is. Hops round anything it stays stuck on. */
-const legs = { best: Infinity, since: 0, stuck: 0, hops: 0, for: '' };
+const legs = { best: Infinity, since: 0, still: 0, last: 0, spot: undefined, stuck: 0, hops: 0, for: '' };
 async function walk(s, to, near, { run = false, hop = 9, far = 26, frames = 5 } = {}) {
   const d = flat(s.feet, to), id = to.x.toFixed(0) + ',' + to.z.toFixed(0);
   if (legs.for !== id) Object.assign(legs, { for: id, best: Infinity, since: s.t, stuck: 0 });
   if (d < near) { await page.hold(); return d; }
   if (hop && d > far * s.k) { await page.hold(); await page.run(`QA.hop(${JSON.stringify(to)},${hop})`); await page.pump(20); legs.best = Infinity; return d; }
   if (d < legs.best - .25) { legs.best = d; legs.since = s.t; }
-  const late = s.t - legs.since; let yaw = angle(s.feet, to); const keys = ['KeyW']; if (run) keys.push('ShiftLeft');
+  // Something that runs away keeps changing the goal, so also notice when the feet themselves stay put.
+  if (!legs.spot || flat(s.feet, legs.spot) > .6 || s.t - legs.last > .6) { legs.spot = s.feet; legs.still = s.t; } legs.last = s.t;
+  const late = Math.max(s.t - legs.since, s.t - legs.still); let yaw = angle(s.feet, to); const keys = ['KeyW']; if (run) keys.push('ShiftLeft');
   if (late > 1.2) { yaw += (Math.floor(late * 1.3) % 2 ? 1 : -1) * 1; if (s.grounded) keys.push('Space'); }
-  if (late > 7) { legs.since = s.t; legs.best = Infinity; legs.stuck++; if (hop) { legs.hops++; await page.hold(); await page.run(`QA.hop(${JSON.stringify(to)},${3 + legs.stuck % 3 * 2})`); await page.pump(20); return d; } }
+  if (late > 7) { legs.since = legs.still = s.t; legs.best = Infinity; legs.stuck++; if (hop) { legs.hops++; await page.hold(); await page.run(`QA.hop(${JSON.stringify(to)},${3 + legs.stuck % 3 * 2})`); await page.pump(20); return d; } }
   await page.hold(...keys); await page.tick(frames, yaw); if (keys.includes('Space')) await page.key('Space', false);
   return d;
 }
