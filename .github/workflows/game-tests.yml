@@ -59,17 +59,10 @@ jobs:
           if-no-files-found: ignore
           include-hidden-files: true
 
-  missions:
+  missions-build:
     if: ${{ inputs.play_missions }}
-    name: Missions as ${{ matrix.form }} ${{ matrix.part }}/6
+    name: Build the game once
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        form: [goat, roman]
-        # Six machines share the list. With "only", every machine would play the same jobs, so one is enough.
-        part: ${{ fromJSON(inputs.only && '[1]' || '[1, 2, 3, 4, 5, 6]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -78,10 +71,36 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: missions-dist
+          path: dist
+          compression-level: 1
+          retention-days: 1
+
+  missions:
+    needs: missions-build
+    name: Missions as ${{ matrix.form }} ${{ matrix.part }}/9
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        form: [goat, roman]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: missions-dist
+          path: dist
       - name: Play the missions
         env:
           ONLY: ${{ inputs.only }}
-        run: node scripts/play-missions.mjs --form=${{ matrix.form }} --part=${{ matrix.part }}/6 "--only=$ONLY"
+        run: node scripts/play-missions.mjs --form=${{ matrix.form }} --part=${{ matrix.part }}/9 "--only=$ONLY"
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v4

@@ -225,7 +225,7 @@ try {
   if (form === 'roman') { await page.tap('KeyH'); for (let i = 0; i < 240 && (await page.tick(3)).form !== 'roman'; i++) { await sleep(150); if (i % 40 === 39) await page.tap('KeyH'); } if ((await page.tick(1)).form !== 'roman') throw new Error('Roman never appeared'); for (let i = 0; i < 20; i++) { await page.pump(3); await sleep(150); } }
   await page.shot('00-start-' + part);
   const jobs = await page.run('(()=>{const {missions}=__gg.game,seen=[];const names={};for(const id of ' + JSON.stringify((await readFile(resolve('src/missions/catalogue.ts'), 'utf8')).match(/\{ giver: '([a-z-]+)', name: ("[^"]+"|'[^']+')/g).map(m => m.match(/'([a-z-]+)', name: ['"](.+)['"]/).slice(1, 3))) + ')seen.push({giver:id[0],name:id[1]});return seen})()');
-  const mine = jobs.map((job, i) => ({ ...job, label: String(i + 1).padStart(2, '0') + '-' + job.giver })).filter((job, i) => only ? only.split(',').includes(job.giver) : i % parts === part - 1);
+  const mine = jobs.map((job, i) => ({ ...job, label: String(i + 1).padStart(2, '0') + '-' + job.giver })).filter(job => !only || only.split(',').includes(job.giver)).filter((job, i) => i % parts === part - 1);
   console.log(`${mine.length} of ${jobs.length} jobs to play as ${form}`);
   for (const job of mine) await (job.giver === 'port-foreman' ? playRescue(job.name, job.label) : playJob(job.giver, job.name, job.label));
 } catch (error) { broken = error; console.error(error); try { await page?.shot('broken-' + part); } catch { /* Chrome is gone. */ } }
@@ -233,4 +233,4 @@ finally { browser.kill(); server.close(); await sleep(500); rmSync(profile, { re
 
 writeFileSync(join(OUT, `results-${part}.json`), JSON.stringify(results, null, 1));
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### As ${form}, part ${part}\n| Job | Finished | Time | Retries | Note |\n| --- | --- | --- | --- | --- |\n` + results.map(r => `| ${r.name} | ${r.ok ? 'yes' : '**no**'} | ${r.seconds ?? ''} | ${r.retries} | ${(r.why ?? r.errors?.[0] ?? '').replace(/[|\n]/g, ' ').slice(0, 200)} |`).join('\n') + '\n');
-process.exitCode = broken || !results.length || results.some(r => !r.ok) ? 1 : 0;
+process.exitCode = broken || (!only && !results.length) || results.some(r => !r.ok) ? 1 : 0;
