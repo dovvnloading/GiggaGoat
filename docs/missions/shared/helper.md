@@ -11,4 +11,4 @@ The helper is a UI feature that shows the player where to go. It is not a charac
 - [x] The talking sat-nav, her face, her voice, her chatter and her settings taken out
 
 ## Check
-- [ ] Seen working in the real game
+- [x] Seen working in the real game

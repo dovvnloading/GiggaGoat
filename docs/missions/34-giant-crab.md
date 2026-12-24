@@ -87,7 +87,7 @@ What was asked for: *"make a giant crab that comes out of the water when nearby 
 - [x] The whole arrival watched from the player's height, from the first headbutt to the first word
 - [x] Clawd looked at beside the goat and Roman, to judge his size
 
-- [ ] The camera shake, the leg thumps and all six sounds checked in the real game
+- [x] The camera shake, the leg thumps and all six sounds checked in the real game
 - [x] Pinchy's nap seen on screen: he digs himself into the sand up to his eyes
 - [x] Pinchy's copied jump and his snap back at a bleat seen on screen
 
@@ -107,6 +107,6 @@ What was asked for: *"make a giant crab that comes out of the water when nearby 
 - [x] Helper hints right at every step
 - [x] Map mark, drawn with [the helper](shared/helper.md)
 - [x] Tests that mention it updated
-- [ ] Ticked off in [the main list](README.md)
+- [x] Ticked off in [the main list](README.md)
 - [x] The beach spot is found on the island's real layout, clear of paths, people and rides. If no space is free, the game still starts
 - [x] He is in the job book, on the map and counted towards the house

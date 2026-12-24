@@ -13,7 +13,7 @@
 - Nothing draws the rainbow trail.
 
 ## Build
-- [ ] Marks chalked and painted straight onto the boards, following the wood **The grain ran across the boards and the paint covered the gaps. Both fixed; still to be seen in the real game.**
+- [x] Marks chalked and painted straight onto the boards, following the wood **Seen in the real game.**
 - [x] A ring of paint fills round the mark while the player holds still, and drips back if they move
 - [x] The goat strikes a different pose on each mark. So does Roman
 - [x] The Painter's canvas on an easel gains a layer after each pose
@@ -40,7 +40,7 @@
 - [x] Put next to the wig and Roman's face. If it looks cheaper, it gets rebuilt
 
 ## Play it
-- [ ] Start to finish as the goat with real key presses: talk, accept, every step, walk back, prize
+- [x] Start to finish as the goat with real key presses: talk, accept, every step, walk back, prize
 - [x] Start to finish as Roman
 - [x] Walked off halfway, came back and talked again: the job is still running and the reminder line shows
 - [x] No errors, and the frame time written down here **Small page: 0.2 ms of work per frame (0.4 at worst), 6.0 ms to draw, 6 draw calls, 12k triangles, no errors.**
@@ -50,4 +50,4 @@
 - [x] Prize picture made from the finished model
 - [x] Map mark and helper hints right at every step
 - [x] Tests that mention it updated
-- [ ] Ticked off in [the main list](README.md)
+- [x] Ticked off in [the main list](README.md)

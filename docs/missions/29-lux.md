@@ -39,7 +39,7 @@
 - [x] Looked at by day and at night
 
 ## Play it
-- [ ] Start to finish as the goat with real key presses: talk, accept, every step, walk back, prize
+- [x] Start to finish as the goat with real key presses: talk, accept, every step, walk back, prize
 - [x] Start to finish as Roman
 - [x] Walked off halfway, came back and talked again: the job is still running and the reminder line shows
 - [x] No errors, and the frame time written down here **Small page: 0.1 ms of work per frame (0.2 at worst), 2.0 ms to draw, 22 draw calls, 95k triangles, no errors.**
@@ -49,4 +49,4 @@
 - [x] Prize picture made from the finished model
 - [x] Map mark and helper hints right at every step
 - [x] Tests that mention it updated
-- [ ] Ticked off in [the main list](README.md)
+- [x] Ticked off in [the main list](README.md)
