@@ -259,9 +259,13 @@ async function playExtras(label) {
   });
   await check('the house in the morning', async () => {
     const at = await page.run(home), info = {}; for (const [stage, count] of [['first', 0], ['palace', 99]]) {
-      if (count) { await page.run("for(const id of " + JSON.stringify(ids) + ")__gg.game.missions.done.add(id)"); await page.pump(400); }
-      const phase = await page.run('__gg.game.physics.time'); for (const [view, far] of [['drive', 13], ['far', 26]]) { await page.run(`QA.hop(${JSON.stringify(at)},${far})`); await page.pump(40); const s = await page.tick(1); await page.tick(20, angle(s.feet, at)); const draw = await page.shot(`${label}-house-${stage}-${view}`); info[stage + ' ' + view] = { ...draw, seconds: Math.round(phase) }; }
-    } await page.run('QA.spent=QA.frames=0'); await page.pump(240); info.frameMs = await page.run('+(QA.spent/QA.frames).toFixed(2)'); await page.run("__gg.game.missions.done.clear()"); await page.pump(20); return info;
+      if (count) { await page.run("for(const id of " + JSON.stringify(ids) + ")__gg.game.missions.done.add(id);__gg.game.missions.openGarage()"); await page.pump(400); }
+      const phase = await page.run('__gg.game.physics.time'); for (const [view, far] of [['drive', 13], ['far', 26]]) { await page.run(`QA.hop(${JSON.stringify(at)},${far})`); await page.pump(40); const s = await page.tick(1); await page.tick(20, angle(s.feet, at)); const draw = await page.shot(`${label}-house-${stage}-${view}`);
+        // Shadows are only redrawn every few frames, so the dearest frame of several is the honest cost.
+        for (let i = 0; i < 8; i++) { const more = await page.run('QA.draw=true;__gg.view.nextPausedRender=0;QA.pump(1);QA.draw=false;(i=>({calls:i.calls,triangles:i.triangles}))(__gg.view.renderer.info.render)'); draw.calls = Math.max(draw.calls, more.calls); draw.triangles = Math.max(draw.triangles, more.triangles); }
+        info[stage + ' ' + view] = { ...draw, seconds: Math.round(phase), ...await page.run('({sun:+__gg.view.world.sun.intensity.toFixed(2),shadows:__gg.view.world.sun.castShadow&&__gg.view.renderer.shadowMap.enabled,cars:__gg.game.missions.cars.filter(id=>!__gg.game.travel.locked.has(id)).length})') }; }
+      if (count) must(info['palace drive'].cars === 6, 'only ' + info['palace drive'].cars + ' of the 6 cars are parked outside');
+    } await page.run('QA.spent=QA.frames=0'); await page.pump(240); info.frameMs = await page.run('+(QA.spent/QA.frames).toFixed(2)'); await page.run("for(const id of __gg.game.missions.cars)__gg.game.travel.locked.add(id);__gg.game.missions.done.clear()"); await page.pump(20); return info;
   });
   await playJob('marnie', 'Marnie', label + '-marnie');
   await check('driving the hot rod', async () => {
