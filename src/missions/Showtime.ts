@@ -26,8 +26,6 @@ export class Showtime {
     [this.move, this.clock, this.split, this.card] = [...this.root.children] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
     const hear = (cue: MissionCue): void => this.cue(cue); game.missions.listeners.add(hear); this.stop = () => game.missions.listeners.delete(hear);
   }
-  /** A dance is on, so the helper's own caption makes room. */
-  get dancing(): boolean { return !this.root.hidden && !this.move.hidden; }
 
   private cue(cue: MissionCue): void {
     const now = this.game.physics.time, { missions } = this.game, { active, step } = missions;

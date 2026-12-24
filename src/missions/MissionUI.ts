@@ -86,9 +86,8 @@ export class MissionUI {
   /** The job's own cards and clock, and the directions the player asked for. */
   frame(visible: boolean): void {
     this.showtime.frame(visible && !this.view, this.game.directions?.gamepad ?? false);
-    const line = this.game.directions?.line, { dancing } = this.showtime;
+    const line = this.game.directions?.line;
     const show = visible && !this.view && !!line && this.game.physics.time < line.until;
-    if (this.caption.dataset.high !== String(dancing)) this.caption.dataset.high = String(dancing);
     if (this.caption.hidden === show) this.caption.hidden = !show;
     if (!show || line.id === this.spoken) return;
     this.spoken = line.id;

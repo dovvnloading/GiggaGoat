@@ -287,14 +287,15 @@ export class IslandCrewVisual {
     this.bubble.append(this.name, this.words);
     host.append(this.bubble);
   }
-  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean, nearBoost = 1): void {
+  /** `quiet` keeps their passing remarks off the screen while the player is in the middle of a job. */
+  update(time: number, camera: THREE.Camera, reduced: boolean, enabled: boolean, nearBoost = 1, quiet = false): void {
     let speaker: WorkingFigure | undefined;
     for (const f of this.figures) {
       f.update(time, camera, reduced, enabled, nearBoost);
       if (f.root.visible && f.actor.near && (!speaker || f.actor.playerDistance < speaker.actor.playerDistance))
         speaker = f;
     }
-    if (!speaker) {
+    if (!speaker || quiet) {
       this.bubble.hidden = true;
       return;
     }

@@ -31,7 +31,7 @@ const before = () => {
   addEventListener('error', e => wrong(e.message + ' ' + (e.error?.stack ?? '')));
   addEventListener('unhandledrejection', e => wrong('rejection: ' + (e.reason?.stack ?? e.reason)));
   for (const level of ['error', 'warn']) { const say = console[level]; console[level] = (...a) => { const text = a.map(x => x?.stack ?? String(x)).join(' '); if (level === 'error' || /legacy sculpt/i.test(text)) wrong('console: ' + text); say(...a); }; }
-  QA.pump = n => { const from = real(); for (let i = 0; i < n; i++) { now += 1000 / 60; const run = queue; queue = new Map(); for (const f of run.values()) { try { f(now); } catch (e) { wrong('frame: ' + (e.stack ?? e)); } } } if (!QA.draw) { QA.spent += real() - from; QA.frames += n; } };
+  QA.pump = n => { const from = real(); for (let i = 0; i < n; i++) { now += 1000 / 60; const run = queue; queue = new Map(); for (const f of run.values()) { try { f(now); } catch (e) { wrong('frame: ' + (e.stack ?? e)); } } } if (!QA.draw) { QA.spent += real() - from; QA.frames += n; } QA.shake = Math.max(QA.shake ?? 0, window.__gg?.view.missionScene?.tremor ?? 0); };
 };
 /** Runs once the game is up. */
 const after = () => {
@@ -79,7 +79,7 @@ class Page {
   pump(n) { return this.run(`QA.pump(${n})`); }
   tick(n, yaw) { return this.run(`${yaw === undefined ? '' : `__gg.view.input.yaw=${yaw};`}QA.pump(${n});QA.state()`); }
   async shot(name) {
-    const info = await this.run('QA.draw=true;QA.pump(2);QA.draw=false;({calls:__gg.view.renderer.info?.render.calls,triangles:__gg.view.renderer.info?.render.triangles})');
+    const info = await this.run('__gg.view.nextPausedRender=0;QA.draw=true;QA.pump(1);__gg.view.nextPausedRender=0;QA.pump(1);QA.draw=false;({calls:__gg.view.renderer.info?.render.calls,triangles:__gg.view.renderer.info?.render.triangles})');
     const { data } = await this.send('Page.captureScreenshot', { format: 'jpeg', quality: 82 }); writeFileSync(join(OUT, name + '.jpg'), Buffer.from(data, 'base64')); return info;
   }
 }
@@ -120,7 +120,7 @@ async function talkTo(giver, name) {
     let s = await page.tick(1); const at = await page.run(`QA.where(${JSON.stringify(giver)})`);
     if (!at) { await page.pump(60); continue; }
     if (s.ui) return s;
-    if (s.talk === giver && flat(s.feet, at) < 30) { await page.hold(); await page.tick(8, angle(s.feet, at)); await page.tap('KeyE'); s = await page.tick(12); if (s.ui) return s; await walk(s, at, .5); continue; }
+    if (s.talk === giver && flat(s.feet, at) < 30) { await page.hold(); await page.tick(8, angle(s.feet, at)); await page.run('QA.draw=true;QA.pump(1);QA.draw=false'); await page.tap('KeyE'); s = await page.tick(12); if (s.ui) return s; await walk(s, at, .5); continue; }
     await walk(s, at, .4, { hop: 5, far: 14 });
   }
   throw new Error('could not start a talk with ' + name);
@@ -148,7 +148,7 @@ const MOVES = { jump: () => page.tap('Space', 6), bleat: () => page.tap('KeyE', 
 async function playJob(giver, name, label) {
   const note = { giver, name, form, ok: false, steps: [], retries: 0, hops: 0 }; legs.hops = 0; results.push(note);
   const picture = async what => { const info = await page.shot(label + '-' + what); note.draw = { calls: Math.max(note.draw?.calls ?? 0, info.calls ?? 0), triangles: Math.max(note.draw?.triangles ?? 0, info.triangles ?? 0) }; };
-  await page.run('QA.sounds.clear();QA.spent=QA.frames=0;__gg.game.missions.abandon()'); const wrongBefore = await page.run('QA.errors.length'), began = (await page.tick(1)).t;
+  await page.run('QA.sounds.clear();QA.shake=QA.spent=QA.frames=0;__gg.game.missions.abandon()'); const wrongBefore = await page.run('QA.errors.length'), began = (await page.tick(1)).t;
   try {
     if (giver === 'king-clawd') await wakeKing();
     let s = await talkTo(giver, name); await page.pump(20); await picture('1-talk');
@@ -189,7 +189,7 @@ async function playJob(giver, name, label) {
     const from = s.feet; await page.hold('KeyW'); for (let i = 0; i < 8; i++) s = await page.tick(12, i * .8); await page.hold(); note.stillMoves = flat(from, s.feet) > .5 || (await page.tick(1)).t > s.t; note.ok = note.stillMoves; if (!note.ok) note.why = 'the player was frozen afterwards';
     note.seconds = Math.round(s.t - began);
   } catch (error) { note.why = String(error.message ?? error); await page.hold().catch(() => {}); try { await picture('failed'); note.state = await page.run('JSON.stringify(QA.state())'); for (let i = 0; i < 4 && (await page.tick(6)).ui; i++) await page.tap('Escape'); if ((await page.tick(1)).riding) await page.run('__gg.game.leaveRide(true)'); } catch (worse) { note.why += ' | ' + worse.message; } }
-  note.hops = legs.hops; note.sounds = await page.run('[...QA.sounds]'); note.frameMs = await page.run('+(QA.spent/Math.max(1,QA.frames)).toFixed(2)'); const wrong = await page.run(`QA.errors.slice(${wrongBefore})`); if (wrong.length) { note.ok = false; note.errors = wrong; }
+  note.hops = legs.hops; note.shake = await page.run('+QA.shake.toFixed(2)'); note.sounds = await page.run('[...QA.sounds]'); note.frameMs = await page.run('+(QA.spent/Math.max(1,QA.frames)).toFixed(2)'); const wrong = await page.run(`QA.errors.slice(${wrongBefore})`); if (wrong.length) { note.ok = false; note.errors = wrong; }
   console.log((note.ok ? 'DONE   ' : 'FAILED ') + form + ' · ' + name + ' · ' + (note.seconds ?? '-') + ' s · retries ' + note.retries + ' · hops ' + note.hops + ' · ' + note.frameMs + ' ms a frame' + (note.why ? ' · ' + note.why : '') + (note.errors ? '\n   ' + note.errors.join('\n   ') : '') + (note.state ? '\n   ' + note.state : ''));
 }
 
@@ -211,23 +211,69 @@ async function playRescue(name, label) {
   console.log((note.ok ? 'DONE   ' : 'FAILED ') + form + ' · ' + name + ' · ' + (note.seconds ?? '-') + ' s' + (note.why ? ' · ' + note.why : '') + (note.errors ? '\n   ' + note.errors.join('\n   ') : ''));
 }
 
-let broken;
+const wait = async () => { for (let i = 0; !await page.run('!!globalThis.__gg && !!document.querySelector(".gg-shell [data-action=play]")').catch(() => false); i++) { if (i > 600) throw new Error('the game never loaded (hook ' + hooked + '): ' + JSON.stringify(await page.run('window.QA?.errors'))); await page.run('window.QA&&QA.pump(1)').catch(() => {}); await sleep(200); } await page.run(`(${after})()`); };
+/** Everything around the jobs: the pointer, the job book, a hard headbutt, driving, saving, the house by morning light and what a frame costs. */
+async function playExtras(label) {
+  const check = async (name, work) => {
+    const note = { giver: 'extra', name, form, ok: false, steps: [], retries: 0, hops: 0 }, wrongBefore = await page.run('QA.errors.length'); results.push(note);
+    try { note.found = await work(); note.ok = true; } catch (error) { note.why = String(error.message ?? error); await page.hold().catch(() => {}); await page.shot(label + '-' + name.replace(/\W+/g, '-') + '-failed').catch(() => {}); }
+    const wrong = await page.run(`QA.errors.slice(${wrongBefore})`).catch(e => [String(e)]); if (wrong.length) { note.ok = false; note.errors = wrong; }
+    console.log((note.ok ? 'DONE   ' : 'FAILED ') + form + ' · ' + name + ' · ' + (note.why ?? JSON.stringify(note.found)) + (note.errors ? '\n   ' + note.errors.join('\n   ') : ''));
+  };
+  const must = (yes, what) => { if (!yes) throw new Error(what); };
+  const moves = async () => { const from = (await page.tick(150)).feet; await page.hold('KeyW'); let far = 0; for (let i = 0; i < 10; i++) far = Math.max(far, flat(from, (await page.tick(12, i * .7)).feet)); await page.hold(); return +far.toFixed(1); };
+  const home = '(()=>{const h=__gg.game.home;return{x:h.position.x,y:h.position.y,z:h.position.z}})()';
+  await check('the helper', async () => {
+    const at = await page.run("QA.where('marnie')"); await page.run(`QA.hop(${JSON.stringify(at)},12)`); await page.tick(30, 0); await page.tap('Tab'); await page.pump(6);
+    const text = await page.run("(e=>e&&!e.hidden?e.textContent:'')(document.querySelector('.ms-way'))"); await page.shot(label + '-helper'); must(/Marnie/.test(text), 'the help key said "' + text + '"'); const card = (await page.tick(1)).card; must(card, 'nothing on the objective card'); return { text, card };
+  });
+  await check('the job book', async () => {
+    await page.tap('KeyY'); await page.pump(30); const pages = await page.run("[...document.querySelectorAll('.ms-panel [data-ms^=page-]')].map(b=>b.dataset.ms)"); must(pages.length > 1, 'the job book did not open');
+    for (const p of pages) { await page.click(`.ms-panel [data-ms="${p}"]`); await page.pump(10); await page.shot(label + '-book-' + p); } await page.tap('Escape'); await page.pump(10); must(!(await page.tick(1)).ui, 'the job book would not close'); return pages;
+  });
+  await check('full-speed headbutts', async () => {
+    const found = {}; for (const [name, where] of [['Marnie', "QA.where('marnie')"], ['a tree', '(t=>({x:t.x,y:t.y,z:t.z}))(__gg.game.cove.site.tree)'], ['the house', home]]) {
+      const at = await page.run(where); await page.run(`QA.hop(${JSON.stringify(at)},11)`); await page.pump(30); let s = await page.tick(1); await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 640, y: 300, button: 'left', buttons: 1, clickCount: 1 });
+      for (let i = 0; i < 26 && flat(s.feet, at) > 3.2; i++) { await page.hold('KeyW', 'ShiftLeft'); s = await page.tick(4, angle(s.feet, at)); } await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 640, y: 300, button: 'left', buttons: 0, clickCount: 1 }); await page.pump(14); if (name === 'Marnie') await page.shot(label + '-headbutt'); await page.hold();
+      found[name] = await moves(); must(found[name] > .8, 'stuck after hitting ' + name);
+    } return found;
+  });
+  await check('the house in the morning', async () => {
+    const at = await page.run(home), info = {}; for (const [stage, count] of [['first', 0], ['palace', 99]]) {
+      if (count) { await page.run("for(const id of " + JSON.stringify(ids) + ")__gg.game.missions.done.add(id)"); await page.pump(400); }
+      const phase = await page.run('__gg.game.physics.time'); for (const [view, far] of [['drive', 13], ['far', 26]]) { await page.run(`QA.hop(${JSON.stringify(at)},${far})`); await page.pump(40); const s = await page.tick(1); await page.tick(20, angle(s.feet, at)); const draw = await page.shot(`${label}-house-${stage}-${view}`); info[stage + ' ' + view] = { ...draw, seconds: Math.round(phase) }; }
+    } await page.run('QA.spent=QA.frames=0'); await page.pump(240); info.frameMs = await page.run('+(QA.spent/QA.frames).toFixed(2)'); await page.run("__gg.game.missions.done.clear()"); await page.pump(20); return info;
+  });
+  await playJob('marnie', 'Marnie', label + '-marnie');
+  await check('driving the hot rod', async () => {
+    const car = await page.run("(c=>({x:c.position.x,y:c.position.y,z:c.position.z}))(__gg.game.travel.craft.hotrod)"); await page.run(`QA.hop(${JSON.stringify(car)},4)`); await page.pump(20);
+    for (let i = 0; i < 60; i++) { const s = await page.tick(1); if (s.riding) break; if (await walk(s, car, 1.2, { hop: 3, far: 12 }) < 4 * s.k) { await page.hold(); await page.pump(4); await page.tap('KeyE'); await page.pump(12); } }
+    let s = await page.tick(1); must(s.riding, 'could not get in'); const from = s.craft, which = s.riding; let far = 0; await page.shot(label + '-car-parked'); await page.hold('KeyW'); await page.pump(110); await page.shot(label + '-car-driving'); far = flat(from, (await page.tick(1)).craft); await page.hold('KeyW', 'KeyD'); await page.pump(60); const turned = Math.abs(wrap((await page.tick(1)).craft.heading - from.heading));
+    await page.hold('ShiftLeft'); await page.pump(80); await page.hold(); await page.tap('KeyE'); await page.pump(40); s = await page.tick(1); must(!s.riding, 'could not get out'); must(far > 2 || turned > .3, 'the car did not move'); const walked = await moves(); must(walked > .8, 'stuck after getting out'); return { which, far: +far.toFixed(1), turned: +turned.toFixed(2), walked };
+  });
+  await check('saving and loading', async () => {
+    const look = '(m=>({done:[...m.done],level:m.level,cars:m.cars,coins:__gg.game.rules.wallet.coins}))(__gg.game.missions)', was = await page.run(look); await page.pump(60); must(was.done.includes('marnie'), 'the job was not finished');
+    await page.run('dispatchEvent(new Event("pagehide"));document.dispatchEvent(new Event("visibilitychange"))'); await page.run('delete globalThis.__gg'); await page.send('Page.reload'); await sleep(1500); await wait(); const now = await page.run(look); await page.shot(label + '-after-loading'); must(JSON.stringify(was) === JSON.stringify(now), 'before ' + JSON.stringify(was) + ' after ' + JSON.stringify(now)); return now;
+  });
+}
+
+let broken, ids = [];
 try {
   const target = await (async () => { for (let i = 0; i < 80; i++) { try { const t = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')?.webSocketDebuggerUrl; if (t) return t; } catch { /* Chrome is still starting. */ } await sleep(200); } throw new Error('no Chrome page'); })();
   const socket = new WebSocket(target); await new Promise((yes, no) => { socket.addEventListener('open', yes, { once: true }); socket.addEventListener('error', () => no(new Error('no connection to Chrome')), { once: true }); });
   page = new Page(socket); await page.send('Page.enable'); await page.send('Runtime.enable');
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${before})()` }); await page.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-  for (let i = 0; !await page.run('!!globalThis.__gg && !!document.querySelector(".gg-shell [data-action=play]")').catch(() => false); i++) { if (i > 600) throw new Error('the game never loaded (hook ' + hooked + '): ' + JSON.stringify(await page.run('window.QA?.errors'))); await page.run('window.QA&&QA.pump(1)').catch(() => {}); await sleep(200); }
-  await page.run(`(${after})()`); await page.click('[data-action="play"]');
+  await wait(); await page.click('[data-action="play"]');
   // The models arrive while the game runs.
   for (let i = 0; i < 60; i++) { await page.pump(3); await sleep(250); }
   if (form === 'roman') { await page.tap('KeyH'); for (let i = 0; i < 240 && (await page.tick(3)).form !== 'roman'; i++) { await sleep(150); if (i % 40 === 39) await page.tap('KeyH'); } if ((await page.tick(1)).form !== 'roman') throw new Error('Roman never appeared'); for (let i = 0; i < 20; i++) { await page.pump(3); await sleep(150); } }
   await page.shot('00-start-' + part);
   const jobs = await page.run('(()=>{const {missions}=__gg.game,seen=[];const names={};for(const id of ' + JSON.stringify((await readFile(resolve('src/missions/catalogue.ts'), 'utf8')).match(/\{ giver: '([a-z-]+)', name: ("[^"]+"|'[^']+')/g).map(m => m.match(/'([a-z-]+)', name: ['"](.+)['"]/).slice(1, 3))) + ')seen.push({giver:id[0],name:id[1]});return seen})()');
+  ids = jobs.map(j => j.giver).filter(id => id !== 'port-foreman'); jobs.push({ giver: 'extras', name: 'Everything else' });
   const mine = jobs.map((job, i) => ({ ...job, label: String(i + 1).padStart(2, '0') + '-' + job.giver })).filter(job => !only || only.split(',').includes(job.giver)).filter((job, i) => i % parts === part - 1);
   console.log(`${mine.length} of ${jobs.length} jobs to play as ${form}`);
-  for (const job of mine) await (job.giver === 'port-foreman' ? playRescue(job.name, job.label) : playJob(job.giver, job.name, job.label));
+  for (const job of mine) await (job.giver === 'extras' ? playExtras(job.label) : job.giver === 'port-foreman' ? playRescue(job.name, job.label) : playJob(job.giver, job.name, job.label));
 } catch (error) { broken = error; console.error(error); try { await page?.shot('broken-' + part); } catch { /* Chrome is gone. */ } }
 finally { browser.kill(); server.close(); await sleep(500); rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 

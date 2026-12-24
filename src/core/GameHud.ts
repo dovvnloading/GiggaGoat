@@ -235,6 +235,7 @@ const CSS = `
 .gg-hotbar-charge{position:absolute;left:16%;right:16%;bottom:4.5%;height:3px;border-radius:6px;background:#442742;overflow:hidden}
 .gg-hotbar-charge>div{height:100%;width:0;background:linear-gradient(90deg,#f6a32c,#fff071);transition:width .12s linear}
 /* Sample each painted prompt, key and slot as one continuous image. */
+.gg-ui[data-dancing] .gg-prompts{margin-top:clamp(64px,6vw,118px)}.gg-ui[data-dancing] :is(.gg-board-hint,.gg-hint){display:none}
 .gg-prompts{position:absolute;left:50%;top:calc(clamp(4px,.7vw,12px) + clamp(155px,12.7vw,217px) + 10px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px}
 .gg-board-hint,.gg-hint{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:6px;width:max-content;max-width:82vw;min-height:37px;padding:1px 11px;border:13px solid transparent;background:var(--gg-promptPill) center/100% 100% no-repeat border-box;text-align:center;color:#5a352c;font-size:clamp(11px,.88vw,14px);line-height:1.15;text-shadow:none;white-space:nowrap}
 .gg-hint{order:-1}
@@ -1088,6 +1089,9 @@ export class GameHud {
       } : null,
     });
 
+    // The dance card sits where the prompts usually are.
+    const dancing=!!game.missions?.currentMove;
+    if(dancing!==this.root.hasAttribute('data-dancing'))this.root.toggleAttribute('data-dancing',dancing);
     const human=game.form==='roman';
     if(human!==this.root.hasAttribute('data-roman')){
       this.root.toggleAttribute('data-roman',human);
